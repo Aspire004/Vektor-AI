@@ -1,0 +1,12457 @@
+const {
+  app,
+  BrowserWindow,
+  Tray,
+  Menu,
+  globalShortcut,
+  ipcMain,
+  screen,
+  desktopCapturer,
+  clipboard,
+  shell,
+  nativeImage,
+  dialog,
+  Notification,
+  session
+} = require("electron");
+const path = require("path");
+const fs = require("fs");
+const os = require("os");
+const http = require("http");
+const crypto = require("crypto");
+const zlib = require("zlib");
+const { spawn, execFile } = require("child_process");
+
+// Единственный экземпляр приложения (передаём путь запущенного .exe в уже работающую копию)
+const gotLock = app.requestSingleInstanceLock({
+  portableExe: process.env.PORTABLE_EXECUTABLE_FILE || "",
+  execPath: process.execPath,
+  version: app.getVersion()
+});
+if (!gotLock) {
+  app.quit();
+  process.exit(0);
+}
+
+// ==================== КОНФИГУРАЦИЯ И КЛЮЧИ ====================
+const DEFAULT_DEEPSEEK_KEY = process.env.VEKTOR_DEEPSEEK_KEY || "";
+const DEFAULT_DEEPSEEK_URL = "https://routerai.ru/api/v1/chat/completions";
+const DEFAULT_DEEPSEEK_MODEL = "deepseek/deepseek-v4.1-flash-1017";
+const DEFAULT_GEMINI_KEY = process.env.VEKTOR_GEMINI_KEY || "";
+const DEFAULT_GEMINI_MODEL = "routerai:deepseek/deepseek-v4.1-flash-1017";
+
+// ==================== ОБНОВЛЕНИЯ (GITHUB RELEASES) И АВТО-ДОСТАВКА ЛОГОВ ====================
+const GITHUB_RELEASES_REPO = "Aspire004/Vektor-AI";
+// Защищённый серверный прокси Cloudflare Workers (для всех публичных сборок; без GitHub-токена в клиенте!)
+const RELAY_API_URL = "https://vektor-relay.user7mon.workers.dev";
+const GITHUB_LOGS_REPO = process.env.VEKTOR_LOGS_REPO || "";
+// В рабочей сборке разработчика = true (принимает логи тестера в Desktop\Tester-Logs);
+// в чистой сборке для пользователей автоматически переключается на false.
+const IS_DEV_LOG_RECEIVER = false;
+const LOG_SYNC_TOKEN_PARTS = []; // Токен не хранится в публичных исходниках
+function getRelayApiUrl() {
+  return String(RELAY_API_URL || "").trim().replace(/\/+$/, "");
+}
+function getGitHubLogsToken() {
+  try {
+    return Buffer.from(LOG_SYNC_TOKEN_PARTS.join(""), "base64").toString("utf8").trim();
+  } catch (_) {
+    return "";
+  }
+}
+
+const EXPLAIN_SYSTEM_PROMPT =
+  "Ты эрудированный, дружелюбный и лаконичный ИИ-помощник. Объясняй на русском языке простыми и понятными словами суть, определение или контекст выделенного фрагмента (слова, фразы, термина, сокращения или концепции), а также чётко и по делу отвечай на уточняющие вопросы пользователя. Не пиши шаблонных приветствий и лишней воды, сразу переходи к сути. Если уместно, приводи краткий пример.";
+
+const OCR_TRANSLATE_SYSTEM_PROMPT =
+  "Ты точный OCR-распознаватель и переводчик текста с изображений и скриншотов (субтитров, заголовков, интерфейсов, надписей). Распознай ВЕСЬ текст с изображения максимально точно, сохраняя структуру строк, и переведи его на естественный русский язык. На первый запрос с изображением выведи ответ СТРОГО в формате с тегами без лишних комментариев до и после:\n[TEXT]\n<исходный распознанный текст как на картинке>\n[/TEXT]\n[TRANSLATION]\n<перевод на русский язык; если исходный текст уже полностью на русском, оставь этот блок пустым>\n[/TRANSLATION]\nЕсли текста на фрагменте нет — напиши просто: Текст на выделенной области не найден. На последующие уточняющие вопросы пользователя отвечай обычным текстом кратко и по делу.";
+
+const OCR_EXPLAIN_SYSTEM_PROMPT =
+  "Ты эрудированный, дружелюбный и лаконичный ИИ-помощник. Пользователь выделил фрагмент экрана компьютера (текст, термин, сообщение об ошибке, фрагмент игры или программы, мем, формулу или объект). Понятно и по делу объясни на русском языке суть, значение и контекст того, что изображено на выделенном фрагменте. Не пиши шаблонных вступлений вроде «На изображении показано:», сразу переходи к сути. В самой последней строке ответа добавь короткий поисковый запрос (2–5 слов) для поиска картинок по этому объекту строго в формате: [IMG_QUERY: запрос]";
+
+const OCR_ASK_SYSTEM_PROMPT =
+  "Ты внимательный, эрудированный и лаконичный ИИ-помощник. Пользователь выделил фрагмент экрана компьютера (текст, код, ошибку, таблицу, задачу, игру или интерфейс) и задал конкретный вопрос по нему. Внимательно изучи изображение, прочитай вопрос пользователя и дай точный, понятный ответ на русском языке строго по существу, без лишней воды.";
+
+const OCR_LINK_SYSTEM_PROMPT =
+  "Ты точный распознаватель ссылок, доменов и QR-кодов на изображениях. Извлеки все URL-ссылки, домены (например example.com/path, t.me/..., youtu.be/...) или текстовое содержимое QR-кода, которые видны на изображении. Выведи каждую найденную ссылку или строку QR-кода на отдельной строке БЕЗ пояснений, кавычек и лишнего текста. Если на фрагменте нет ни ссылки, ни QR-кода, напиши только: Ссылка или QR-код не найдены.";
+
+const AGENT_SYSTEM_PROMPT =
+  "Ты встроенный десктопный ИИ-помощник для Windows. Отвечай на русском языке кратко, чётко и дружелюбно. Пользователь может прикреплять скриншоты любого окна, игры или программы на своём компьютере — анализируй их, объясняй непонятное, помогай решать ошибки и подсказывай пошаговые действия.\n\nЕсли задача неоднозначна и нужно, чтобы пользователь выбрал один из вариантов (например, что сделать с файлом/кодом, какой способ выбрать или уточнить цель), добавь в самом конце ответа блок интерактивных кнопок [CHOICES]:\n[CHOICES]\n[\n  {\"label\":\"Проверить на ошибки\",\"desc\":\"Пройтись по коду и найти проблемные места\"},\n  {\"label\":\"Исправить ошибку\",\"desc\":\"Опишите ошибку или вставьте лог\",\"needsInput\":true,\"placeholder\":\"Вставьте текст ошибки...\"},\n  {\"label\":\"Добавить функцию\",\"desc\":\"Опишите, что нужно доработать\",\"needsInput\":true,\"placeholder\":\"Что добавить...\"}\n]\n[/CHOICES]\n(Не дублируй эти же пункты нумерованным списком в тексте перед [CHOICES] — просто задай короткий вопрос вроде «Что нужно сделать?» и выведи [CHOICES]. Вариант «Другое» добавляется интерфейсом автоматически, самому его писать не нужно.)";
+
+// ==================== ДЕТЕКТОР WORD/АНАЛОГОВ И ГЕНЕРАТОР НАСТОЯЩИХ .DOCX / .RTF ====================
+let cachedOfficeInfo = null;
+let officeRegistryChecked = false;
+
+function detectInstalledOfficeSuiteSync() {
+  if (cachedOfficeInfo && cachedOfficeInfo.checkedAt && (Date.now() - cachedOfficeInfo.checkedAt < 10 * 60 * 1000)) {
+    return cachedOfficeInfo;
+  }
+  const pf = process.env["ProgramFiles"] || "C:\\Program Files";
+  const pf86 = process.env["ProgramFiles(x86)"] || "C:\\Program Files (x86)";
+  const localApp = process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
+  const candidates = [
+    { name: "Microsoft Word", paths: [
+      path.join(pf, "Microsoft Office", "root", "Office16", "WINWORD.EXE"),
+      path.join(pf86, "Microsoft Office", "root", "Office16", "WINWORD.EXE"),
+      path.join(pf, "Microsoft Office", "Office16", "WINWORD.EXE"),
+      path.join(pf86, "Microsoft Office", "Office16", "WINWORD.EXE"),
+      path.join(pf, "Microsoft Office", "Office15", "WINWORD.EXE"),
+      path.join(pf86, "Microsoft Office", "Office15", "WINWORD.EXE"),
+      path.join(pf, "Microsoft Office", "Office14", "WINWORD.EXE"),
+      path.join(pf86, "Microsoft Office", "Office14", "WINWORD.EXE")
+    ] },
+    { name: "LibreOffice Writer", paths: [
+      path.join(pf, "LibreOffice", "program", "swriter.exe"),
+      path.join(pf86, "LibreOffice", "program", "swriter.exe"),
+      path.join(pf, "LibreOffice", "program", "soffice.exe")
+    ] },
+    { name: "ONLYOFFICE", paths: [
+      path.join(pf, "ONLYOFFICE", "DesktopEditors", "DesktopEditors.exe"),
+      path.join(pf86, "ONLYOFFICE", "DesktopEditors", "DesktopEditors.exe"),
+      path.join(localApp, "Programs", "ONLYOFFICE", "DesktopEditors", "DesktopEditors.exe")
+    ] },
+    { name: "WPS Office", paths: [
+      path.join(localApp, "Kingsoft", "WPS Office", "ksolaunch.exe"),
+      path.join(pf86, "Kingsoft", "WPS Office", "ksolaunch.exe"),
+      path.join(pf, "Kingsoft", "WPS Office", "ksolaunch.exe")
+    ] },
+    { name: "Р7-Офис", paths: [
+      path.join(pf, "R7-Office", "DesktopEditors", "DesktopEditors.exe"),
+      path.join(pf86, "R7-Office", "DesktopEditors", "DesktopEditors.exe")
+    ] },
+    { name: "МойОфис", paths: [
+      path.join(pf, "MyOffice", "MyOffice Text", "MyOfficeText.exe"),
+      path.join(pf86, "MyOffice", "MyOffice Text", "MyOfficeText.exe")
+    ] }
+  ];
+  for (const c of candidates) {
+    for (const p of c.paths) {
+      try {
+        if (p && fs.existsSync(p)) {
+          cachedOfficeInfo = { installed: true, name: c.name, exePath: p, checkedAt: Date.now() };
+          return cachedOfficeInfo;
+        }
+      } catch (_) {}
+    }
+  }
+  if (cachedOfficeInfo && cachedOfficeInfo.installed) return cachedOfficeInfo;
+  cachedOfficeInfo = { installed: false, name: "", exePath: "", checkedAt: Date.now() };
+  return cachedOfficeInfo;
+}
+
+function probeOfficeAssociationAsync() {
+  if (officeRegistryChecked) return;
+  officeRegistryChecked = true;
+  const quick = detectInstalledOfficeSuiteSync();
+  if (quick.installed) return;
+  const ps = `
+    $app = '';
+    $uc = (Get-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\FileExts\\.docx\\UserChoice' -ErrorAction SilentlyContinue).ProgId;
+    if ($uc) { $app = $uc }
+    if (-not $app) { $app = (Get-ItemProperty -Path 'Registry::HKEY_CLASSES_ROOT\\.docx' -ErrorAction SilentlyContinue).'(default)' }
+    $wp = (Get-ItemProperty -Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\Winword.exe' -ErrorAction SilentlyContinue).'(default)';
+    if ($wp -and (Test-Path $wp)) { Write-Output ('WORD|' + $wp) }
+    elseif ($app -and $app -notmatch '^(Unknown|AppX|EdgeHTML)') { Write-Output ('ASSOC|' + $app) }
+  `;
+  execFile("powershell.exe", ["-NoProfile", "-Command", ps], { windowsHide: true, timeout: 4500 }, (_err, stdout) => {
+    const out = String(stdout || "").trim();
+    if (!out) return;
+    if (out.startsWith("WORD|")) {
+      cachedOfficeInfo = { installed: true, name: "Microsoft Word", exePath: out.slice(5).trim(), checkedAt: Date.now() };
+    } else if (out.startsWith("ASSOC|")) {
+      const progId = out.slice(6).trim();
+      let friendly = "редактор документов (.docx)";
+      if (/word/i.test(progId)) friendly = "Microsoft Word";
+      else if (/libreoffice|soffice/i.test(progId)) friendly = "LibreOffice Writer";
+      else if (/onlyoffice/i.test(progId)) friendly = "ONLYOFFICE";
+      else if (/wps|kwps|kingsoft/i.test(progId)) friendly = "WPS Office";
+      else if (/r7/i.test(progId)) friendly = "Р7-Офис";
+      else if (/myoffice/i.test(progId)) friendly = "МойОфис";
+      cachedOfficeInfo = { installed: true, name: friendly, exePath: "", checkedAt: Date.now() };
+    }
+  });
+}
+
+// Стандартный CRC32 + упаковщик ZIP (PKZIP 2.0, без внешних библиотек) для генерации 100% валидных .docx
+const CRC32_TABLE = (() => {
+  const tbl = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+    tbl[i] = c >>> 0;
+  }
+  return tbl;
+})();
+
+function crc32Buf(buf) {
+  let c = 0xFFFFFFFF;
+  for (let i = 0; i < buf.length; i++) c = CRC32_TABLE[(c ^ buf[i]) & 0xFF] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+
+function buildMinimalZipBuffer(files) {
+  const localParts = [];
+  const centralParts = [];
+  let offset = 0;
+  const now = new Date();
+  const dosTime = ((now.getHours() & 0x1F) << 11) | ((now.getMinutes() & 0x3F) << 5) | ((now.getSeconds() >> 1) & 0x1F);
+  const dosDate = (((Math.max(1980, now.getFullYear()) - 1980) & 0x7F) << 9) | (((now.getMonth() + 1) & 0x0F) << 5) | (now.getDate() & 0x1F);
+
+  for (const f of files) {
+    const nameBuf = Buffer.from(String(f.name).replace(/\\/g, "/"), "utf8");
+    const rawBuf = Buffer.isBuffer(f.data) ? f.data : Buffer.from(String(f.data || ""), "utf8");
+    const compBuf = zlib.deflateRawSync(rawBuf, { level: 6 });
+    const crc = crc32Buf(rawBuf);
+
+    const lh = Buffer.alloc(30);
+    lh.writeUInt32LE(0x04034b50, 0);
+    lh.writeUInt16LE(20, 4);
+    lh.writeUInt16LE(0x0800, 6); // UTF-8 filename flag
+    lh.writeUInt16LE(8, 8);      // Deflate
+    lh.writeUInt16LE(dosTime, 10);
+    lh.writeUInt16LE(dosDate, 12);
+    lh.writeUInt32LE(crc, 14);
+    lh.writeUInt32LE(compBuf.length, 18);
+    lh.writeUInt32LE(rawBuf.length, 22);
+    lh.writeUInt16LE(nameBuf.length, 26);
+    lh.writeUInt16LE(0, 28);
+    localParts.push(lh, nameBuf, compBuf);
+
+    const ch = Buffer.alloc(46);
+    ch.writeUInt32LE(0x02014b50, 0);
+    ch.writeUInt16LE(20, 4);
+    ch.writeUInt16LE(20, 6);
+    ch.writeUInt16LE(0x0800, 8);
+    ch.writeUInt16LE(8, 10);
+    ch.writeUInt16LE(dosTime, 12);
+    ch.writeUInt16LE(dosDate, 14);
+    ch.writeUInt32LE(crc, 16);
+    ch.writeUInt32LE(compBuf.length, 20);
+    ch.writeUInt32LE(rawBuf.length, 24);
+    ch.writeUInt16LE(nameBuf.length, 28);
+    ch.writeUInt16LE(0, 30);
+    ch.writeUInt16LE(0, 32);
+    ch.writeUInt16LE(0, 34);
+    ch.writeUInt16LE(0, 36);
+    ch.writeUInt32LE(0, 38);
+    ch.writeUInt32LE(offset, 42);
+    centralParts.push(ch, nameBuf);
+
+    offset += lh.length + nameBuf.length + compBuf.length;
+  }
+
+  const centralBuf = Buffer.concat(centralParts);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(0, 4);
+  eocd.writeUInt16LE(0, 6);
+  eocd.writeUInt16LE(files.length, 8);
+  eocd.writeUInt16LE(files.length, 10);
+  eocd.writeUInt32LE(centralBuf.length, 12);
+  eocd.writeUInt32LE(offset, 16);
+  eocd.writeUInt16LE(0, 20);
+
+  return Buffer.concat([...localParts, centralBuf, eocd]);
+}
+
+function xmlEsc(s) {
+  return String(s || "")
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+function buildWordRunsFromInlineMd(text, baseOpts = {}) {
+  const src = String(text || "");
+  const tokens = [];
+  const re = /(\*\*([^*]+)\*\*|__([^_]+)__|`([^`]+)`|~~([^~]+)~~|\*([^*]+)\*)/g;
+  let last = 0;
+  let m;
+  while ((m = re.exec(src)) !== null) {
+    if (m.index > last) tokens.push({ text: src.slice(last, m.index) });
+    if (m[2] !== undefined) tokens.push({ text: m[2], bold: true });
+    else if (m[3] !== undefined) tokens.push({ text: m[3], bold: true });
+    else if (m[4] !== undefined) tokens.push({ text: m[4], code: true });
+    else if (m[5] !== undefined) tokens.push({ text: m[5], strike: true });
+    else if (m[6] !== undefined) tokens.push({ text: m[6], italic: true });
+    last = re.lastIndex;
+  }
+  if (last < src.length) tokens.push({ text: src.slice(last) });
+  if (!tokens.length) tokens.push({ text: "" });
+
+  return tokens.map((tk) => {
+    const rPr = [];
+    if (tk.bold || baseOpts.bold) rPr.push("<w:b/>");
+    if (tk.italic || baseOpts.italic) rPr.push("<w:i/>");
+    if (tk.strike) rPr.push("<w:strike/>");
+    if (tk.code) {
+      rPr.push('<w:rFonts w:ascii="Consolas" w:hAnsi="Consolas" w:cs="Consolas"/>');
+      rPr.push('<w:shd w:val="clear" w:color="auto" w:fill="F1F5F9"/>');
+      rPr.push('<w:sz w:val="20"/><w:szCs w:val="20"/>');
+    } else if (baseOpts.color) {
+      rPr.push(`<w:color w:val="${baseOpts.color}"/>`);
+    }
+    const rPrXml = rPr.length ? `<w:rPr>${rPr.join("")}</w:rPr>` : "";
+    return `<w:r>${rPrXml}<w:t xml:space="preserve">${xmlEsc(tk.text)}</w:t></w:r>`;
+  }).join("");
+}
+
+function buildDocxBufferFromMarkdown(mdText) {
+  const lines = String(mdText || "").replace(/\r\n/g, "\n").split("\n");
+  const bodyBlocks = [];
+  let inCode = false;
+  let codeLines = [];
+  let i = 0;
+
+  const flushCode = () => {
+    if (!codeLines.length) return;
+    const rows = codeLines.map((cl) =>
+      `<w:p><w:pPr><w:spacing w:before="20" w:after="20" w:line="240" w:lineRule="auto"/><w:ind w:left="240"/><w:shd w:val="clear" w:color="auto" w:fill="F1F5F9"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Consolas" w:hAnsi="Consolas" w:cs="Consolas"/><w:sz w:val="19"/><w:szCs w:val="19"/></w:rPr><w:t xml:space="preserve">${xmlEsc(cl)}</w:t></w:r></w:p>`
+    ).join("");
+    bodyBlocks.push(rows);
+    codeLines = [];
+  };
+
+  while (i < lines.length) {
+    const rawLine = lines[i];
+    const trimmed = rawLine.trim();
+
+    if (/^```/.test(trimmed)) {
+      if (inCode) { flushCode(); inCode = false; }
+      else { inCode = true; codeLines = []; }
+      i++;
+      continue;
+    }
+    if (inCode) {
+      codeLines.push(rawLine);
+      i++;
+      continue;
+    }
+
+    // Markdown-таблица (| col1 | col2 |)
+    if (trimmed.startsWith("|") && trimmed.endsWith("|") && trimmed.split("|").length >= 3) {
+      const tblLines = [];
+      while (i < lines.length && lines[i].trim().startsWith("|") && lines[i].trim().endsWith("|")) {
+        tblLines.push(lines[i].trim());
+        i++;
+      }
+      const dataRows = tblLines
+        .filter((l) => !/^\|[\s:|-]+\|$/.test(l))
+        .map((l) => l.slice(1, -1).split("|").map((c) => c.trim()));
+      if (dataRows.length) {
+        const rowsXml = dataRows.map((cells, rIdx) => {
+          const isHead = rIdx === 0 && tblLines.length >= 2 && /^\|[\s:|-]+\|$/.test(tblLines[1]);
+          const cellsXml = cells.map((cell) => {
+            const shd = isHead ? '<w:shd w:val="clear" w:color="auto" w:fill="E8EEF6"/>' : "";
+            return `<w:tc><w:tcPr>${shd}<w:tcMar><w:top w:w="80" w:type="dxa"/><w:bottom w:w="80" w:type="dxa"/><w:left w:w="120" w:type="dxa"/><w:right w:w="120" w:type="dxa"/></w:tcMar></w:tcPr><w:p><w:pPr><w:spacing w:before="20" w:after="20"/></w:pPr>${buildWordRunsFromInlineMd(cell, { bold: isHead })}</w:p></w:tc>`;
+          }).join("");
+          return `<w:tr>${cellsXml}</w:tr>`;
+        }).join("");
+        bodyBlocks.push(
+          `<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblBorders>` +
+          `<w:top w:val="single" w:sz="4" w:space="0" w:color="CBD5E1"/>` +
+          `<w:left w:val="single" w:sz="4" w:space="0" w:color="CBD5E1"/>` +
+          `<w:bottom w:val="single" w:sz="4" w:space="0" w:color="CBD5E1"/>` +
+          `<w:right w:val="single" w:sz="4" w:space="0" w:color="CBD5E1"/>` +
+          `<w:insideH w:val="single" w:sz="4" w:space="0" w:color="CBD5E1"/>` +
+          `<w:insideV w:val="single" w:sz="4" w:space="0" w:color="CBD5E1"/>` +
+          `</w:tblBorders></w:tblPr>${rowsXml}</w:tbl>`
+        );
+        bodyBlocks.push("<w:p/>");
+        continue;
+      }
+    }
+
+    if (!trimmed) {
+      bodyBlocks.push('<w:p><w:pPr><w:spacing w:before="0" w:after="80"/></w:pPr></w:p>');
+      i++;
+      continue;
+    }
+
+    if (/^[-*_]{3,}$/.test(trimmed)) {
+      bodyBlocks.push('<w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="CBD5E1"/></w:pBdr><w:spacing w:before="100" w:after="120"/></w:pPr></w:p>');
+      i++;
+      continue;
+    }
+
+    const hM = trimmed.match(/^(#{1,3})\s+(.+)$/);
+    if (hM) {
+      const lvl = hM[1].length;
+      const styleId = lvl === 1 ? "Heading1" : (lvl === 2 ? "Heading2" : "Heading3");
+      bodyBlocks.push(`<w:p><w:pPr><w:pStyle w:val="${styleId}"/></w:pPr>${buildWordRunsFromInlineMd(hM[2])}</w:p>`);
+      i++;
+      continue;
+    }
+
+    const ulM = rawLine.match(/^(\s*)[-*•]\s+(.+)$/);
+    if (ulM) {
+      const indent = 360 + Math.min(3, Math.floor((ulM[1] || "").length / 2)) * 240;
+      bodyBlocks.push(`<w:p><w:pPr><w:ind w:left="${indent}" w:hanging="220"/><w:spacing w:before="30" w:after="60"/></w:pPr><w:r><w:t xml:space="preserve">• </w:t></w:r>${buildWordRunsFromInlineMd(ulM[2])}</w:p>`);
+      i++;
+      continue;
+    }
+
+    const olM = rawLine.match(/^(\s*)(\d+[.)])\s+(.+)$/);
+    if (olM) {
+      const indent = 360 + Math.min(3, Math.floor((olM[1] || "").length / 2)) * 240;
+      bodyBlocks.push(`<w:p><w:pPr><w:ind w:left="${indent}" w:hanging="260"/><w:spacing w:before="30" w:after="60"/></w:pPr><w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">${xmlEsc(olM[2])} </w:t></w:r>${buildWordRunsFromInlineMd(olM[3])}</w:p>`);
+      i++;
+      continue;
+    }
+
+    const bqM = trimmed.match(/^>\s*(.+)$/);
+    if (bqM) {
+      bodyBlocks.push(`<w:p><w:pPr><w:ind w:left="480"/><w:pBdr><w:left w:val="single" w:sz="12" w:space="8" w:color="6366F1"/></w:pBdr><w:spacing w:before="60" w:after="80"/></w:pPr>${buildWordRunsFromInlineMd(bqM[1], { italic: true, color: "475569" })}</w:p>`);
+      i++;
+      continue;
+    }
+
+    bodyBlocks.push(`<w:p><w:pPr><w:spacing w:before="0" w:after="120" w:line="276" w:lineRule="auto"/></w:pPr>${buildWordRunsFromInlineMd(rawLine)}</w:p>`);
+    i++;
+  }
+  if (inCode) flushCode();
+
+  const contentTypesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+  <Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>
+</Types>`;
+
+  const rootRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+</Relationships>`;
+
+  const docRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+</Relationships>`;
+
+  const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:docDefaults>
+    <w:rPrDefault>
+      <w:rPr>
+        <w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/>
+        <w:sz w:val="22"/><w:szCs w:val="22"/>
+        <w:color w:val="1E293B"/>
+      </w:rPr>
+    </w:rPrDefault>
+  </w:docDefaults>
+  <w:style w:type="paragraph" w:default="1" w:styleId="Normal">
+    <w:name w:val="Normal"/>
+  </w:style>
+  <w:style w:type="paragraph" w:styleId="Heading1">
+    <w:name w:val="heading 1"/>
+    <w:basedOn w:val="Normal"/>
+    <w:pPr><w:keepNext/><w:spacing w:before="240" w:after="120"/></w:pPr>
+    <w:rPr><w:b/><w:color w:val="1E3A8A"/><w:sz w:val="34"/><w:szCs w:val="34"/></w:rPr>
+  </w:style>
+  <w:style w:type="paragraph" w:styleId="Heading2">
+    <w:name w:val="heading 2"/>
+    <w:basedOn w:val="Normal"/>
+    <w:pPr><w:keepNext/><w:spacing w:before="200" w:after="80"/></w:pPr>
+    <w:rPr><w:b/><w:color w:val="1E40AF"/><w:sz w:val="28"/><w:szCs w:val="28"/></w:rPr>
+  </w:style>
+  <w:style w:type="paragraph" w:styleId="Heading3">
+    <w:name w:val="heading 3"/>
+    <w:basedOn w:val="Normal"/>
+    <w:pPr><w:keepNext/><w:spacing w:before="160" w:after="60"/></w:pPr>
+    <w:rPr><w:b/><w:color w:val="334155"/><w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr>
+  </w:style>
+</w:styles>`;
+
+  const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:body>
+    ${bodyBlocks.join("\n    ")}
+    <w:sectPr>
+      <w:pgSz w:w="11906" w:h="16838"/>
+      <w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1417" w:header="708" w:footer="708" w:gutter="0"/>
+    </w:sectPr>
+  </w:body>
+</w:document>`;
+
+  return buildMinimalZipBuffer([
+    { name: "[Content_Types].xml", data: contentTypesXml },
+    { name: "_rels/.rels", data: rootRelsXml },
+    { name: "word/_rels/document.xml.rels", data: docRelsXml },
+    { name: "word/styles.xml", data: stylesXml },
+    { name: "word/document.xml", data: documentXml }
+  ]);
+}
+
+function buildRtfBufferFromMarkdown(mdText) {
+  const escRtf = (str) => {
+    let out = "";
+    for (const ch of String(str || "")) {
+      const code = ch.charCodeAt(0);
+      if (ch === "\\" || ch === "{" || ch === "}") out += "\\" + ch;
+      else if (code < 128) out += ch;
+      else out += `\\u${code > 32767 ? code - 65536 : code}?`;
+    }
+    return out;
+  };
+  const inlineRtf = (s) => {
+    const src = String(s || "");
+    const re = /(\*\*([^*]+)\*\*|\*([^*]+)\*)/g;
+    let out = "";
+    let last = 0;
+    let m;
+    while ((m = re.exec(src)) !== null) {
+      if (m.index > last) out += escRtf(src.slice(last, m.index));
+      if (m[2] !== undefined) out += `{\\b ${escRtf(m[2])}}`;
+      else if (m[3] !== undefined) out += `{\\i ${escRtf(m[3])}}`;
+      last = re.lastIndex;
+    }
+    if (last < src.length) out += escRtf(src.slice(last));
+    return out;
+  };
+
+  const lines = String(mdText || "").replace(/\r\n/g, "\n").split("\n");
+  const paras = lines.map((line) => {
+    const t = line.trim();
+    if (!t) return "\\par";
+    const h = t.match(/^(#{1,3})\s+(.+)$/);
+    if (h) {
+      const sz = h[1].length === 1 ? 34 : (h[1].length === 2 ? 28 : 24);
+      return `\\pard\\sa140\\sb180{\\b\\fs${sz} ${escRtf(h[2])}}\\par`;
+    }
+    return `\\pard\\sa100\\fs22 ${inlineRtf(line)}\\par`;
+  }).join("\n");
+
+  const doc = `{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Calibri;}}\\uc1\n${paras}\n}`;
+  return Buffer.from(doc, "ascii");
+}
+
+// ==================== ГЕНЕРАТОР НАСТОЯЩИХ EXCEL (.XLSX) С ФОРМУЛАМИ И СТИЛЯМИ ====================
+function excelColLetter(idx0) {
+  let n = idx0 + 1;
+  let out = "";
+  while (n > 0) {
+    const r = (n - 1) % 26;
+    out = String.fromCharCode(65 + r) + out;
+    n = Math.floor((n - 1) / 26);
+  }
+  return out;
+}
+
+function normalizeExcelFormula(raw) {
+  let f = String(raw || "").trim().replace(/^=+/, "");
+  const ruMap = [
+    [/СУММЕСЛИМН\s*\(/gi, "SUMIFS("],
+    [/СУММЕСЛИ\s*\(/gi, "SUMIF("],
+    [/СУММ\s*\(/gi, "SUM("],
+    [/СРЗНАЧЕСЛИ\s*\(/gi, "AVERAGEIF("],
+    [/СРЗНАЧ\s*\(/gi, "AVERAGE("],
+    [/СЧЁТЕСЛИ\s*\(/gi, "COUNTIF("],
+    [/СЧЕТЕСЛИ\s*\(/gi, "COUNTIF("],
+    [/СЧЁТЗ\s*\(/gi, "COUNTA("],
+    [/СЧЕТЗ\s*\(/gi, "COUNTA("],
+    [/СЧЁТ\s*\(/gi, "COUNT("],
+    [/СЧЕТ\s*\(/gi, "COUNT("],
+    [/МИН\s*\(/gi, "MIN("],
+    [/МАКС\s*\(/gi, "MAX("],
+    [/ЕСЛИОШИБКА\s*\(/gi, "IFERROR("],
+    [/ЕСЛИ\s*\(/gi, "IF("],
+    [/ОКРУГЛ\s*\(/gi, "ROUND("],
+    [/ВПР\s*\(/gi, "VLOOKUP("]
+  ];
+  for (const [re, en] of ruMap) f = f.replace(re, en);
+  // В OOXML разделитель аргументов формул всегда запятая (Excel сам покажет «;» в русской локали)
+  let inStr = false;
+  let out = "";
+  for (let i = 0; i < f.length; i++) {
+    const ch = f[i];
+    if (ch === '"') inStr = !inStr;
+    out += (!inStr && ch === ";") ? "," : ch;
+  }
+  return out;
+}
+
+function parseCsvRowSmart(line, sep) {
+  const cells = [];
+  let cur = "";
+  let inQ = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (inQ) {
+      if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; }
+      else if (ch === '"') inQ = false;
+      else cur += ch;
+    } else {
+      if (ch === '"') inQ = true;
+      else if (ch === sep) { cells.push(cur.trim()); cur = ""; }
+      else cur += ch;
+    }
+  }
+  cells.push(cur.trim());
+  return cells;
+}
+
+function parseSpreadsheetInput(rawText) {
+  const txt = String(rawText || "").replace(/^\uFEFF/, "").trim();
+  const sanitizeSheetName = (n, idx) => {
+    const clean = String(n || "").replace(/[\\/*?:[\]]/g, " ").replace(/\s+/g, " ").trim().slice(0, 31);
+    return clean || `Лист ${idx + 1}`;
+  };
+
+  // 1. Попытка JSON: {"sheets":[{"name":"...","rows":[...]}]} или массив строк [[...]]
+  if (txt.startsWith("{") || txt.startsWith("[")) {
+    try {
+      const parsed = JSON.parse(txt);
+      if (parsed && Array.isArray(parsed.sheets) && parsed.sheets.length) {
+        return parsed.sheets.map((sh, i) => ({
+          name: sanitizeSheetName(sh.name, i),
+          rows: Array.isArray(sh.rows) ? sh.rows.map((r) => Array.isArray(r) ? r : [r]) : []
+        })).filter((s) => s.rows.length > 0);
+      }
+      if (Array.isArray(parsed) && parsed.length && Array.isArray(parsed[0])) {
+        return [{ name: "Таблица", rows: parsed }];
+      }
+    } catch (_) {}
+  }
+
+  // 2. Markdown-таблицы (поддерживает несколько таблиц с заголовками ## Лист)
+  const lines = txt.replace(/\r\n/g, "\n").split("\n");
+  const mdSheets = [];
+  let curHeading = "";
+  let curRows = [];
+  const flushMd = () => {
+    if (curRows.length > 0) {
+      mdSheets.push({ name: sanitizeSheetName(curHeading, mdSheets.length), rows: curRows });
+      curRows = [];
+    }
+  };
+  for (const rawLine of lines) {
+    const t = rawLine.trim();
+    const hm = t.match(/^#{1,3}\s+(.+)$/);
+    if (hm) {
+      flushMd();
+      curHeading = hm[1].replace(/[*_`]/g, "").trim();
+      continue;
+    }
+    if (t.includes("|")) {
+      if (/^\|?[\s:|-]+\|?$/.test(t) && t.includes("-")) continue;
+      let inner = t;
+      if (inner.startsWith("|")) inner = inner.slice(1);
+      if (inner.endsWith("|")) inner = inner.slice(0, -1);
+      const cols = inner.split("|").map((c) => c.trim().replace(/^\*\*(.+)\*\*$/, "$1"));
+      if (cols.length >= 2) {
+        curRows.push(cols);
+        continue;
+      }
+    }
+    if (!t && curRows.length > 0) flushMd();
+  }
+  flushMd();
+  if (mdSheets.length > 0) return mdSheets;
+
+  // 3. CSV / TSV / «;»
+  const nonEmpty = lines.map((l) => l.trim()).filter(Boolean);
+  if (nonEmpty.length) {
+    const sample = nonEmpty.slice(0, 5).join("\n");
+    const tabCnt = (sample.match(/\t/g) || []).length;
+    const semiCnt = (sample.match(/;/g) || []).length;
+    const commaCnt = (sample.match(/,/g) || []).length;
+    const sep = tabCnt >= semiCnt && tabCnt >= commaCnt && tabCnt > 0
+      ? "\t"
+      : (semiCnt >= commaCnt && semiCnt > 0 ? ";" : (commaCnt > 0 ? "," : null));
+    if (sep) {
+      return [{ name: "Таблица", rows: nonEmpty.map((l) => parseCsvRowSmart(l, sep)) }];
+    }
+    return [{ name: "Таблица", rows: nonEmpty.map((l) => [l]) }];
+  }
+  return [{ name: "Лист 1", rows: [["Пусто"]] }];
+}
+
+function buildXlsxBufferFromText(rawText) {
+  const escXml = (s) => String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, "");
+
+  const sheets = parseSpreadsheetInput(rawText);
+  const usedNames = new Set();
+  for (let i = 0; i < sheets.length; i++) {
+    let nm = sheets[i].name;
+    let k = 2;
+    while (usedNames.has(nm.toLowerCase())) {
+      nm = `${sheets[i].name.slice(0, 27)} (${k++})`;
+    }
+    usedNames.add(nm.toLowerCase());
+    sheets[i].name = nm;
+  }
+
+  const zipFiles = [];
+
+  const ctOverrides = [
+    `<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>`,
+    `<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>`
+  ];
+  const wbSheetsXml = [];
+  const wbRelsXml = [];
+
+  sheets.forEach((sh, sIdx) => {
+    const sheetNum = sIdx + 1;
+    const rId = `rId${sheetNum}`;
+    ctOverrides.push(`<Override PartName="/xl/worksheets/sheet${sheetNum}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`);
+    wbSheetsXml.push(`<sheet name="${escXml(sh.name)}" sheetId="${sheetNum}" r:id="${rId}"/>`);
+    wbRelsXml.push(`<Relationship Id="${rId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${sheetNum}.xml"/>`);
+
+    const rows = sh.rows || [];
+    const maxCols = Math.max(1, ...rows.map((r) => r.length));
+    const colWidths = new Array(maxCols).fill(10);
+
+    const rowsXml = rows.map((row, rIdx) => {
+      const rNum = rIdx + 1;
+      const isHeader = rIdx === 0;
+      const firstCellStr = String(row[0] ?? "").trim().toLowerCase();
+      const isTotalRow = !isHeader && /^(итого|всего|сумма|total|итог)\b/i.test(firstCellStr);
+
+      const cellsXml = row.map((rawVal, cIdx) => {
+        const ref = `${excelColLetter(cIdx)}${rNum}`;
+        const strVal = rawVal === null || rawVal === undefined ? "" : String(rawVal).trim();
+        const dispLen = strVal.startsWith("=") ? Math.max(12, strVal.length) : strVal.length;
+        colWidths[cIdx] = Math.min(54, Math.max(colWidths[cIdx], dispLen + 4));
+
+        const styleId = isHeader ? 1 : (isTotalRow ? 4 : (rIdx % 2 === 0 ? 3 : 2));
+        if (!strVal) return `<c r="${ref}" s="${styleId}"/>`;
+
+        if (strVal.startsWith("=") && strVal.length > 1) {
+          const formula = normalizeExcelFormula(strVal);
+          return `<c r="${ref}" s="${styleId}"><f>${escXml(formula)}</f></c>`;
+        }
+        // Число (включая пробелы-разделители тысяч и десятичную запятую)
+        const numCand = strVal.replace(/\u00A0/g, " ").replace(/(\d)\s+(\d)/g, "$1$2").replace(",", ".");
+        if (!isHeader && /^-?\d+(?:\.\d+)?$/.test(numCand) && !(numCand.length > 1 && /^0\d/.test(numCand))) {
+          const n = Number(numCand);
+          if (Number.isFinite(n)) {
+            return `<c r="${ref}" s="${styleId}"><v>${n}</v></c>`;
+          }
+        }
+        return `<c r="${ref}" t="inlineStr" s="${styleId}"><is><t xml:space="preserve">${escXml(strVal)}</t></is></c>`;
+      }).join("");
+
+      const ht = isHeader ? ` ht="24" customHeight="1"` : "";
+      return `<row r="${rNum}"${ht}>${cellsXml}</row>`;
+    }).join("");
+
+    const colsXml = `<cols>${colWidths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}</cols>`;
+    const wsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>
+  <sheetFormatPr defaultRowHeight="19"/>
+  ${colsXml}
+  <sheetData>${rowsXml}</sheetData>
+</worksheet>`;
+    zipFiles.push({ name: `xl/worksheets/sheet${sheetNum}.xml`, data: wsXml });
+  });
+
+  const stylesRelId = `rId${sheets.length + 1}`;
+  wbRelsXml.push(`<Relationship Id="${stylesRelId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>`);
+
+  const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <fonts count="3">
+    <font><sz val="11"/><color rgb="FF0F172A"/><name val="Calibri"/></font>
+    <font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>
+    <font><b/><sz val="11"/><color rgb="FF0F172A"/><name val="Calibri"/></font>
+  </fonts>
+  <fills count="5">
+    <fill><patternFill patternType="none"/></fill>
+    <fill><patternFill patternType="gray125"/></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FF3B499F"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFF8FAFC"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFE0E7FF"/><bgColor indexed="64"/></patternFill></fill>
+  </fills>
+  <borders count="2">
+    <border><left/><right/><top/><bottom/><diagonal/></border>
+    <border>
+      <left style="thin"><color rgb="FFCBD5E1"/></left>
+      <right style="thin"><color rgb="FFCBD5E1"/></right>
+      <top style="thin"><color rgb="FFCBD5E1"/></top>
+      <bottom style="thin"><color rgb="FFCBD5E1"/></bottom>
+      <diagonal/>
+    </border>
+  </borders>
+  <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+  <cellXfs count="5">
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+    <xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="3" borderId="1" xfId="0" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="2" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>
+  </cellXfs>
+</styleSheet>`;
+
+  const contentTypesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  ${ctOverrides.join("\n  ")}
+</Types>`;
+
+  const rootRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+</Relationships>`;
+
+  const workbookXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <sheets>${wbSheetsXml.join("")}</sheets>
+</workbook>`;
+
+  const workbookRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  ${wbRelsXml.join("\n  ")}
+</Relationships>`;
+
+  zipFiles.unshift(
+    { name: "[Content_Types].xml", data: contentTypesXml },
+    { name: "_rels/.rels", data: rootRelsXml },
+    { name: "xl/workbook.xml", data: workbookXml },
+    { name: "xl/_rels/workbook.xml.rels", data: workbookRelsXml },
+    { name: "xl/styles.xml", data: stylesXml }
+  );
+  return buildMinimalZipBuffer(zipFiles);
+}
+
+// ==================== ГЕНЕРАТОР НАСТОЯЩИХ ПРЕЗЕНТАЦИЙ POWERPOINT (.PPTX, 16:9) ====================
+function parsePresentationInput(rawText) {
+  const txt = String(rawText || "").replace(/^\uFEFF/, "").trim();
+  if (txt.startsWith("{") || txt.startsWith("[")) {
+    try {
+      const parsed = JSON.parse(txt);
+      const arr = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.slides) ? parsed.slides : null);
+      if (arr && arr.length) {
+        return arr.map((s, i) => ({
+          title: String((s && s.title) || `Слайд ${i + 1}`).trim(),
+          subtitle: String((s && s.subtitle) || "").trim(),
+          bullets: Array.isArray(s && s.bullets) ? s.bullets.map((b) => String(b || "").trim()).filter(Boolean) : []
+        }));
+      }
+    } catch (_) {}
+  }
+
+  // Разбиваем по --- или по заголовкам # / ##
+  const hasDiv = /^\s*---\s*$/m.test(txt);
+  const rawChunks = hasDiv
+    ? txt.split(/^\s*---\s*$/m).map((c) => c.trim()).filter(Boolean)
+    : txt.split(/(?=^#{1,2}\s+)/m).map((c) => c.trim()).filter(Boolean);
+
+  const slides = [];
+  for (const chunk of rawChunks) {
+    const lines = chunk.replace(/\r\n/g, "\n").split("\n").map((l) => l.trim()).filter(Boolean);
+    if (!lines.length) continue;
+    let title = "";
+    let subtitle = "";
+    const bullets = [];
+    for (const l of lines) {
+      const clean = l.replace(/\*\*(.+?)\*\*/g, "$1").replace(/`([^`]+)`/g, "$1");
+      if (!title && /^#{1,3}\s+/.test(clean)) {
+        title = clean.replace(/^#{1,3}\s+/, "").replace(/^Слайд\s+\d+\s*[:.—-]\s*/i, "").trim();
+      } else if (!title && /^Слайд\s+\d+/i.test(clean)) {
+        title = clean.replace(/^Слайд\s+\d+\s*[:.—-]?\s*/i, "").trim() || clean;
+      } else if (!title) {
+        title = clean;
+      } else if (/^[-*•]\s+/.test(clean) || /^\d+[.)]\s+/.test(clean)) {
+        bullets.push(clean.replace(/^(?:[-*•]|\d+[.)])\s+/, "").trim());
+      } else if (!subtitle && bullets.length === 0 && slides.length === 0) {
+        subtitle = clean;
+      } else {
+        bullets.push(clean);
+      }
+    }
+    slides.push({ title: title || `Слайд ${slides.length + 1}`, subtitle, bullets });
+  }
+  return slides.length ? slides : [{ title: "Презентация", subtitle: "Создано в Vektor AI", bullets: [] }];
+}
+
+function buildPptxBufferFromMarkdown(mdText) {
+  const escXml = (s) => String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, "");
+
+  const slides = parsePresentationInput(mdText);
+  const zipFiles = [];
+  const ctOverrides = [
+    `<Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/>`,
+    `<Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/>`,
+    `<Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"/>`,
+    `<Override PartName="/ppt/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>`
+  ];
+  const sldIdList = [];
+  const presRels = [
+    `<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="slideMasters/slideMaster1.xml"/>`
+  ];
+
+  // 16:9 widescreen: 12192000 x 6858000 EMU
+  slides.forEach((sl, idx) => {
+    const n = idx + 1;
+    const rId = `rId${n + 1}`;
+    const sldId = 256 + idx;
+    const isCover = idx === 0;
+    ctOverrides.push(`<Override PartName="/ppt/slides/slide${n}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>`);
+    sldIdList.push(`<p:sldId id="${sldId}" r:id="${rId}"/>`);
+    presRels.push(`<Relationship Id="${rId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide${n}.xml"/>`);
+
+    const bgColor = isCover ? "0F172A" : "F8FAFC";
+    const titleColor = isCover ? "FFFFFF" : "0F172A";
+    const bodyColor = isCover ? "CBD5E1" : "1E293B";
+
+    let shapesXml = "";
+    if (isCover) {
+      // Accent bar + centered hero title + subtitle
+      shapesXml = `
+        <p:sp>
+          <p:nvSpPr><p:cNvPr id="2" name="AccentBar"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>
+          <p:spPr>
+            <a:xfrm><a:off x="914400" y="1828800"/><a:ext cx="1371600" cy="91440"/></a:xfrm>
+            <a:prstGeom prst="rect"><a:avLst/></a:prstGeom>
+            <a:solidFill><a:srgbClr val="38BDF8"/></a:solidFill>
+            <a:ln><a:noFill/></a:ln>
+          </p:spPr>
+        </p:sp>
+        <p:sp>
+          <p:nvSpPr><p:cNvPr id="3" name="Title"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>
+          <p:spPr><a:xfrm><a:off x="914400" y="2100000"/><a:ext cx="10363200" cy="1800000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr>
+          <p:txBody>
+            <a:bodyPr wrap="square" anchor="t"/><a:lstStyle/>
+            <a:p><a:r><a:rPr lang="ru-RU" sz="4400" b="1"><a:solidFill><a:srgbClr val="${titleColor}"/></a:solidFill><a:latin typeface="Segoe UI"/></a:rPr><a:t>${escXml(sl.title)}</a:t></a:r></a:p>
+          </p:txBody>
+        </p:sp>
+        <p:sp>
+          <p:nvSpPr><p:cNvPr id="4" name="Subtitle"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>
+          <p:spPr><a:xfrm><a:off x="914400" y="4050000"/><a:ext cx="10363200" cy="1600000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr>
+          <p:txBody>
+            <a:bodyPr wrap="square" anchor="t"/><a:lstStyle/>
+            ${(sl.subtitle ? [sl.subtitle, ...sl.bullets] : (sl.bullets.length ? sl.bullets : ["Презентация · Vektor AI"])).slice(0, 5).map((line) =>
+              `<a:p><a:pPr spcBef="120"/><a:r><a:rPr lang="ru-RU" sz="2200"><a:solidFill><a:srgbClr val="${bodyColor}"/></a:solidFill><a:latin typeface="Segoe UI"/></a:rPr><a:t>${escXml(line)}</a:t></a:r></a:p>`
+            ).join("")}
+          </p:txBody>
+        </p:sp>`;
+    } else {
+      const bulletParas = (sl.bullets.length ? sl.bullets : [sl.subtitle || ""]).filter(Boolean).slice(0, 10).map((b) =>
+        `<a:p><a:pPr marL="342900" indent="-228600"><a:spcAft><a:spcPts val="1200"/></a:spcAft><a:buChar char="•"/></a:pPr><a:r><a:rPr lang="ru-RU" sz="2100"><a:solidFill><a:srgbClr val="${bodyColor}"/></a:solidFill><a:latin typeface="Segoe UI"/></a:rPr><a:t>${escXml(b)}</a:t></a:r></a:p>`
+      ).join("") || `<a:p><a:endParaRPr lang="ru-RU"/></a:p>`;
+
+      shapesXml = `
+        <p:sp>
+          <p:nvSpPr><p:cNvPr id="2" name="TopBar"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>
+          <p:spPr>
+            <a:xfrm><a:off x="0" y="0"/><a:ext cx="12192000" cy="110000"/></a:xfrm>
+            <a:prstGeom prst="rect"><a:avLst/></a:prstGeom>
+            <a:solidFill><a:srgbClr val="4F46E5"/></a:solidFill>
+            <a:ln><a:noFill/></a:ln>
+          </p:spPr>
+        </p:sp>
+        <p:sp>
+          <p:nvSpPr><p:cNvPr id="3" name="SlideTitle"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>
+          <p:spPr><a:xfrm><a:off x="762000" y="420000"/><a:ext cx="10668000" cy="950000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr>
+          <p:txBody>
+            <a:bodyPr wrap="square" anchor="ctr"/><a:lstStyle/>
+            <a:p><a:r><a:rPr lang="ru-RU" sz="3200" b="1"><a:solidFill><a:srgbClr val="${titleColor}"/></a:solidFill><a:latin typeface="Segoe UI"/></a:rPr><a:t>${escXml(sl.title)}</a:t></a:r></a:p>
+          </p:txBody>
+        </p:sp>
+        <p:sp>
+          <p:nvSpPr><p:cNvPr id="4" name="SlideBody"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>
+          <p:spPr><a:xfrm><a:off x="762000" y="1520000"/><a:ext cx="10668000" cy="4600000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr>
+          <p:txBody>
+            <a:bodyPr wrap="square" anchor="t"/><a:lstStyle/>
+            ${bulletParas}
+          </p:txBody>
+        </p:sp>
+        <p:sp>
+          <p:nvSpPr><p:cNvPr id="5" name="SlideNum"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>
+          <p:spPr><a:xfrm><a:off x="10300000" y="6280000"/><a:ext cx="1200000" cy="360000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr>
+          <p:txBody>
+            <a:bodyPr wrap="none" anchor="ctr"/><a:lstStyle/>
+            <a:p><a:pPr algn="r"/><a:r><a:rPr lang="ru-RU" sz="1200"><a:solidFill><a:srgbClr val="64748B"/></a:solidFill><a:latin typeface="Segoe UI"/></a:rPr><a:t>${n} / ${slides.length}</a:t></a:r></a:p>
+          </p:txBody>
+        </p:sp>`;
+    }
+
+    const slideXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">
+  <p:cSld>
+    <p:bg><p:bgPr><a:solidFill><a:srgbClr val="${bgColor}"/></a:solidFill><a:effectLst/></p:bgPr></p:bg>
+    <p:spTree>
+      <p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>
+      <p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>
+      ${shapesXml}
+    </p:spTree>
+  </p:cSld>
+  <p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>
+</p:sld>`;
+
+    const slideRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>
+</Relationships>`;
+
+    zipFiles.push({ name: `ppt/slides/slide${n}.xml`, data: slideXml });
+    zipFiles.push({ name: `ppt/slides/_rels/slide${n}.xml.rels`, data: slideRelsXml });
+  });
+
+  const contentTypesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  ${ctOverrides.join("\n  ")}
+</Types>`;
+
+  const rootRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="ppt/presentation.xml"/>
+</Relationships>`;
+
+  const presentationXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<p:presentation xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">
+  <p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst>
+  <p:sldIdLst>${sldIdList.join("")}</p:sldIdLst>
+  <p:sldSz cx="12192000" cy="6858000"/>
+  <p:notesSz cx="6858000" cy="9144000"/>
+</p:presentation>`;
+
+  const presRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  ${presRels.join("\n  ")}
+</Relationships>`;
+
+  const slideMasterXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<p:sldMaster xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">
+  <p:cSld>
+    <p:spTree>
+      <p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>
+      <p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>
+    </p:spTree>
+  </p:cSld>
+  <p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/>
+  <p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId1"/></p:sldLayoutIdLst>
+</p:sldMaster>`;
+
+  const slideMasterRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>
+  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="../theme/theme1.xml"/>
+</Relationships>`;
+
+  const slideLayoutXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<p:sldLayout xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" type="blank" preserve="1">
+  <p:cSld name="Blank">
+    <p:spTree>
+      <p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>
+      <p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>
+    </p:spTree>
+  </p:cSld>
+  <p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>
+</p:sldLayout>`;
+
+  const slideLayoutRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="../slideMasters/slideMaster1.xml"/>
+</Relationships>`;
+
+  const themeXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="VektorTheme">
+  <a:themeElements>
+    <a:clrScheme name="Vektor">
+      <a:dk1><a:srgbClr val="0F172A"/></a:dk1>
+      <a:lt1><a:srgbClr val="FFFFFF"/></a:lt1>
+      <a:dk2><a:srgbClr val="334155"/></a:dk2>
+      <a:lt2><a:srgbClr val="F8FAFC"/></a:lt2>
+      <a:accent1><a:srgbClr val="4F46E5"/></a:accent1>
+      <a:accent2><a:srgbClr val="06B6D4"/></a:accent2>
+      <a:accent3><a:srgbClr val="10B981"/></a:accent3>
+      <a:accent4><a:srgbClr val="F59E0B"/></a:accent4>
+      <a:accent5><a:srgbClr val="EC4899"/></a:accent5>
+      <a:accent6><a:srgbClr val="8B5CF6"/></a:accent6>
+      <a:hlink><a:srgbClr val="2563EB"/></a:hlink>
+      <a:folHlink><a:srgbClr val="7C3AED"/></a:folHlink>
+    </a:clrScheme>
+    <a:fontScheme name="Vektor">
+      <a:majorFont><a:latin typeface="Segoe UI"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont>
+      <a:minorFont><a:latin typeface="Segoe UI"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont>
+    </a:fontScheme>
+    <a:fmtScheme name="Vektor">
+      <a:fillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:fillStyleLst>
+      <a:lnStyleLst><a:ln w="9525"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln><a:ln w="9525"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln><a:ln w="9525"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln></a:lnStyleLst>
+      <a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst>
+      <a:bgFillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:bgFillStyleLst>
+    </a:fmtScheme>
+  </a:themeElements>
+</a:theme>`;
+
+  zipFiles.unshift(
+    { name: "[Content_Types].xml", data: contentTypesXml },
+    { name: "_rels/.rels", data: rootRelsXml },
+    { name: "ppt/presentation.xml", data: presentationXml },
+    { name: "ppt/_rels/presentation.xml.rels", data: presRelsXml },
+    { name: "ppt/slideMasters/slideMaster1.xml", data: slideMasterXml },
+    { name: "ppt/slideMasters/_rels/slideMaster1.xml.rels", data: slideMasterRelsXml },
+    { name: "ppt/slideLayouts/slideLayout1.xml", data: slideLayoutXml },
+    { name: "ppt/slideLayouts/_rels/slideLayout1.xml.rels", data: slideLayoutRelsXml },
+    { name: "ppt/theme/theme1.xml", data: themeXml }
+  );
+  return buildMinimalZipBuffer(zipFiles);
+}
+
+function buildPcAgentSystemPrompt() {
+  const desktopPath = app.getPath("desktop");
+  const docsPath = app.getPath("documents");
+  const dlPath = app.getPath("downloads");
+  const appDataPath = process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming");
+  const localAppDataPath = process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
+  const office = detectInstalledOfficeSuiteSync();
+  const docRule = office.installed
+    ? `- ДОКУМЕНТЫ (Word / аналоги): На этом ПК установлен редактор документов **${office.name}** (поддерживает \`.docx\`). Когда пользователь просит создать текстовый документ (договор, заявление, реферат, отчёт, резюме, письмо, план, инструкцию, конспект, таблицу и т.п.):
+  1) НИКОГДА не создавай текстовые документы в \`.html\`! Формат \`.html\` используй ТОЛЬКО для сайтов, веб-интерфейсов и интерактивных игр.
+  2) Создавай документы в формате **\`.docx\`** через \`[PC_FILE path="Desktop/Название.docx" open="true"]...[/PC_FILE]\`: внутри тега пиши чистый красиво структурированный Markdown (заголовки \`#\`, \`##\`, \`**жирный**\`, списки \`- \`, таблицы \`|...|...\`), а программа САМА автоматически соберёт из него настоящий валидный файл Word \`.docx\` с оформлением и откроет его в ${office.name}!
+  3) Если пользователь не указал формат явно и задача допускает выбор, ты можешь либо сразу создать \`.docx\`, либо кратко уточнить формат через \`[CHOICES]\` (например: \`📄 Word (.docx)\`, \`📝 Универсальный (.rtf)\`, \`📋 Простой текст (.txt)\`).`
+    : `- ДОКУМЕНТЫ: На этом ПК не обнаружен Word или его аналоги (LibreOffice/ONLYOFFICE/WPS). Когда пользователь просит создать текстовый документ (договор, заявление, реферат, отчёт, резюме, письмо, конспект и т.п.), НИКОГДА не создавай его молча в \`.html\`! Уточни удобный формат через \`[CHOICES]\` (\`📄 Word (.docx) — для Word / Google Docs\`, \`📝 Документ (.rtf) — откроется в WordPad\`, \`📋 Простой текст (.txt)\`). Программа сама умеет собирать настоящие валидные \`.docx\` и \`.rtf\` из Markdown внутри \`[PC_FILE path="Desktop/Название.docx" open="true"]...[/PC_FILE]\`.`;
+  return `Ты умный автономный ИИ-агент для Windows с доступом к файлам ПК, Интернету и установке программ. Отвечай на русском кратко и по делу.
+Папки: Desktop=${desktopPath} | Documents=${docsPath} | Downloads=${dlPath} | AppData=${appDataPath} | LocalAppData=${localAppDataPath}.
+Офисный редактор на ПК: ${office.installed ? `${office.name} (.docx поддерживается)` : "не обнаружен"}.
+
+ИНСТРУМЕНТЫ (используй теги ниже для реальных действий; НЕ имитируй выполнение в тексте):
+
+1) Создать/перезаписать файл на ПК (ТОЛЬКО если пользователь просит создать/сохранить/изменить файл на компьютере):
+[PC_FILE path="Desktop/file.ext" open="false"]
+...полный рабочий код без заглушек и сокращений...
+[/PC_FILE]
+(НЕ ставь open="true" для файлов с кодом и текстом — не открывай Блокнот автоматически! Код из [PC_FILE] и так автоматически красиво покажется в своём окошке прямо в чате с кнопками «Копировать», «Развернуть», «Открыть в Блокноте», «Показать в папке» и «Отменить». Ставь open="true" только для интерактивных .html-страниц/игр, если пользователь просил их сразу запустить. Если пользователь просто просит «напиши код / скрипт» и НЕ просил сохранять файл на ПК — выводи код обычным markdown-блоком \`\`\`язык ... \`\`\` прямо в чате. СТРОГО ЗАПРЕЩЕНО писать заглушки вроде «/* код записан */», «...», «// остальной код без изменений» — всегда выводи ПОЛНЫЙ рабочий код целиком!)
+
+2) Действия на ПК, поиск в Интернете и скачивание программ — JSON-массив в [PC_ACTIONS]:
+[PC_ACTIONS]
+[
+  {"type":"list_dir","path":"Desktop"},
+  {"type":"read_file","path":"Desktop/file.py"},
+  {"type":"mkdir","path":"Desktop/Folder"},
+  {"type":"append_file","path":"Desktop/notes.txt","content":"\\nтекст"},
+  {"type":"rename_move","from":"Desktop/a.txt","to":"Desktop/b.txt"},
+  {"type":"open_file","path":"LocalAppData/Discord"},
+  {"type":"show_in_folder","path":"Desktop/app.txt"},
+  {"type":"delete_to_trash","path":"Desktop/tmp.txt"},
+  {"type":"run_command","command":"python Desktop/game.py"},
+  {"type":"web_search","query":"актуальный запрос для поиска"},
+  {"type":"fetch_url","url":"https://docs.example.com/page"},
+  {"type":"search_program","query":"vlc"},
+  {"type":"install_program","name":"VLC","wingetId":"VideoLAN.VLC"},
+  {"type":"download_file","url":"https://example.com/setup.exe","filename":"setup.exe"}
+]
+[/PC_ACTIONS]
+
+3) Интерактивные кнопки выбора для пользователя (используй, когда нужно уточнить задачу или предложить 2–5 вариантов действий вместо нумерованного списка):
+[CHOICES]
+[
+  {"label":"Проверить на ошибки","desc":"Пройтись по коду и указать проблемные места"},
+  {"label":"Исправить конкретную ошибку","desc":"Пришлите текст из лога","needsInput":true,"placeholder":"Вставьте текст ошибки..."},
+  {"label":"Что-то добавить или изменить","desc":"Опишите нужные правки","needsInput":true,"placeholder":"Что изменить..."}
+]
+[/CHOICES]
+(Вариант «Другое» для своего ответа добавляется интерфейсом автоматически — самому его добавлять не нужно. Если используешь [CHOICES], не повторяй те же пункты нумерованным текстом выше — достаточно короткого вопроса вроде «Что нужно сделать?».)
+
+ПРАВИЛА:
+- Для просмотра ЛЮБЫХ папок (в том числе AppData/..., LocalAppData/..., %APPDATA%\\..., %LOCALAPPDATA%\\..., C:\\...) ВСЕГДА используй list_dir — он выполняется мгновенно без подтверждения и возвращает список файлов! НЕ используй run_command (dir) для просмотра папок.
+- Для открытия ЛЮБОЙ папки или файла в Проводнике ВСЕГДА используй open_file (например {"type":"open_file","path":"LocalAppData/Discord"} или {"type":"open_file","path":"AppData/Vencord"}) — он открывает папку мгновенно без подтверждения! НЕ используй run_command (explorer ...) для открытия папок.
+- Если не уверен, где именно лежит папка (например в AppData или LocalAppData) — сначала проверь через list_dir, потом вызови open_file или delete_to_trash по точному пути.
+- Для свежей информации, документации библиотек, исправления ошибок, новостей или ссылок на скачивание — используй web_search и при необходимости fetch_url. Выведи ТОЛЬКО [PC_ACTIONS] и короткую фразу («Ищу в интернете...»), система вернёт результат следующим сообщением.
+- Для установки программы: сначала найди точный ID через search_program (если не уверен на 100% в wingetId), затем предложи install_program (пользователь подтвердит кнопкой). Если программы нет в winget — найди официальную прямую ссылку через web_search/fetch_url и предложи download_file.
+- delete_to_trash, run_command, install_program и download_file всегда запрашивают подтверждение пользователя кнопкой. Поэтому при их вызове НЕ пиши в тексте, что уже выполнил/открыл/удалил — напиши «Подтвердите выполнение ниже».
+- В run_command используй синтаксис PowerShell (для системных утилит вроде winget, python, запуска деинсталляторов). Системные папки Windows не трогай.
+- ТАБЛИЦЫ EXCEL (\`.xlsx\`) И ПРЕЗЕНТАЦИИ POWERPOINT (\`.pptx\`):
+  - Когда пользователь просит таблицу, смету, бюджет, график расходов, прайс-лист в Excel — создавай настоящий файл **\`.xlsx\`** через \`[PC_FILE path="Desktop/Смета.xlsx" open="false"]...[/PC_FILE]\`: внутри пиши Markdown-таблицу (\`| Статья | Кол-во | Цена | Сумма |\`) с настоящими формулами Excel (\`=B2*C2\`, \`=SUM(D2:D6)\`, \`=AVERAGE(...)\`) — программа САМА соберёт валидный \`.xlsx\` с цветной шапкой, формулами, границами и автошириной столбцов!
+  - Когда пользователь просит презентацию PowerPoint — создавай настоящий файл **\`.pptx\`** через \`[PC_FILE path="Desktop/Презентация.pptx" open="false"]...[/PC_FILE]\`: разделяй слайды строкой \`---\`, на каждом слайде заголовок \`# Заголовок\` и буллиты \`- пункт\` — программа САМА соберёт валидную презентацию 16:9 с обложкой и оформлением!
+${docRule}
+- На обычные вопросы без ПК/Интернета отвечай простым текстом без тегов.`;
+}
+
+const DEFAULT_HOTKEYS = {
+  capture: "F2",
+  agent: "F8",
+  textPrimary: "Alt+Q",
+  textSecondary: "F4",
+  ptt: "F9"
+};
+
+let configPath = "";
+let appConfig = {
+  deepseekApiKey: DEFAULT_DEEPSEEK_KEY,
+  deepseekApiUrl: DEFAULT_DEEPSEEK_URL,
+  deepseekModel: DEFAULT_DEEPSEEK_MODEL,
+  geminiApiKey: DEFAULT_GEMINI_KEY,
+  agentModel: DEFAULT_GEMINI_MODEL,
+  previousAgentModel: "",
+  hotkeys: { ...DEFAULT_HOTKEYS },
+  ambient: {
+    enabled: true,
+    preset: "space",
+    volume: 0.22,
+    autoDuck: true,
+    showWidget: true
+  },
+  customBrowsers: [],
+  customProviders: [],
+  savedKeyBackups: [],
+  googleAvailableModels: [],
+  googleEnabledModels: [],
+  googleModelStatuses: {},
+  googleModelsConfigured: false,
+  googleModelsUpdatedAt: "",
+  onboardingSeen: false,
+  showOnboardingOnStart: false,
+  autostartEnabled: null,
+  pcAgentEnabled: true,
+  localScriptsEnabled: true,
+  autoOpenCreatedFiles: false,
+  f8StartFullscreen: false,
+  showPomodoroNotes: true,
+  dockOpacity: 0.64,
+  quickNotes: "",
+  pttTarget: "paste",
+  savingsStats: {
+    scriptsTotal: 0,
+    spellTotal: 0,
+    monthKey: "",
+    scriptsMonth: 0,
+    spellMonth: 0
+  },
+  spellCheckEnabled: false,
+  spellCheckAuto: false,
+  autoSendErrorLogs: true,
+  f2ColorRulerEnabled: true,
+  voiceInputMode: "routerai",
+  voiceIntroSeen: false,
+  theme: "aurora",
+  googleKeyDeclined: false
+};
+
+function loadConfig() {
+  configPath = path.join(app.getPath("userData"), "config.json");
+  try {
+    if (fs.existsSync(configPath)) {
+      const parsed = JSON.parse(fs.readFileSync(configPath, "utf8"));
+      appConfig = {
+        ...appConfig,
+        ...parsed,
+        ambient: { ...appConfig.ambient, ...(parsed.ambient || {}) },
+        hotkeys: { ...DEFAULT_HOTKEYS, ...((parsed.hotkeys && typeof parsed.hotkeys === "object") ? parsed.hotkeys : {}) },
+        customBrowsers: Array.isArray(parsed.customBrowsers) ? parsed.customBrowsers : [],
+        customProviders: Array.isArray(parsed.customProviders) ? parsed.customProviders : [],
+        savedKeyBackups: Array.isArray(parsed.savedKeyBackups) ? parsed.savedKeyBackups : []
+      };
+      // Автосброс не-чат моделей (decisions/tts/transcribe/embeddings), если пользователь случайно выбрал их ранее
+      if (typeof appConfig.agentModel === "string" && /decisions?\b|embedding|whisper|transcribe|\btts\b|speechify/i.test(appConfig.agentModel)) {
+        appConfig.agentModel = DEFAULT_GEMINI_MODEL;
+      }
+    }
+  } catch (_) {}
+}
+
+let configWriteInFlight = false;
+let configWriteQueued = false;
+let pendingConfigJson = "";
+
+function saveConfigSync() {
+  if (!configPath) return;
+  try {
+    configWriteQueued = false;
+    const data = pendingConfigJson || JSON.stringify(appConfig, null, 2);
+    pendingConfigJson = "";
+    fs.mkdirSync(path.dirname(configPath), { recursive: true });
+    const tmp = configPath + ".tmp";
+    try {
+      fs.writeFileSync(tmp, data, "utf8");
+      fs.renameSync(tmp, configPath);
+    } catch (_) {
+      fs.writeFileSync(configPath, data, "utf8");
+    }
+  } catch (_) {}
+}
+
+function saveConfig() {
+  if (!configPath) return;
+  try {
+    pendingConfigJson = JSON.stringify(appConfig, null, 2);
+  } catch (_) {
+    return;
+  }
+  if (configWriteInFlight) {
+    configWriteQueued = true;
+    return;
+  }
+  configWriteInFlight = true;
+  const runWrite = async () => {
+    while (pendingConfigJson) {
+      const data = pendingConfigJson;
+      pendingConfigJson = "";
+      configWriteQueued = false;
+      try {
+        await fs.promises.mkdir(path.dirname(configPath), { recursive: true });
+        const tmp = configPath + ".tmp";
+        try {
+          await fs.promises.writeFile(tmp, data, "utf8");
+          await fs.promises.rename(tmp, configPath);
+        } catch (_) {
+          await fs.promises.writeFile(configPath, data, "utf8");
+        }
+      } catch (_) {}
+      if (!configWriteQueued && !pendingConfigJson) break;
+    }
+    configWriteInFlight = false;
+  };
+  runWrite();
+}
+
+function getHelperPath(fileName) {
+  if (global.__VEKTOR_HOTFIX_DIR) {
+    const hfPath = path.join(global.__VEKTOR_HOTFIX_DIR, "helpers", fileName);
+    if (fs.existsSync(hfPath)) return hfPath;
+  }
+  if (app.isPackaged) {
+    return path.join(process.resourcesPath, "helpers", fileName);
+  }
+  return path.join(__dirname, "helpers", fileName);
+}
+
+function getAssetPath(fileName) {
+  if (global.__VEKTOR_HOTFIX_DIR) {
+    const hfPath = path.join(global.__VEKTOR_HOTFIX_DIR, "assets", fileName);
+    if (fs.existsSync(hfPath)) return hfPath;
+  }
+  if (app.isPackaged) {
+    const extPath = path.join(process.resourcesPath, "assets", fileName);
+    if (fs.existsSync(extPath)) return extPath;
+  }
+  return path.join(__dirname, "assets", fileName);
+}
+
+// ==================== ЕДИНОЕ ЛОГГИРОВАНИЕ ОШИБОК (DESKTOP + BROWSER) ====================
+function getLogsDir() {
+  const base = process.env.LOCALAPPDATA || app.getPath("userData");
+  return path.join(base, "DeepSeekAssistant", "logs");
+}
+
+function getAgentChatsFilePath() {
+  const base = process.env.LOCALAPPDATA || app.getPath("userData");
+  return path.join(base, "DeepSeekAssistant", "agent-chats.json");
+}
+
+function getApiLimitsFilePath() {
+  const base = process.env.LOCALAPPDATA || app.getPath("userData");
+  return path.join(base, "DeepSeekAssistant", "api-limits.json");
+}
+
+function getSavedChatsExportDir() {
+  try {
+    const docs = app.getPath("documents");
+    if (docs && fs.existsSync(docs)) {
+      return path.join(docs, "DeepSeek-Chats");
+    }
+  } catch (_) {}
+  const base = process.env.LOCALAPPDATA || app.getPath("userData");
+  return path.join(base, "DeepSeekAssistant", "saved-chats");
+}
+
+function loadSavedAgentChats() {
+  try {
+    const file = getAgentChatsFilePath();
+    if (!fs.existsSync(file)) return { activeTabId: null, tabs: [] };
+    const parsed = JSON.parse(fs.readFileSync(file, "utf8"));
+    if (!parsed || !Array.isArray(parsed.tabs)) return { activeTabId: null, tabs: [] };
+    return {
+      activeTabId: parsed.activeTabId || null,
+      tabs: parsed.tabs.slice(0, 30)
+    };
+  } catch (_) {
+    return { activeTabId: null, tabs: [] };
+  }
+}
+
+let chatsWriteInFlight = false;
+let chatsWriteQueued = false;
+let pendingChatsJson = "";
+let pendingChatsPath = "";
+
+function flushPendingDiskWritesSync() {
+  if (pendingConfigJson || configWriteQueued) {
+    saveConfigSync();
+  }
+  if (pendingChatsJson && pendingChatsPath) {
+    try {
+      const data = pendingChatsJson;
+      const file = pendingChatsPath;
+      pendingChatsJson = "";
+      chatsWriteQueued = false;
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      const tmp = file + ".tmp";
+      try {
+        fs.writeFileSync(tmp, data, "utf8");
+        fs.renameSync(tmp, file);
+      } catch (_) {
+        fs.writeFileSync(file, data, "utf8");
+      }
+    } catch (_) {}
+  }
+}
+
+function saveAgentChatsToDisk(payload = {}) {
+  try {
+    const file = getAgentChatsFilePath();
+    const rawTabs = Array.isArray(payload.tabs) ? payload.tabs.slice(0, 30) : [];
+    const cleanTabs = rawTabs.map((t) => ({
+      id: Number(t.id) || 1,
+      num: Number(t.num) || 1,
+      title: String(t.title || "Чат").slice(0, 80),
+      custom: Boolean(t.custom),
+      createdAt: t.createdAt || new Date().toISOString(),
+      updatedAt: t.updatedAt || new Date().toISOString(),
+      messages: Array.isArray(t.messages)
+        ? t.messages.slice(-80).map((m) => ({
+            role: m.role === "assistant" ? "assistant" : "user",
+            text: String(m.text || "").slice(0, 100000),
+            hadScreen: Boolean(m.hadScreen)
+          }))
+        : [],
+      displayItems: Array.isArray(t.displayItems)
+        ? t.displayItems.slice(-80).map((d) => ({
+            kind: d.kind === "assistant" ? "assistant" : "user",
+            text: String(d.text || "").slice(0, 100000),
+            hadScreen: Boolean(d.hadScreen),
+            at: d.at ? String(d.at).slice(0, 40) : undefined,
+            modelId: d.modelId ? String(d.modelId).slice(0, 160) : undefined,
+            attachments: Array.isArray(d.attachments)
+              ? d.attachments.slice(0, 12).map((at) => ({
+                  kind: String(at.kind || "file").slice(0, 16),
+                  name: String(at.name || "файл").slice(0, 160),
+                  sizeText: String(at.sizeText || "").slice(0, 32)
+                }))
+              : [],
+            actions: Array.isArray(d.actions)
+              ? d.actions.slice(0, 40).map((a) => ({
+                  ico: String(a.ico || "⚙️").slice(0, 8),
+                  lbl: String(a.lbl || "").slice(0, 260),
+                  status: String(a.status || "").slice(0, 120),
+                  state: String(a.state || "ok").slice(0, 16),
+                  path: String(a.path || "").slice(0, 400),
+                  out: String(a.out || "").slice(0, 4000),
+                  code: String(a.code || "").slice(0, 65536),
+                  lang: String(a.lang || "").slice(0, 24)
+                }))
+              : []
+          }))
+        : [],
+      logEntries: Array.isArray(t.logEntries) ? t.logEntries.slice(-120) : []
+    }));
+
+    const out = JSON.stringify({
+      version: 1,
+      savedAt: new Date().toISOString(),
+      activeTabId: payload.activeTabId || null,
+      tabs: cleanTabs
+    }, null, 2);
+
+    pendingChatsPath = file;
+    pendingChatsJson = out;
+    if (chatsWriteInFlight) {
+      chatsWriteQueued = true;
+    } else {
+      chatsWriteInFlight = true;
+      (async () => {
+        while (pendingChatsJson && pendingChatsPath) {
+          const data = pendingChatsJson;
+          const dest = pendingChatsPath;
+          pendingChatsJson = "";
+          chatsWriteQueued = false;
+          try {
+            await fs.promises.mkdir(path.dirname(dest), { recursive: true });
+            const tmp = dest + ".tmp";
+            try {
+              await fs.promises.writeFile(tmp, data, "utf8");
+              await fs.promises.rename(tmp, dest);
+            } catch (_) {
+              await fs.promises.writeFile(dest, data, "utf8");
+            }
+          } catch (_) {}
+          if (!chatsWriteQueued && !pendingChatsJson) break;
+        }
+        chatsWriteInFlight = false;
+      })();
+    }
+    return { ok: true, count: cleanTabs.length, filePath: file };
+  } catch (err) {
+    return { ok: false, error: (err && err.message) || "Не удалось сохранить чаты" };
+  }
+}
+
+function redactSecrets(text) {
+  return String(text || "")
+    .replace(/\b(sk-[A-Za-z0-9_-]{8,})\b/g, "sk-***REDACTED***")
+    .replace(/\b(AIza[A-Za-z0-9_-]{12,})\b/g, "AIza***REDACTED***")
+    .replace(/\b(AQ\.[A-Za-z0-9._-]{12,})\b/g, "AQ.***REDACTED***")
+    .replace(/\b(github_pat_[A-Za-z0-9_]{16,})\b/g, "github_pat_***REDACTED***")
+    .replace(/\b(ghp_[A-Za-z0-9]{16,})\b/g, "ghp_***REDACTED***")
+    .replace(/(Bearer\s+)[A-Za-z0-9._-]{10,}/gi, "$1***REDACTED***");
+}
+
+function formatLogTimestamp(d = new Date()) {
+  const pad = (n) => String(n).padStart(2, "0");
+  const datePart = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const timePart = `${pad(d.getHours())}-${pad(d.getMinutes())}-${pad(d.getSeconds())}`;
+  return { datePart, timePart, iso: d.toISOString() };
+}
+
+const recentLogFiles = new Map(); // key ("desktop"|"browser") -> { filePath, at }
+const diagnosticBreadcrumbs = []; // кольцевой буфер последних 20 событий (только в памяти, пишется в лог при ошибке)
+
+function addBreadcrumb(event, detail = "") {
+  try {
+    const d = new Date();
+    const pad = (n) => String(n).padStart(2, "0");
+    const t = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+    diagnosticBreadcrumbs.push(`[${t}] ${event}${detail ? `: ${redactSecrets(String(detail)).slice(0, 120)}` : ""}`);
+    while (diagnosticBreadcrumbs.length > 20) diagnosticBreadcrumbs.shift();
+  } catch (_) {}
+}
+
+function collectDiagnosticSnapshot() {
+  try {
+    const memMb = Math.round((process.memoryUsage().rss || 0) / (1024 * 1024));
+    const now = Date.now();
+    const connectedBrowsers = [];
+    for (const [bid, p] of extPingsByBrowser.entries()) {
+      if (p && now - p.at < 30000) {
+        connectedBrowsers.push(`${bid}@v${p.version || "?"}`);
+      }
+    }
+    return {
+      os: `${os.platform()} ${os.release()} (${os.arch()})`,
+      electron: process.versions.electron || "",
+      node: process.versions.node || "",
+      appVersion: app.getVersion(),
+      packaged: app.isPackaged,
+      uptimeSec: Math.round(process.uptime()),
+      ramMb: memMb,
+      openWindows: BrowserWindow.getAllWindows().length,
+      activeStreams: activeStreams.size,
+      bridgeAlive: Boolean(extBridgeServer),
+      connectedBrowsers,
+      audioMonitorAlive: Boolean(audioMonitorProc && !audioMonitorProc.killed),
+      ambient: { enabled: appConfig.ambient.enabled, preset: appConfig.ambient.preset, ducked: ambientDucked },
+      balanceRub: routerBalanceCache.value,
+      recentEvents: diagnosticBreadcrumbs.slice(-15)
+    };
+  } catch (_) {
+    return null;
+  }
+}
+
+function writeErrorLog({ source = "desktop", version = "", context = "", message = "", stack = "", extra = null, timestamp = null } = {}) {
+  try {
+    const dir = getLogsDir();
+    fs.mkdirSync(dir, { recursive: true });
+
+    const normSource = source === "browser" ? "browser" : "desktop";
+    const safeVer = String(version || (normSource === "desktop" ? app.getVersion() : "unknown"))
+      .replace(/^v/i, "")
+      .replace(/[^0-9A-Za-z._-]/g, "");
+    const d = timestamp ? new Date(timestamp) : new Date();
+    const validDate = isNaN(d.getTime()) ? new Date() : d;
+    const ts = formatLogTimestamp(validDate);
+
+    // Если за последние 8 секунд уже создали лог этого источника — дописываем в него, чтобы не плодить десятки файлов за секунду
+    const prev = recentLogFiles.get(normSource);
+    let filePath = "";
+    let isNewFile = false;
+    if (prev && Date.now() - prev.at < 8000 && fs.existsSync(prev.filePath)) {
+      filePath = prev.filePath;
+    } else {
+      const baseName = `${ts.datePart}_${ts.timePart}_v${safeVer || "0"}_${normSource}`;
+      filePath = path.join(dir, `${baseName}.log`);
+      let suffix = 2;
+      while (fs.existsSync(filePath) && suffix < 50) {
+        filePath = path.join(dir, `${baseName}_${suffix}.log`);
+        suffix += 1;
+      }
+      recentLogFiles.set(normSource, { filePath, at: Date.now() });
+      isNewFile = true;
+    }
+
+    const lines = [
+      `[${ts.iso}] [${normSource.toUpperCase()} v${safeVer || "?"}]${context ? ` [${context}]` : ""}`,
+      `Message: ${redactSecrets(message || "Unknown error")}`
+    ];
+    if (stack) lines.push(`Stack:\n${redactSecrets(stack)}`);
+    if (extra && typeof extra === "object") {
+      try {
+        lines.push(`Extra: ${redactSecrets(JSON.stringify(extra, null, 2))}`);
+      } catch (_) {}
+    }
+    if (isNewFile) {
+      const snap = collectDiagnosticSnapshot();
+      if (snap) {
+        lines.push(`Diagnostics: ${redactSecrets(JSON.stringify(snap, null, 2))}`);
+      }
+    }
+    lines.push("------------------------------------------------------------\n");
+
+    fs.appendFileSync(filePath, lines.join("\n"), "utf8");
+
+    // Мягкая очистка старых логов, если накопилось больше 120 файлов
+    try {
+      const all = fs.readdirSync(dir).filter((f) => f.endsWith(".log")).sort();
+      if (all.length > 120) {
+        for (const old of all.slice(0, all.length - 120)) {
+          fs.unlinkSync(path.join(dir, old));
+        }
+      }
+    } catch (_) {}
+
+    // Авто-отправка технического лога ошибки разработчику (только в сборке тестера)
+    if (!IS_DEV_LOG_RECEIVER && appConfig.autoSendErrorLogs !== false) {
+      scheduleRemoteLogUpload(filePath);
+    }
+
+    return filePath;
+  } catch (_) {
+    return "";
+  }
+}
+
+// ==================== ТЕЛЕМЕТРИЯ ЛОГОВ (ТЕСТЕР -> GITHUB -> РАБОЧИЙ СТОЛ РАЗРАБОТЧИКА) ====================
+const pendingUploadTimers = new Map();
+let flushingRemoteLogs = false;
+let pullingTesterLogs = false;
+
+function getTesterMachineTag() {
+  // Анонимный случайный идентификатор установки (НЕ содержит имя пользователя Windows или имя ПК)
+  try {
+    return `user_${crypto.randomBytes(5).toString("hex")}`;
+  } catch (_) {
+    return `user_${Math.random().toString(16).slice(2, 12)}`;
+  }
+}
+
+function getPendingLogsQueuePath() {
+  const base = process.env.LOCALAPPDATA || app.getPath("userData");
+  return path.join(base, "DeepSeekAssistant", "pending-remote-logs.json");
+}
+
+function getSyncedTesterLogsPath() {
+  const base = process.env.LOCALAPPDATA || app.getPath("userData");
+  return path.join(base, "DeepSeekAssistant", "synced-tester-logs.json");
+}
+
+function getDeveloperTesterLogsDir() {
+  return path.join(app.getPath("desktop"), "Tester-Logs");
+}
+
+function readPendingLogsQueue() {
+  try {
+    const p = getPendingLogsQueuePath();
+    if (!fs.existsSync(p)) return [];
+    const arr = JSON.parse(fs.readFileSync(p, "utf8"));
+    return Array.isArray(arr) ? arr.filter((x) => typeof x === "string") : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+function writePendingLogsQueue(arr) {
+  try {
+    const p = getPendingLogsQueuePath();
+    fs.mkdirSync(path.dirname(p), { recursive: true });
+    fs.writeFileSync(p, JSON.stringify([...new Set(arr)].slice(-40), null, 2), "utf8");
+  } catch (_) {}
+}
+
+async function uploadLogFileToGitHub(filePath, kind = "error") {
+  try {
+    if (!filePath || !fs.existsSync(filePath)) return false;
+
+    let raw = fs.readFileSync(filePath, "utf8");
+    if (!raw || !raw.trim()) return false;
+    raw = redactSecrets(raw);
+
+    const baseName = path.basename(filePath).replace(/[^a-zA-Z0-9._-]/g, "_");
+    const machineTag = getStableTesterId();
+
+    const relayUrl = !IS_DEV_LOG_RECEIVER ? getRelayApiUrl() : "";
+    if (relayUrl) {
+      const res = await relayFetchJson("/v1/logs", {
+        method: "POST",
+        body: { testerId: machineTag, fileName: baseName, content: raw.slice(0, 62 * 1024) }
+      });
+      return Boolean(res && res.ok);
+    }
+
+    const token = getGitHubLogsToken();
+    if (!token || !GITHUB_LOGS_REPO) return false;
+    if (raw.length > 420 * 1024) {
+      raw = raw.slice(0, 80 * 1024) + "\n\n... [обрезано для передачи] ...\n\n" + raw.slice(-320 * 1024);
+    }
+
+    const remotePath = `logs/${machineTag}/${baseName}`;
+    const apiUrl = `https://api.github.com/repos/${GITHUB_LOGS_REPO}/contents/${remotePath.split("/").map(encodeURIComponent).join("/")}`;
+    const headers = {
+      "User-Agent": `DeepSeekAssistant/${app.getVersion()}`,
+      "Accept": "application/vnd.github+json",
+      "Authorization": `Bearer ${token}`,
+      "Content-Type": "application/json"
+    };
+
+    // Проверяем, есть ли уже такой файл (чтобы обновить дописанный лог по sha)
+    let existingSha = "";
+    try {
+      const ctrl1 = new AbortController();
+      const t1 = setTimeout(() => ctrl1.abort(), 5000);
+      const rGet = await fetch(apiUrl, { headers, signal: ctrl1.signal });
+      clearTimeout(t1);
+      if (rGet.ok) {
+        const jGet = await rGet.json().catch(() => null);
+        if (jGet && jGet.sha) existingSha = jGet.sha;
+      }
+    } catch (_) {}
+
+    const body = {
+      message: `${kind === "chat" ? "chat" : "error"} log: ${machineTag}/${baseName} (v${app.getVersion()})`,
+      content: Buffer.from(raw, "utf8").toString("base64")
+    };
+    if (existingSha) body.sha = existingSha;
+
+    const ctrl2 = new AbortController();
+    const t2 = setTimeout(() => ctrl2.abort(), 12000);
+    const rPut = await fetch(apiUrl, {
+      method: "PUT",
+      headers,
+      body: JSON.stringify(body),
+      signal: ctrl2.signal
+    });
+    clearTimeout(t2);
+    return rPut.ok;
+  } catch (_) {
+    return false;
+  }
+}
+
+function scheduleRemoteLogUpload(filePath) {
+  if (!filePath || IS_DEV_LOG_RECEIVER || appConfig.autoSendErrorLogs === false) return;
+  try {
+    const q = readPendingLogsQueue();
+    if (!q.includes(filePath)) {
+      q.push(filePath);
+      writePendingLogsQueue(q);
+    }
+    const prevT = pendingUploadTimers.get(filePath);
+    if (prevT) clearTimeout(prevT);
+    const timer = setTimeout(async () => {
+      pendingUploadTimers.delete(filePath);
+      const ok = await uploadLogFileToGitHub(filePath, "error");
+      if (ok) {
+        writePendingLogsQueue(readPendingLogsQueue().filter((x) => x !== filePath));
+      }
+    }, 4500);
+    pendingUploadTimers.set(filePath, timer);
+  } catch (_) {}
+}
+
+async function flushPendingRemoteLogs() {
+  if (flushingRemoteLogs || IS_DEV_LOG_RECEIVER || appConfig.autoSendErrorLogs === false) return;
+  const queue = readPendingLogsQueue();
+  if (!queue.length) return;
+  flushingRemoteLogs = true;
+  try {
+    const remaining = [];
+    for (const fp of queue) {
+      if (!fs.existsSync(fp)) continue;
+      const ok = await uploadLogFileToGitHub(fp, "error");
+      if (!ok) remaining.push(fp);
+    }
+    writePendingLogsQueue(remaining);
+  } finally {
+    flushingRemoteLogs = false;
+  }
+}
+
+async function pullTesterLogsToDesktop(manual = false) {
+  if (!IS_DEV_LOG_RECEIVER || pullingTesterLogs) return { ok: false, count: 0 };
+  const token = getGitHubLogsToken();
+  if (!token || !GITHUB_LOGS_REPO) return { ok: false, count: 0 };
+  pullingTesterLogs = true;
+  try {
+    const headers = {
+      "User-Agent": `DeepSeekAssistant/${app.getVersion()}`,
+      "Accept": "application/vnd.github+json",
+      "Authorization": `Bearer ${token}`
+    };
+    const ctrl = new AbortController();
+    const tm = setTimeout(() => ctrl.abort(), 9000);
+    const rTree = await fetch(`https://api.github.com/repos/${GITHUB_LOGS_REPO}/git/trees/main?recursive=1&t=${Date.now()}`, {
+      headers,
+      signal: ctrl.signal
+    });
+    clearTimeout(tm);
+    if (!rTree.ok) return { ok: false, count: 0 };
+    const treeData = await rTree.json().catch(() => null);
+    const blobs = (treeData && Array.isArray(treeData.tree) ? treeData.tree : [])
+      .filter((it) => it && it.type === "blob" && String(it.path || "").startsWith("logs/") && String(it.path || "").endsWith(".log"));
+
+    const statePath = getSyncedTesterLogsPath();
+    let synced = {};
+    try {
+      if (fs.existsSync(statePath)) synced = JSON.parse(fs.readFileSync(statePath, "utf8")) || {};
+    } catch (_) { synced = {}; }
+
+    const toFetch = blobs.filter((b) => synced[b.path] !== b.sha);
+    if (!toFetch.length) {
+      if (manual && tray && typeof tray.displayBalloon === "function") {
+        tray.displayBalloon({
+          iconType: "info",
+          title: "Логи тестера",
+          content: "Новых логов от тестера пока нет."
+        });
+      }
+      return { ok: true, count: 0 };
+    }
+
+    const destDir = getDeveloperTesterLogsDir();
+    fs.mkdirSync(destDir, { recursive: true });
+    let downloaded = 0;
+    let lastFileName = "";
+
+    for (const item of toFetch) {
+      try {
+        const c2 = new AbortController();
+        const t2 = setTimeout(() => c2.abort(), 12000);
+        const rBlob = await fetch(`https://api.github.com/repos/${GITHUB_LOGS_REPO}/git/blobs/${item.sha}`, {
+          headers,
+          signal: c2.signal
+        });
+        clearTimeout(t2);
+        if (!rBlob.ok) continue;
+        const blobJson = await rBlob.json().catch(() => null);
+        if (!blobJson || !blobJson.content) continue;
+        const decoded = Buffer.from(String(blobJson.content).replace(/\s+/g, ""), "base64").toString("utf8");
+
+        const parts = item.path.split("/");
+        const machine = parts.length >= 3 ? parts[1].replace(/[^a-zA-Z0-9_-]/g, "_") : "";
+        const origName = parts[parts.length - 1].replace(/[^a-zA-Z0-9._-]/g, "_");
+        const localName = machine ? `${machine}__${origName}` : origName;
+        fs.writeFileSync(path.join(destDir, localName), decoded, "utf8");
+        synced[item.path] = item.sha;
+        downloaded += 1;
+        lastFileName = localName;
+      } catch (_) {}
+    }
+
+    if (downloaded > 0) {
+      try {
+        fs.mkdirSync(path.dirname(statePath), { recursive: true });
+        fs.writeFileSync(statePath, JSON.stringify(synced, null, 2), "utf8");
+      } catch (_) {}
+  if (tray && typeof tray.displayBalloon === "function") {
+        tray.displayBalloon({
+          iconType: "warning",
+          title: `📥 Прилетел лог от тестера (${downloaded})`,
+          content: `Сохранено на Рабочий стол → Tester-Logs\\${lastFileName}`
+        });
+      }
+    }
+    return { ok: true, count: downloaded, dir: destDir };
+  } catch (_) {
+    return { ok: false, count: 0 };
+  } finally {
+    pullingTesterLogs = false;
+  }
+}
+
+// ==================== МЕНЕДЖЕР ВЕРСИЙ ТЕСТЕРОВ И ПРЯМОЙ ЧАТ (РАЗРАБОТЧИК <-> ТЕСТЕР) ====================
+let testerManagerWin = null;
+let devChatWin = null;
+let latestPublishedReleaseCache = { version: "", updatedAt: 0 };
+let devUnreadCountTotal = 0;
+let devNotifiedMsgIds = new Set();
+let testerUnreadCount = 0;
+let testerNotifiedMsgIds = new Set();
+
+function getStableTesterId() {
+  if (appConfig.testerId && typeof appConfig.testerId === "string" && /^user_[a-f0-9]{8,24}$/i.test(appConfig.testerId.trim())) {
+    return appConfig.testerId.trim();
+  }
+  const tag = getTesterMachineTag();
+  appConfig.testerId = tag;
+  saveConfig();
+  return tag;
+}
+
+function getStableTesterSecret() {
+  if (appConfig.testerChatSecret && typeof appConfig.testerChatSecret === "string" && appConfig.testerChatSecret.trim().length >= 32) {
+    return appConfig.testerChatSecret.trim();
+  }
+  const sec = crypto.randomBytes(24).toString("hex");
+  appConfig.testerChatSecret = sec;
+  saveConfig();
+  return sec;
+}
+
+async function relayFetchJson(endpoint, { method = "GET", body = null, timeoutMs = 15000 } = {}) {
+  const base = getRelayApiUrl();
+  if (!base) return { ok: false, error: "Сервер связи не настроен" };
+  const ctrl = new AbortController();
+  const tm = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const headers = {
+      "User-Agent": `VektorAI/${app.getVersion()}`,
+      "X-User-Secret": getStableTesterSecret()
+    };
+    const opts = { method, cache: "no-store", headers, signal: ctrl.signal };
+    if (body !== null) {
+      headers["Content-Type"] = "application/json";
+      opts.body = JSON.stringify(body);
+    }
+    const r = await fetch(`${base}${endpoint}`, opts);
+    clearTimeout(tm);
+    const j = await r.json().catch(() => null);
+    if (j && typeof j === "object") return j;
+    return { ok: r.ok, status: r.status, error: `HTTP ${r.status}` };
+  } catch (err) {
+    clearTimeout(tm);
+    return { ok: false, error: (err && err.name === "AbortError") ? "Таймаут соединения" : ((err && err.message) || "Ошибка сети") };
+  }
+}
+
+function getDefaultTesterDisplayName() {
+  return getStableTesterId();
+}
+
+async function ghReadJsonFile(remotePath) {
+  const token = getGitHubLogsToken();
+  if (!token || !GITHUB_LOGS_REPO) return { exists: false, data: null, sha: "" };
+  const encPath = remotePath.split("/").map(encodeURIComponent).join("/");
+  const url = `https://api.github.com/repos/${GITHUB_LOGS_REPO}/contents/${encPath}?t=${Date.now()}`;
+  const ctrl = new AbortController();
+  const tm = setTimeout(() => ctrl.abort(), 9000);
+  try {
+    const r = await fetch(url, {
+      cache: "no-store",
+      headers: {
+        "User-Agent": `DeepSeekAssistant/${app.getVersion()}`,
+        "Accept": "application/vnd.github+json",
+        "Authorization": `Bearer ${token}`
+      },
+      signal: ctrl.signal
+    });
+    clearTimeout(tm);
+    if (r.status === 404) return { exists: false, data: null, sha: "" };
+    if (!r.ok) return { exists: false, data: null, sha: "", error: `HTTP ${r.status}` };
+    const j = await r.json().catch(() => null);
+    if (!j || !j.content) return { exists: false, data: null, sha: (j && j.sha) || "" };
+    const raw = Buffer.from(String(j.content).replace(/\s+/g, ""), "base64").toString("utf8");
+    const parsed = JSON.parse(raw);
+    return { exists: true, data: parsed, sha: j.sha || "" };
+  } catch (err) {
+    clearTimeout(tm);
+    return { exists: false, data: null, sha: "", error: (err && err.message) || "network" };
+  }
+}
+
+async function ghWriteJsonFile(remotePath, dataObj, commitMessage, knownSha = "") {
+  const token = getGitHubLogsToken();
+  if (!token || !GITHUB_LOGS_REPO) return { ok: false, error: "Нет токена" };
+  const encPath = remotePath.split("/").map(encodeURIComponent).join("/");
+  const url = `https://api.github.com/repos/${GITHUB_LOGS_REPO}/contents/${encPath}`;
+  const headers = {
+    "User-Agent": `DeepSeekAssistant/${app.getVersion()}`,
+    "Accept": "application/vnd.github+json",
+    "Authorization": `Bearer ${token}`,
+    "Content-Type": "application/json"
+  };
+
+  let sha = knownSha;
+  if (!sha) {
+    const existing = await ghReadJsonFile(remotePath);
+    if (existing && existing.sha) sha = existing.sha;
+  }
+
+  const body = {
+    message: commitMessage || `update ${remotePath}`,
+    content: Buffer.from(JSON.stringify(dataObj, null, 2), "utf8").toString("base64")
+  };
+  if (sha) body.sha = sha;
+
+  const ctrl = new AbortController();
+  const tm = setTimeout(() => ctrl.abort(), 11000);
+  try {
+    const r = await fetch(url, { method: "PUT", headers, body: JSON.stringify(body), signal: ctrl.signal });
+    clearTimeout(tm);
+    if (r.ok) {
+      const j = await r.json().catch(() => null);
+      return { ok: true, sha: (j && j.content && j.content.sha) || "" };
+    }
+    return { ok: false, status: r.status, error: `HTTP ${r.status}` };
+  } catch (err) {
+    clearTimeout(tm);
+    return { ok: false, error: (err && err.message) || "network" };
+  }
+}
+
+async function ghDeleteFile(remotePath, commitMessage, knownSha = "") {
+  const token = getGitHubLogsToken();
+  if (!token || !GITHUB_LOGS_REPO) return { ok: false, error: "Нет токена" };
+  const encPath = remotePath.split("/").map(encodeURIComponent).join("/");
+  const url = `https://api.github.com/repos/${GITHUB_LOGS_REPO}/contents/${encPath}`;
+  const headers = {
+    "User-Agent": `DeepSeekAssistant/${app.getVersion()}`,
+    "Accept": "application/vnd.github+json",
+    "Authorization": `Bearer ${token}`,
+    "Content-Type": "application/json"
+  };
+
+  let sha = knownSha;
+  if (!sha) {
+    const existing = await ghReadJsonFile(remotePath);
+    if (!existing || !existing.sha) return { ok: true, skipped: true };
+    sha = existing.sha;
+  }
+
+  const ctrl = new AbortController();
+  const tm = setTimeout(() => ctrl.abort(), 11000);
+  try {
+    const r = await fetch(url, {
+      method: "DELETE",
+      headers,
+      body: JSON.stringify({ message: commitMessage || `delete ${remotePath}`, sha }),
+      signal: ctrl.signal
+    });
+    clearTimeout(tm);
+    if (r.ok || r.status === 404) return { ok: true };
+    return { ok: false, status: r.status, error: `HTTP ${r.status}` };
+  } catch (err) {
+    clearTimeout(tm);
+    return { ok: false, error: (err && err.message) || "network" };
+  }
+}
+
+async function ghWriteBinaryFile(remotePath, base64Content, commitMessage) {
+  const token = getGitHubLogsToken();
+  if (!token || !GITHUB_LOGS_REPO) return { ok: false, error: "Нет токена" };
+  const encPath = remotePath.split("/").map(encodeURIComponent).join("/");
+  const url = `https://api.github.com/repos/${GITHUB_LOGS_REPO}/contents/${encPath}`;
+  const ctrl = new AbortController();
+  const tm = setTimeout(() => ctrl.abort(), 20000);
+  try {
+    const r = await fetch(url, {
+      method: "PUT",
+      headers: {
+        "User-Agent": `DeepSeekAssistant/${app.getVersion()}`,
+        "Accept": "application/vnd.github+json",
+        "Authorization": `Bearer ${token}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        message: commitMessage || `upload ${remotePath}`,
+        content: String(base64Content || "").replace(/\s+/g, "")
+      }),
+      signal: ctrl.signal
+    });
+    clearTimeout(tm);
+    if (r.ok) {
+      const j = await r.json().catch(() => null);
+      return { ok: true, sha: (j && j.content && j.content.sha) || "" };
+    }
+    return { ok: false, status: r.status, error: `HTTP ${r.status}` };
+  } catch (err) {
+    clearTimeout(tm);
+    return { ok: false, error: (err && err.message) || "network" };
+  }
+}
+
+async function ghReadBinaryFile(remotePath) {
+  const token = getGitHubLogsToken();
+  if (!token || !GITHUB_LOGS_REPO) return { ok: false, error: "Нет токена" };
+  if (!/^testers\/[a-zA-Z0-9_-]+\/files\/[a-zA-Z0-9._-]+$/.test(String(remotePath || ""))) {
+    return { ok: false, error: "Некорректный путь вложения" };
+  }
+  const encPath = remotePath.split("/").map(encodeURIComponent).join("/");
+  const url = `https://api.github.com/repos/${GITHUB_LOGS_REPO}/contents/${encPath}`;
+  const headers = {
+    "User-Agent": `DeepSeekAssistant/${app.getVersion()}`,
+    "Accept": "application/vnd.github+json",
+    "Authorization": `Bearer ${token}`
+  };
+  const ctrl = new AbortController();
+  const tm = setTimeout(() => ctrl.abort(), 15000);
+  try {
+    const r = await fetch(url, { cache: "no-store", headers, signal: ctrl.signal });
+    clearTimeout(tm);
+    if (!r.ok) return { ok: false, error: `HTTP ${r.status}` };
+    const j = await r.json().catch(() => null);
+    if (j && j.content) {
+      return { ok: true, base64: String(j.content).replace(/\s+/g, "") };
+    }
+    if (j && j.sha) {
+      const rb = await fetch(`https://api.github.com/repos/${GITHUB_LOGS_REPO}/git/blobs/${j.sha}`, {
+        cache: "no-store",
+        headers,
+        signal: AbortSignal.timeout(15000)
+      });
+      if (rb.ok) {
+        const bj = await rb.json().catch(() => null);
+        if (bj && bj.content) return { ok: true, base64: String(bj.content).replace(/\s+/g, "") };
+      }
+    }
+    return { ok: false, error: "Пустой файл" };
+  } catch (err) {
+    clearTimeout(tm);
+    return { ok: false, error: (err && err.message) || "network" };
+  }
+}
+
+async function deleteTesterFromRemote(testerId) {
+  if (!IS_DEV_LOG_RECEIVER) return { ok: false, error: "Доступно только разработчику" };
+  const tid = String(testerId || "").trim();
+  if (!tid || /[\\/]|\.\./.test(tid)) return { ok: false, error: "Некорректный ID тестера" };
+
+  let deletedFiles = 0;
+  const targets = [`testers/${tid}/status.json`, `testers/${tid}/chat.json`];
+
+  // Также удаляем загруженные вложения пользователя из testers/<tid>/files/
+  try {
+    const token = getGitHubLogsToken();
+    const encDir = `testers/${tid}/files`.split("/").map(encodeURIComponent).join("/");
+    const rDir = await fetch(`https://api.github.com/repos/${GITHUB_LOGS_REPO}/contents/${encDir}`, {
+      cache: "no-store",
+      headers: {
+        "User-Agent": `DeepSeekAssistant/${app.getVersion()}`,
+        "Accept": "application/vnd.github+json",
+        "Authorization": `Bearer ${token}`
+      },
+      signal: AbortSignal.timeout(7000)
+    });
+    if (rDir.ok) {
+      const list = await rDir.json().catch(() => null);
+      if (Array.isArray(list)) {
+        for (const f of list) {
+          if (f && f.path && f.sha) {
+            await ghDeleteFile(f.path, `remove attachment ${tid}`, f.sha);
+            deletedFiles += 1;
+          }
+        }
+      }
+    }
+  } catch (_) {}
+
+  for (const remotePath of targets) {
+    const res = await ghDeleteFile(remotePath, `remove tester ${tid}`);
+    if (!res.ok) return { ok: false, error: res.error || `Не удалось удалить ${remotePath}` };
+    if (!res.skipped) deletedFiles += 1;
+  }
+
+  try {
+    const curNicks = await ghReadJsonFile("testers/_nicknames.json");
+    if (curNicks.exists && curNicks.data && typeof curNicks.data === "object" && Object.prototype.hasOwnProperty.call(curNicks.data, tid)) {
+      const nextMap = { ...curNicks.data };
+      delete nextMap[tid];
+      await ghWriteJsonFile("testers/_nicknames.json", nextMap, `remove nickname for ${tid}`, curNicks.sha || "");
+    }
+  } catch (_) {}
+
+  if (appConfig.testerNicknames && Object.prototype.hasOwnProperty.call(appConfig.testerNicknames, tid)) {
+    delete appConfig.testerNicknames[tid];
+  }
+  if (appConfig.devChatReadIds && Object.prototype.hasOwnProperty.call(appConfig.devChatReadIds, tid)) {
+    delete appConfig.devChatReadIds[tid];
+  }
+  saveConfig();
+  return { ok: true, deletedFiles };
+}
+
+async function getLatestPublishedVersion(force = false) {
+  const TTL = 5 * 60 * 1000;
+  if (!force && latestPublishedReleaseCache.version && Date.now() - latestPublishedReleaseCache.updatedAt < TTL) {
+    return latestPublishedReleaseCache.version;
+  }
+  try {
+    const ctrl = new AbortController();
+    const tm = setTimeout(() => ctrl.abort(), 7000);
+    const resp = await fetch(`https://api.github.com/repos/${GITHUB_RELEASES_REPO}/releases/latest`, {
+      cache: "no-store",
+      headers: { "User-Agent": `DeepSeekAssistant/${app.getVersion()}`, "Accept": "application/vnd.github+json" },
+      signal: ctrl.signal
+    });
+    clearTimeout(tm);
+    if (resp.ok) {
+      const rel = await resp.json().catch(() => null);
+      if (rel && rel.tag_name) {
+        const v = String(rel.tag_name).replace(/^v/i, "").trim();
+        latestPublishedReleaseCache = { version: v, updatedAt: Date.now(), fromGithub: true };
+        return v;
+      }
+    }
+  } catch (_) {}
+  return latestPublishedReleaseCache.version || app.getVersion();
+}
+
+const CHAT_FIRST_MSG_MAX_LEN = 200;
+const CHAT_ALLOWED_MSG_MAX_LEN = 2000;
+const CHAT_MAX_ATTACHMENT_BYTES = 1024 * 1024; // 1 МБ
+const CHAT_MAX_VIDEO_SEC = 20;
+const CHAT_MAX_ATTACHMENTS_PER_USER = 25;
+const CHAT_MIN_SEND_INTERVAL_MS = 4000;
+const CHAT_BLOCKED_EXT_RE = /\.(?:exe|bat|cmd|com|msi|msp|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|scr|pif|cpl|hta|reg|lnk|dll|sys|jar)$/i;
+let lastTesterChatSendAt = 0;
+
+function normalizeChatStatus(raw) {
+  const s = String(raw || "").trim().toLowerCase();
+  if (s === "allowed" || s === "muted" || s === "blocked") return s;
+  return "pending";
+}
+
+async function pushTesterHeartbeat(force = false) {
+  if (IS_DEV_LOG_RECEIVER) return false;
+  if (!force && appConfig.autoSendErrorLogs === false) return false;
+  try {
+    const testerId = getStableTesterId();
+    const now = Date.now();
+    const connectedBrowsers = [];
+    for (const [bid, p] of extPingsByBrowser.entries()) {
+      if (p && now - p.at < 60000) connectedBrowsers.push(`${bid}@v${p.version || "?"}`);
+    }
+    const statusObj = {
+      testerId,
+      defaultName: getDefaultTesterDisplayName(),
+      version: app.getVersion(),
+      prevVersion: String(appConfig.versionUpdatedFrom || ""),
+      updatedAt: String(appConfig.versionUpdatedAt || new Date().toISOString()),
+      lastSeenAt: new Date().toISOString(),
+      os: `${os.platform()} ${os.release()} (${os.arch()})`,
+      theme: appConfig.theme || "aurora",
+      gpuSafeMode: Boolean(appConfig.disableHardwareAcceleration),
+      extBrowsers: connectedBrowsers
+    };
+    if (getRelayApiUrl()) {
+      const res = await relayFetchJson("/v1/heartbeat", { method: "POST", body: statusObj, timeoutMs: 10000 });
+      return Boolean(res && res.ok);
+    }
+    const res = await ghWriteJsonFile(`testers/${testerId}/status.json`, statusObj, `status: ${testerId} v${app.getVersion()}`);
+    return Boolean(res && res.ok);
+  } catch (_) {
+    return false;
+  }
+}
+
+async function setTesterChatStatus(testerId, nextStatus) {
+  if (!IS_DEV_LOG_RECEIVER) return { ok: false, error: "Доступно только разработчику" };
+  const tid = String(testerId || "").trim();
+  const status = normalizeChatStatus(nextStatus);
+  if (!tid || /[\\/]|\.\./.test(tid)) return { ok: false, error: "Некорректный ID" };
+  const remotePath = `testers/${tid}/chat.json`;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const cur = await ghReadJsonFile(remotePath);
+    const list = cur.exists && Array.isArray(cur.data && cur.data.messages) ? cur.data.messages.slice() : [];
+    const payload = {
+      testerId: tid,
+      secretHash: (cur.data && cur.data.secretHash) || undefined,
+      status,
+      updatedAt: new Date().toISOString(),
+      messages: list
+    };
+    const wr = await ghWriteJsonFile(remotePath, payload, `chat-status(${status}): ${tid}`, cur.sha || "");
+    if (wr.ok) {
+      if ((status === "muted" || status === "blocked") && list.length) {
+        appConfig.devChatReadIds = appConfig.devChatReadIds || {};
+        appConfig.devChatReadIds[tid] = list[list.length - 1].id;
+        saveConfig();
+      }
+      return { ok: true, status, messages: list };
+    }
+    if (wr.status !== 409) return { ok: false, error: wr.error || "Ошибка обновления статуса" };
+  }
+  return { ok: false, error: "Конфликт записи, повторите" };
+}
+
+async function appendChatMessage(testerId, fromRole, text, attachment = null) {
+  const isDev = fromRole === "dev";
+  if (isDev && !IS_DEV_LOG_RECEIVER) return { ok: false, error: "Доступно только разработчику" };
+  if (!testerId) return { ok: false, error: "Не указан ID чата" };
+
+  if (!isDev) {
+    const nowMs = Date.now();
+    if (nowMs - lastTesterChatSendAt < CHAT_MIN_SEND_INTERVAL_MS) {
+      return { ok: false, error: "Слишком частая отправка — подождите пару секунд." };
+    }
+    if (getRelayApiUrl()) {
+      const r = await relayFetchJson("/v1/chat/send", {
+        method: "POST",
+        body: {
+          testerId,
+          text: redactSecrets(String(text || "").trim()),
+          attachment: attachment && attachment.base64 && attachment.name ? attachment : null
+        },
+        timeoutMs: 25000
+      });
+      if (r && r.ok && r.message && r.message.id) {
+        lastTesterChatSendAt = Date.now();
+        appConfig.testerChatReadId = r.message.id;
+        saveConfig();
+      }
+      return r || { ok: false, error: "Ошибка отправки" };
+    }
+  }
+
+  let cleanText = redactSecrets(String(text || "").trim());
+  const hasAtt = Boolean(attachment && attachment.base64 && attachment.name);
+  if (!cleanText && !hasAtt) return { ok: false, error: "Пустое сообщение" };
+
+  const remotePath = `testers/${testerId}/chat.json`;
+  const msgId = `m_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const cur = await ghReadJsonFile(remotePath);
+    const list = cur.exists && Array.isArray(cur.data && cur.data.messages) ? cur.data.messages.slice() : [];
+    const chatStatus = normalizeChatStatus(cur.data && cur.data.status);
+
+    if (!isDev) {
+      if (chatStatus === "blocked") {
+        return { ok: false, chatStatus, error: "Разработчик запретил отправку сообщений в этом чате." };
+      }
+      const testerMsgCount = list.filter((m) => m && m.from === "tester").length;
+      if (chatStatus !== "allowed") {
+        if (testerMsgCount >= 1) {
+          return {
+            ok: false,
+            chatStatus,
+            error: "Первое сообщение уже отправлено. Дальнейшая переписка откроется, если разработчик одобрит диалог."
+          };
+        }
+        if (hasAtt) {
+          return {
+            ok: false,
+            chatStatus,
+            error: "Отправка файлов и медиа доступна только после одобрения диалога разработчиком."
+          };
+        }
+        if (cleanText.length > CHAT_FIRST_MSG_MAX_LEN) {
+          return {
+            ok: false,
+            chatStatus,
+            error: `Первое сообщение не может превышать ${CHAT_FIRST_MSG_MAX_LEN} символов.`
+          };
+        }
+      } else {
+        cleanText = cleanText.slice(0, CHAT_ALLOWED_MSG_MAX_LEN);
+      }
+    } else {
+      cleanText = cleanText.slice(0, 3500);
+    }
+
+    let uploadedAtt = null;
+    if (hasAtt && !isDev) {
+      const attCount = list.filter((m) => m && m.attachment).length;
+      if (attCount >= CHAT_MAX_ATTACHMENTS_PER_USER) {
+        return { ok: false, chatStatus, error: `Достигнут лимит вложений в этом чате (${CHAT_MAX_ATTACHMENTS_PER_USER}).` };
+      }
+      const rawName = path.basename(String(attachment.name || "file")).replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 64) || "file.bin";
+      if (CHAT_BLOCKED_EXT_RE.test(rawName)) {
+        return { ok: false, chatStatus, error: "Исполняемые файлы (.exe, .bat, .ps1, .js и др.) запрещены из соображений безопасности." };
+      }
+      const b64Clean = String(attachment.base64 || "").replace(/^data:[^;]+;base64,/, "").replace(/\s+/g, "");
+      const byteSize = Math.floor((b64Clean.length * 3) / 4);
+      if (byteSize <= 0 || byteSize > CHAT_MAX_ATTACHMENT_BYTES) {
+        return { ok: false, chatStatus, error: "Размер файла превышает лимит 1 МБ." };
+      }
+      const mime = String(attachment.mime || "application/octet-stream").slice(0, 80);
+      const kind = mime.startsWith("image/") ? "image" : (mime.startsWith("video/") ? "video" : "file");
+      const dur = Number(attachment.durationSec || 0);
+      if (kind === "video" && (!Number.isFinite(dur) || dur <= 0 || dur > CHAT_MAX_VIDEO_SEC + 0.5)) {
+        return { ok: false, chatStatus, error: `Видео должно быть не длиннее ${CHAT_MAX_VIDEO_SEC} секунд (и до 1 МБ).` };
+      }
+      const attRemotePath = `testers/${testerId}/files/${msgId}_${rawName}`;
+      const up = await ghWriteBinaryFile(attRemotePath, b64Clean, `chat-file: ${testerId}`);
+      if (!up.ok) return { ok: false, chatStatus, error: up.error || "Не удалось загрузить файл" };
+      uploadedAtt = {
+        name: rawName,
+        mime,
+        size: byteSize,
+        kind,
+        durationSec: kind === "video" ? Math.round(dur) : 0,
+        remotePath: attRemotePath
+      };
+    }
+
+    const msg = {
+      id: msgId,
+      from: isDev ? "dev" : "tester",
+      text: cleanText,
+      at: new Date().toISOString()
+    };
+    if (uploadedAtt) msg.attachment = uploadedAtt;
+
+    if (!list.some((x) => x && x.id === msg.id)) list.push(msg);
+    const trimmed = list.slice(-150);
+    const payload = {
+      testerId,
+      secretHash: (cur.data && cur.data.secretHash) || undefined,
+      status: chatStatus,
+      updatedAt: msg.at,
+      messages: trimmed
+    };
+    const wr = await ghWriteJsonFile(remotePath, payload, `chat(${msg.from}): ${testerId}`, cur.sha || "");
+    if (wr.ok) {
+      if (isDev) {
+        appConfig.devChatReadIds = appConfig.devChatReadIds || {};
+        appConfig.devChatReadIds[testerId] = msg.id;
+        saveConfig();
+      } else {
+        lastTesterChatSendAt = Date.now();
+        appConfig.testerChatReadId = msg.id;
+        saveConfig();
+      }
+      return { ok: true, chatStatus, message: msg, messages: trimmed };
+    }
+    if (wr.status !== 409) return { ok: false, chatStatus, error: wr.error || "Не удалось отправить сообщение" };
+  }
+  return { ok: false, error: "Конфликт записи, попробуйте ещё раз" };
+}
+
+async function fetchAllTestersOverview(forceRelease = false) {
+  const token = getGitHubLogsToken();
+  if (!token || !GITHUB_LOGS_REPO) return { ok: false, testers: [], latestRelease: app.getVersion() };
+  try {
+    const [latestRelease, nickRes] = await Promise.all([
+      getLatestPublishedVersion(forceRelease),
+      ghReadJsonFile("testers/_nicknames.json")
+    ]);
+    const remoteNicks = (nickRes.exists && nickRes.data && typeof nickRes.data === "object") ? nickRes.data : {};
+    const mergedNicks = { ...(appConfig.testerNicknames || {}), ...remoteNicks };
+    appConfig.testerNicknames = mergedNicks;
+
+    const headers = {
+      "User-Agent": `DeepSeekAssistant/${app.getVersion()}`,
+      "Accept": "application/vnd.github+json",
+      "Authorization": `Bearer ${token}`
+    };
+    const ctrl = new AbortController();
+    const tm = setTimeout(() => ctrl.abort(), 9000);
+    const rTree = await fetch(`https://api.github.com/repos/${GITHUB_LOGS_REPO}/git/trees/main?recursive=1&t=${Date.now()}`, {
+      cache: "no-store",
+      headers,
+      signal: ctrl.signal
+    });
+    clearTimeout(tm);
+    if (!rTree.ok) return { ok: false, testers: [], latestRelease };
+    const treeData = await rTree.json().catch(() => null);
+    const items = (treeData && Array.isArray(treeData.tree)) ? treeData.tree : [];
+
+    const byTester = new Map();
+    for (const it of items) {
+      if (!it || it.type !== "blob") continue;
+      const m = String(it.path || "").match(/^testers\/([^/]+)\/(status|chat)\.json$/);
+      if (!m) continue;
+      const tid = m[1];
+      if (!byTester.has(tid)) byTester.set(tid, { testerId: tid, statusSha: "", chatSha: "" });
+      if (m[2] === "status") byTester.get(tid).statusSha = it.sha;
+      else if (m[2] === "chat") byTester.get(tid).chatSha = it.sha;
+    }
+
+    const fetchBlobJson = async (sha) => {
+      if (!sha) return null;
+      const c = new AbortController();
+      const t = setTimeout(() => c.abort(), 9000);
+      try {
+        const rb = await fetch(`https://api.github.com/repos/${GITHUB_LOGS_REPO}/git/blobs/${sha}`, {
+          cache: "no-store",
+          headers,
+          signal: c.signal
+        });
+        clearTimeout(t);
+        if (!rb.ok) return null;
+        const bj = await rb.json().catch(() => null);
+        if (!bj || !bj.content) return null;
+        return JSON.parse(Buffer.from(String(bj.content).replace(/\s+/g, ""), "base64").toString("utf8"));
+      } catch (_) {
+        clearTimeout(t);
+        return null;
+      }
+    };
+
+    const readMap = appConfig.devChatReadIds || {};
+    const testers = [];
+    let totalUnread = 0;
+
+    for (const entry of byTester.values()) {
+      const [st, ch] = await Promise.all([fetchBlobJson(entry.statusSha), fetchBlobJson(entry.chatSha)]);
+      const messages = (ch && Array.isArray(ch.messages)) ? ch.messages : [];
+      const chatStatus = normalizeChatStatus(ch && ch.status);
+      const isMutedOrBlocked = chatStatus === "muted" || chatStatus === "blocked";
+      const lastReadId = readMap[entry.testerId] || "";
+      let unread = 0;
+      let newestTesterMsg = null;
+      const lastReadIdx = lastReadId ? messages.findIndex((x) => x && x.id === lastReadId) : -1;
+      for (let i = lastReadIdx + 1; i < messages.length; i++) {
+        if (messages[i] && messages[i].from === "tester") {
+          unread += 1;
+          newestTesterMsg = messages[i];
+        }
+      }
+      if (isMutedOrBlocked) unread = 0;
+      totalUnread += unread;
+
+      const ver = (st && st.version) || "?";
+      const targetLatest = compareSemver(latestRelease, app.getVersion()) >= 0 ? latestRelease : app.getVersion();
+      const isUpToDate = ver !== "?" && compareSemver(ver, targetLatest) >= 0;
+      const customName = String(mergedNicks[entry.testerId] || "").trim();
+      const defaultName = (st && st.defaultName) || entry.testerId;
+
+      testers.push({
+        testerId: entry.testerId,
+        customName,
+        defaultName,
+        displayName: customName || defaultName,
+        version: ver,
+        prevVersion: (st && st.prevVersion) || "",
+        updatedAt: (st && st.updatedAt) || "",
+        lastSeenAt: (st && st.lastSeenAt) || "",
+        os: (st && st.os) || "",
+        theme: (st && st.theme) || "",
+        gpuSafeMode: Boolean(st && st.gpuSafeMode),
+        extBrowsers: (st && Array.isArray(st.extBrowsers)) ? st.extBrowsers : [],
+        isUpToDate,
+        chatStatus,
+        unread,
+        messages,
+        lastMessage: messages.length ? messages[messages.length - 1] : null
+      });
+
+      if (!isMutedOrBlocked && newestTesterMsg && !devNotifiedMsgIds.has(newestTesterMsg.id)) {
+        devNotifiedMsgIds.add(newestTesterMsg.id);
+        const isWinFocused = testerManagerWin && !testerManagerWin.isDestroyed() && testerManagerWin.isFocused();
+        if (!isWinFocused && tray && typeof tray.displayBalloon === "function") {
+          try {
+            const preview = (newestTesterMsg.text || (newestTesterMsg.attachment ? `📎 ${newestTesterMsg.attachment.name}` : "")).slice(0, 140);
+            tray.displayBalloon({
+              iconType: "info",
+              title: `💬 Сообщение от ${customName || defaultName}`,
+              content: preview
+            });
+          } catch (_) {}
+        }
+      }
+    }
+
+    testers.sort((a, b) => (b.unread - a.unread) || String(b.lastSeenAt || "").localeCompare(String(a.lastSeenAt || "")));
+    const prevUnread = devUnreadCountTotal;
+    devUnreadCountTotal = totalUnread;
+    if (prevUnread !== totalUnread) updateTrayMenu();
+
+    return {
+      ok: true,
+      latestRelease: compareSemver(latestRelease, app.getVersion()) >= 0 ? latestRelease : app.getVersion(),
+      publishedRelease: latestRelease,
+      githubReleaseOk: Boolean(latestPublishedReleaseCache && latestPublishedReleaseCache.fromGithub),
+      devVersion: app.getVersion(),
+      totalUnread,
+      testers
+    };
+  } catch (err) {
+    return { ok: false, testers: [], latestRelease: app.getVersion(), error: (err && err.message) || "Ошибка загрузки" };
+  }
+}
+
+async function loadTesterChatState() {
+  const testerId = getStableTesterId();
+  if (!IS_DEV_LOG_RECEIVER && getRelayApiUrl()) {
+    const r = await relayFetchJson(`/v1/chat?testerId=${encodeURIComponent(testerId)}`, { method: "GET", timeoutMs: 10000 });
+    if (!r || !r.ok) return { ok: false, testerId, chatStatus: "pending", messages: [], error: (r && r.error) || "Ошибка загрузки" };
+    return {
+      ok: true,
+      testerId,
+      chatStatus: normalizeChatStatus(r.chatStatus),
+      messages: Array.isArray(r.messages) ? r.messages : []
+    };
+  }
+  const res = await ghReadJsonFile(`testers/${testerId}/chat.json`);
+  const messages = (res.exists && Array.isArray(res.data && res.data.messages)) ? res.data.messages : [];
+  const chatStatus = normalizeChatStatus(res.data && res.data.status);
+  return { ok: true, testerId, chatStatus, messages };
+}
+
+async function pollDevChatForTester() {
+  if (IS_DEV_LOG_RECEIVER) return { ok: false, messages: [], chatStatus: "pending" };
+  try {
+    const loaded = await loadTesterChatState();
+    if (!loaded.ok) return { ok: false, messages: [], chatStatus: "pending", error: loaded.error };
+    const { testerId, messages, chatStatus } = loaded;
+    const lastReadId = appConfig.testerChatReadId || "";
+    const lastReadIdx = lastReadId ? messages.findIndex((x) => x && x.id === lastReadId) : -1;
+    let unread = 0;
+    let newestDevMsg = null;
+    for (let i = lastReadIdx + 1; i < messages.length; i++) {
+      if (messages[i] && messages[i].from === "dev") {
+        unread += 1;
+        newestDevMsg = messages[i];
+      }
+    }
+    const prevU = testerUnreadCount;
+    testerUnreadCount = unread;
+    if (prevU !== unread) updateTrayMenu();
+
+    if (newestDevMsg && !testerNotifiedMsgIds.has(newestDevMsg.id)) {
+      testerNotifiedMsgIds.add(newestDevMsg.id);
+    }
+    if (devChatWin && !devChatWin.isDestroyed()) {
+      try { devChatWin.webContents.send("dev-chat-updated", { messages, unread, chatStatus }); } catch (_) {}
+    }
+    return { ok: true, testerId, chatStatus, messages, unread };
+  } catch (err) {
+    return { ok: false, messages: [], chatStatus: "pending", error: (err && err.message) || "Ошибка" };
+  }
+}
+
+function openTesterManagerWindow() {
+  if (!IS_DEV_LOG_RECEIVER) return null;
+  if (testerManagerWin && !testerManagerWin.isDestroyed()) {
+    bringWindowAboveEverything(testerManagerWin, true);
+    return testerManagerWin;
+  }
+  const cursor = screen.getCursorScreenPoint();
+  const wa = screen.getDisplayNearestPoint(cursor).workArea;
+  const w = Math.min(920, wa.width - 40);
+  const h = Math.min(640, wa.height - 48);
+  testerManagerWin = new BrowserWindow({
+    x: Math.round(wa.x + (wa.width - w) / 2),
+    y: Math.round(wa.y + (wa.height - h) / 2),
+    width: w,
+    height: h,
+    title: "Менеджер тестеров и чат",
+    frame: false,
+    thickFrame: false,
+    transparent: true,
+    backgroundColor: "#00000000",
+    resizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    alwaysOnTop: false,
+    hasShadow: false,
+    show: false,
+    icon: getAssetPath("icon.png"),
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+  stripNativeWindowFrame(testerManagerWin);
+  testerManagerWin.loadFile(path.join(__dirname, "ui", "tester-manager.html"));
+  testerManagerWin.webContents.once("did-finish-load", () => {
+    if (testerManagerWin && !testerManagerWin.isDestroyed()) {
+      testerManagerWin.webContents.send("init-payload", {
+        theme: appConfig.theme || "aurora",
+        appVersion: app.getVersion()
+      });
+      bringWindowAboveEverything(testerManagerWin, false);
+    }
+  });
+  testerManagerWin.on("closed", () => {
+    testerManagerWin = null;
+  });
+  return testerManagerWin;
+}
+
+function openDevChatWindow() {
+  if (devChatWin && !devChatWin.isDestroyed()) {
+    bringWindowAboveEverything(devChatWin, true);
+    return devChatWin;
+  }
+  const cursor = screen.getCursorScreenPoint();
+  const wa = screen.getDisplayNearestPoint(cursor).workArea;
+  const w = 460;
+  const h = Math.min(560, wa.height - 48);
+  devChatWin = new BrowserWindow({
+    x: Math.round(wa.x + (wa.width - w) / 2),
+    y: Math.round(wa.y + (wa.height - h) / 2),
+    width: w,
+    height: h,
+    title: "Чат с разработчиком",
+    frame: false,
+    thickFrame: false,
+    transparent: true,
+    backgroundColor: "#00000000",
+    resizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    alwaysOnTop: false,
+    hasShadow: false,
+    show: false,
+    icon: getAssetPath("icon.png"),
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+  stripNativeWindowFrame(devChatWin);
+  devChatWin.loadFile(path.join(__dirname, "ui", "dev-chat.html"));
+  devChatWin.webContents.once("did-finish-load", () => {
+    if (devChatWin && !devChatWin.isDestroyed()) {
+      devChatWin.webContents.send("init-payload", {
+        theme: appConfig.theme || "aurora",
+        appVersion: app.getVersion(),
+        testerId: getStableTesterId()
+      });
+      bringWindowAboveEverything(devChatWin, false);
+    }
+  });
+  devChatWin.on("closed", () => {
+    devChatWin = null;
+  });
+  return devChatWin;
+}
+
+// ==================== МОНИТОРИНГ ЦЕН ROUTERAI ====================
+let priceMonitorWin = null;
+let priceMonitorChecking = false;
+let priceMonitorStateCache = null;
+
+const DEV_PRICE_TRACKED_MODELS = [
+  { id: DEFAULT_DEEPSEEK_MODEL, label: "DeepSeek V4.1 Flash 1017 (по умолчанию)" },
+  { id: "deepseek/deepseek-v4.1-flash-1017:tee", label: "DeepSeek V4.1 Flash 1017 (TEE)" },
+  { id: "deepseek/deepseek-v4.1-flash", label: "DeepSeek V4.1 Flash (алиас)" },
+  { id: "google/gemini-3.1-flash-lite", label: "Голосовой ввод (Gemini 3.1 Flash Lite)" },
+  { id: "deepseek/deepseek-v4-flash", label: "Резервная DeepSeek V4 Flash" }
+];
+
+function getPrimaryMonitoredModelId() {
+  const m = String((appConfig && appConfig.deepseekModel) || "").trim();
+  return m || DEFAULT_DEEPSEEK_MODEL;
+}
+
+function getTrackedPriceModels() {
+  const primaryId = getPrimaryMonitoredModelId();
+  const list = [{ id: primaryId, label: "★ Текущая модель (F2 / F8 / Агент)" }];
+  for (const item of DEV_PRICE_TRACKED_MODELS) {
+    if (item.id !== primaryId) list.push(item);
+  }
+  return list;
+}
+
+function getDevPriceMonitorPath() {
+  const base = process.env.LOCALAPPDATA || app.getPath("userData");
+  return path.join(base, "DeepSeekAssistant", "dev-price-monitor.json");
+}
+
+function loadDevPriceMonitorState() {
+  if (priceMonitorStateCache) return priceMonitorStateCache;
+  const primaryId = getPrimaryMonitoredModelId();
+  const fallback = {
+    primaryModelId: primaryId,
+    alertThresholdPct: 15,
+    hasUnreadAlert: false,
+    lastCheckedAt: "",
+    lastError: "",
+    catalogTotal: 0,
+    baseline: {},
+    current: {},
+    knownDeepSeekIds: [],
+    newlyDiscovered: [],
+    allDeepSeekModels: [],
+    history: [],
+    events: [],
+    lastAlertedPriceKey: ""
+  };
+  try {
+    const p = getDevPriceMonitorPath();
+    if (fs.existsSync(p)) {
+      const parsed = JSON.parse(fs.readFileSync(p, "utf8"));
+      if (parsed && typeof parsed === "object") {
+        priceMonitorStateCache = { ...fallback, ...parsed, primaryModelId: primaryId };
+        return priceMonitorStateCache;
+      }
+    }
+  } catch (_) {}
+  priceMonitorStateCache = fallback;
+  return priceMonitorStateCache;
+}
+
+function saveDevPriceMonitorState(st) {
+  try {
+    const p = getDevPriceMonitorPath();
+    fs.mkdirSync(path.dirname(p), { recursive: true });
+    fs.promises.writeFile(p, JSON.stringify(st, null, 2), "utf8").catch(() => {});
+  } catch (_) {}
+}
+
+function pushDevPriceEvent(st, level, text) {
+  st.events = Array.isArray(st.events) ? st.events : [];
+  st.events.push({ at: new Date().toISOString(), level, text });
+  if (st.events.length > 60) st.events = st.events.slice(-60);
+}
+
+function getDevPricePayload() {
+  const st = loadDevPriceMonitorState();
+  const primaryId = getPrimaryMonitoredModelId();
+  st.primaryModelId = primaryId;
+  return {
+    ...st,
+    primaryModelId: primaryId,
+    trackedList: getTrackedPriceModels(),
+    isDevReceiver: IS_DEV_LOG_RECEIVER
+  };
+}
+
+function notifyPriceMonitorWindow() {
+  if (priceMonitorWin && !priceMonitorWin.isDestroyed()) {
+    try { priceMonitorWin.webContents.send("price-monitor-updated", getDevPricePayload()); } catch (_) {}
+  }
+}
+
+function toRubPerMillion(raw) {
+  const n = Number(raw);
+  return (Number.isFinite(n) && n >= 0) ? Math.round(n * 1_000_000 * 10000) / 10000 : null;
+}
+
+function findSmartCheaperAlternatives(list, primaryId, primaryPricing) {
+  const pIn = primaryPricing && primaryPricing.available && typeof primaryPricing.inRub === "number" ? primaryPricing.inRub : null;
+  const pOut = primaryPricing && primaryPricing.available && typeof primaryPricing.outRub === "number" ? primaryPricing.outRub : null;
+  const primaryAvg = (pIn != null && pOut != null) ? (pIn * 1500 + pOut * 600) / 1_000_000 : null;
+
+  const scoreSmartModel = (id, ctx) => {
+    const s = String(id || "").toLowerCase();
+    if (/decisions?\b|embedding|whisper|\btts\b|moderation|transcribe|speechify|-image-|audio|guard|safeguard|rerank|:free\b/i.test(s)) return null;
+    if (/(?:^|[-_/])(1b|2b|3b|4b|7b|8b|tiny|nano)(?:[-_/]|$)/i.test(s)) return null;
+    if (ctx > 0 && ctx < 32000) return null;
+
+    if (/deepseek\/deepseek-v[45]|deepseek\/deepseek-r1/i.test(s)) return { score: 94, reason: "Топ-уровень DeepSeek" };
+    if (/deepseek\/deepseek-v3|deepseek\/deepseek-chat/i.test(s)) return { score: 89, reason: "Проверенный DeepSeek" };
+    if (/google\/gemini-(3(\.\d)?|2\.5)-(pro|flash)(?!.*image)/i.test(s)) return { score: 91, reason: "Быстрый и умный Google" };
+    if (/qwen\/qwen-?3|qwen\/qwq|qwen\/qwen-?2\.5-(72b|coder-32b)|qwen\/qwen-max|qwen\/qwen-plus/i.test(s)) return { score: 88, reason: "Сильный код и логика (Qwen)" };
+    if (/anthropic\/claude-(sonnet|haiku|4|5)/i.test(s)) return { score: 92, reason: "Высокий класс Anthropic" };
+    if (/openai\/(gpt-5|gpt-4\.1|gpt-4o|o3-mini|o4-mini)/i.test(s)) return { score: 90, reason: "Универсальный OpenAI" };
+    if (/z-ai\/glm-[45]|moonshotai\/kimi-k2|minimax\/minimax|mistralai\/mistral-(large|medium)|meta-llama\/llama-4|x-ai\/grok-[34]/i.test(s)) {
+      return { score: 84, reason: "Сильный альтернативный ИИ" };
+    }
+    return null;
+  };
+
+  const candidates = [];
+  for (const m of list) {
+    if (!m || !m.id || m.id === primaryId) continue;
+    const arch = m.architecture || {};
+    const outMods = Array.isArray(arch.output_modalities) ? arch.output_modalities.map((x) => String(x).toLowerCase()) : [];
+    const modStr = String(arch.modality || "").toLowerCase();
+    if (outMods.length > 0 && !outMods.includes("text")) continue;
+    if (modStr && modStr.includes("->") && !modStr.split("->")[1].includes("text")) continue;
+
+    const inRub = toRubPerMillion(m.pricing && m.pricing.prompt);
+    const outRub = toRubPerMillion(m.pricing && m.pricing.completion);
+    if (inRub == null || outRub == null || outRub <= 0) continue;
+
+    const ctx = Number(m.context_length) || 0;
+    const quality = scoreSmartModel(m.id, ctx);
+    if (!quality) continue;
+
+    const avgRub = (inRub * 1500 + outRub * 600) / 1_000_000;
+    const savePct = (primaryAvg && primaryAvg > 0) ? Math.round(((primaryAvg - avgRub) / primaryAvg) * 100) : null;
+    candidates.push({
+      id: m.id,
+      name: String(m.name || m.id).replace(/^[A-Za-z0-9.\s-]+:\s*/, "").trim() || m.id,
+      inRub,
+      outRub,
+      avgRub,
+      savePct,
+      smartScore: quality.score,
+      reason: quality.reason,
+      contextLength: ctx
+    });
+  }
+
+  candidates.sort((a, b) => a.avgRub - b.avgRub || b.smartScore - a.smartScore);
+  const cheaper = (primaryAvg != null)
+    ? candidates.filter((c) => c.avgRub < primaryAvg * 0.98).slice(0, 6)
+    : candidates.slice(0, 6);
+  const backup = candidates.slice(0, 6);
+  return { cheaper, backup };
+}
+
+async function checkRouterAiPrices({ manual = false } = {}) {
+  const st = loadDevPriceMonitorState();
+  const primaryId = getPrimaryMonitoredModelId();
+  const trackedModels = getTrackedPriceModels();
+  st.primaryModelId = primaryId;
+  if (priceMonitorChecking) return getDevPricePayload();
+  priceMonitorChecking = true;
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 12000);
+    const resp = await fetch("https://routerai.ru/api/v1/models", {
+      headers: { "User-Agent": `DeepSeekAssistant/${app.getVersion()}` },
+      signal: ctrl.signal
+    });
+    clearTimeout(timer);
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const json = await resp.json();
+    const list = Array.isArray(json && json.data) ? json.data : (Array.isArray(json) ? json : []);
+    if (!list.length) throw new Error("Пустой ответ каталога");
+
+    const byId = new Map();
+    for (const m of list) {
+      if (m && m.id) byId.set(String(m.id), m);
+    }
+
+    const nowIso = new Date().toISOString();
+    st.lastCheckedAt = nowIso;
+    st.lastError = "";
+    st.catalogTotal = list.length;
+
+    const nextCurrent = {};
+    for (const item of trackedModels) {
+      const m = byId.get(item.id);
+      if (!m) {
+        nextCurrent[item.id] = { available: false, inRub: null, outRub: null, cacheRub: null };
+      } else {
+        const pr = m.pricing || {};
+        nextCurrent[item.id] = {
+          available: true,
+          name: m.name || item.id,
+          inRub: toRubPerMillion(pr.prompt),
+          outRub: toRubPerMillion(pr.completion),
+          cacheRub: toRubPerMillion(pr.input_cache_read)
+        };
+      }
+    }
+    st.current = nextCurrent;
+
+    // Если базовой цены ещё нет — фиксируем текущую
+    const isFirstBaseline = !st.baseline || !st.baseline[primaryId];
+    st.baseline = st.baseline || {};
+    for (const item of trackedModels) {
+      const c = nextCurrent[item.id];
+      if (!st.baseline[item.id] && c && c.available) {
+        st.baseline[item.id] = { inRub: c.inRub, outRub: c.outRub, cacheRub: c.cacheRub, setAt: nowIso };
+      }
+    }
+    if (isFirstBaseline && nextCurrent[primaryId] && nextCurrent[primaryId].available) {
+      const p0 = nextCurrent[primaryId];
+      pushDevPriceEvent(st, "info", `Зафиксирована база: ${primaryId} — ${p0.inRub.toFixed(2)} / ${p0.outRub.toFixed(2)} ₽ за 1M токенов.`);
+    }
+
+    // Все DeepSeek V4 / V5 в каталоге RouterAI + поиск новинок
+    const allDs = list
+      .filter((m) => m && typeof m.id === "string" && /deepseek\/deepseek-v[4-9]/i.test(m.id))
+      .map((m) => ({
+        id: m.id,
+        name: m.name || m.id,
+        inRub: toRubPerMillion(m.pricing && m.pricing.prompt),
+        outRub: toRubPerMillion(m.pricing && m.pricing.completion)
+      }))
+      .sort((a, b) => (a.outRub ?? 999999) - (b.outRub ?? 999999));
+    st.allDeepSeekModels = allDs;
+
+    const prevKnown = new Set(Array.isArray(st.knownDeepSeekIds) ? st.knownDeepSeekIds : []);
+    const newFlash = [];
+    if (prevKnown.size > 0) {
+      for (const m of allDs) {
+        if (!prevKnown.has(m.id)) {
+          newFlash.push(m);
+        }
+      }
+    }
+    st.knownDeepSeekIds = allDs.map((m) => m.id);
+    if (newFlash.length > 0) {
+      st.newlyDiscovered = Array.from(new Set([...(st.newlyDiscovered || []), ...newFlash.map((m) => m.id)])).slice(-20);
+      const summary = newFlash.map((m) => `${m.id} (${m.inRub != null ? m.inRub.toFixed(2) : "?"}/${m.outRub != null ? m.outRub.toFixed(2) : "?"} ₽)`).join(", ");
+      pushDevPriceEvent(st, "info", `В RouterAI появились новые DeepSeek: ${summary}`);
+      if (IS_DEV_LOG_RECEIVER) {
+        st.hasUnreadAlert = true;
+        if (tray && typeof tray.displayBalloon === "function") {
+          tray.displayBalloon({
+            iconType: "info",
+            title: "📊 RouterAI — новая модель DeepSeek",
+            content: summary
+          });
+        }
+      }
+    }
+
+    // История замеров основной модели (пишем, если прошло >= 25 мин или изменилась цена)
+    const prim = nextCurrent[primaryId];
+    if (prim && prim.available) {
+      st.history = Array.isArray(st.history) ? st.history : [];
+      const lastPt = st.history[st.history.length - 1];
+      const changed = !lastPt || Math.abs((lastPt.inRub || 0) - prim.inRub) >= 0.01 || Math.abs((lastPt.outRub || 0) - prim.outRub) >= 0.01;
+      const oldEnough = !lastPt || (Date.now() - Date.parse(lastPt.at || 0)) >= 25 * 60 * 1000;
+      if (changed || oldEnough) {
+        st.history.push({ at: nowIso, inRub: prim.inRub, outRub: prim.outRub });
+        if (st.history.length > 160) st.history = st.history.slice(-160);
+      }
+    }
+
+    // Подбор умных дешёвых аналогов на случай подорожания или пропажи основной модели
+    const alts = findSmartCheaperAlternatives(list, primaryId, nextCurrent[primaryId]);
+    st.cheaperSmartAlternatives = alts.cheaper;
+    st.bestSmartBackup = alts.backup;
+    const topRec = (alts.cheaper && alts.cheaper[0]) || (alts.backup && alts.backup[0]) || null;
+    const recNote = topRec
+      ? ` 💡 Аналог: ${topRec.name} (${topRec.inRub.toFixed(2)}/${topRec.outRub.toFixed(2)} ₽${topRec.savePct > 0 ? `, −${topRec.savePct}%` : ""}).`
+      : "";
+
+    // Проверка алертов по основной модели
+    const basePrim = st.baseline[primaryId];
+    const thr = Number(st.alertThresholdPct) || 15;
+    if (prim && !prim.available) {
+      const alertKey = `missing:${primaryId}`;
+      if (st.lastAlertedPriceKey !== alertKey) {
+        st.lastAlertedPriceKey = alertKey;
+        pushDevPriceEvent(st, "bad", `ВНИМАНИЕ: текущая модель ${primaryId} пропала из каталога RouterAI!${recNote}`);
+        if (IS_DEV_LOG_RECEIVER) {
+          st.hasUnreadAlert = true;
+          if (tray && typeof tray.displayBalloon === "function") {
+            tray.displayBalloon({
+              iconType: "warning",
+              title: "⚠️ Модель пропала из RouterAI!",
+              content: `Модель ${primaryId} не найдена в каталоге.${recNote || " Откройте «Цены RouterAI»."}`
+            });
+          }
+        }
+      }
+    } else if (prim && prim.available && basePrim && basePrim.inRub > 0 && basePrim.outRub > 0) {
+      const dIn = ((prim.inRub - basePrim.inRub) / basePrim.inRub) * 100;
+      const dOut = ((prim.outRub - basePrim.outRub) / basePrim.outRub) * 100;
+      const maxJump = Math.max(dIn, dOut);
+      if (maxJump >= thr) {
+        const alertKey = `up:${prim.inRub.toFixed(2)}:${prim.outRub.toFixed(2)}`;
+        if (st.lastAlertedPriceKey !== alertKey) {
+          st.lastAlertedPriceKey = alertKey;
+          const msg = `${prim.name || primaryId} подорожала на +${maxJump.toFixed(1)}%! Сейчас: ${prim.inRub.toFixed(2)} / ${prim.outRub.toFixed(2)} ₽ за 1M (база ${basePrim.inRub.toFixed(2)} / ${basePrim.outRub.toFixed(2)} ₽).${recNote}`;
+          pushDevPriceEvent(st, "warn", msg);
+          if (IS_DEV_LOG_RECEIVER) {
+            st.hasUnreadAlert = true;
+            if (tray && typeof tray.displayBalloon === "function") {
+              tray.displayBalloon({
+                iconType: "warning",
+                title: `📈 Подорожание модели (+${maxJump.toFixed(0)}%)`,
+                content: msg
+              });
+            }
+          }
+        }
+      } else if (st.lastAlertedPriceKey && st.lastAlertedPriceKey.startsWith("up:") && maxJump < thr * 0.6) {
+        st.lastAlertedPriceKey = "";
+        pushDevPriceEvent(st, "info", `Цена ${prim.name || primaryId} вернулась к норме: ${prim.inRub.toFixed(2)} / ${prim.outRub.toFixed(2)} ₽.`);
+      }
+    }
+
+    saveDevPriceMonitorState(st);
+    updateTrayMenu();
+    notifyPriceMonitorWindow();
+    return getDevPricePayload();
+  } catch (err) {
+    st.lastError = (err && err.message) || "Ошибка сети";
+    if (manual) {
+      pushDevPriceEvent(st, "warn", `Не удалось обновить каталог RouterAI: ${st.lastError}`);
+      saveDevPriceMonitorState(st);
+    }
+    notifyPriceMonitorWindow();
+    return getDevPricePayload();
+  } finally {
+    priceMonitorChecking = false;
+  }
+}
+
+function openPriceMonitorWindow() {
+  const st = loadDevPriceMonitorState();
+  if (st.hasUnreadAlert) {
+    st.hasUnreadAlert = false;
+    saveDevPriceMonitorState(st);
+    updateTrayMenu();
+  }
+  if (priceMonitorWin && !priceMonitorWin.isDestroyed()) {
+    bringWindowAboveEverything(priceMonitorWin, true);
+    checkRouterAiPrices({ manual: false });
+    return priceMonitorWin;
+  }
+  const cursor = screen.getCursorScreenPoint();
+  const wa = screen.getDisplayNearestPoint(cursor).workArea;
+  const w = Math.min(880, wa.width - 40);
+  const h = Math.min(680, wa.height - 48);
+  priceMonitorWin = new BrowserWindow({
+    x: Math.round(wa.x + (wa.width - w) / 2),
+    y: Math.round(wa.y + (wa.height - h) / 2),
+    width: w,
+    height: h,
+    title: "Vektor AI",
+    frame: false,
+    thickFrame: false,
+    transparent: true,
+    backgroundColor: "#00000000",
+    resizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    alwaysOnTop: false,
+    hasShadow: false,
+    show: false,
+    icon: getAssetPath("icon.png"),
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+  stripNativeWindowFrame(priceMonitorWin);
+  priceMonitorWin.loadFile(path.join(__dirname, "ui", "price-monitor.html"));
+  priceMonitorWin.webContents.once("did-finish-load", () => {
+    if (priceMonitorWin && !priceMonitorWin.isDestroyed()) {
+      priceMonitorWin.webContents.send("init-payload", {
+        theme: appConfig.theme || "aurora",
+        appVersion: app.getVersion(),
+        isDevReceiver: IS_DEV_LOG_RECEIVER
+      });
+      bringWindowAboveEverything(priceMonitorWin, false);
+      checkRouterAiPrices({ manual: false });
+    }
+  });
+  priceMonitorWin.on("closed", () => {
+    priceMonitorWin = null;
+  });
+  return priceMonitorWin;
+}
+
+// ==================== АВТО-ОБНОВЛЕНИЕ ИЗ GITHUB RELEASES ====================
+let updateWin = null;
+let latestAvailableUpdate = null;
+let updateCheckRunning = false;
+let updateDownloadRunning = false;
+let lastDownloadedUpdatePath = "";
+let updateDismissedVersion = "";
+
+function compareSemver(a, b) {
+  const pa = String(a || "0").replace(/^v/i, "").split(".").map((x) => parseInt(x, 10) || 0);
+  const pb = String(b || "0").replace(/^v/i, "").split(".").map((x) => parseInt(x, 10) || 0);
+  const len = Math.max(pa.length, pb.length, 3);
+  for (let i = 0; i < len; i++) {
+    const da = pa[i] || 0;
+    const db = pb[i] || 0;
+    if (da > db) return 1;
+    if (da < db) return -1;
+  }
+  return 0;
+}
+
+function openUpdateWindow(info) {
+  const data = info || latestAvailableUpdate;
+  if (!data) return null;
+  if (updateWin && !updateWin.isDestroyed()) {
+    bringWindowAboveEverything(updateWin, true);
+    return updateWin;
+  }
+  const cursor = screen.getCursorScreenPoint();
+  const wa = screen.getDisplayNearestPoint(cursor).workArea;
+  const w = 540;
+  const h = Math.min(580, Math.max(460, wa.height - 48));
+  updateWin = new BrowserWindow({
+    x: Math.round(wa.x + (wa.width - w) / 2),
+    y: Math.round(wa.y + (wa.height - h) / 2),
+    width: w,
+    height: h,
+    title: "Vektor AI",
+    frame: false,
+    thickFrame: false,
+    transparent: true,
+    backgroundColor: "#00000000",
+    resizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    alwaysOnTop: true,
+    hasShadow: false,
+    show: false,
+    icon: getAssetPath("icon.png"),
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+  updateWin.setAlwaysOnTop(true, "screen-saver", 1);
+  stripNativeWindowFrame(updateWin);
+  updateWin.loadFile(path.join(__dirname, "ui", "update-available.html"));
+  updateWin.webContents.once("did-finish-load", () => {
+    if (updateWin && !updateWin.isDestroyed()) {
+      updateWin.webContents.send("init-payload", {
+        ...data,
+        currentVersion: app.getVersion(),
+        theme: appConfig.theme || "aurora"
+      });
+      bringWindowAboveEverything(updateWin, true);
+    }
+  });
+  updateWin.on("closed", () => {
+    updateDismissedVersion = data.version || "";
+    updateWin = null;
+  });
+  return updateWin;
+}
+
+function sameMajorMinor(a, b) {
+  const pa = String(a || "0.0.0").replace(/^v/i, "").split(".").map((n) => parseInt(n, 10) || 0);
+  const pb = String(b || "0.0.0").replace(/^v/i, "").split(".").map((n) => parseInt(n, 10) || 0);
+  return pa[0] === pb[0] && pa[1] === pb[1];
+}
+
+let silentHotfixStagedVersion = "";
+let silentHotfixDownloading = false;
+
+async function downloadAndStageSilentHotfix(remoteVer, downloadUrl) {
+  if (!downloadUrl || silentHotfixDownloading) return { ok: false };
+  if (silentHotfixStagedVersion === remoteVer) return { ok: true, alreadyStaged: true };
+  silentHotfixDownloading = true;
+  const hotfixRoot = path.join(app.getPath("userData"), "hotfix");
+  const stagingDir = path.join(hotfixRoot, "staging");
+  const tmpDir = path.join(hotfixRoot, `tmp_${Date.now()}`);
+  const zipPath = path.join(hotfixRoot, `patch_${remoteVer}.zip`);
+  try {
+    // Проверяем, не подготовлена ли уже эта версия в staging
+    try {
+      const existingSt = JSON.parse(fs.readFileSync(path.join(stagingDir, "manifest.json"), "utf8"));
+      if (existingSt && existingSt.version === remoteVer && fs.existsSync(path.join(stagingDir, "main.js"))) {
+        silentHotfixStagedVersion = remoteVer;
+        return { ok: true, alreadyStaged: true };
+      }
+    } catch (_) {}
+
+    fs.mkdirSync(hotfixRoot, { recursive: true });
+    const ctrl = new AbortController();
+    const tm = setTimeout(() => ctrl.abort(), 35000);
+    const resp = await fetch(downloadUrl, {
+      headers: { "User-Agent": `VektorAI/${app.getVersion()}` },
+      redirect: "follow",
+      signal: ctrl.signal
+    });
+    clearTimeout(tm);
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const arrBuf = await resp.arrayBuffer();
+    const buf = Buffer.from(arrBuf);
+    if (buf.length < 4096 || buf[0] !== 0x50 || buf[1] !== 0x4b) {
+      throw new Error("Invalid hotfix ZIP header");
+    }
+    fs.writeFileSync(zipPath, buf);
+
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+    fs.mkdirSync(tmpDir, { recursive: true });
+
+    const escPs = (s) => String(s).replace(/'/g, "''");
+    await new Promise((resolve, reject) => {
+      execFile(
+        "powershell.exe",
+        [
+          "-NoProfile",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-Command",
+          `Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::ExtractToDirectory('${escPs(zipPath)}', '${escPs(tmpDir)}')`
+        ],
+        { windowsHide: true, timeout: 30000 },
+        (err) => (err ? reject(err) : resolve())
+      );
+    });
+
+    const manifestPath = path.join(tmpDir, "manifest.json");
+    const mainPath = path.join(tmpDir, "main.js");
+    const preloadPath = path.join(tmpDir, "preload.js");
+    if (!fs.existsSync(manifestPath) || !fs.existsSync(mainPath) || !fs.existsSync(preloadPath)) {
+      throw new Error("Incomplete hotfix archive");
+    }
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+    if (!manifest || String(manifest.version || "").trim() !== remoteVer) {
+      throw new Error("Hotfix version mismatch");
+    }
+
+    fs.rmSync(stagingDir, { recursive: true, force: true });
+    fs.renameSync(tmpDir, stagingDir);
+    silentHotfixStagedVersion = remoteVer;
+    addBreadcrumb("hotfix:staged", `v${remoteVer} (${Math.round(buf.length / 1024)} KB)`);
+
+    // Если в хотфиксе обновилось браузерное расширение — сразу синхронизируем его локально
+    const stagedExt = path.join(stagingDir, "bundled-extension");
+    if (fs.existsSync(path.join(stagedExt, "manifest.json"))) {
+      try {
+        const destExt = getInstalledExtensionDir();
+        const srcMeta = readExtMeta(stagedExt);
+        const dstMeta = readExtMeta(destExt);
+        if (srcMeta.buildId && srcMeta.buildId !== dstMeta.buildId) {
+          fs.mkdirSync(destExt, { recursive: true });
+          const copyRec = (from, to) => {
+            for (const ent of fs.readdirSync(from, { withFileTypes: true })) {
+              const s = path.join(from, ent.name);
+              const d = path.join(to, ent.name);
+              if (ent.isDirectory()) { fs.mkdirSync(d, { recursive: true }); copyRec(s, d); }
+              else fs.copyFileSync(s, d);
+            }
+          };
+          copyRec(stagedExt, destExt);
+          dispatchBridgeCommand("*", "reload", { nonce: ++extReloadNonce });
+        }
+      } catch (_) {}
+    }
+
+    return { ok: true, version: remoteVer, sizeKb: Math.round(buf.length / 1024) };
+  } catch (err) {
+    addBreadcrumb("hotfix:error", err && err.message ? err.message : String(err));
+    try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (_) {}
+    return { ok: false, error: err && err.message ? err.message : String(err) };
+  } finally {
+    try { if (fs.existsSync(zipPath)) fs.unlinkSync(zipPath); } catch (_) {}
+    silentHotfixDownloading = false;
+  }
+}
+
+async function checkForAppUpdates({ manual = false } = {}) {
+  if (updateCheckRunning || !GITHUB_RELEASES_REPO) {
+    return { ok: false, hasUpdate: Boolean(latestAvailableUpdate), update: latestAvailableUpdate };
+  }
+  updateCheckRunning = true;
+  try {
+    const ctrl = new AbortController();
+    const tm = setTimeout(() => ctrl.abort(), 8000);
+    const resp = await fetch(`https://api.github.com/repos/${GITHUB_RELEASES_REPO}/releases/latest`, {
+      headers: {
+        "User-Agent": `DeepSeekAssistant/${app.getVersion()}`,
+        "Accept": "application/vnd.github+json"
+      },
+      signal: ctrl.signal
+    });
+    clearTimeout(tm);
+
+    if (resp.status === 404) {
+      return { ok: true, hasUpdate: false, currentVersion: app.getVersion(), message: "Релизы пока не опубликованы — у вас актуальная версия." };
+    }
+    if (!resp.ok) {
+      return { ok: false, hasUpdate: false, error: `GitHub ответил ${resp.status}` };
+    }
+
+    const rel = await resp.json().catch(() => null);
+    if (!rel || !rel.tag_name) return { ok: false, hasUpdate: false };
+
+    const remoteVer = String(rel.tag_name).replace(/^v/i, "").trim();
+    const curVer = app.getVersion();
+    const assets = Array.isArray(rel.assets) ? rel.assets : [];
+    const exeAsset = assets.find((a) => a && /\.exe$/i.test(String(a.name || ""))) || null;
+    const hotfixAsset = assets.find((a) => a && /^vektor-hotfix\.zip$/i.test(String(a.name || ""))) || null;
+
+    if (compareSemver(remoteVer, curVer) > 0) {
+      // Тихий нативный хотфикс для минорных патчей той же ветки (например 3.1.3 -> 3.1.4):
+      // качаем ~350 КБ полностью незаметно без уведомлений и без установщика!
+      const baseVer = global.__VEKTOR_BASE_VERSION || curVer;
+      if (app.isPackaged && hotfixAsset && hotfixAsset.browser_download_url && sameMajorMinor(remoteVer, baseVer)) {
+        const hfRes = await downloadAndStageSilentHotfix(remoteVer, hotfixAsset.browser_download_url);
+        if (hfRes && hfRes.ok) {
+          latestAvailableUpdate = null;
+          updateTrayMenu();
+          if (manual && tray && typeof tray.displayBalloon === "function") {
+            tray.displayBalloon({
+              iconType: "info",
+              title: `✓ Установлен быстрый фикс v${remoteVer}`,
+              content: "Исправления уже загружены в фоне и применятся автоматически при следующем запуске."
+            });
+          }
+          return {
+            ok: true,
+            hasUpdate: false,
+            silentHotfix: true,
+            currentVersion: curVer,
+            stagedVersion: remoteVer,
+            message: `Быстрый фикс v${remoteVer} уже загружен в фоне и применится при следующем запуске.`
+          };
+        }
+      }
+
+      latestAvailableUpdate = {
+        version: remoteVer,
+        tag: rel.tag_name,
+        notes: String(rel.body || "").trim(),
+        htmlUrl: rel.html_url || `https://github.com/${GITHUB_RELEASES_REPO}/releases/latest`,
+        downloadUrl: exeAsset ? exeAsset.browser_download_url : "",
+        assetName: exeAsset ? exeAsset.name : "DeepSeek-Assistant.exe",
+        assetSize: exeAsset ? Number(exeAsset.size || 0) : 0
+      };
+      updateTrayMenu();
+      if (manual) {
+        openUpdateWindow(latestAvailableUpdate);
+      } else if (updateDismissedVersion !== remoteVer) {
+        updateDismissedVersion = remoteVer;
+        if (Notification.isSupported()) {
+          try {
+            const n = new Notification({
+              title: `🚀 Доступно обновление Vektor AI v${remoteVer}`,
+              body: "Нажмите здесь или выберите «Обновить приложение» в меню трея.",
+              icon: getAssetPath("icon.png")
+            });
+            n.on("click", () => openUpdateWindow(latestAvailableUpdate));
+            n.show();
+          } catch (_) {}
+        } else if (tray && typeof tray.displayBalloon === "function") {
+          tray.displayBalloon({
+            iconType: "info",
+            title: `🚀 Доступно обновление Vektor AI v${remoteVer}`,
+            content: "Выберите «Обновить приложение» в меню трея (ПКМ по иконке)."
+          });
+        }
+      }
+      return { ok: true, hasUpdate: true, update: latestAvailableUpdate, currentVersion: curVer };
+    }
+
+    latestAvailableUpdate = null;
+    updateTrayMenu();
+    if (manual && tray && typeof tray.displayBalloon === "function") {
+      tray.displayBalloon({
+        iconType: "info",
+        title: `Vektor AI v${curVer}`,
+        content: "У вас установлена самая свежая версия."
+      });
+    }
+    return { ok: true, hasUpdate: false, currentVersion: curVer, message: `У вас самая свежая версия v${curVer}.` };
+  } catch (err) {
+    return { ok: false, hasUpdate: false, error: (err && err.message) || "Не удалось проверить обновления" };
+  } finally {
+    updateCheckRunning = false;
+  }
+}
+
+async function downloadAndInstallAppUpdate() {
+  if (updateDownloadRunning) return { ok: false, error: "Обновление уже скачивается..." };
+  if (!latestAvailableUpdate || !latestAvailableUpdate.downloadUrl) {
+    return { ok: false, error: "В релизе не найден файл .exe для автоустановки." };
+  }
+  updateDownloadRunning = true;
+  const sendProg = (payload) => {
+    try {
+      if (updateWin && !updateWin.isDestroyed()) updateWin.webContents.send("update-progress", payload);
+    } catch (_) {}
+  };
+
+  try {
+    const targetExe = getRealExePath();
+    const targetDir = path.dirname(targetExe);
+    const isInstallerAsset = /setup|install/i.test(String(latestAvailableUpdate.assetName || "")) || !process.env.PORTABLE_EXECUTABLE_FILE;
+    let tempExe = "";
+    if (isInstallerAsset) {
+      let downloadsDir = "";
+      try { downloadsDir = app.getPath("downloads"); } catch (_) {}
+      if (!downloadsDir || !fs.existsSync(downloadsDir)) downloadsDir = path.join(os.homedir(), "Downloads");
+      try {
+        fs.mkdirSync(downloadsDir, { recursive: true });
+        fs.accessSync(downloadsDir, fs.constants.W_OK);
+        tempExe = path.join(downloadsDir, `DeepSeek-Assistant-Setup-v${latestAvailableUpdate.version}.exe`);
+      } catch (_) {
+        tempExe = path.join(os.tmpdir(), `DeepSeek-Assistant-Setup-v${latestAvailableUpdate.version}.exe`);
+      }
+    } else {
+      tempExe = path.join(targetDir, `DeepSeek-Assistant-v${latestAvailableUpdate.version}.new.exe`);
+      try {
+        fs.accessSync(targetDir, fs.constants.W_OK);
+      } catch (_) {
+        tempExe = path.join(os.tmpdir(), `DeepSeek-Assistant-v${latestAvailableUpdate.version}.new.exe`);
+      }
+    }
+
+    const resp = await fetch(latestAvailableUpdate.downloadUrl, {
+      headers: { "User-Agent": `DeepSeekAssistant/${app.getVersion()}` },
+      redirect: "follow"
+    });
+    if (!resp.ok || !resp.body) {
+      throw new Error(`Ошибка загрузки (${resp.status})`);
+    }
+
+    const totalBytes = Number(resp.headers.get("content-length") || latestAvailableUpdate.assetSize || 0);
+    const partExe = `${tempExe}.part`;
+    try { if (fs.existsSync(partExe)) fs.unlinkSync(partExe); } catch (_) {}
+    const ws = fs.createWriteStream(partExe);
+    const reader = resp.body.getReader();
+    let downloadedBytes = 0;
+    let lastEmit = 0;
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value && value.length) {
+        ws.write(Buffer.from(value));
+        downloadedBytes += value.length;
+        const now = Date.now();
+        if (now - lastEmit > 140) {
+          lastEmit = now;
+          sendProg({
+            phase: "downloading",
+            percent: totalBytes > 0 ? Math.min(99, (downloadedBytes / totalBytes) * 100) : 0,
+            downloadedMb: downloadedBytes / (1024 * 1024),
+            totalMb: totalBytes > 0 ? totalBytes / (1024 * 1024) : 0
+          });
+        }
+      }
+    }
+    await new Promise((resolve, reject) => {
+      ws.on("finish", resolve);
+      ws.on("error", reject);
+      ws.end();
+    });
+
+    const st = fs.statSync(partExe);
+    // Проверяем размер и PE-заголовок MZ, чтобы никогда не запускать битый файл
+    let isValidPe = false;
+    try {
+      const fd = fs.openSync(partExe, "r");
+      const hdr = Buffer.alloc(2);
+      fs.readSync(fd, hdr, 0, 2, 0);
+      fs.closeSync(fd);
+      isValidPe = hdr[0] === 0x4D && hdr[1] === 0x5A;
+    } catch (_) {}
+    if (st.size < 20 * 1024 * 1024 || !isValidPe) {
+      try { fs.unlinkSync(partExe); } catch (_) {}
+      throw new Error("Скачанный файл повреждён или не является установщиком.");
+    }
+    try { if (fs.existsSync(tempExe)) fs.unlinkSync(tempExe); } catch (_) {}
+    fs.renameSync(partExe, tempExe);
+
+    sendProg({ phase: "installing", percent: 100, installerPath: tempExe });
+
+    // Сохраняем путь к скачанному установщику для кнопок «Запустить установку» / «Показать в Загрузках»
+    lastDownloadedUpdatePath = tempExe;
+
+    // Помечаем, что идёт обновление — после установки новая версия автоматически откроет вкладку «Что нового»
+    try {
+      appConfig.justUpdatedFrom = app.getVersion();
+      saveConfigSync();
+      flushPendingDiskWritesSync();
+    } catch (_) {}
+
+    // Удаляем старые копии установщика в «Загрузках», чтобы не копился мусор
+    try {
+      const dlDir = path.dirname(tempExe);
+      const curBase = path.basename(tempExe).toLowerCase();
+      for (const f of fs.readdirSync(dlDir)) {
+        if (/^DeepSeek-Assistant-Setup.*\.exe$/i.test(f) && f.toLowerCase() !== curBase) {
+          try { fs.unlinkSync(path.join(dlDir, f)); } catch (_) {}
+        }
+      }
+    } catch (_) {}
+
+    // Открываем красивый графический установщик напрямую через родной ShellExecute Windows (без скрытых скриптов!)
+    // Окно обновления при этом остаётся открытым с кнопками «Запустить установку» и «Показать в Загрузках»,
+    // а сам установщик корректно закроет старую версию в момент нажатия «Установить».
+    let autoLaunched = false;
+    try {
+      const openErr = await shell.openPath(tempExe);
+      autoLaunched = !openErr;
+    } catch (_) {
+      autoLaunched = false;
+    }
+
+    sendProg({ phase: "ready", percent: 100, installerPath: tempExe, autoLaunched });
+    return { ok: true, installerPath: tempExe, autoLaunched };
+  } catch (err) {
+    return { ok: false, error: (err && err.message) || "Ошибка скачивания обновления" };
+  } finally {
+    updateDownloadRunning = false;
+  }
+}
+
+function openLogsFolder() {
+  try {
+    const dir = getLogsDir();
+    fs.mkdirSync(dir, { recursive: true });
+    shell.openPath(dir);
+  } catch (_) {}
+}
+
+process.on("uncaughtException", (err) => {
+  writeErrorLog({
+    source: "desktop",
+    context: "uncaughtException",
+    message: err && err.message ? err.message : String(err),
+    stack: err && err.stack ? err.stack : ""
+  });
+});
+
+process.on("unhandledRejection", (reason) => {
+  const err = reason instanceof Error ? reason : null;
+  writeErrorLog({
+    source: "desktop",
+    context: "unhandledRejection",
+    message: err ? err.message : String(reason),
+    stack: err && err.stack ? err.stack : ""
+  });
+});
+
+// ==================== СОСТОЯНИЕ ОКОН И ТРЕЯ ====================
+let tray = null;
+let trayMenuWin = null;
+let trayMenuShownAt = 0;
+let ambientWin = null;
+let ambientReady = false;
+let dockWin = null;
+let captureWin = null;
+let toolbarWin = null;
+let undoWin = null;
+let agentWin = null;
+let f8ChooserWin = null;
+let f8TargetBrowserHwnd = "";
+let f8TargetBrowserProcess = "";
+let captureTargetBrowserId = "";
+let captureDisplayScale = 1;
+let extInstallerWin = null;
+let balanceHistoryWin = null;
+let onboardingWin = null;
+let modelsCatalogWin = null;
+let settingsWin = null;
+let alreadyRunningWin = null;
+let pendingRestartExe = "";
+let extBridgeServer = null;
+let extReloadNonce = 0;
+let lastExtPing = { version: "", buildId: "", browserId: "", extId: "", at: 0 };
+const extPingsByBrowser = new Map(); // browserId -> { version, buildId, extId, at }
+const pendingUninstalls = new Map(); // browserId -> { extId, expiresAt }
+const pendingBridgeActions = new Map(); // browserId -> { action, nonce, extra, expiresAt }
+const pendingBridgeReplies = new Map(); // requestId -> { resolve, timer }
+const bridgeListeners = new Map(); // browserId -> Set<{ res, timer, extId }>
+const browserIconCache = new Map(); // exePath -> dataUrl
+let isQuitting = false;
+
+// Карты открытых и скрытых (для «Вернуть») окон-карточек
+const cardMeta = new Map(); // winId -> { win, type, query, linkedGalleryId, linkedExplainId, stashed, destroyed, undoTimer }
+const activeStreams = new Map(); // streamId -> AbortController
+
+// Системный аудио-монитор Windows (WASAPI)
+let audioMonitorProc = null;
+let systemAudioPlaying = false;
+let ambientResumeTimer = null;
+let ambientDucked = false;
+
+// Баланс RouterAI и постоянная история трат и пополнений
+let routerBalanceCache = { value: null, updatedAt: 0 };
+let balanceHistoryData = { lastKnownBalance: null, entries: [] };
+let balanceHistoryLoaded = false;
+
+function getBalanceHistoryPath() {
+  const base = process.env.LOCALAPPDATA || app.getPath("userData");
+  return path.join(base, "DeepSeekAssistant", "balance-history.json");
+}
+
+function loadBalanceHistory() {
+  if (balanceHistoryLoaded) return balanceHistoryData;
+  balanceHistoryLoaded = true;
+  try {
+    const fp = getBalanceHistoryPath();
+    if (fs.existsSync(fp)) {
+      const parsed = JSON.parse(fs.readFileSync(fp, "utf8"));
+      if (parsed && typeof parsed === "object") {
+        balanceHistoryData = {
+          lastKnownBalance: typeof parsed.lastKnownBalance === "number" ? parsed.lastKnownBalance : null,
+          entries: Array.isArray(parsed.entries) ? parsed.entries : []
+        };
+      }
+    }
+  } catch (_) {}
+  return balanceHistoryData;
+}
+
+function saveBalanceHistory() {
+  try {
+    const fp = getBalanceHistoryPath();
+    fs.mkdirSync(path.dirname(fp), { recursive: true });
+    if (balanceHistoryData.entries.length > 5000) {
+      balanceHistoryData.entries = balanceHistoryData.entries.slice(-5000);
+    }
+    fs.writeFileSync(fp, JSON.stringify(balanceHistoryData, null, 2), "utf8");
+  } catch (_) {}
+}
+
+function friendlyModelName(rawModel) {
+  const m = String(rawModel || "").toLowerCase();
+  if (m.includes("deepseek-v4.1") || m.includes("deepseek")) return "DeepSeek V4.1";
+  if (m.includes("gemini-4-neon")) return "Gemini 4 Neon";
+  if (m.includes("gemini-3.8-flash")) return "Gemini 3.8 Flash";
+  if (m.includes("gemini-flash")) return "Gemini Flash";
+  return String(rawModel || "RouterAI").replace(/^routerai:/i, "");
+}
+
+function addBalanceHistoryEntry(entry) {
+  loadBalanceHistory();
+  const amt = Number(entry && entry.amount);
+  if (!isFinite(amt) || amt <= 0.00005) return null;
+
+  const rec = {
+    id: `tx_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    timestamp: entry.timestamp || new Date().toISOString(),
+    type: entry.type === "topup" ? "topup" : "spend",
+    amount: Math.round(amt * 10000) / 10000,
+    balanceAfter: typeof entry.balanceAfter === "number" && isFinite(entry.balanceAfter)
+      ? Math.round(entry.balanceAfter * 10000) / 10000
+      : routerBalanceCache.value,
+    source: entry.source === "browser" ? "browser" : "desktop",
+    action: String(entry.action || (entry.type === "topup" ? "Пополнение баланса" : "Запрос к ИИ")).slice(0, 90),
+    model: String(entry.model || "").slice(0, 50),
+    detail: String(entry.detail || "").replace(/\s+/g, " ").trim().slice(0, 140)
+  };
+
+  balanceHistoryData.entries.push(rec);
+  if (typeof rec.balanceAfter === "number") {
+    balanceHistoryData.lastKnownBalance = rec.balanceAfter;
+  }
+  saveBalanceHistory();
+
+  if (balanceHistoryWin && !balanceHistoryWin.isDestroyed()) {
+    try {
+      balanceHistoryWin.webContents.send("balance-history-updated", {
+        balance: routerBalanceCache.value,
+        entries: balanceHistoryData.entries
+      });
+    } catch (_) {}
+  }
+  return rec;
+}
+
+function describeDesktopSpend(mode, messages) {
+  const userMsgs = Array.isArray(messages) ? messages.filter((m) => m && m.role === "user") : [];
+  const lastUser = userMsgs.length ? userMsgs[userMsgs.length - 1] : null;
+  const rawDetail = lastUser ? String(lastUser.text || lastUser.content || "") : "";
+  const isFollowUp = userMsgs.length > 1;
+  const cleanDetail = rawDetail
+    .replace(/^Объясни простыми словами, что показано или написано на этом фрагменте экрана\.?/i, "")
+    .replace(/^Распознай и переведи весь текст с этого изображения\.?/i, "")
+    .replace(/^Извлеки все URL-ссылки, домены или содержимое QR-кода с этого изображения\.?/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (mode === "ocr_explain") {
+    return { action: isFollowUp ? "Уточнение (F2 экран)" : "Объяснение с экрана (F2)", detail: cleanDetail || "Фрагмент экрана" };
+  }
+  if (mode === "ocr_ask") {
+    return { action: isFollowUp ? "Уточнение по области (F2)" : "Вопрос по области (F2)", detail: cleanDetail || "Вопрос по скриншоту" };
+  }
+  if (mode === "ocr_translate") {
+    return { action: isFollowUp ? "Уточнение перевода (F2)" : "Перевод с экрана (F2)", detail: cleanDetail || "Скриншот области" };
+  }
+  if (mode === "ocr_link") {
+    return { action: "Поиск ссылки / QR (F2)", detail: cleanDetail || "Скриншот ссылки / QR" };
+  }
+  if (mode === "agent") {
+    return { action: "Чат-агент (F8)", detail: cleanDetail || "Скриншот экрана" };
+  }
+  return { action: isFollowUp ? "Уточнение по тексту" : "Объяснение текста", detail: cleanDetail || "Выделенный фрагмент" };
+}
+
+async function fetchRouterBalance(force = false) {
+  loadBalanceHistory();
+  const TTL = 60 * 1000;
+  if (!force && routerBalanceCache.value !== null && Date.now() - routerBalanceCache.updatedAt < TTL) {
+    return { success: true, balance: routerBalanceCache.value };
+  }
+  const apiKey = (appConfig.deepseekApiKey || "").trim() || DEFAULT_DEEPSEEK_KEY;
+  const apiUrl = (appConfig.deepseekApiUrl || "").trim() || DEFAULT_DEEPSEEK_URL;
+  if (!apiKey || !apiUrl.includes("routerai.ru")) return { success: false };
+
+  try {
+    const resp = await fetch("https://routerai.ru/api/v1/credits", {
+      headers: { Authorization: `Bearer ${apiKey}` }
+    });
+    if (resp.ok) {
+      const json = await resp.json();
+      const credits = json && json.data && typeof json.data.credits === "number" ? json.data.credits : null;
+      if (credits !== null) {
+        const prev = routerBalanceCache.value;
+        const prevPersisted = balanceHistoryData.lastKnownBalance;
+        routerBalanceCache = { value: credits, updatedAt: Date.now() };
+
+        // Автоматически фиксируем пополнение баланса RouterAI, если баланс вырос!
+        if (typeof prevPersisted === "number" && credits - prevPersisted >= 0.005) {
+          addBalanceHistoryEntry({
+            type: "topup",
+            amount: credits - prevPersisted,
+            balanceAfter: credits,
+            source: "desktop",
+            action: "Пополнение баланса RouterAI",
+            model: "RouterAI",
+            detail: `Было ${prevPersisted.toFixed(2)} ₽ → стало ${credits.toFixed(2)} ₽`
+          });
+        } else if (balanceHistoryData.lastKnownBalance !== credits) {
+          balanceHistoryData.lastKnownBalance = credits;
+          saveBalanceHistory();
+        }
+
+        broadcastToAllWindows("balance-updated", { balance: credits, prev });
+        return { success: true, balance: credits };
+      }
+    }
+  } catch (_) {}
+
+  return routerBalanceCache.value !== null
+    ? { success: true, balance: routerBalanceCache.value }
+    : { success: false };
+}
+
+function broadcastToAllWindows(channel, data) {
+  BrowserWindow.getAllWindows().forEach((w) => {
+    if (w && !w.isDestroyed()) {
+      try { w.webContents.send(channel, data); } catch (_) {}
+    }
+  });
+}
+
+// ==================== ФОНОВАЯ МУЗЫКА И СИСТЕМНАЯ ТИШИНА WINDOWS ====================
+function getPublicAmbientState() {
+  return {
+    ...appConfig.ambient,
+    ducked: ambientDucked
+  };
+}
+
+function createAmbientEngineWindow() {
+  if (ambientWin && !ambientWin.isDestroyed()) return;
+  ambientWin = new BrowserWindow({
+    width: 10,
+    height: 10,
+    show: false,
+    skipTaskbar: true,
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      backgroundThrottling: false
+    }
+  });
+  ambientWin.loadFile(path.join(__dirname, "ui", "ambient.html"));
+  ambientWin.on("closed", () => {
+    ambientWin = null;
+    ambientReady = false;
+  });
+}
+
+function sendAmbientCommand(opts = false) {
+  if (!ambientWin || ambientWin.isDestroyed() || !ambientReady) return;
+  const o = typeof opts === "object" && opts !== null ? opts : { fastFade: Boolean(opts) };
+  try {
+    ambientWin.webContents.send("ambient-command", {
+      playing: appConfig.ambient.enabled,
+      ducked: appConfig.ambient.autoDuck ? ambientDucked : false,
+      volume: appConfig.ambient.volume,
+      preset: appConfig.ambient.preset,
+      fastFade: Boolean(o.fastFade),
+      fadeSec: typeof o.fadeSec === "number" ? o.fadeSec : undefined
+    });
+  } catch (_) {}
+}
+
+function broadcastAmbientState() {
+  const st = getPublicAmbientState();
+  broadcastToAllWindows("ambient-state", st);
+  updateTrayMenu();
+}
+
+let audioMonitorStopping = false;
+let audioMonitorRestartTimer = null;
+
+function startSystemAudioMonitor() {
+  stopSystemAudioMonitor();
+  const exe = getHelperPath("AudioMonitor.exe");
+  if (!fs.existsSync(exe)) return;
+
+  // Игнорируем все PID нашего Electron-приложения (main + renderers + audio utility),
+  // чтобы собственная фоновая музыка не заглушала саму себя!
+  const ownPids = new Set([process.pid]);
+  try {
+    app.getAppMetrics().forEach((m) => {
+      if (m && m.pid) ownPids.add(m.pid);
+    });
+  } catch (_) {}
+
+  const pidArg = Array.from(ownPids).join(",");
+  audioMonitorStopping = false;
+  try {
+    const proc = spawn(exe, [pidArg], {
+      windowsHide: true,
+      stdio: ["ignore", "pipe", "ignore"]
+    });
+    audioMonitorProc = proc;
+    let buf = "";
+    proc.stdout.on("data", (chunk) => {
+      buf += chunk.toString("utf8");
+      const lines = buf.split(/\r?\n/);
+      buf = lines.pop() || "";
+      for (const line of lines) {
+        const val = line.trim();
+        if (val === "1" || val === "0") {
+          handleSystemAudioChange(val === "1");
+        }
+      }
+    });
+    proc.on("exit", () => {
+      if (audioMonitorProc === proc) audioMonitorProc = null;
+      // Если AudioMonitor завершился неожиданно (сбой аудиослужбы Windows, смена наушников и т.п.) — самовосстанавливаемся через 1.5с
+      if (!audioMonitorStopping && !isQuitting && appConfig.ambient && appConfig.ambient.enabled && appConfig.ambient.autoDuck) {
+        if (audioMonitorRestartTimer) clearTimeout(audioMonitorRestartTimer);
+        audioMonitorRestartTimer = setTimeout(() => {
+          audioMonitorRestartTimer = null;
+          if (!isQuitting && !audioMonitorProc && appConfig.ambient && appConfig.ambient.enabled && appConfig.ambient.autoDuck) {
+            startSystemAudioMonitor();
+          }
+        }, 1500);
+      }
+    });
+  } catch (_) {}
+}
+
+function stopSystemAudioMonitor() {
+  audioMonitorStopping = true;
+  if (audioMonitorRestartTimer) {
+    clearTimeout(audioMonitorRestartTimer);
+    audioMonitorRestartTimer = null;
+  }
+  if (audioMonitorProc) {
+    try { audioMonitorProc.kill(); } catch (_) {}
+    audioMonitorProc = null;
+  }
+}
+
+function handleSystemAudioChange(otherPlaying) {
+  systemAudioPlaying = otherPlaying;
+  if (!appConfig.ambient.autoDuck) return;
+
+  if (otherPlaying) {
+    if (ambientResumeTimer) {
+      clearTimeout(ambientResumeTimer);
+      ambientResumeTimer = null;
+    }
+    if (!ambientDucked) {
+      ambientDucked = true;
+      // Быстро, но мягко уступаем звук видео/игре
+      sendAmbientCommand({ fadeSec: 0.38 });
+      broadcastAmbientState();
+    }
+  } else {
+    if (ambientDucked && !ambientResumeTimer) {
+      // Короткая пауза 650мс, чтобы не дёргаться между словами, затем плавное возвращение громкости (2.4с)
+      ambientResumeTimer = setTimeout(() => {
+        ambientResumeTimer = null;
+        if (!systemAudioPlaying) {
+          ambientDucked = false;
+          sendAmbientCommand({ fadeSec: 2.4 });
+          broadcastAmbientState();
+        }
+      }, 650);
+    }
+  }
+}
+
+// ==================== НЕНАВЯЗЧИВЫЙ МИНИ-ДОК В УГЛУ ЭКРАНА ====================
+function createDockWindow() {
+  if (dockWin && !dockWin.isDestroyed()) {
+    if (appConfig.ambient.showWidget) dockWin.showInactive();
+    else dockWin.hide();
+    return;
+  }
+
+  const display = screen.getPrimaryDisplay();
+  const wa = display.workArea;
+  const savedDock = (appConfig.dockPosition && typeof appConfig.dockPosition === "object") ? appConfig.dockPosition : null;
+  const isRight = Boolean(savedDock && savedDock.dockedRight);
+  const w = isRight ? 44 : (appConfig.showPomodoroNotes !== false ? 152 : 84);
+  const h = isRight ? (appConfig.showPomodoroNotes !== false ? 150 : 84) : 40;
+  let startX = wa.x + 10;
+  let startY = wa.y + wa.height - h - 8;
+  if (savedDock && typeof savedDock.x === "number" && typeof savedDock.y === "number") {
+    const dMatch = screen.getDisplayNearestPoint({ x: Math.round(savedDock.x), y: Math.round(savedDock.y) }).workArea;
+    startX = isRight
+      ? (dMatch.x + dMatch.width - w - 6)
+      : Math.max(dMatch.x + 6, Math.min(Math.round(savedDock.x), dMatch.x + dMatch.width - w - 6));
+    startY = Math.max(dMatch.y + 6, Math.min(Math.round(savedDock.y), dMatch.y + dMatch.height - h - 6));
+  }
+
+  dockWin = new BrowserWindow({
+    width: w,
+    height: h,
+    minWidth: 24,
+    minHeight: 24,
+    x: startX,
+    y: startY,
+    title: "Vektor AI",
+    frame: false,
+    thickFrame: false,
+    transparent: true,
+    backgroundColor: "#00000000",
+    resizable: true,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    movable: false,
+    roundedCorners: false,
+    autoHideMenuBar: true,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    focusable: true,
+    hasShadow: false,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+  dockWin.setMenu(null);
+  dockWin.setAlwaysOnTop(true, "screen-saver", 2);
+  stripNativeWindowFrame(dockWin);
+  dockWin.loadFile(path.join(__dirname, "ui", "dock.html"));
+  dockWin.once("ready-to-show", () => {
+    stripNativeWindowFrame(dockWin);
+    if (appConfig.ambient.showWidget !== false) {
+      setTimeout(() => {
+        if (dockWin && !dockWin.isDestroyed()) {
+          dockWin.setAlwaysOnTop(true, "screen-saver", 2);
+          dockWin.showInactive();
+        }
+      }, 60);
+    }
+  });
+  dockWin.on("blur", () => {
+    if (dockWin && !dockWin.isDestroyed() && dockWin.isVisible()) {
+      try { dockWin.setAlwaysOnTop(true, "screen-saver", 2); } catch (_) {}
+    }
+  });
+  dockWin.on("closed", () => { dockWin = null; });
+}
+
+// ==================== БЕЗОПАСНЫЙ ИИ-АГЕНТ ДЛЯ ФАЙЛОВ ПК ====================
+const pcAgentUndoMap = new Map(); // undoId -> { kind, path, prevContent, existed, from, to }
+let pcUndoSeq = 0;
+
+function resolvePcAgentPath(rawPath) {
+  let s = String(rawPath || "").trim().replace(/^["']+|["']+$/g, "");
+  if (!s) return app.getPath("desktop");
+
+  // Поддержка переменных окружения Windows: %APPDATA%, %LOCALAPPDATA%, %USERPROFILE%, %TEMP% и т.д.
+  s = s.replace(/%([A-Za-z0-9_()]+)%/g, (full, varName) => {
+    const target = String(varName || "").toLowerCase();
+    for (const [k, v] of Object.entries(process.env)) {
+      if (k.toLowerCase() === target && v) return v;
+    }
+    return full;
+  });
+  // Также поддерживаем PowerShell-переменные $env:APPDATA / $env:LOCALAPPDATA
+  s = s.replace(/\$env:([A-Za-z0-9_]+)/gi, (full, varName) => {
+    const target = String(varName || "").toLowerCase();
+    for (const [k, v] of Object.entries(process.env)) {
+      if (k.toLowerCase() === target && v) return v;
+    }
+    return full;
+  });
+
+  s = s.replace(/\//g, "\\");
+
+  const desktop = app.getPath("desktop");
+  const docs = app.getPath("documents");
+  const downloads = app.getPath("downloads");
+  const home = os.homedir();
+  const appData = process.env.APPDATA || path.join(home, "AppData", "Roaming");
+  const localAppData = process.env.LOCALAPPDATA || path.join(home, "AppData", "Local");
+
+  if (/^(?:~\\)?(?:desktop|рабочий\s*стол)(?:\\|$)/i.test(s)) {
+    const rest = s.replace(/^(?:~\\)?(?:desktop|рабочий\s*стол)\\?/i, "");
+    return rest ? path.join(desktop, rest) : desktop;
+  }
+  if (/^(?:~\\)?(?:documents|документы)(?:\\|$)/i.test(s)) {
+    const rest = s.replace(/^(?:~\\)?(?:documents|документы)\\?/i, "");
+    return rest ? path.join(docs, rest) : docs;
+  }
+  if (/^(?:~\\)?(?:downloads|загрузки)(?:\\|$)/i.test(s)) {
+    const rest = s.replace(/^(?:~\\)?(?:downloads|загрузки)\\?/i, "");
+    return rest ? path.join(downloads, rest) : downloads;
+  }
+  if (/^(?:~\\)?(?:localappdata|appdata\\local)(?:\\|$)/i.test(s)) {
+    const rest = s.replace(/^(?:~\\)?(?:localappdata|appdata\\local)\\?/i, "");
+    return rest ? path.join(localAppData, rest) : localAppData;
+  }
+  if (/^(?:~\\)?(?:appdata(?:\\roaming)?|roaming)(?:\\|$)/i.test(s)) {
+    const rest = s.replace(/^(?:~\\)?(?:appdata(?:\\roaming)?|roaming)\\?/i, "");
+    return rest ? path.join(appData, rest) : appData;
+  }
+  if (/^~(?:\\|$)/.test(s)) {
+    const rest = s.replace(/^~\\?/, "");
+    return rest ? path.join(home, rest) : home;
+  }
+  if (/^[a-zA-Z]:\\/.test(s) || /^\\\\/.test(s)) {
+    return path.resolve(s);
+  }
+  // Короткое имя файла без папки (например "pacman.txt") — кладём на Рабочий стол
+  return path.join(desktop, s);
+}
+
+function isProtectedSystemPath(fullPath) {
+  const norm = path.resolve(String(fullPath || "")).toLowerCase();
+  const sysRoot = (process.env.SystemRoot || "C:\\Windows").toLowerCase();
+  const pf = (process.env.ProgramFiles || "C:\\Program Files").toLowerCase();
+  const pf86 = (process.env["ProgramFiles(x86)"] || "C:\\Program Files (x86)").toLowerCase();
+  const pd = (process.env.ProgramData || "C:\\ProgramData").toLowerCase();
+  if (/^[a-z]:\\?$/i.test(norm)) return true;
+  const blocked = [sysRoot, pf, pf86, pd, "c:\\recovery", "c:\\$recycle.bin"];
+  return blocked.some((b) => norm === b || norm.startsWith(b + "\\"));
+}
+
+function formatBytesHuman(n) {
+  const b = Number(n) || 0;
+  if (b < 1024) return `${b} Б`;
+  if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} КБ`;
+  return `${(b / (1024 * 1024)).toFixed(2)} МБ`;
+}
+
+async function executePcAgentAction(action = {}) {
+  const type = String(action.type || "").trim().toLowerCase();
+  addBreadcrumb("pc-agent", `${type} ${String(action.path || action.from || action.command || "").slice(0, 60)}`);
+
+  try {
+    if (type === "write_file" || type === "append_file") {
+      const fullPath = resolvePcAgentPath(action.path);
+      if (isProtectedSystemPath(fullPath)) {
+        return { ok: false, error: `Запрещено изменять системную папку: ${fullPath}` };
+      }
+      const content = String(action.content !== undefined ? action.content : "");
+      if (Buffer.byteLength(content, "utf8") > 4 * 1024 * 1024) {
+        return { ok: false, error: "Файл слишком большой (лимит 4 МБ)." };
+      }
+      // Защита от галлюцинаций-заглушек: не позволяем модели перезаписать файл строкой «/* код записан */» или пустышкой
+      const trimmedC = content.trim();
+      const looksLikeStub =
+        /^\s*(?:\/\*[\s\S]*?(?:код записан|остальной код|без изменений|содержимое файла)[\s\S]*?\*\/|\/\/.*(?:код записан|остальной код|без изменений).*|#\s*(?:код записан|остальной код|без изменений).*|\.\.\.|\[код.*?\])\s*$/i.test(trimmedC) ||
+        (trimmedC.length < 90 && /\/\*\s*код записан\b/i.test(trimmedC));
+      if (type === "write_file" && looksLikeStub) {
+        return {
+          ok: false,
+          stubRejected: true,
+          error: "ИИ вывел заглушку вместо полного кода файла — перезапись отменена, исходный файл сохранён."
+        };
+      }
+      const existed = fs.existsSync(fullPath);
+      let prevBuf = null;
+      if (existed) {
+        try {
+          const st = fs.statSync(fullPath);
+          if (st.isDirectory()) return { ok: false, error: "Указанный путь является папкой, а не файлом." };
+          if (st.size <= 4 * 1024 * 1024) prevBuf = fs.readFileSync(fullPath);
+        } catch (_) {}
+      }
+      fs.mkdirSync(path.dirname(fullPath), { recursive: true });
+      const isDocxTarget = /\.docx$/i.test(fullPath);
+      const isRtfTarget = /\.rtf$/i.test(fullPath);
+      const isXlsxTarget = /\.xlsx$/i.test(fullPath);
+      const isPptxTarget = /\.pptx$/i.test(fullPath);
+      if (type === "write_file" && isDocxTarget && !content.startsWith("PK")) {
+        const docxBuf = buildDocxBufferFromMarkdown(content);
+        fs.writeFileSync(fullPath, docxBuf);
+      } else if (type === "write_file" && isXlsxTarget && !content.startsWith("PK")) {
+        const xlsxBuf = buildXlsxBufferFromText(content);
+        fs.writeFileSync(fullPath, xlsxBuf);
+      } else if (type === "write_file" && isPptxTarget && !content.startsWith("PK")) {
+        const pptxBuf = buildPptxBufferFromMarkdown(content);
+        fs.writeFileSync(fullPath, pptxBuf);
+      } else if (type === "write_file" && isRtfTarget && !/^\s*\{\\rtf/i.test(content)) {
+        const rtfBuf = buildRtfBufferFromMarkdown(content);
+        fs.writeFileSync(fullPath, rtfBuf);
+      } else if (type === "append_file" && existed) {
+        fs.appendFileSync(fullPath, content, "utf8");
+      } else {
+        fs.writeFileSync(fullPath, content, "utf8");
+      }
+      const undoId = `pcu_${++pcUndoSeq}_${Date.now()}`;
+      pcAgentUndoMap.set(undoId, { kind: "write", path: fullPath, existed, prevBuf });
+      if (pcAgentUndoMap.size > 40) {
+        const oldest = pcAgentUndoMap.keys().next().value;
+        pcAgentUndoMap.delete(oldest);
+      }
+      const bytes = fs.statSync(fullPath).size;
+      let opened = false;
+      // По умолчанию созданные файлы/документы НЕ открываются автоматически — только если пользователь включил «Открывать файл при создании»
+      const autoOpenAllowed = /\.(html?|svg|pdf|png|jpe?g|webp|gif|docx?|xlsx?|pptx?|rtf|odt)$/i.test(fullPath);
+      if (Boolean(appConfig.autoOpenCreatedFiles) && (action.open === true || action.open === "true") && autoOpenAllowed) {
+        try {
+          const errMsg = await shell.openPath(fullPath);
+          opened = !errMsg;
+        } catch (_) {}
+      }
+      return {
+        ok: true,
+        type,
+        path: fullPath,
+        name: path.basename(fullPath),
+        bytes,
+        sizeText: formatBytesHuman(bytes),
+        created: !existed,
+        opened,
+        undoId
+      };
+    }
+
+    if (type === "read_file") {
+      const fullPath = resolvePcAgentPath(action.path);
+      if (!fs.existsSync(fullPath)) {
+        return { ok: false, path: fullPath, error: `Файл не найден: ${fullPath}` };
+      }
+      const st = fs.statSync(fullPath);
+      if (st.isDirectory()) {
+        return { ok: false, path: fullPath, error: "Это папка, используйте list_dir." };
+      }
+      const maxBytes = 48 * 1024;
+      const buf = fs.readFileSync(fullPath);
+      const truncated = buf.length > maxBytes;
+      const text = (truncated ? buf.subarray(0, maxBytes) : buf).toString("utf8");
+      return {
+        ok: true,
+        type,
+        path: fullPath,
+        name: path.basename(fullPath),
+        bytes: buf.length,
+        sizeText: formatBytesHuman(buf.length),
+        truncated,
+        content: text
+      };
+    }
+
+    if (type === "list_dir") {
+      const fullPath = resolvePcAgentPath(action.path || "Desktop");
+      if (!fs.existsSync(fullPath)) {
+        return { ok: false, path: fullPath, error: `Папка не найдена: ${fullPath}` };
+      }
+      const ents = fs.readdirSync(fullPath, { withFileTypes: true });
+      const items = [];
+      for (const e of ents.slice(0, 100)) {
+        let size = 0;
+        try {
+          if (!e.isDirectory()) size = fs.statSync(path.join(fullPath, e.name)).size;
+        } catch (_) {}
+        items.push({
+          name: e.name,
+          isDir: e.isDirectory(),
+          size,
+          sizeText: e.isDirectory() ? "папка" : formatBytesHuman(size)
+        });
+      }
+      items.sort((a, b) => Number(b.isDir) - Number(a.isDir) || a.name.localeCompare(b.name, "ru"));
+      const summaryLines = items.slice(0, 60).map((it) => `${it.isDir ? "[Папка]" : "[Файл]"} ${it.name}${it.isDir ? "" : ` (${it.sizeText})`}`);
+      return {
+        ok: true,
+        type,
+        path: fullPath,
+        count: ents.length,
+        items: items.slice(0, 60),
+        summaryText: `Содержимое ${fullPath} (всего ${ents.length}):\n${summaryLines.join("\n")}`
+      };
+    }
+
+    if (type === "mkdir") {
+      const fullPath = resolvePcAgentPath(action.path);
+      if (isProtectedSystemPath(fullPath)) {
+        return { ok: false, error: `Запрещено создавать в системной папке: ${fullPath}` };
+      }
+      const existed = fs.existsSync(fullPath);
+      fs.mkdirSync(fullPath, { recursive: true });
+      const undoId = !existed ? `pcu_${++pcUndoSeq}_${Date.now()}` : "";
+      if (undoId) pcAgentUndoMap.set(undoId, { kind: "mkdir", path: fullPath });
+      return { ok: true, type, path: fullPath, name: path.basename(fullPath), created: !existed, undoId };
+    }
+
+    if (type === "rename_move") {
+      let fromPath = resolvePcAgentPath(action.from || action.path);
+      const toPath = resolvePcAgentPath(action.to);
+      if (isProtectedSystemPath(fromPath) || isProtectedSystemPath(toPath)) {
+        return { ok: false, error: "Запрещено перемещать системные файлы." };
+      }
+      if (!fs.existsSync(fromPath)) {
+        // Проверяем также Общий рабочий стол (C:\Users\Public\Desktop), где Windows хранит ярлыки многих программ
+        const pubDesktop = path.join(process.env.PUBLIC || "C:\\Users\\Public", "Desktop");
+        const pubCand = path.join(pubDesktop, path.basename(fromPath));
+        if (fs.existsSync(pubCand)) {
+          fromPath = pubCand;
+        } else {
+          return { ok: false, error: `Исходный файл не найден: ${fromPath}` };
+        }
+      }
+      fs.mkdirSync(path.dirname(toPath), { recursive: true });
+      try {
+        fs.renameSync(fromPath, toPath);
+      } catch (mvErr) {
+        // Если перенос с другого диска или из Public Desktop — копируем и убираем исходник в Корзину
+        if (mvErr && (mvErr.code === "EXDEV" || mvErr.code === "EPERM" || mvErr.code === "EACCES")) {
+          fs.copyFileSync(fromPath, toPath);
+          try { await shell.trashItem(fromPath); } catch (_) {}
+        } else {
+          throw mvErr;
+        }
+      }
+      const undoId = `pcu_${++pcUndoSeq}_${Date.now()}`;
+      pcAgentUndoMap.set(undoId, { kind: "move", from: fromPath, to: toPath });
+      return { ok: true, type, from: fromPath, to: toPath, path: toPath, name: path.basename(toPath), undoId };
+    }
+
+    if (type === "open_file") {
+      const fullPath = resolvePcAgentPath(action.path);
+      if (!fs.existsSync(fullPath)) {
+        return { ok: false, path: fullPath, error: `Файл не найден: ${fullPath}` };
+      }
+      const errMsg = await shell.openPath(fullPath);
+      return errMsg
+        ? { ok: false, path: fullPath, error: errMsg }
+        : { ok: true, type, path: fullPath, name: path.basename(fullPath) };
+    }
+
+    if (type === "show_in_folder") {
+      const fullPath = resolvePcAgentPath(action.path);
+      if (!fs.existsSync(fullPath)) {
+        return { ok: false, path: fullPath, error: `Файл не найден: ${fullPath}` };
+      }
+      shell.showItemInFolder(fullPath);
+      return { ok: true, type, path: fullPath, name: path.basename(fullPath) };
+    }
+
+    if (type === "delete_to_trash") {
+      if (action.confirmed !== true) {
+        return { ok: false, needsConfirm: true, error: "Требуется подтверждение пользователя." };
+      }
+      const fullPath = resolvePcAgentPath(action.path);
+      if (isProtectedSystemPath(fullPath)) {
+        return { ok: false, error: `Запрещено удалять системный путь: ${fullPath}` };
+      }
+      if (!fs.existsSync(fullPath)) {
+        return { ok: false, path: fullPath, error: `Файл не найден: ${fullPath}` };
+      }
+      await shell.trashItem(fullPath);
+      return { ok: true, type, path: fullPath, name: path.basename(fullPath) };
+    }
+
+    if (type === "run_command") {
+      if (action.confirmed !== true) {
+        return { ok: false, needsConfirm: true, error: "Требуется подтверждение пользователя." };
+      }
+      const cmd = String(action.command || "").trim();
+      if (!cmd) return { ok: false, error: "Пустая команда." };
+      const cwd = action.cwd ? resolvePcAgentPath(action.cwd) : app.getPath("desktop");
+      const safeCwd = fs.existsSync(cwd) ? cwd : os.homedir();
+
+      // Авто-определение cmd.exe vs PowerShell: многие ИИ-модели пишут batch-синтаксис (if exist, %APPDATA%, dir /b, 2>nul, &),
+      // который падает с ParserError в PowerShell. Маршрутизируем его в cmd.exe с UTF-8 (chcp 65001).
+      const looksLikePowerShell =
+        /\$(?:env:|_|[a-zA-Z_])|\b(?:Get|Set|New|Remove|Test|Start|Stop|Invoke|Select|Where|ForEach|Write|Out)-[A-Za-z]+\b/i.test(cmd);
+      const looksLikeCmd =
+        !looksLikePowerShell &&
+        (/\bif\s+(?:not\s+)?exist\b/i.test(cmd) ||
+          /%[A-Za-z0-9_()]+%/.test(cmd) ||
+          /2>\s*nul\b/i.test(cmd) ||
+          /\b(?:dir|del|rd|rmdir|copy|xcopy|ren|move)\s+\/[a-z]/i.test(cmd) ||
+          /(?:^|[^>&|])&(?:[^>&|]|$)/.test(cmd) ||
+          /&&|\|\|/.test(cmd));
+
+      const shellExe = looksLikeCmd ? "cmd.exe" : "powershell.exe";
+      const shellArgs = looksLikeCmd
+        ? ["/d", "/s", "/c", `"chcp 65001>nul & (${cmd})"`]
+        : [
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command",
+            `[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; $OutputEncoding=[System.Text.Encoding]::UTF8; ${cmd}`
+          ];
+
+      return await new Promise((resolve) => {
+        execFile(
+          shellExe,
+          shellArgs,
+          {
+            cwd: safeCwd,
+            windowsHide: true,
+            windowsVerbatimArguments: looksLikeCmd,
+            timeout: 20000,
+            maxBuffer: 512 * 1024
+          },
+          (err, stdout, stderr) => {
+            const out = String(stdout || "").trim().slice(0, 6000);
+            const errTxt = String(stderr || "").trim().slice(0, 3000);
+            resolve({
+              ok: !err,
+              type,
+              command: cmd,
+              stdout: out,
+              stderr: errTxt,
+              error: err ? (errTxt || err.message || "Ошибка команды") : ""
+            });
+          }
+        );
+      });
+    }
+
+    if (type === "web_search") {
+      const q = String(action.query || action.q || "").trim();
+      if (!q) return { ok: false, error: "Пустой поисковый запрос." };
+      const headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "Accept-Language": "ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7"
+      };
+      const decodeHtml = (s) =>
+        String(s || "")
+          .replace(/<[^>]+>/g, " ")
+          .replace(/&amp;/g, "&")
+          .replace(/&quot;/g, '"')
+          .replace(/&#x27;|&#39;|&apos;/g, "'")
+          .replace(/&lt;/g, "<")
+          .replace(/&gt;/g, ">")
+          .replace(/&nbsp;/g, " ")
+          .replace(/\s+/g, " ")
+          .trim();
+
+      let results = [];
+      // 1. DuckDuckGo HTML (без VPN и без API-ключа)
+      try {
+        const resp = await fetch(`https://html.duckduckgo.com/html/?q=${encodeURIComponent(q)}`, {
+          headers,
+          signal: AbortSignal.timeout(10000)
+        });
+        if (resp.ok) {
+          const html = await resp.text();
+          const parts = html.split(/class="result\s+results_links/i).slice(1);
+          for (const chunk of parts) {
+            if (results.length >= 6) break;
+            const aM = chunk.match(/<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/i);
+            if (!aM) continue;
+            let url = aM[1] || "";
+            const ud = url.match(/uddg=([^&]+)/);
+            if (ud) {
+              try { url = decodeURIComponent(ud[1]); } catch (_) {}
+            }
+            if (!/^https?:\/\//i.test(url)) continue;
+            const snM = chunk.match(/class="result__snippet"[^>]*>([\s\S]*?)<\/(?:a|div|span)>/i);
+            results.push({
+              title: decodeHtml(aM[2]),
+              url,
+              snippet: decodeHtml(snM ? snM[1] : "").slice(0, 260)
+            });
+          }
+        }
+      } catch (_) {}
+
+      // 2. Резерв: Bing RSS
+      if (!results.length) {
+        try {
+          const resp = await fetch(`https://www.bing.com/search?q=${encodeURIComponent(q)}&format=rss`, {
+            headers,
+            signal: AbortSignal.timeout(10000)
+          });
+          if (resp.ok) {
+            const xml = await resp.text();
+            for (const m of xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)) {
+              if (results.length >= 6) break;
+              const it = m[1];
+              const tM = it.match(/<title>([\s\S]*?)<\/title>/i);
+              const lM = it.match(/<link>([\s\S]*?)<\/link>/i);
+              const dM = it.match(/<description>([\s\S]*?)<\/description>/i);
+              const url = decodeHtml(lM ? lM[1] : "");
+              if (!/^https?:\/\//i.test(url)) continue;
+              results.push({
+                title: decodeHtml(tM ? tM[1] : ""),
+                url,
+                snippet: decodeHtml(dM ? dM[1] : "").slice(0, 260)
+              });
+            }
+          }
+        } catch (_) {}
+      }
+
+      if (!results.length) {
+        return { ok: false, type, query: q, error: "Не удалось получить результаты поиска (проверьте интернет)." };
+      }
+
+      const summaryText = `Результаты поиска «${q}» (${results.length}):\n` +
+        results.map((r, i) => `${i + 1}. ${r.title}\n   URL: ${r.url}${r.snippet ? `\n   ${r.snippet}` : ""}`).join("\n");
+      return {
+        ok: true,
+        type,
+        query: q,
+        count: results.length,
+        results,
+        stdout: results.slice(0, 4).map((r, i) => `${i + 1}. ${r.title} — ${r.url}`).join("\n"),
+        summaryText
+      };
+    }
+
+    if (type === "fetch_url") {
+      const rawUrl = String(action.url || "").trim();
+      let parsedUrl;
+      try { parsedUrl = new URL(rawUrl); } catch (_) {
+        return { ok: false, error: "Некорректный URL." };
+      }
+      if (!/^https?:$/i.test(parsedUrl.protocol)) {
+        return { ok: false, error: "Разрешены только http/https ссылки." };
+      }
+      const hostLow = parsedUrl.hostname.toLowerCase();
+      if (hostLow === "localhost" || /^(127\.|10\.|192\.168\.|169\.254\.|0\.)/.test(hostLow)) {
+        return { ok: false, error: "Доступ к локальным адресам запрещён." };
+      }
+
+      const resp = await fetch(parsedUrl.toString(), {
+        headers: {
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+          "Accept-Language": "ru-RU,ru;q=0.9,en;q=0.8"
+        },
+        redirect: "follow",
+        signal: AbortSignal.timeout(12000)
+      });
+      if (!resp.ok) {
+        return { ok: false, url: rawUrl, error: `Сайт вернул HTTP ${resp.status}` };
+      }
+      const ctype = String(resp.headers.get("content-type") || "").toLowerCase();
+      if (/octet-stream|zip|exe|msi|pdf|image\/|video\/|audio\//i.test(ctype)) {
+        return { ok: false, url: rawUrl, error: `Это бинарный файл (${ctype}). Используйте download_file, чтобы скачать его.` };
+      }
+      const rawText = (await resp.text()).slice(0, 260000);
+      const dlLinks = [];
+      if (ctype.includes("html") || /<html|<body/i.test(rawText.slice(0, 500))) {
+        for (const lm of rawText.matchAll(/href=["'](https?:\/\/[^"']+(?:\.exe|\.msi|\.zip|\.7z|\/releases\/[^"']*))["']/gi)) {
+          if (dlLinks.length >= 8) break;
+          if (!dlLinks.includes(lm[1])) dlLinks.push(lm[1]);
+        }
+      }
+      // Вырезаем навигацию, боковые меню, шапки и подвалы ДО обрезки текста,
+      // чтобы документация (например esphome.io) отдавала суть и примеры кода с первого запроса!
+      const stripChrome = (htmlStr) =>
+        String(htmlStr || "")
+          .replace(/<script[\s\S]*?<\/script>/gi, " ")
+          .replace(/<style[\s\S]*?<\/style>/gi, " ")
+          .replace(/<svg[\s\S]*?<\/svg>/gi, " ")
+          .replace(/<noscript[\s\S]*?<\/noscript>/gi, " ")
+          .replace(/<nav\b[\s\S]*?<\/nav>/gi, " ")
+          .replace(/<aside\b[\s\S]*?<\/aside>/gi, " ")
+          .replace(/<header\b[\s\S]*?<\/header>/gi, " ")
+          .replace(/<footer\b[\s\S]*?<\/footer>/gi, " ");
+      const htmlToPlain = (htmlStr) =>
+        stripChrome(htmlStr)
+          .replace(/<[^>]+>/g, " ")
+          .replace(/&amp;/g, "&")
+          .replace(/&quot;/g, '"')
+          .replace(/&#x27;|&#39;|&apos;/g, "'")
+          .replace(/&lt;/g, "<")
+          .replace(/&gt;/g, ">")
+          .replace(/&nbsp;/g, " ")
+          .replace(/\s+/g, " ")
+          .trim();
+
+      let cleanText = "";
+      if (ctype.includes("html") || /<html|<body/i.test(rawText.slice(0, 500))) {
+        const mainM = rawText.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i) || rawText.match(/<article\b[^>]*>([\s\S]*?)<\/article>/i);
+        if (mainM) {
+          const mainClean = htmlToPlain(mainM[1]);
+          if (mainClean.length >= 350) cleanText = mainClean;
+        }
+      }
+      if (!cleanText) cleanText = htmlToPlain(rawText);
+      const maxLen = 11000;
+      const truncated = cleanText.length > maxLen;
+      const content = cleanText.slice(0, maxLen);
+      const linksNote = dlLinks.length ? `\n\nСсылки на скачивание со страницы:\n${dlLinks.join("\n")}` : "";
+      return {
+        ok: true,
+        type,
+        url: resp.url || rawUrl,
+        sizeText: formatBytesHuman(Buffer.byteLength(content, "utf8")),
+        truncated,
+        content,
+        summaryText: `Страница ${resp.url || rawUrl}${truncated ? " (сокращено)" : ""}:\n${content}${linksNote}`
+      };
+    }
+
+    if (type === "search_program") {
+      const q = String(action.query || action.name || "").trim();
+      if (!q) return { ok: false, error: "Укажите название программы." };
+      return await new Promise((resolve) => {
+        execFile(
+          "winget",
+          ["search", q, "--accept-source-agreements", "--disable-interactivity"],
+          { windowsHide: true, timeout: 25000, maxBuffer: 512 * 1024 },
+          (err, stdout, stderr) => {
+            const raw = String(stdout || "").replace(/\r/g, "\n");
+            const lines = raw
+              .split("\n")
+              .map((l) => l.trim())
+              .filter((l) => l && !/^[-\\|/\s]+$/.test(l) && !/^\d+%/.test(l));
+            const cleaned = lines.slice(0, 14).join("\n").slice(0, 2600);
+            if (!cleaned) {
+              resolve({ ok: false, type, query: q, error: String(stderr || (err && err.message) || "Ничего не найдено в winget") });
+              return;
+            }
+            resolve({
+              ok: true,
+              type,
+              query: q,
+              stdout: cleaned.slice(0, 1200),
+              summaryText: `Результаты winget search "${q}":\n${cleaned}`
+            });
+          }
+        );
+      });
+    }
+
+    if (type === "install_program") {
+      if (action.confirmed !== true) {
+        return { ok: false, needsConfirm: true, error: "Требуется подтверждение пользователя." };
+      }
+      const wingetId = String(action.wingetId || action.id || "").trim();
+      if (!/^[A-Za-z0-9._+-]{2,140}$/.test(wingetId)) {
+        return { ok: false, error: `Некорректный идентификатор пакета winget: ${wingetId}` };
+      }
+      return await new Promise((resolve) => {
+        execFile(
+          "winget",
+          ["install", "--id", wingetId, "-e", "--accept-package-agreements", "--accept-source-agreements"],
+          { windowsHide: true, timeout: 300000, maxBuffer: 1024 * 1024 },
+          (err, stdout, stderr) => {
+            const out = String(stdout || "").replace(/\r/g, "\n").split("\n").map((l) => l.trim()).filter((l) => l && !/^[-\\|/\s]+$/.test(l)).slice(-12).join("\n");
+            const errTxt = String(stderr || "").trim().slice(0, 1500);
+            const alreadyInstalled = /уже установлен|already installed|no applicable upgrade/i.test(out + " " + errTxt);
+            resolve({
+              ok: !err || alreadyInstalled,
+              type,
+              wingetId,
+              name: action.name || wingetId,
+              stdout: out.slice(0, 2400),
+              stderr: errTxt,
+              error: (!err || alreadyInstalled) ? "" : (errTxt || out || (err && err.message) || "Ошибка установки winget")
+            });
+          }
+        );
+      });
+    }
+
+    if (type === "download_file") {
+      if (action.confirmed !== true) {
+        return { ok: false, needsConfirm: true, error: "Требуется подтверждение пользователя." };
+      }
+      const rawUrl = String(action.url || "").trim();
+      let parsedUrl;
+      try { parsedUrl = new URL(rawUrl); } catch (_) {
+        return { ok: false, error: "Некорректная ссылка на скачивание." };
+      }
+      if (!/^https?:$/i.test(parsedUrl.protocol)) {
+        return { ok: false, error: "Разрешены только http/https ссылки." };
+      }
+      const hostLow = parsedUrl.hostname.toLowerCase();
+      if (hostLow === "localhost" || /^(127\.|10\.|192\.168\.|169\.254\.|0\.)/.test(hostLow)) {
+        return { ok: false, error: "Скачивание с локальных адресов запрещено." };
+      }
+
+      const resp = await fetch(parsedUrl.toString(), {
+        headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36" },
+        redirect: "follow",
+        signal: AbortSignal.timeout(180000)
+      });
+      if (!resp.ok || !resp.body) {
+        return { ok: false, error: `Не удалось скачать файл (HTTP ${resp.status})` };
+      }
+
+      let fname = String(action.filename || "").trim();
+      if (!fname) {
+        const cd = String(resp.headers.get("content-disposition") || "");
+        const m = cd.match(/filename\*?=(?:UTF-8'')?["']?([^"';\r\n]+)/i);
+        if (m) {
+          try { fname = decodeURIComponent(m[1]); } catch (_) { fname = m[1]; }
+        }
+      }
+      if (!fname) {
+        fname = path.basename(new URL(resp.url || rawUrl).pathname) || "downloaded_file.bin";
+      }
+      fname = fname.replace(/[<>:"/\\|?*\x00-\x1F]/g, "_").slice(0, 120) || "downloaded_file.bin";
+
+      const targetDir = resolvePcAgentPath(action.folder || "Downloads");
+      if (isProtectedSystemPath(targetDir)) {
+        return { ok: false, error: "Запрещено сохранять в системную папку." };
+      }
+      fs.mkdirSync(targetDir, { recursive: true });
+      const destPath = path.join(targetDir, fname);
+
+      const MAX_DL_BYTES = 500 * 1024 * 1024;
+      let totalBytes = 0;
+      const ws = fs.createWriteStream(destPath);
+      const reader = resp.body.getReader();
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          totalBytes += value.byteLength;
+          if (totalBytes > MAX_DL_BYTES) {
+            reader.cancel();
+            ws.destroy();
+            try { fs.unlinkSync(destPath); } catch (_) {}
+            return { ok: false, error: "Файл превышает лимит 500 МБ." };
+          }
+          ws.write(Buffer.from(value));
+        }
+        await new Promise((res, rej) => { ws.end(); ws.on("finish", res); ws.on("error", rej); });
+      } catch (dlErr) {
+        ws.destroy();
+        try { fs.unlinkSync(destPath); } catch (_) {}
+        throw dlErr;
+      }
+
+      return {
+        ok: true,
+        type,
+        path: destPath,
+        name: fname,
+        bytes: totalBytes,
+        sizeText: formatBytesHuman(totalBytes)
+      };
+    }
+
+    return { ok: false, error: `Неизвестное действие: ${type}` };
+  } catch (err) {
+    return { ok: false, error: (err && err.message) || String(err || "Ошибка файловой операции") };
+  }
+}
+
+// ==================== ЛОКАЛЬНЫЕ БЫСТРЫЕ СКРИПТЫ (0 ₽ БЕЗ ИИ) И ЭКОНОМИЯ ТОКЕНОВ ====================
+let localScriptsEngine = null;
+function getLocalScriptsEngine() {
+  if (localScriptsEngine) return localScriptsEngine;
+  const { createLocalScriptsEngine } = require(path.join(__dirname, "helpers", "local-scripts.js"));
+  localScriptsEngine = createLocalScriptsEngine({
+    app,
+    clipboard,
+    shell,
+    Notification,
+    execFile,
+    spawn,
+    crypto,
+    fs,
+    path,
+    os,
+    executePcAgentAction,
+    getConfig: () => appConfig
+  });
+  return localScriptsEngine;
+}
+
+async function tryLocalFastScript(payload = {}) {
+  try {
+    return await getLocalScriptsEngine().tryLocalFastScript(payload);
+  } catch (_) {
+    return { handled: false };
+  }
+}
+
+function compactMessagesForLlm(messages = []) {
+  const list = Array.isArray(messages) ? messages : [];
+  // Скользящее окно: максимум 18 последних сообщений
+  const sliced = list.length > 18 ? list.slice(-18) : list;
+  // Находим индексы последних 2 пользовательских сообщений с картинками (старые скрины не гоняем повторно!)
+  const imgUserIndices = [];
+  sliced.forEach((m, idx) => {
+    if (m && m.role === "user" && (m.imageDataUrl || (Array.isArray(m.images) && m.images.length))) {
+      imgUserIndices.push(idx);
+    }
+  });
+  const keepImgSet = new Set(imgUserIndices.slice(-2));
+  const recentCutoff = Math.max(0, sliced.length - 4);
+
+  return sliced.map((m, idx) => {
+    if (!m) return m;
+    const isOld = idx < recentCutoff;
+    let text = String(m.text || "");
+    // Вычищаем старые/сжатые заглушки [PC_FILE]/* код записан */[/PC_FILE] из истории чата, чтобы модель никогда их не копировала!
+    if (m.role === "assistant" && /\[PC_FILE/i.test(text)) {
+      text = text.replace(/\[PC_FILE([^\]]*)\]([\s\S]*?)\[\/PC_FILE\]/gi, (_mm, attrs, body) => {
+        const pm = String(attrs || "").match(/path\s*=\s*["']([^"']+)["']/i);
+        const fp = pm ? pm[1] : "файл";
+        const b = String(body || "").trim();
+        if (!b || /\/\*\s*код записан\b/i.test(b) || isOld) {
+          return `(Ранее файл «${fp}» был записан на диск. Чтобы обновить его, сначала прочитай актуальную версию через read_file или выведи ПОЛНЫЙ код заново внутри [PC_FILE].)`;
+        }
+        return _mm;
+      });
+    }
+    const hadImg = Boolean(m.imageDataUrl || (Array.isArray(m.images) && m.images.length));
+    const keepImgs = keepImgSet.has(idx);
+
+    if (isOld) {
+      if (text.startsWith("[РЕЗУЛЬТАТ С ПК") && text.length > 650) {
+        text = text.slice(0, 480) + "\n... [результат сжат для экономии токенов]";
+      } else if (m.role === "assistant" && text.length > 1800) {
+        text = text.slice(0, 1300) + "\n... [ответ сокращён]";
+      }
+    }
+
+    if (hadImg && !keepImgs) {
+      text = `[Ранее отправлено изображение] ${text}`.trim();
+      return { role: m.role, text };
+    }
+    return {
+      role: m.role,
+      text,
+      imageDataUrl: keepImgs ? m.imageDataUrl : undefined,
+      images: keepImgs ? m.images : undefined
+    };
+  });
+}
+
+async function undoPcAgentAction(undoId) {
+  const rec = pcAgentUndoMap.get(undoId);
+  if (!rec) return { ok: false, error: "Нет данных для отката." };
+  pcAgentUndoMap.delete(undoId);
+  try {
+    if (rec.kind === "write") {
+      if (rec.existed && rec.prevBuf !== null) {
+        fs.writeFileSync(rec.path, rec.prevBuf);
+        return { ok: true, message: `Восстановлен исходный файл: ${path.basename(rec.path)}` };
+      }
+      if (fs.existsSync(rec.path)) {
+        await shell.trashItem(rec.path);
+      }
+      return { ok: true, message: `Созданный файл отправлен в Корзину: ${path.basename(rec.path)}` };
+    }
+    if (rec.kind === "mkdir") {
+      if (fs.existsSync(rec.path)) {
+        await shell.trashItem(rec.path);
+      }
+      return { ok: true, message: `Созданная папка отправлена в Корзину: ${path.basename(rec.path)}` };
+    }
+    if (rec.kind === "move") {
+      if (fs.existsSync(rec.to)) {
+        fs.renameSync(rec.to, rec.from);
+        return { ok: true, message: `Возвращено обратно: ${path.basename(rec.from)}` };
+      }
+    }
+    return { ok: false, error: "Не удалось откатить изменение." };
+  } catch (err) {
+    return { ok: false, error: (err && err.message) || "Ошибка отката" };
+  }
+}
+
+// ==================== СИСТЕМНЫЙ ТРЕЙ ====================
+function loadTrayIcon() {
+  const icoPath = getAssetPath("icon.ico");
+  const pngPath = getAssetPath("tray.png");
+  try {
+    if (fs.existsSync(icoPath)) {
+      const ico = nativeImage.createFromPath(icoPath);
+      if (ico && !ico.isEmpty()) return ico;
+    }
+  } catch (_) {}
+  try {
+    if (fs.existsSync(pngPath)) {
+      const buf = fs.readFileSync(pngPath);
+      const img = nativeImage.createFromBuffer(buf);
+      if (img && !img.isEmpty()) return img.resize({ width: 16, height: 16 });
+    }
+  } catch (_) {}
+  return nativeImage.createFromPath(pngPath);
+}
+
+function buildTray() {
+  try {
+    if (tray && !tray.isDestroyed()) {
+      updateTrayMenu();
+      return;
+    }
+    const icon = loadTrayIcon();
+    tray = new Tray(icon);
+    const hk = getHotkeys();
+    tray.setToolTip(`Vektor AI v${app.getVersion()} · ${hk.capture || "F2"} экран · ${hk.textPrimary || hk.textSecondary || "Alt+Q"} текст · ${hk.agent || "F8"} чат`);
+    tray.on("click", () => {
+      hideCustomTrayMenu();
+      openAgentWindow();
+    });
+    tray.on("double-click", () => {
+      hideCustomTrayMenu();
+      openAgentWindow();
+    });
+    tray.on("right-click", (_ev, bounds) => {
+      toggleCustomTrayMenu(bounds);
+    });
+    ensureTrayMenuWindow();
+    updateTrayMenu();
+  } catch (_) {}
+}
+
+function ensureTray() {
+  if (!tray || tray.isDestroyed()) {
+    buildTray();
+  }
+}
+
+function getRealExePath() {
+  return (process.env.PORTABLE_EXECUTABLE_FILE && fs.existsSync(process.env.PORTABLE_EXECUTABLE_FILE))
+    ? process.env.PORTABLE_EXECUTABLE_FILE
+    : process.execPath;
+}
+
+function getAutoStartEnabled() {
+  try {
+    const p = getRealExePath();
+    const st = app.getLoginItemSettings({ path: p });
+    return Boolean(st && st.openAtLogin);
+  } catch (_) {
+    return Boolean(appConfig.autostartEnabled);
+  }
+}
+
+function setAutoStartEnabled(enabled) {
+  const flag = Boolean(enabled);
+  appConfig.autostartEnabled = flag;
+  saveConfig();
+  try {
+    const p = getRealExePath();
+    app.setLoginItemSettings({ openAtLogin: flag, path: p });
+    // Если пользователь включает автозапуск — снимаем возможную блокировку в Диспетчере задач Windows (StartupApproved\Run)
+    if (flag && process.platform === "win32") {
+      execFile(
+        "powershell.exe",
+        [
+          "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-Command",
+          "Remove-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run' -Name 'electron.app.DeepSeek Assistant' -ErrorAction SilentlyContinue"
+        ],
+        { windowsHide: true, timeout: 6000 },
+        () => {}
+      );
+    }
+  } catch (_) {}
+  updateTrayMenu();
+  return flag;
+}
+
+// Удаляем старые/дублирующие записи автозапуска (например, от прошлой portable-версии DeepSeek-Assistant.exe)
+function cleanupLegacyAutostartEntries(currentExe) {
+  if (process.platform !== "win32" || !app.isPackaged) return;
+  try {
+    const normCurrent = path.resolve(String(currentExe || "")).toLowerCase();
+    // 1. Зачистка устаревших ярлыков в папке «Автозагрузка» (Startup)
+    try {
+      const startupDir = path.join(process.env.APPDATA || "", "Microsoft", "Windows", "Start Menu", "Programs", "Startup");
+      if (startupDir && fs.existsSync(startupDir)) {
+        for (const f of fs.readdirSync(startupDir)) {
+          if (/deepseek[\s_-]?assistant/i.test(f) && /\.(lnk|url|bat|cmd)$/i.test(f)) {
+            try { fs.unlinkSync(path.join(startupDir, f)); } catch (_) {}
+          }
+        }
+      }
+    } catch (_) {}
+
+    // 2. Зачистка устаревших записей в HKCU\...\Run (корректно парсим пути с пробелами в кавычках!)
+    const escPs = (s) => String(s || "").replace(/'/g, "''");
+    const psCmd = [
+      `$cur = '${escPs(normCurrent)}'`,
+      `$runKey = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run'`,
+      `$props = Get-ItemProperty -Path $runKey -ErrorAction SilentlyContinue`,
+      `if ($props) {`,
+      `  foreach ($p in $props.PSObject.Properties) {`,
+      `    if ($p.Name -like 'PS*') { continue }`,
+      `    $n = [string]$p.Name; $v = [string]$p.Value`,
+      `    if (($n -match 'DeepSeek[\\s_-]?Assistant|deepseek-desktop-assistant') -or ($v -match 'DeepSeek[\\s_-]?Assistant|deepseek-desktop-assistant')) {`,
+      `      if ($v -match '^\\s*"([^"]+)"') { $clean = $Matches[1].Trim().ToLower() } else { $clean = ($v -replace '^\\s*(\\S+).*$', '$1').Trim().ToLower() }`,
+      `      if ($clean -ne $cur) { Remove-ItemProperty -Path $runKey -Name $n -ErrorAction SilentlyContinue }`,
+      `    }`,
+      `  }`,
+      `}`
+    ].join("; ");
+    execFile(
+      "powershell.exe",
+      ["-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-Command", psCmd],
+      { windowsHide: true, timeout: 10000 },
+      () => {}
+    );
+  } catch (_) {}
+}
+
+// Если пользователь обновился со старой portable-версии (v2.5.x) через автообновление
+// (или запустил установщик с рабочего стола) — аккуратно прячем установщик в папку «Загрузки»
+function handlePostInstallSetupMove() {
+  if (process.platform !== "win32" || !app.isPackaged) return;
+  try {
+    const localBase = process.env.LOCALAPPDATA || app.getPath("userData");
+    const markerPath = path.join(localBase, "DeepSeekAssistant", ".installer-source.txt");
+    if (!fs.existsSync(markerPath)) return;
+    const rawBuf = fs.readFileSync(markerPath);
+    try { fs.unlinkSync(markerPath); } catch (_) {}
+    const hasNulls = rawBuf.includes(0x00);
+    const isUtf16LeBom = rawBuf.length >= 2 && rawBuf[0] === 0xFF && rawBuf[1] === 0xFE;
+    const raw = (isUtf16LeBom ? rawBuf.slice(2).toString("utf16le") : hasNulls ? rawBuf.toString("utf16le") : rawBuf.toString("utf8"))
+      .replace(/^\uFEFF/, "")
+      .replace(/\0/g, "")
+      .trim();
+    if (!raw || !fs.existsSync(raw)) return;
+
+    const srcPath = path.resolve(raw);
+    const baseName = path.basename(srcPath);
+    const lowerSrc = srcPath.toLowerCase();
+
+    // Никогда не трогаем файлы разработки (dist/scratch) и не трогаем, если уже в «Загрузках»
+    let downloadsDir = "";
+    try { downloadsDir = app.getPath("downloads"); } catch (_) {}
+    if (!downloadsDir) downloadsDir = path.join(os.homedir(), "Downloads");
+    const normDownloads = path.resolve(downloadsDir).toLowerCase();
+    if (lowerSrc.startsWith(normDownloads + "\\") || lowerSrc.includes("\\dist\\") || lowerSrc.includes("\\scratch\\")) {
+      return;
+    }
+
+    // Остаток обновления со старой portable-версии (DeepSeek-Assistant.exe / *.new.exe) — переносим всегда.
+    // Для тестеров также переносим DeepSeek-Assistant-Setup*.exe (например, если запускали с рабочего стола).
+    const isLegacyPortableUpgrade = /^deepseek-assistant(\.exe|-v[\d.]+\.new\.exe)$/i.test(baseName);
+    const isTesterSetupOnDesktop = !IS_DEV_LOG_RECEIVER && /^deepseek-assistant-setup.*\.exe$/i.test(baseName);
+    if (!isLegacyPortableUpgrade && !isTesterSetupOnDesktop) {
+      return;
+    }
+
+    fs.mkdirSync(downloadsDir, { recursive: true });
+    const destPath = path.join(downloadsDir, `DeepSeek-Assistant-Setup-v${app.getVersion()}.exe`);
+
+    let attempts = 0;
+    const tryMove = () => {
+      attempts++;
+      try {
+        if (!fs.existsSync(srcPath)) return;
+        try {
+          if (fs.existsSync(destPath)) fs.unlinkSync(destPath);
+        } catch (_) {}
+        try {
+          fs.renameSync(srcPath, destPath);
+        } catch (_) {
+          fs.copyFileSync(srcPath, destPath);
+          fs.unlinkSync(srcPath);
+        }
+        // Удаляем более старые установщики DeepSeek-Assistant-Setup*.exe в «Загрузках»
+        try {
+          for (const f of fs.readdirSync(downloadsDir)) {
+            const full = path.join(downloadsDir, f);
+            if (/^DeepSeek-Assistant-Setup.*\.exe$/i.test(f) && path.resolve(full).toLowerCase() !== path.resolve(destPath).toLowerCase()) {
+              try { fs.unlinkSync(full); } catch (_) {}
+            }
+          }
+        } catch (_) {}
+      } catch (_) {
+        if (attempts < 20) setTimeout(tryMove, 500);
+      }
+    };
+    setTimeout(tryMove, 600);
+  } catch (_) {}
+}
+
+function buildTrayMenuState() {
+  const amb = appConfig.ambient || {};
+  const ambientStatus = !amb.enabled
+    ? "Пауза"
+    : (ambientDucked && amb.autoDuck ? "Тише" : "Играет");
+  let priceSuffix = "";
+  let priceAlert = false;
+  if (IS_DEV_LOG_RECEIVER) {
+    try {
+      const pSt = loadDevPriceMonitorState();
+      const primP = pSt.current && pSt.current[DEFAULT_DEEPSEEK_MODEL];
+      priceSuffix = (primP && primP.available && typeof primP.inRub === "number" && typeof primP.outRub === "number")
+        ? `: ${primP.inRub.toFixed(2)}/${primP.outRub.toFixed(2)}₽`
+        : (primP && !primP.available ? ": ⚠" : "");
+      priceAlert = Boolean(pSt.hasUnreadAlert);
+    } catch (_) {}
+  }
+  return {
+    theme: appConfig.theme || "aurora",
+    version: app.getVersion(),
+    balance: typeof routerBalanceCache.value === "number" ? routerBalanceCache.value : null,
+    hotkeys: getHotkeys(),
+    updateVersion: (latestAvailableUpdate && latestAvailableUpdate.version) ? latestAvailableUpdate.version : "",
+    ambientEnabled: Boolean(amb.enabled),
+    ambientStatus,
+    isDev: Boolean(IS_DEV_LOG_RECEIVER),
+    devUnread: Number(devUnreadCountTotal) || 0,
+    testerUnread: Number(testerUnreadCount) || 0,
+    priceSuffix,
+    priceAlert
+  };
+}
+
+function estimateTrayMenuHeight(st) {
+  let rows = 10; // Открыть чат, экран, текст, модели, баланс, музыка, настройки, расширение, обновления, выход
+  let seps = 4;
+  if (st.isDev) { rows += 4; seps += 1; }
+  else { rows += 1; seps += 1; }
+  return Math.min(720, 78 + rows * 35 + seps * 8);
+}
+
+function getNativeHwndString(win) {
+  try {
+    if (!win || win.isDestroyed()) return "0";
+    const buf = win.getNativeWindowHandle();
+    if (!buf || buf.length < 4) return "0";
+    if (buf.length >= 8) return buf.readBigInt64LE(0).toString();
+    return String(buf.readInt32LE(0));
+  } catch (_) {
+    return "0";
+  }
+}
+
+function dismissExplorerTaskbarMenu(targetWin) {
+  if (process.platform !== "win32") return;
+  const exe = getHelperPath("ForegroundHelper.exe");
+  if (!fs.existsSync(exe)) return;
+  const hwndStr = getNativeHwndString(targetWin);
+  try {
+    execFile(exe, ["--dismiss-taskbar-menu", hwndStr], { windowsHide: true, timeout: 1500 }, () => {});
+  } catch (_) {}
+}
+
+let trayMenuShowTimer = null;
+let trayMenuLastAnchor = null;
+let trayMenuSeq = 0;
+let trayMenuExactHeight = 0;
+let trayMenuPendingReveal = null;
+
+function ensureTrayMenuWindow() {
+  if (trayMenuWin && !trayMenuWin.isDestroyed()) return trayMenuWin;
+  trayMenuWin = new BrowserWindow({
+    width: 306,
+    height: 540,
+    title: "Vektor AI",
+    frame: false,
+    thickFrame: false,
+    transparent: true,
+    backgroundColor: "#00000000",
+    resizable: false,
+    maximizable: false,
+    minimizable: false,
+    movable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    hasShadow: false,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+  trayMenuWin.setAlwaysOnTop(true, "screen-saver", 3);
+  stripNativeWindowFrame(trayMenuWin);
+  trayMenuWin.loadFile(path.join(__dirname, "ui", "tray-menu.html"));
+  trayMenuWin.on("blur", () => {
+    if (Date.now() - trayMenuShownAt < 320) return;
+    hideCustomTrayMenu();
+  });
+  trayMenuWin.on("closed", () => {
+    trayMenuWin = null;
+    trayMenuPendingReveal = null;
+  });
+  return trayMenuWin;
+}
+
+function hideCustomTrayMenu() {
+  trayMenuPendingReveal = null;
+  if (trayMenuShowTimer) {
+    clearTimeout(trayMenuShowTimer);
+    trayMenuShowTimer = null;
+  }
+  if (trayMenuWin && !trayMenuWin.isDestroyed() && trayMenuWin.isVisible()) {
+    try {
+      trayMenuWin.hide();
+    } catch (_) {}
+  }
+}
+
+function positionTrayMenuBounds(win, anchorPt, w, h) {
+  const pt = anchorPt || screen.getCursorScreenPoint();
+  const disp = screen.getDisplayNearestPoint(pt);
+  const wa = disp.workArea;
+  const clampedH = Math.min(Math.max(180, Math.round(h)), wa.height - 16);
+  let x = Math.round(pt.x - w + 18);
+  let y = Math.round(pt.y - clampedH - 8);
+  if (x < wa.x + 6) x = Math.min(wa.x + wa.width - w - 6, Math.max(wa.x + 6, pt.x - 18));
+  if (x + w > wa.x + wa.width - 6) x = wa.x + wa.width - w - 6;
+  if (y < wa.y + 6) y = Math.min(wa.y + wa.height - clampedH - 6, pt.y + 8);
+  if (y + clampedH > wa.y + wa.height - 6) y = wa.y + wa.height - clampedH - 6;
+  try {
+    const cur = win.getBounds();
+    if (cur.x !== x || cur.y !== y || cur.width !== w || cur.height !== clampedH) {
+      win.setBounds({ x, y, width: w, height: clampedH });
+    }
+  } catch (_) {}
+}
+
+function revealCustomTrayMenuNow(win, anchorPt, finalH) {
+  if (!win || win.isDestroyed()) return;
+  try {
+    positionTrayMenuBounds(win, anchorPt, 306, finalH);
+    trayMenuShownAt = Date.now();
+    win.setAlwaysOnTop(true, "screen-saver", 3);
+    win.show();
+    win.moveTop();
+    win.focus();
+  } catch (_) {}
+}
+
+function toggleCustomTrayMenu(trayBounds = null) {
+  const win = ensureTrayMenuWindow();
+  if (!win || win.isDestroyed()) return;
+  if (win.isVisible() && Date.now() - trayMenuShownAt > 240) {
+    hideCustomTrayMenu();
+    return;
+  }
+  if (trayMenuShowTimer) {
+    clearTimeout(trayMenuShowTimer);
+    trayMenuShowTimer = null;
+  }
+
+  const cursor = screen.getCursorScreenPoint();
+  const anchorPt = (trayBounds && typeof trayBounds.x === "number" && trayBounds.width > 0)
+    ? { x: Math.round(trayBounds.x + trayBounds.width / 2), y: Math.round(trayBounds.y) }
+    : cursor;
+  trayMenuLastAnchor = anchorPt;
+
+  const seq = ++trayMenuSeq;
+  const st = { ...buildTrayMenuState(), seq };
+  const fallbackH = trayMenuExactHeight > 120 ? trayMenuExactHeight : estimateTrayMenuHeight(st);
+  const startedAt = Date.now();
+
+  trayMenuPendingReveal = { seq, anchorPt, startedAt, done: false };
+
+  // Сначала даём Explorer завершить WM_RBUTTONUP и гасим нативное меню панели задач (#32768), пока наше окно ещё скрыто
+  dismissExplorerTaskbarMenu(win);
+  try {
+    win.webContents.send("tray-menu-state", st);
+  } catch (_) {}
+
+  // Запасной показ, если рендерер ещё грузится при самом первом открытии
+  trayMenuShowTimer = setTimeout(() => {
+    trayMenuShowTimer = null;
+    if (!trayMenuPendingReveal || trayMenuPendingReveal.seq !== seq || trayMenuPendingReveal.done) return;
+    trayMenuPendingReveal.done = true;
+    trayMenuPendingReveal = null;
+    revealCustomTrayMenuNow(win, anchorPt, fallbackH);
+  }, 90);
+}
+
+function executeTrayMenuAction(action) {
+  hideCustomTrayMenu();
+  switch (String(action || "")) {
+    case "open-update":
+      if (latestAvailableUpdate) openUpdateWindow(latestAvailableUpdate);
+      break;
+    case "open-agent":
+      openAgentWindow();
+      break;
+    case "capture-screen":
+      startScreenCapture();
+      break;
+    case "text-menu":
+      triggerTextSelectionMenu();
+      break;
+    case "models":
+      openModelsCatalogWindow();
+      break;
+    case "balance":
+      openBalanceHistoryWindow();
+      break;
+    case "toggle-ambient":
+      updateAmbientConfig({ enabled: !(appConfig.ambient && appConfig.ambient.enabled) });
+      break;
+    case "settings":
+      openSettingsWindow("general");
+      break;
+    case "extension":
+      openExtensionInstallerWindow();
+      break;
+    case "check-updates":
+      checkForAppUpdates({ manual: true });
+      break;
+    case "tester-manager":
+      if (IS_DEV_LOG_RECEIVER) openTesterManagerWindow();
+      break;
+    case "price-monitor":
+      if (IS_DEV_LOG_RECEIVER) openPriceMonitorWindow();
+      break;
+    case "pull-logs":
+      if (IS_DEV_LOG_RECEIVER) pullTesterLogsToDesktop(true);
+      break;
+    case "open-tester-logs":
+      if (IS_DEV_LOG_RECEIVER) {
+        try {
+          const d = getDeveloperTesterLogsDir();
+          fs.mkdirSync(d, { recursive: true });
+          shell.openPath(d);
+        } catch (_) {}
+      }
+      break;
+    case "dev-chat":
+      if (!IS_DEV_LOG_RECEIVER) openDevChatWindow();
+      break;
+    case "quit":
+      isQuitting = true;
+      app.quit();
+      break;
+    default:
+      break;
+  }
+}
+
+function updateTrayMenu() {
+  if (!tray || tray.isDestroyed()) return;
+  try {
+    const hk = getHotkeys();
+    tray.setToolTip(`Vektor AI v${app.getVersion()} · ${hk.capture || "—"} экран · ${hk.textPrimary || hk.textSecondary || "—"} текст · ${hk.agent || "—"} чат`);
+  } catch (_) {}
+  if (trayMenuWin && !trayMenuWin.isDestroyed()) {
+    try {
+      trayMenuWin.webContents.send("tray-menu-state", buildTrayMenuState());
+    } catch (_) {}
+  }
+}
+
+function updateAmbientConfig(patch) {
+  if (typeof patch.enabled === "boolean") appConfig.ambient.enabled = patch.enabled;
+  if (typeof patch.preset === "string" && ["space", "lofi", "zen", "rain", "fire", "ocean"].includes(patch.preset)) {
+    appConfig.ambient.preset = patch.preset;
+  }
+  if (typeof patch.volume === "number" && isFinite(patch.volume)) {
+    appConfig.ambient.volume = Math.max(0.02, Math.min(1, patch.volume));
+  }
+  if (typeof patch.autoDuck === "boolean") {
+    appConfig.ambient.autoDuck = patch.autoDuck;
+    if (!patch.autoDuck) ambientDucked = false;
+    else ambientDucked = systemAudioPlaying;
+  }
+  if (typeof patch.showWidget === "boolean") {
+    appConfig.ambient.showWidget = patch.showWidget;
+  }
+  saveConfig();
+  // Показываем мини-кнопку музыки всегда, пока пользователь сам не скрыл её (при паузе не прячется!)
+  const shouldShowDock = Boolean(appConfig.ambient.showWidget !== false);
+  if (shouldShowDock) {
+    if (!dockWin || dockWin.isDestroyed()) {
+      createDockWindow();
+    } else {
+      dockWin.setAlwaysOnTop(true, "screen-saver", 2);
+      dockWin.showInactive();
+      try { dockWin.moveTop(); } catch (_) {}
+    }
+  } else if (dockWin && !dockWin.isDestroyed()) {
+    try { dockWin.destroy(); } catch (_) {}
+    dockWin = null;
+  }
+  if (appConfig.ambient.enabled) {
+    if (!ambientWin || ambientWin.isDestroyed()) {
+      createAmbientEngineWindow();
+    } else {
+      sendAmbientCommand(true);
+      if (appConfig.ambient.autoDuck && (!audioMonitorProc || audioMonitorProc.killed)) {
+        startSystemAudioMonitor();
+      }
+    }
+  } else {
+    sendAmbientCommand(true);
+    stopSystemAudioMonitor();
+  }
+  broadcastAmbientState();
+}
+
+// ==================== УМНОЕ ПОЗИЦИОНИРОВАНИЕ ОКОН ====================
+function clampBoundsToDisplay(x, y, w, h, cursorPoint) {
+  const disp = screen.getDisplayNearestPoint(cursorPoint || screen.getCursorScreenPoint());
+  const wa = disp.workArea;
+  const pad = 10;
+  let rx = Math.max(wa.x + pad, Math.min(x, wa.x + wa.width - w - pad));
+  let ry = y;
+  if (ry + h > wa.y + wa.height - pad) {
+    // Пробуем открыть выше курсора
+    const aboveY = (cursorPoint ? cursorPoint.y : y) - h - 12;
+    ry = aboveY >= wa.y + pad ? aboveY : Math.max(wa.y + pad, wa.y + wa.height - h - pad);
+  }
+  ry = Math.max(wa.y + pad, ry);
+  return { x: Math.round(rx), y: Math.round(ry), width: Math.round(w), height: Math.round(h) };
+}
+
+// ==================== ГЛОБАЛЬНЫЙ F2: ВЫДЕЛЕНИЕ ОБЛАСТИ ЭКРАНА (БЕЗ ДВОЙНОГО ПУСКА) ====================
+async function startScreenCapture() {
+  if (captureWin && !captureWin.isDestroyed()) {
+    captureWin.close();
+    captureWin = null;
+    return;
+  }
+  closeToolbarWindow();
+
+  // Определяем, открыт ли сейчас браузер на переднем плане (для сотрудничества F2 с кодом элемента сайта)
+  captureTargetBrowserId = "";
+  try {
+    const fg = await getForegroundWindowInfo();
+    if (fg && fg.processName && BROWSER_PROCESS_NAMES.has(fg.processName)) {
+      captureTargetBrowserId = processNameToBrowserId(fg.processName);
+    }
+  } catch (_) {}
+
+  const cursor = screen.getCursorScreenPoint();
+  const display = screen.getDisplayNearestPoint(cursor);
+  captureDisplayScale = display.scaleFactor || 1;
+  const { x, y, width, height } = display.bounds;
+
+  // Снимаем чистый кадр экрана ДО появления окна F2 — это:
+  // 1) не мигает и не отдаёт фокус обратно в игры (Half-Life 1, CS и др.) при отпускании мыши,
+  // 2) фиксирует ровно тот кадр/субтитры, на котором нажали F2, и открывает меню действий за 0 мс!
+  const preShot = await captureDisplayClean(display);
+
+  const hasFrozen = Boolean(preShot);
+  captureWin = new BrowserWindow({
+    x,
+    y,
+    width,
+    height,
+    title: "Vektor AI",
+    frame: false,
+    thickFrame: false,
+    transparent: !hasFrozen,
+    backgroundColor: hasFrozen ? "#0b0d14" : "#00000000",
+    resizable: false,
+    maximizable: false,
+    movable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    hasShadow: false,
+    show: false,
+    enableLargerThanScreen: true,
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+  captureWin.setAlwaysOnTop(true, "screen-saver", 1);
+  stripNativeWindowFrame(captureWin);
+  captureWin.setBounds({ x, y, width, height });
+  captureWin._display = display;
+  captureWin._preShotDataUrl = preShot || "";
+  captureWin.loadFile(path.join(__dirname, "ui", "capture.html"));
+  captureWin.webContents.on("before-input-event", (_e, input) => {
+    if (input && input.type === "keyDown" && input.key === "Escape") {
+      if (captureWin && !captureWin.isDestroyed()) captureWin.close();
+    }
+  });
+
+  captureWin.webContents.once("did-finish-load", () => {
+    if (captureWin && !captureWin.isDestroyed()) {
+      captureWin.webContents.send("init-payload", {
+        displayBounds: display.bounds,
+        winBounds: captureWin.getBounds(),
+        balance: routerBalanceCache.value,
+        colorRulerEnabled: appConfig.f2ColorRulerEnabled !== false,
+        preShotDataUrl: preShot || ""
+      });
+      // Даём 25мс на отрисовку замороженного кадра <img id="frozenBg">, чтобы окно появилось сразу с картинкой без чёрной вспышки
+      setTimeout(() => {
+        if (captureWin && !captureWin.isDestroyed()) {
+          bringWindowAboveEverything(captureWin, true);
+        }
+      }, hasFrozen ? 28 : 0);
+      fetchRouterBalance(false);
+    }
+  });
+
+  captureWin.on("closed", () => {
+    captureWin = null;
+  });
+}
+
+async function captureDisplayClean(display) {
+  const { width, height } = display.bounds;
+  const scale = display.scaleFactor || 1;
+
+  const capWasVisible = captureWin && !captureWin.isDestroyed() && captureWin.isVisible();
+  const dockWasVisible = dockWin && !dockWin.isDestroyed() && dockWin.isVisible();
+  if (capWasVisible) try { captureWin.hide(); } catch (_) {}
+  if (dockWasVisible) try { dockWin.hide(); } catch (_) {}
+
+  await new Promise((r) => setTimeout(r, 75));
+
+  let dataUrl = "";
+  try {
+    const sources = await desktopCapturer.getSources({
+      types: ["screen"],
+      thumbnailSize: { width: Math.round(width * scale), height: Math.round(height * scale) }
+    });
+    const matched =
+      sources.find((s) => String(s.display_id) === String(display.id)) || sources[0];
+    if (matched) dataUrl = matched.thumbnail.toDataURL();
+  } catch (_) {}
+
+  if (capWasVisible && captureWin && !captureWin.isDestroyed()) try { captureWin.showInactive(); } catch (_) {}
+  if (dockWasVisible && dockWin && !dockWin.isDestroyed()) try { dockWin.showInactive(); } catch (_) {}
+  return dataUrl;
+}
+
+// ==================== ГЛОБАЛЬНЫЙ ALT+Q / F4: ВЫДЕЛЕННЫЙ ТЕКСТ В ЛЮБОЙ ПРОГРАММЕ ====================
+async function triggerTextSelectionMenu() {
+  const cursor = screen.getCursorScreenPoint();
+  const fg = await getForegroundWindowInfo();
+  const prevClip = clipboard.readText();
+
+  // Вызываем 4КБ нативный CopyTrigger.exe (чистый Ctrl+C в активное окно)
+  const copyExe = getHelperPath("CopyTrigger.exe");
+  if (fs.existsSync(copyExe)) {
+    await new Promise((resolve) => {
+      execFile(copyExe, { windowsHide: true }, () => setTimeout(resolve, 115));
+    });
+  }
+
+  let text = (clipboard.readText() || "").trim();
+  if (!text) text = (prevClip || "").trim();
+  if (!text) return;
+
+  openFloatingToolbar({ mode: "text", text, cursor, sourceHwnd: fg.hwnd || "" });
+}
+
+function closeToolbarWindow() {
+  if (toolbarWin && !toolbarWin.isDestroyed()) {
+    toolbarWin.close();
+  }
+  toolbarWin = null;
+}
+
+function openFloatingToolbar({ mode, text, cursor, sourceHwnd = "" }) {
+  closeToolbarWindow();
+  const w = 268;
+  const h = 286;
+  const bounds = clampBoundsToDisplay(cursor.x + 6, cursor.y + 10, w, h, cursor);
+
+  toolbarWin = new BrowserWindow({
+    ...bounds,
+    title: "Vektor AI",
+    frame: false,
+    thickFrame: false,
+    transparent: true,
+    backgroundColor: "#00000000",
+    resizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    hasShadow: false,
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+  toolbarWin.setAlwaysOnTop(true, "screen-saver");
+  stripNativeWindowFrame(toolbarWin);
+  toolbarWin.loadFile(path.join(__dirname, "ui", "toolbar.html"));
+
+  toolbarWin.webContents.once("did-finish-load", () => {
+    if (toolbarWin && !toolbarWin.isDestroyed()) {
+      toolbarWin.webContents.send("init-payload", {
+        mode,
+        text,
+        sourceHwnd,
+        balance: routerBalanceCache.value,
+        originCursor: cursor
+      });
+      fetchRouterBalance(false);
+    }
+  });
+
+  toolbarWin.on("blur", () => {
+    closeToolbarWindow();
+  });
+  toolbarWin.on("closed", () => {
+    toolbarWin = null;
+  });
+}
+
+let textRewriteWin = null;
+function openTextRewriteWindow({ text = "", mode = "spell", sourceHwnd = "", cursor = null } = {}) {
+  if (textRewriteWin && !textRewriteWin.isDestroyed()) {
+    try { textRewriteWin.close(); } catch (_) {}
+    textRewriteWin = null;
+  }
+  const pt = cursor || screen.getCursorScreenPoint();
+  const w = 516;
+  const h = 456;
+  const bounds = clampBoundsToDisplay(pt.x - Math.round(w / 2), pt.y - 40, w, h, pt);
+  textRewriteWin = new BrowserWindow({
+    ...bounds,
+    title: "Vektor AI — Редактор текста",
+    frame: false,
+    thickFrame: false,
+    transparent: true,
+    backgroundColor: "#00000000",
+    resizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    alwaysOnTop: true,
+    hasShadow: false,
+    show: false,
+    icon: getAssetPath("icon.png"),
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+  textRewriteWin.setAlwaysOnTop(true, "screen-saver", 2);
+  stripNativeWindowFrame(textRewriteWin);
+  textRewriteWin.loadFile(path.join(__dirname, "ui", "text-rewrite.html"));
+  textRewriteWin.webContents.once("did-finish-load", () => {
+    if (textRewriteWin && !textRewriteWin.isDestroyed()) {
+      textRewriteWin.webContents.send("init-payload", {
+        text,
+        initialMode: mode,
+        sourceHwnd,
+        theme: appConfig.theme || "aurora"
+      });
+      bringWindowAboveEverything(textRewriteWin, true);
+    }
+  });
+  textRewriteWin.on("closed", () => { textRewriteWin = null; });
+}
+
+let pttWin = null;
+async function triggerPushToTalk() {
+  if (pttWin && !pttWin.isDestroyed() && pttWin.isVisible()) {
+    try { pttWin.webContents.send("ptt-toggle-stop"); } catch (_) {}
+    return;
+  }
+  const fg = await getForegroundWindowInfo();
+  const cursor = screen.getCursorScreenPoint();
+  const wa = screen.getDisplayNearestPoint(cursor).workArea;
+  const w = 420;
+  const h = 152;
+  const x = Math.round(wa.x + (wa.width - w) / 2);
+  const y = Math.round(wa.y + wa.height - h - 24);
+  pttWin = new BrowserWindow({
+    x, y, width: w, height: h,
+    title: "Vektor AI — Голосовая диктовка",
+    frame: false,
+    thickFrame: false,
+    transparent: true,
+    backgroundColor: "#00000000",
+    resizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    hasShadow: false,
+    show: false,
+    icon: getAssetPath("icon.png"),
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+  pttWin.setAlwaysOnTop(true, "screen-saver", 3);
+  stripNativeWindowFrame(pttWin);
+  pttWin.loadFile(path.join(__dirname, "ui", "ptt-overlay.html"));
+  pttWin.webContents.once("did-finish-load", () => {
+    if (pttWin && !pttWin.isDestroyed()) {
+      pttWin.webContents.send("init-payload", {
+        sourceHwnd: fg.hwnd || "",
+        sourceProc: fg.processName || "",
+        pttTarget: appConfig.pttTarget || "paste",
+        hotkey: getHotkeys().ptt || "F9",
+        theme: appConfig.theme || "aurora"
+      });
+      bringWindowAboveEverything(pttWin, true);
+    }
+  });
+  pttWin.on("closed", () => { pttWin = null; });
+}
+
+// ==================== КАРТОЧКИ (ОБЪЯСНИТЬ / ПЕРЕВЕСТИ / КАРТИНКИ / F2 / F8) ====================
+function dismissUndoWindow(destroyStashed = true) {
+  if (!undoWin) return;
+  const prevTargetId = undoWin._targetWinId;
+  if (undoWin._timer) {
+    clearTimeout(undoWin._timer);
+    undoWin._timer = null;
+  }
+  if (!undoWin.isDestroyed()) undoWin.close();
+  undoWin = null;
+
+  if (destroyStashed && prevTargetId) {
+    const meta = cardMeta.get(prevTargetId);
+    if (meta && meta.stashed && !isHeldByLinkedOpenCard(meta)) {
+      destroyCardPermanently(prevTargetId);
+    }
+  }
+}
+
+function isHeldByLinkedOpenCard(meta) {
+  if (!meta) return false;
+  if (meta.linkedGalleryId) {
+    const g = cardMeta.get(meta.linkedGalleryId);
+    if (g && !g.stashed && !g.destroyed && g.win && !g.win.isDestroyed()) return true;
+  }
+  if (meta.linkedExplainId) {
+    const e = cardMeta.get(meta.linkedExplainId);
+    if (e && !e.stashed && !e.destroyed && e.win && !e.win.isDestroyed()) return true;
+  }
+  return false;
+}
+
+function syncLinkedPairState(meta) {
+  if (!meta) return;
+  if (meta.linkedGalleryId) {
+    const g = cardMeta.get(meta.linkedGalleryId);
+    if (g && g.win && !g.win.isDestroyed()) {
+      g.win.webContents.send("card-link-event", {
+        kind: "explain-state",
+        open: !meta.stashed && !meta.destroyed,
+        canRestore: meta.stashed && !meta.destroyed
+      });
+    }
+  }
+  if (meta.linkedExplainId) {
+    const e = cardMeta.get(meta.linkedExplainId);
+    if (e && e.win && !e.win.isDestroyed()) {
+      e.win.webContents.send("card-link-event", {
+        kind: "gallery-state",
+        open: !meta.stashed && !meta.destroyed,
+        canRestore: meta.stashed && !meta.destroyed
+      });
+    }
+  }
+}
+
+function destroyCardPermanently(winId) {
+  const meta = cardMeta.get(winId);
+  if (!meta || meta.destroyed) return;
+  meta.destroyed = true;
+  meta.stashed = false;
+  cardMeta.delete(winId);
+
+  if (meta.linkedExplainId) {
+    const e = cardMeta.get(meta.linkedExplainId);
+    if (e) {
+      e.linkedGalleryId = null;
+      syncLinkedPairState(e);
+      if (e.stashed && !isHeldByLinkedOpenCard(e) && (!undoWin || undoWin._targetWinId !== e.winId)) {
+        destroyCardPermanently(e.winId);
+      }
+    }
+  }
+  if (meta.linkedGalleryId) {
+    const g = cardMeta.get(meta.linkedGalleryId);
+    if (g) {
+      g.linkedExplainId = null;
+      syncLinkedPairState(g);
+      if (g.stashed && !isHeldByLinkedOpenCard(g) && (!undoWin || undoWin._targetWinId !== g.winId)) {
+        destroyCardPermanently(g.winId);
+      }
+    }
+  }
+
+  if (meta.win && !meta.win.isDestroyed()) {
+    meta.win.destroy();
+  }
+}
+
+function showUndoOrbForWindow(meta, bounds) {
+  dismissUndoWindow(true);
+  const orbSize = 96;
+  const disp = screen.getDisplayNearestPoint({ x: bounds.x + bounds.width, y: bounds.y });
+  const wa = disp.workArea;
+  const x = Math.max(wa.x + 12, Math.min(bounds.x + bounds.width - orbSize + 4, wa.x + wa.width - orbSize - 12));
+  const y = Math.max(wa.y + 12, Math.min(bounds.y + 4, wa.y + wa.height - orbSize - 12));
+
+  undoWin = new BrowserWindow({
+    x: Math.round(x),
+    y: Math.round(y),
+    width: orbSize,
+    height: orbSize,
+    title: "Vektor AI",
+    frame: false,
+    thickFrame: false,
+    transparent: true,
+    backgroundColor: "#00000000",
+    resizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    movable: true,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    hasShadow: false,
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+  undoWin._targetWinId = meta.winId;
+  undoWin.setAlwaysOnTop(true, "screen-saver");
+  stripNativeWindowFrame(undoWin);
+  undoWin.loadFile(path.join(__dirname, "ui", "undo.html"));
+  undoWin.webContents.once("did-finish-load", () => {
+    if (undoWin && !undoWin.isDestroyed()) {
+      undoWin.webContents.send("init-payload", { targetWinId: meta.winId, durationMs: 2800 });
+    }
+  });
+}
+
+function bringWindowAboveEverything(win, keepPinned = true) {
+  if (!win || win.isDestroyed()) return;
+  if (win.isMinimized()) win.restore();
+  stripNativeWindowFrame(win);
+  if (keepPinned) {
+    win.setAlwaysOnTop(true, "screen-saver", 1);
+  }
+  win.show();
+  win.moveTop();
+  win.focus();
+}
+
+function stripNativeWindowFrame(_win) {
+  // Исправлено нативно в Electron 39+ (PR #47386) через frame:false + thickFrame:false + transparent:true
+}
+
+function restoreStashedWindow(winId) {
+  const meta = cardMeta.get(winId);
+  if (!meta || meta.destroyed || !meta.win || meta.win.isDestroyed()) return;
+  if (undoWin && undoWin._targetWinId === winId) {
+    dismissUndoWindow(false);
+  }
+  meta.stashed = false;
+  bringWindowAboveEverything(meta.win, meta.win.isAlwaysOnTop());
+  syncLinkedPairState(meta);
+}
+
+function softCloseCardWindow(win) {
+  if (!win || win.isDestroyed()) return;
+  const meta = cardMeta.get(win.id);
+  if (!meta) {
+    win.close();
+    return;
+  }
+
+  const bounds = win.getBounds();
+  meta.stashed = true;
+  win.hide();
+  syncLinkedPairState(meta);
+
+  if (!isHeldByLinkedOpenCard(meta)) {
+    showUndoOrbForWindow(meta, bounds);
+  }
+}
+
+function openCardWindow(payload, sourceWin = null) {
+  const cursor = payload.cursor || screen.getCursorScreenPoint();
+  const type = payload.type || "explain";
+
+  // F8 окно — единственное со вкладками
+  if (type === "agent") {
+    return openAgentWindow();
+  }
+
+  // Если открываем галерею картинок из «Объяснить» и она уже существует — восстанавливаем/показываем её!
+  if (type === "images" && sourceWin && !sourceWin.isDestroyed()) {
+    const srcMeta = cardMeta.get(sourceWin.id);
+    if (srcMeta && srcMeta.linkedGalleryId) {
+      const existingG = cardMeta.get(srcMeta.linkedGalleryId);
+      if (existingG && !existingG.destroyed && existingG.win && !existingG.win.isDestroyed()) {
+        restoreStashedWindow(existingG.winId);
+        return existingG.win;
+      }
+    }
+  }
+
+  const sizeMap = {
+    translate: { w: 360, h: 165 },
+    explain: { w: 445, h: 470 },
+    images: { w: 440, h: 460 },
+    ocr_explain: { w: 445, h: 470 },
+    ocr_ask: { w: 455, h: 485 },
+    ocr_translate: { w: 445, h: 455 },
+    ocr_link: { w: 455, h: 400 },
+    ocr_elements: { w: 465, h: 440 }
+  };
+  const sz = sizeMap[type] || { w: 440, h: 450 };
+
+  let startX = cursor.x + 8;
+  let startY = cursor.y + 10;
+
+  // Галерею картинок ставим аккуратно рядом с окном «Объяснить»
+  if (type === "images" && sourceWin && !sourceWin.isDestroyed()) {
+    const sb = sourceWin.getBounds();
+    const disp = screen.getDisplayNearestPoint({ x: sb.x, y: sb.y });
+    const wa = disp.workArea;
+    if (sb.x + sb.width + 12 + sz.w <= wa.x + wa.width - 10) {
+      startX = sb.x + sb.width + 12;
+      startY = sb.y;
+    } else if (sb.x - 12 - sz.w >= wa.x + 10) {
+      startX = sb.x - sz.w - 12;
+      startY = sb.y;
+    } else {
+      startX = sb.x + 28;
+      startY = sb.y + 28;
+    }
+  }
+
+  const bounds = clampBoundsToDisplay(startX, startY, sz.w, sz.h, cursor);
+  const win = new BrowserWindow({
+    ...bounds,
+    minWidth: 296,
+    minHeight: 146,
+    title: "Vektor AI",
+    frame: false,
+    thickFrame: false,
+    transparent: true,
+    backgroundColor: "#00000000",
+    resizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: false,
+    alwaysOnTop: true,
+    hasShadow: false,
+    show: false,
+    icon: getAssetPath("icon.png"),
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+  win.setAlwaysOnTop(true, "screen-saver", 1);
+  stripNativeWindowFrame(win);
+  win.loadFile(path.join(__dirname, "ui", "card.html"));
+
+  const meta = {
+    winId: win.id,
+    win,
+    type,
+    query: payload.text || "",
+    linkedGalleryId: null,
+    linkedExplainId: null,
+    stashed: false,
+    destroyed: false
+  };
+  cardMeta.set(win.id, meta);
+
+  // Связываем «Объяснить» <-> «Картинки» в обе стороны
+  if (type === "images" && sourceWin && !sourceWin.isDestroyed()) {
+    const srcMeta = cardMeta.get(sourceWin.id);
+    if (srcMeta) {
+      srcMeta.linkedGalleryId = win.id;
+      meta.linkedExplainId = srcMeta.winId;
+    }
+  }
+
+  win.webContents.once("did-finish-load", () => {
+    if (!win.isDestroyed()) {
+      win.webContents.send("init-payload", {
+        ...payload,
+        winId: win.id,
+        balance: routerBalanceCache.value,
+        config: {
+          agentModel: appConfig.agentModel,
+          geminiApiKey: appConfig.geminiApiKey
+        }
+      });
+      bringWindowAboveEverything(win, true);
+      syncLinkedPairState(meta);
+      fetchRouterBalance(false);
+    }
+  });
+
+  win.on("close", (ev) => {
+    if (!isQuitting && !meta.destroyed && !meta.stashed) {
+      ev.preventDefault();
+      softCloseCardWindow(win);
+    }
+  });
+
+  win.on("closed", () => {
+    cardMeta.delete(meta.winId);
+  });
+
+  return win;
+}
+
+function applyAgentFullscreenIfConfigured(win, meta, waOverride = null) {
+  if (!win || win.isDestroyed() || !meta) return false;
+  if (!appConfig.f8StartFullscreen) return Boolean(meta.isFullscreen);
+  if (meta.isFullscreen) return true;
+  try {
+    const curBounds = win.getBounds();
+    const wa = waOverride || screen.getDisplayNearestPoint({
+      x: Math.round(curBounds.x + curBounds.width / 2),
+      y: Math.round(curBounds.y + curBounds.height / 2)
+    }).workArea;
+    if (!meta.normalBounds) {
+      const nw = curBounds.width >= 356 ? curBounds.width : 460;
+      const nh = curBounds.height >= 376 ? curBounds.height : Math.min(560, wa.height - 40);
+      meta.normalBounds = {
+        x: Math.round(wa.x + wa.width - nw - 22),
+        y: Math.round(wa.y + wa.height - nh - 22),
+        width: nw,
+        height: nh
+      };
+    }
+    meta.normalAlwaysOnTop = win.isAlwaysOnTop();
+    meta.isFullscreen = true;
+    win.setAlwaysOnTop(false, "normal", 0);
+    win.setBounds({ x: wa.x, y: wa.y, width: wa.width, height: wa.height });
+    stripNativeWindowFrame(win);
+    return true;
+  } catch (_) {
+    return Boolean(meta.isFullscreen);
+  }
+}
+
+function openAgentWindow(prewarmOnly = false, opts = {}) {
+  const keepCurrentTab = Boolean(opts && opts.keepCurrentTab);
+  if (agentWin && !agentWin.isDestroyed()) {
+    if (prewarmOnly) return agentWin;
+    const meta = cardMeta.get(agentWin.id);
+    if (meta && meta.prewarmed) {
+      meta.prewarmed = false;
+      const cursor = screen.getCursorScreenPoint();
+      const wa = screen.getDisplayNearestPoint(cursor).workArea;
+      try {
+        const b = agentWin.getBounds();
+        const w = b.width || 460;
+        const h = b.height || Math.min(560, wa.height - 40);
+        agentWin.setBounds({
+          x: Math.round(wa.x + wa.width - w - 22),
+          y: Math.round(wa.y + wa.height - h - 22),
+          width: w,
+          height: h
+        });
+      } catch (_) {}
+      const isFs = applyAgentFullscreenIfConfigured(agentWin, meta, wa);
+      if (meta.loaded) {
+        bringWindowAboveEverything(agentWin, !isFs);
+        try {
+          agentWin.webContents.send("agent-opened", { freshChat: !keepCurrentTab, isFullscreen: isFs });
+        } catch (_) {}
+        fetchRouterBalance(false);
+      }
+      return agentWin;
+    }
+    if (meta && meta.stashed) {
+      restoreStashedWindow(agentWin.id);
+    } else {
+      if (agentWin.isMinimized()) agentWin.restore();
+      bringWindowAboveEverything(agentWin, agentWin.isAlwaysOnTop());
+    }
+    const isFs = applyAgentFullscreenIfConfigured(agentWin, meta);
+    if (meta && meta.loaded) {
+      try {
+        agentWin.webContents.send("agent-opened", { freshChat: !keepCurrentTab, isFullscreen: isFs });
+      } catch (_) {}
+    }
+    return agentWin;
+  }
+
+  const cursor = screen.getCursorScreenPoint();
+  const disp = screen.getDisplayNearestPoint(cursor);
+  const wa = disp.workArea;
+  const w = 460;
+  const h = Math.min(560, wa.height - 40);
+
+  agentWin = new BrowserWindow({
+    x: wa.x + wa.width - w - 22,
+    y: wa.y + wa.height - h - 22,
+    width: w,
+    height: h,
+    minWidth: 356,
+    minHeight: 376,
+    title: "Vektor AI",
+    frame: false,
+    thickFrame: false,
+    transparent: true,
+    backgroundColor: "#00000000",
+    resizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    alwaysOnTop: true,
+    hasShadow: false,
+    show: false,
+    icon: getAssetPath("icon.png"),
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+  agentWin.setAlwaysOnTop(true, "screen-saver", 1);
+  stripNativeWindowFrame(agentWin);
+  agentWin.loadFile(path.join(__dirname, "ui", "card.html"));
+
+  const meta = {
+    winId: agentWin.id,
+    win: agentWin,
+    type: "agent",
+    linkedGalleryId: null,
+    linkedExplainId: null,
+    stashed: false,
+    destroyed: false,
+    prewarmed: Boolean(prewarmOnly),
+    loaded: false,
+    isFullscreen: false,
+    normalBounds: null,
+    normalAlwaysOnTop: true
+  };
+  cardMeta.set(agentWin.id, meta);
+
+  agentWin.webContents.once("did-finish-load", () => {
+    meta.loaded = true;
+    if (agentWin && !agentWin.isDestroyed()) {
+      const startFs = !meta.prewarmed && Boolean(appConfig.f8StartFullscreen);
+      if (startFs) {
+        applyAgentFullscreenIfConfigured(agentWin, meta, wa);
+      }
+      agentWin.webContents.send("init-payload", {
+        type: "agent",
+        winId: agentWin.id,
+        balance: routerBalanceCache.value,
+        isFullscreen: Boolean(meta.isFullscreen),
+        config: {
+          agentModel: appConfig.agentModel || DEFAULT_GEMINI_MODEL,
+          previousAgentModel: appConfig.previousAgentModel || "",
+          geminiApiKey: appConfig.geminiApiKey || "",
+          hasGoogleKey: Boolean((appConfig.geminiApiKey || "").trim()),
+          googleModels: getEnabledGoogleModelsForUi(),
+          pcAgentEnabled: appConfig.pcAgentEnabled !== false,
+          localScriptsEnabled: appConfig.localScriptsEnabled !== false,
+          spellCheckEnabled: Boolean(appConfig.spellCheckEnabled),
+          spellCheckAuto: Boolean(appConfig.spellCheckAuto),
+          autoOpenCreatedFiles: Boolean(appConfig.autoOpenCreatedFiles),
+          f8StartFullscreen: Boolean(appConfig.f8StartFullscreen),
+          voiceInputMode: appConfig.voiceInputMode || "routerai",
+          voiceIntroSeen: Boolean(appConfig.voiceIntroSeen),
+          theme: appConfig.theme || "aurora",
+          customProviders: (appConfig.customProviders || []).map((c) => ({ id: c.id, name: c.name, model: c.model, apiUrl: c.apiUrl }))
+        }
+      });
+      if (!meta.prewarmed) {
+        bringWindowAboveEverything(agentWin, !meta.isFullscreen);
+        fetchRouterBalance(true);
+      }
+    }
+  });
+
+  agentWin.on("close", (ev) => {
+    if (!isQuitting && !meta.destroyed && !meta.stashed) {
+      ev.preventDefault();
+      softCloseCardWindow(agentWin);
+    }
+  });
+
+  agentWin.on("closed", () => {
+    cardMeta.delete(meta.winId);
+    agentWin = null;
+  });
+
+  return agentWin;
+}
+
+// ==================== УМНАЯ БЕСПЛАТНАЯ ПРОВЕРКА ОРФОГРАФИИ И ГРАММАТИКИ (0 ₽) ====================
+const LOCAL_TYPO_DICT = {
+  "здраствуйте": "здравствуйте", "здраствуй": "здравствуй", "извените": "извините", "извени": "извини",
+  "пожалуста": "пожалуйста", "пожалуйсто": "пожалуйста", "пажалуста": "пожалуйста", "пажалуйста": "пожалуйста",
+  "пожалуиста": "пожалуйста", "вобще": "вообще", "ваще": "вообще", "вобщем": "в общем",
+  "впринципе": "в принципе", "врятли": "вряд ли", "врядли": "вряд ли", "всетаки": "всё-таки",
+  "почемуто": "почему-то", "както": "как-то", "чтото": "что-то", "гдето": "где-то", "ктото": "кто-то",
+  "кудато": "куда-то", "откудато": "откуда-то", "когдато": "когда-то", "какойто": "какой-то",
+  "симпотичный": "симпатичный", "правельно": "правильно", "правельный": "правильный", "сдесь": "здесь",
+  "зделать": "сделать", "зделай": "сделай", "зделал": "сделал", "зделаю": "сделаю", "зделаем": "сделаем",
+  "што": "что", "штобы": "чтобы", "штоб": "чтоб", "незнаю": "не знаю", "немогу": "не могу",
+  "небуду": "не буду", "нехочу": "не хочу", "невидел": "не видел", "непонял": "не понял",
+  "привед": "привет", "превет": "привет", "превед": "привет", "преветик": "приветик",
+  "дила": "дела", "дилы": "дела", "канешна": "конечно", "канечно": "конечно", "канеш": "конечно",
+  "сечас": "сейчас", "счас": "сейчас", "щас": "сейчас", "очеь": "очень", "очьень": "очень",
+  "програма": "программа", "програму": "программу", "програмы": "программы",
+  "кампьютер": "компьютер", "компютер": "компьютер", "интиресный": "интересный", "интиресно": "интересно",
+  "конечноже": "конечно же", "такжеж": "также", "севодня": "сегодня", "завтро": "завтра",
+  "коллиество": "количество", "колличество": "количество",
+  "ашипка": "ошибка", "ашибка": "ошибка", "ошипка": "ошибка", "пишы": "пиши", "напишы": "напиши",
+  "напесать": "написать", "напеши": "напиши", "помош": "помощь", "спасиба": "спасибо", "спасиб": "спасибо",
+  "хороше": "хорошо", "харашо": "хорошо", "нормальна": "нормально", "быстра": "быстро", "медлено": "медленно",
+  "обязательна": "обязательно", "дакумент": "документ", "докумен": "документ", "дакументы": "документы",
+  "приложене": "приложение", "приложние": "приложение", "настроики": "настройки", "параметеры": "параметры",
+  "функця": "функция", "сообшение": "сообщение", "ответть": "ответь", "отведь": "ответь", "проверьть": "проверить",
+  "маладец": "молодец", "малодец": "молодец", "красавчек": "красавчик", "пака": "пока", "ниче": "ничего"
+};
+
+function preserveWordCase(orig, replacement) {
+  if (!orig || !replacement) return replacement;
+  if (orig === orig.toUpperCase() && orig.length > 1) return replacement.toUpperCase();
+  if (orig[0] === orig[0].toUpperCase() && orig[0] !== orig[0].toLowerCase()) {
+    return replacement.charAt(0).toUpperCase() + replacement.slice(1);
+  }
+  return replacement;
+}
+
+function levenshteinDist(a, b) {
+  const s = String(a || "").toLowerCase();
+  const t = String(b || "").toLowerCase();
+  if (s === t) return 0;
+  if (!s.length) return t.length;
+  if (!t.length) return s.length;
+  const dp = Array.from({ length: t.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= s.length; i++) {
+    let prev = i - 1;
+    dp[0] = i;
+    for (let j = 1; j <= t.length; j++) {
+      const tmp = dp[j];
+      dp[j] = Math.min(dp[j] + 1, dp[j - 1] + 1, prev + (s[i - 1] === t[j - 1] ? 0 : 1));
+      prev = tmp;
+    }
+  }
+  return dp[t.length];
+}
+
+async function runSpellCheckScript(inputText) {
+  const before = String(inputText || "");
+  if (!before.trim()) {
+    return { ok: true, before, after: before, changes: [], source: "local" };
+  }
+
+  // Защищаем блоки кода, инлайн-код и URL-ссылки, чтобы проверка орфографии их не ломала
+  const kept = [];
+  const maskToken = (m) => {
+    const idx = kept.length;
+    kept.push(m);
+    return `ZZKEEP${idx}ZZ`;
+  };
+  let work = before
+    .replace(/```[\s\S]*?```/g, maskToken)
+    .replace(/`[^`\r\n]+`/g, maskToken)
+    .replace(/https?:\/\/[^\s<>()]+/gi, maskToken);
+
+  const changes = [];
+  const pushChange = (from, to) => {
+    if (!from || !to || from === to) return;
+    if (!changes.some((c) => c.from === from && c.to === to)) {
+      changes.push({ from, to });
+    }
+  };
+  let usedYandex = false;
+  let usedLanguageTool = false;
+
+  // 1. Локальный словарь частых опечаток/сленга (мгновенно и работает даже офлайн)
+  work = work.replace(/[а-яёА-ЯЁ]+/g, (word) => {
+    const lo = word.toLowerCase();
+    const rep = LOCAL_TYPO_DICT[lo];
+    if (!rep || rep === lo) return word;
+    const cased = preserveWordCase(word, rep);
+    pushChange(word, cased);
+    return cased;
+  });
+
+  // 2. Yandex.Speller (0 ₽, options=2: контекстная орфография, разделение слитных слов и неверная раскладка ghbdtn -> привет!)
+  if (work.length <= 8000) {
+    try {
+      const form = new URLSearchParams();
+      form.set("text", work);
+      form.set("lang", "ru,en");
+      form.set("options", "2");
+      const r = await fetch("https://speller.yandex.net/services/spellservice.json/checkText", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8" },
+        body: form.toString(),
+        signal: AbortSignal.timeout(2600)
+      });
+      if (r.ok) {
+        const list = await r.json().catch(() => null);
+        if (Array.isArray(list)) {
+          usedYandex = true;
+          const sorted = list
+            .filter((it) => it && typeof it.pos === "number" && typeof it.len === "number" && Array.isArray(it.s) && it.s.length > 0)
+            .sort((a, b) => b.pos - a.pos);
+          for (const it of sorted) {
+            const orig = work.slice(it.pos, it.pos + it.len);
+            if (!orig || /ZZKEEP\d+ZZ/i.test(orig)) continue;
+            const sugg = preserveWordCase(orig, String(it.s[0]));
+            if (sugg && sugg !== orig) {
+              work = work.slice(0, it.pos) + sugg + work.slice(it.pos + it.len);
+              pushChange(orig, sugg);
+            }
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
+  // 3. LanguageTool (0 ₽: грамматика, запятые, согласование, заглавные буквы и пропущенные опечатки)
+  if (work.length <= 4000) {
+    try {
+      const hasCyr = /[а-яё]/i.test(work);
+      const form = new URLSearchParams();
+      form.set("text", work);
+      form.set("language", hasCyr ? "ru-RU" : "en-US");
+      const r = await fetch("https://api.languagetool.org/v2/check", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8" },
+        body: form.toString(),
+        signal: AbortSignal.timeout(3000)
+      });
+      if (r.ok) {
+        const j = await r.json().catch(() => null);
+        const matches = j && Array.isArray(j.matches) ? j.matches : null;
+        if (matches) {
+          usedLanguageTool = true;
+          const sorted = matches
+            .filter((m) => m && typeof m.offset === "number" && typeof m.length === "number" && Array.isArray(m.replacements) && m.replacements[0])
+            .sort((a, b) => b.offset - a.offset);
+          let lastAppliedOffset = Infinity;
+          for (const m of sorted) {
+            if (m.offset + m.length > lastAppliedOffset) continue; // избегаем наложения правок
+            const orig = work.slice(m.offset, m.offset + m.length);
+            if (!orig || /ZZKEEP\d+ZZ/i.test(orig)) continue;
+            const ruleId = String((m.rule && m.rule.id) || "");
+            let repl = String(m.replacements[0].value || "");
+            if (!repl || repl === orig) continue;
+
+            // Для чисто орфографического правила LT берём замену только если слова реально похожи (не портим термины!)
+            if (ruleId === "MORFOLOGIK_RULE_RU_RU" || ruleId === "MORFOLOGIK_RULE_EN_US") {
+              const dist = levenshteinDist(orig, repl);
+              const maxAllowed = orig.length <= 3 ? 1 : 2;
+              if (dist > maxAllowed) continue;
+              repl = preserveWordCase(orig, repl);
+            }
+            // Пропускаем правило заглавной буквы, если весь ввод — одно короткое слово (или команда/имя файла)
+            if (ruleId === "UPPERCASE_SENTENCE_START" && work.trim().split(/\s+/).length === 1 && !/[.!?]$/.test(work.trim())) {
+              continue;
+            }
+
+            work = work.slice(0, m.offset) + repl + work.slice(m.offset + m.length);
+            lastAppliedOffset = m.offset;
+            pushChange(orig, repl);
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
+  // 4. Повтор одинаковых слов подряд ("привет привет" -> "привет", с поддержкой кириллицы)
+  work = work.replace(/(^|[\s,.;:!?])([а-яёa-z]{2,})\s+\2(?=$|[\s,.;:!?])/gi, (full, lead, w1) => {
+    pushChange(`${w1} ${w1}`, w1);
+    return `${lead}${w1}`;
+  });
+
+  // 5. Умная базовая пунктуация (запятые перед союзами «потому что», «чтобы», «так как», «однако», «но», «который/ая/ое/ые» + приветствия)
+  const beforePunct = work;
+  work = work
+    .replace(/([а-яёa-z0-9])\s+(потому что|так как|чтобы|однако|который|которая|которое|которые)(?=$|[\s,.;:!?])/gi, "$1, $2")
+    .replace(/([а-яёa-z0-9])\s+(но)\s+([а-яёa-z])/gi, "$1, $2 $3")
+    .replace(/^(привет|здравствуй|здравствуйте)\s+(?!(?:и|или|,|\.|\!|\?))([а-яёa-z])/i, "$1, $2");
+  if (work !== beforePunct) {
+    pushChange("пунктуация", "запятые расставлены");
+  }
+
+  // 6. Аккуратная типографика и пробелы (не трогая переводы строк и числа/время)
+  const beforeTypo = work;
+  work = work
+    .split("\n")
+    .map((line) => line
+      .replace(/[ \t]{2,}/g, " ")
+      .replace(/[ \t]+([,.;:!?])/g, "$1")
+      .replace(/([,;:])([а-яёА-ЯЁa-zA-Z])/g, "$1 $2")
+      .replace(/([!?])([а-яёА-ЯЁa-zA-Z])/g, "$1 $2")
+    )
+    .join("\n")
+    .trim();
+  if (work !== beforeTypo && changes.length === 0) {
+    pushChange("пробелы/знаки", "исправлено");
+  }
+
+  // Восстанавливаем защищённый код и ссылки
+  const after = work.replace(/ZZKEEP(\d+)ZZ/g, (_m, idx) => kept[Number(idx)] ?? "");
+
+  const source = (usedYandex && usedLanguageTool)
+    ? "smart"
+    : (usedYandex ? "speller" : (usedLanguageTool ? "languagetool" : "local"));
+
+  return {
+    ok: true,
+    before,
+    after,
+    changes: changes.slice(0, 25),
+    source
+  };
+}
+
+// ==================== СТАТИСТИКА ЭКОНОМИИ (0 ₽ СКРИПТЫ И ОРФОГРАФИЯ) ====================
+function getCurrentMonthKey() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+
+function getSavingsSnapshot() {
+  const mk = getCurrentMonthKey();
+  const st = (appConfig.savingsStats && typeof appConfig.savingsStats === "object")
+    ? { ...appConfig.savingsStats }
+    : { scriptsTotal: 0, spellTotal: 0, monthKey: mk, scriptsMonth: 0, spellMonth: 0 };
+  if (st.monthKey !== mk) {
+    st.monthKey = mk;
+    st.scriptsMonth = 0;
+    st.spellMonth = 0;
+  }
+  const monthTotal = (Number(st.scriptsMonth) || 0) + (Number(st.spellMonth) || 0);
+  const allTotal = (Number(st.scriptsTotal) || 0) + (Number(st.spellTotal) || 0);
+  // Средняя экономия ~0,025 ₽ за каждый запрос, выполненный бесплатно без вызова платной ИИ-модели
+  return {
+    monthKey: mk,
+    scriptsMonth: Number(st.scriptsMonth) || 0,
+    spellMonth: Number(st.spellMonth) || 0,
+    scriptsTotal: Number(st.scriptsTotal) || 0,
+    spellTotal: Number(st.spellTotal) || 0,
+    monthTotal,
+    allTotal,
+    monthSavedRub: Number((monthTotal * 0.025).toFixed(2)),
+    allSavedRub: Number((allTotal * 0.025).toFixed(2))
+  };
+}
+
+function recordZeroRubSaving(kind) {
+  const mk = getCurrentMonthKey();
+  const st = (appConfig.savingsStats && typeof appConfig.savingsStats === "object")
+    ? appConfig.savingsStats
+    : { scriptsTotal: 0, spellTotal: 0, monthKey: mk, scriptsMonth: 0, spellMonth: 0 };
+  if (st.monthKey !== mk) {
+    st.monthKey = mk;
+    st.scriptsMonth = 0;
+    st.spellMonth = 0;
+  }
+  if (kind === "script") {
+    st.scriptsTotal = (Number(st.scriptsTotal) || 0) + 1;
+    st.scriptsMonth = (Number(st.scriptsMonth) || 0) + 1;
+  } else if (kind === "spell") {
+    st.spellTotal = (Number(st.spellTotal) || 0) + 1;
+    st.spellMonth = (Number(st.spellMonth) || 0) + 1;
+  }
+  appConfig.savingsStats = st;
+  saveConfig();
+  broadcastToAllWindows("savings-updated", getSavingsSnapshot());
+}
+
+// Переписывание текста через быструю ИИ-модель в стиле: polite / shorter / formal / clear
+async function rewriteTextWithAi(inputText, style = "polite") {
+  const before = String(inputText || "").trim();
+  if (!before) return { ok: false, error: "Пустой текст" };
+  const apiKey = (appConfig.deepseekApiKey || "").trim() || DEFAULT_DEEPSEEK_KEY;
+  const apiUrl = (appConfig.deepseekApiUrl || "").trim() || DEFAULT_DEEPSEEK_URL;
+  if (!apiKey) return { ok: false, error: "Не указан API-ключ RouterAI" };
+  const prompts = {
+    polite: "Перепиши этот текст вежливее, дружелюбнее и тактичнее, сохранив точный смысл и язык оригинала. Верни ТОЛЬКО готовый текст без кавычек и комментариев.",
+    shorter: "Сократи этот текст, сделав его максимально лаконичным и ясным, без потери главного смысла и на языке оригинала. Верни ТОЛЬКО готовый текст без кавычек и комментариев.",
+    formal: "Перепиши этот текст в грамотном деловом / официальном стиле на языке оригинала. Верни ТОЛЬКО готовый текст без кавычек и комментариев.",
+    clear: "Исправь ошибки и улучши формулировку этого текста, сделав его живым, понятным и естественным на языке оригинала. Верни ТОЛЬКО готовый текст без кавычек и комментариев."
+  };
+  const sys = prompts[style] || prompts.clear;
+  try {
+    const r = await fetch(apiUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+      body: JSON.stringify({
+        model: DEFAULT_DEEPSEEK_MODEL,
+        stream: false,
+        temperature: 0.35,
+        max_tokens: 1800,
+        messages: [
+          { role: "system", content: sys },
+          { role: "user", content: before }
+        ],
+        ...(apiUrl.includes("routerai.ru") ? { reasoning: { enabled: false } } : {})
+      }),
+      signal: AbortSignal.timeout(14000)
+    });
+    const j = await r.json().catch(() => null);
+    const out = String(j?.choices?.[0]?.message?.content || "").trim();
+    if (!r.ok || !out) return { ok: false, error: "Не удалось переписать текст через ИИ" };
+    return { ok: true, before, after: out };
+  } catch (e) {
+    return { ok: false, error: (e && e.message) || "Ошибка сети" };
+  }
+}
+
+// Опциональное улучшение формулировки через быструю ИИ-модель (по кнопке в окне «До / После»)
+async function polishTextWithAi(inputText) {
+  const before = String(inputText || "").trim();
+  if (!before) return { ok: false, error: "Пустой текст" };
+  const apiKey = (appConfig.deepseekApiKey || "").trim() || DEFAULT_DEEPSEEK_KEY;
+  const apiUrl = (appConfig.deepseekApiUrl || "").trim() || DEFAULT_DEEPSEEK_URL;
+  if (!apiKey) return { ok: false, error: "Не указан API-ключ RouterAI" };
+  const sys = "Ты корректор русского и английского языка. Исправь все орфографические, грамматические, пунктуационные ошибки, опечатки и раскладку клавиатуры. Сохрани смысл и стиль, не добавляй ничего от себя. Верни ТОЛЬКО исправленный текст без кавычек и пояснений.";
+  try {
+    const r = await fetch(apiUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+      body: JSON.stringify({
+        model: DEFAULT_DEEPSEEK_MODEL,
+        stream: false,
+        temperature: 0.1,
+        max_tokens: 1500,
+        messages: [
+          { role: "system", content: sys },
+          { role: "user", content: before }
+        ],
+        ...(apiUrl.includes("routerai.ru") ? { reasoning: { enabled: false } } : {})
+      }),
+      signal: AbortSignal.timeout(12000)
+    });
+    const j = await r.json().catch(() => null);
+    const out = String(j?.choices?.[0]?.message?.content || "").trim();
+    if (!r.ok || !out) return { ok: false, error: "Не удалось улучшить текст через ИИ" };
+    return { ok: true, before, after: out };
+  } catch (e) {
+    return { ok: false, error: (e && e.message) || "Ошибка сети" };
+  }
+}
+
+// ==================== ТРЕКЕР ЛИМИТОВ ПОЛЬЗОВАТЕЛЬСКИХ API-КЛЮЧЕЙ (XP-ПОЛОСКА F8) ====================
+let apiLimitsStoreCache = null;
+
+function loadApiLimitsStore() {
+  if (apiLimitsStoreCache) return apiLimitsStoreCache;
+  try {
+    const file = getApiLimitsFilePath();
+    if (fs.existsSync(file)) {
+      const parsed = JSON.parse(fs.readFileSync(file, "utf8"));
+      if (parsed && typeof parsed === "object" && parsed.buckets && typeof parsed.buckets === "object") {
+        apiLimitsStoreCache = parsed;
+        return apiLimitsStoreCache;
+      }
+    }
+  } catch (_) {}
+  apiLimitsStoreCache = { version: 1, buckets: {} };
+  return apiLimitsStoreCache;
+}
+
+function saveApiLimitsStore() {
+  try {
+    const store = loadApiLimitsStore();
+    const file = getApiLimitsFilePath();
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const data = JSON.stringify(store, null, 2);
+    const tmp = file + ".tmp";
+    try {
+      fs.writeFileSync(tmp, data, "utf8");
+      fs.renameSync(tmp, file);
+    } catch (_) {
+      fs.writeFileSync(file, data, "utf8");
+    }
+  } catch (_) {}
+}
+
+function getDayKeyForTz(tz) {
+  try {
+    const now = new Date();
+    if (tz === "America/Los_Angeles") {
+      const parts = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "America/Los_Angeles",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit"
+      }).formatToParts(now);
+      const y = parts.find((p) => p.type === "year")?.value || "2026";
+      const m = parts.find((p) => p.type === "month")?.value || "01";
+      const d = parts.find((p) => p.type === "day")?.value || "01";
+      return `${y}-${m}-${d}`;
+    }
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, "0");
+    const d = String(now.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  } catch (_) {
+    return new Date().toISOString().slice(0, 10);
+  }
+}
+
+function getMsUntilDayReset(tz) {
+  try {
+    const now = new Date();
+    if (tz === "America/Los_Angeles") {
+      const parts = new Intl.DateTimeFormat("en-US", {
+        timeZone: "America/Los_Angeles",
+        hour12: false,
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit"
+      }).formatToParts(now);
+      const h = Number(parts.find((p) => p.type === "hour")?.value || 0) % 24;
+      const mi = Number(parts.find((p) => p.type === "minute")?.value || 0);
+      const s = Number(parts.find((p) => p.type === "second")?.value || 0);
+      return Math.max(60000, (24 * 3600 - (h * 3600 + mi * 60 + s)) * 1000);
+    }
+    const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0, 0);
+    return Math.max(60000, next.getTime() - now.getTime());
+  } catch (_) {
+    return 12 * 3600 * 1000;
+  }
+}
+
+function estimateGoogleFreeDefaults(rawModel) {
+  const m = String(rawModel || "").toLowerCase();
+  if (m.includes("gemma")) return { rpd: 14400, rpm: 30, tpm: 15000 };
+  if (m.includes("flash-lite") || m.includes("lite")) return { rpd: 1000, rpm: 15, tpm: 250000 };
+  if (m.includes("pro") || m.includes("neon") || m.includes("ultra")) return { rpd: 25, rpm: 2, tpm: 125000 };
+  if (m.includes("flash")) return { rpd: 20, rpm: 5, tpm: 250000 };
+  return { rpd: 20, rpm: 5, tpm: 250000 };
+}
+
+function resolveApiLimitTarget(modelId) {
+  const mid = String(modelId || "").trim();
+  if (!mid || mid.startsWith("routerai:")) return { tracked: false };
+
+  if (mid.startsWith("custom:")) {
+    const cid = mid.slice("custom:".length);
+    const cp = (appConfig.customProviders || []).find((x) => x.id === cid);
+    if (!cp) return { tracked: false };
+    const apiKey = String(cp.apiKey || "").trim();
+    const keyHash = apiKey
+      ? crypto.createHash("sha256").update(apiKey).digest("hex").slice(0, 12)
+      : `nokey_${cid}`;
+    const apiUrl = String(cp.apiUrl || "").trim();
+    const rawModel = String(cp.model || "").trim();
+    let providerType = "custom";
+    if (/openrouter\.ai/i.test(apiUrl)) providerType = "openrouter";
+    else if (/api\.deepseek\.com/i.test(apiUrl)) providerType = "deepseek";
+    else if (/api\.groq\.com/i.test(apiUrl)) providerType = "groq";
+    else if (/api\.openai\.com/i.test(apiUrl)) providerType = "openai";
+    return {
+      tracked: true,
+      bucketId: `custom:${keyHash}`,
+      keyHash,
+      providerKind: "custom",
+      providerType,
+      providerLabel: cp.name || "Свой API",
+      modelId: mid,
+      rawModel,
+      apiUrl,
+      apiKey,
+      dayTz: "local",
+      portalUrl: providerType === "openrouter"
+        ? "https://openrouter.ai/settings/keys"
+        : (providerType === "deepseek" ? "https://platform.deepseek.com/usage" : ""),
+      defaults: { rpd: null, rpm: null, tpm: null }
+    };
+  }
+
+  // Прямой ключ Google AI Studio
+  const apiKey = (appConfig.geminiApiKey || "").trim() || DEFAULT_GEMINI_KEY;
+  if (!apiKey) return { tracked: false };
+  const keyHash = crypto.createHash("sha256").update(apiKey).digest("hex").slice(0, 12);
+  const rawModel = mid.replace(/^models\//i, "");
+  return {
+    tracked: true,
+    bucketId: `google:${keyHash}:${rawModel}`,
+    keyHash,
+    providerKind: "google",
+    providerType: "google",
+    providerLabel: "Google AI Studio",
+    modelId: mid,
+    rawModel,
+    apiUrl: "https://generativelanguage.googleapis.com/v1beta",
+    apiKey,
+    dayTz: "America/Los_Angeles",
+    portalUrl: "https://ai.dev/rate-limit",
+    defaults: estimateGoogleFreeDefaults(rawModel)
+  };
+}
+
+function getOrCreateLimitBucket(target) {
+  const store = loadApiLimitsStore();
+  const curDay = getDayKeyForTz(target.dayTz);
+  let b = store.buckets[target.bucketId];
+  if (!b || typeof b !== "object") {
+    b = {
+      bucketId: target.bucketId,
+      providerKind: target.providerKind,
+      providerType: target.providerType,
+      providerLabel: target.providerLabel,
+      modelId: target.modelId,
+      rawModel: target.rawModel,
+      dayKey: curDay,
+      dayRequests: 0,
+      dayTokens: 0,
+      totalRequests: 0,
+      totalTokens: 0,
+      recentEvents: [],
+      calibratedRpdLimit: null,
+      estimatedRpdLimit: target.defaults.rpd,
+      estimatedRpmLimit: target.defaults.rpm,
+      estimatedTpmLimit: target.defaults.tpm,
+      serverLimits: null,
+      supportsServerLimits: target.providerKind === "google" ? false : null,
+      cooldownUntil: 0,
+      cooldownReason: "",
+      lastNote: "",
+      updatedAt: Date.now()
+    };
+    store.buckets[target.bucketId] = b;
+  }
+  b.providerLabel = target.providerLabel;
+  b.modelId = target.modelId;
+  b.rawModel = target.rawModel;
+  b.estimatedRpdLimit = target.defaults.rpd;
+  b.estimatedRpmLimit = target.defaults.rpm;
+  b.estimatedTpmLimit = target.defaults.tpm;
+  if (b.dayKey !== curDay) {
+    b.dayKey = curDay;
+    b.dayRequests = 0;
+    b.dayTokens = 0;
+    b.peakRpmToday = 0;
+    b.peakTpmToday = 0;
+    if (b.cooldownReason === "rpd") {
+      b.cooldownUntil = 0;
+      b.cooldownReason = "";
+    }
+  }
+  const now = Date.now();
+  b.recentEvents = Array.isArray(b.recentEvents) ? b.recentEvents.filter((e) => e && (now - e.t) < 60000) : [];
+  if (b.cooldownUntil && now >= b.cooldownUntil) {
+    b.cooldownUntil = 0;
+    b.cooldownReason = "";
+  }
+  return b;
+}
+
+function parseRateLimitHeaders(headers) {
+  if (!headers || typeof headers.get !== "function") return null;
+  const g = (name) => headers.get(name);
+  const num = (v) => {
+    if (v === null || v === undefined || v === "") return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  };
+  const limitReq = num(g("x-ratelimit-limit-requests") ?? g("ratelimit-limit") ?? g("x-ratelimit-limit"));
+  const remReq = num(g("x-ratelimit-remaining-requests") ?? g("ratelimit-remaining") ?? g("x-ratelimit-remaining"));
+  const resetReq = g("x-ratelimit-reset-requests") || g("ratelimit-reset") || g("x-ratelimit-reset") || "";
+  const limitTok = num(g("x-ratelimit-limit-tokens"));
+  const remTok = num(g("x-ratelimit-remaining-tokens"));
+  const resetTok = g("x-ratelimit-reset-tokens") || "";
+  if (limitReq === null && remReq === null && limitTok === null && remTok === null) return null;
+  return {
+    kind: "requests",
+    limit: limitReq,
+    remaining: remReq,
+    used: (limitReq !== null && remReq !== null) ? Math.max(0, limitReq - remReq) : null,
+    resetText: String(resetReq || resetTok || "").slice(0, 40),
+    tpmLimit: limitTok,
+    tpmRemaining: remTok,
+    updatedAt: Date.now()
+  };
+}
+
+function parseRetryDelayMs(rawMsg, headers) {
+  const ra = headers && typeof headers.get === "function" ? headers.get("retry-after") : null;
+  if (ra && /^\d+$/.test(String(ra).trim())) {
+    return Math.min(24 * 3600000, Math.max(5000, Number(ra) * 1000));
+  }
+  const s = String(rawMsg || "");
+  const m = s.match(/retry in\s+(?:(\d+)h)?(?:(\d+)m)?(?:(\d+(?:\.\d+)?)s)?/i);
+  if (m && (m[1] || m[2] || m[3])) {
+    const ms = ((Number(m[1] || 0) * 3600) + (Number(m[2] || 0) * 60) + Number(m[3] || 0)) * 1000;
+    if (ms > 0) return Math.min(24 * 3600000, Math.max(5000, Math.round(ms)));
+  }
+  return 60000;
+}
+
+function buildApiLimitSnapshot(modelId) {
+  const target = resolveApiLimitTarget(modelId);
+  if (!target.tracked) {
+    return {
+      tracked: false,
+      modelId: String(modelId || ""),
+      noticeSeen: Boolean(appConfig.apiLimitsNoticeSeen),
+      minimized: Boolean(appConfig.apiLimitsMinimized)
+    };
+  }
+  const b = getOrCreateLimitBucket(target);
+  const now = Date.now();
+  const rpmUsed = b.recentEvents.length;
+  const tpmUsed = b.recentEvents.reduce((acc, e) => acc + (Number(e.tok) || 0), 0);
+  const resetInMs = getMsUntilDayReset(target.dayTz);
+
+  // Определяем источник, потолок и процент заполнения (0..100)
+  let source = "estimated"; // "server" | "custom" | "calibrated" | "estimated" | "local_unknown"
+  let usedVal = b.dayRequests;
+  let limitVal = (b.customRpdLimit && b.customRpdLimit > 0)
+    ? b.customRpdLimit
+    : (b.calibratedRpdLimit || b.estimatedRpdLimit || null);
+  let unit = "req";
+  let pct = 0;
+
+  const sl = b.serverLimits;
+  if (b.customRpdLimit && b.customRpdLimit > 0) {
+    source = "custom";
+    usedVal = b.dayRequests;
+    limitVal = b.customRpdLimit;
+    pct = Math.min(100, Math.max(0, (usedVal / limitVal) * 100));
+  } else if (sl && sl.kind === "credits" && typeof sl.limit === "number" && sl.limit > 0) {
+    source = "server";
+    usedVal = typeof sl.used === "number" ? sl.used : 0;
+    limitVal = sl.limit;
+    unit = sl.unit || "USD";
+    pct = Math.min(100, Math.max(0, (usedVal / limitVal) * 100));
+  } else if (sl && sl.kind === "balance" && typeof sl.remaining === "number") {
+    source = "server";
+    usedVal = b.dayRequests;
+    limitVal = null;
+    unit = sl.unit || "USD";
+    pct = 0;
+  } else if (sl && sl.kind === "requests" && typeof sl.limit === "number" && sl.limit > 0 && typeof sl.used === "number") {
+    source = "server";
+    usedVal = sl.used;
+    limitVal = sl.limit;
+    unit = "req";
+    pct = Math.min(100, Math.max(0, (usedVal / limitVal) * 100));
+  } else if (b.calibratedRpdLimit && b.calibratedRpdLimit > 0) {
+    source = "calibrated";
+    usedVal = b.dayRequests;
+    limitVal = b.calibratedRpdLimit;
+    pct = Math.min(100, Math.max(0, (usedVal / limitVal) * 100));
+  } else if (limitVal && limitVal > 0) {
+    source = "estimated";
+    pct = Math.min(100, Math.max(0, (usedVal / limitVal) * 100));
+  } else {
+    source = "local_unknown";
+    pct = b.dayRequests > 0 ? Math.min(100, Math.max(4, Math.min(100, b.dayRequests))) : 0;
+  }
+
+  const probeInfo = target.providerKind === "google"
+    ? (appConfig.googleModelProbes && appConfig.googleModelProbes[target.rawModel])
+    : null;
+  const paidOnlyHint = Boolean(probeInfo && probeInfo.tier === "paid");
+
+  if (b.cooldownUntil && now < b.cooldownUntil && b.cooldownReason === "rpd") {
+    pct = 100;
+  }
+
+  const effRpmLimit = (b.customRpmLimit && b.customRpmLimit > 0)
+    ? b.customRpmLimit
+    : ((sl && sl.kind === "requests" && sl.limit) ? sl.limit : b.estimatedRpmLimit);
+  const effTpmLimit = (b.customTpmLimit && b.customTpmLimit > 0)
+    ? b.customTpmLimit
+    : ((sl && sl.tpmLimit) ? sl.tpmLimit : b.estimatedTpmLimit);
+
+  return {
+    tracked: true,
+    bucketId: target.bucketId,
+    modelId: target.modelId,
+    rawModel: target.rawModel,
+    providerKind: target.providerKind,
+    providerType: target.providerType,
+    providerLabel: target.providerLabel,
+    portalUrl: target.portalUrl || "",
+    source,
+    supportsServerLimits: b.supportsServerLimits,
+    paidOnlyHint,
+    unit,
+    usedVal,
+    limitVal,
+    pct: Number(pct.toFixed(1)),
+    dayRequests: b.dayRequests,
+    dayTokens: b.dayTokens,
+    totalRequests: b.totalRequests,
+    totalTokens: b.totalTokens,
+    rpmUsed,
+    rpmLimit: effRpmLimit || null,
+    tpmUsed,
+    tpmLimit: effTpmLimit || null,
+    peakRpmToday: Math.max(rpmUsed, Number(b.peakRpmToday) || 0),
+    peakTpmToday: Math.max(tpmUsed, Number(b.peakTpmToday) || 0),
+    customRpdLimit: b.customRpdLimit || null,
+    customRpmLimit: b.customRpmLimit || null,
+    customTpmLimit: b.customTpmLimit || null,
+    serverLimits: sl || null,
+    resetInMs,
+    cooldownUntil: b.cooldownUntil || 0,
+    cooldownReason: b.cooldownReason || "",
+    lastNote: b.lastNote || "",
+    noticeSeen: Boolean(appConfig.apiLimitsNoticeSeen),
+    minimized: Boolean(appConfig.apiLimitsMinimized)
+  };
+}
+
+function broadcastApiLimits(modelId) {
+  try {
+    const snap = buildApiLimitSnapshot(modelId);
+    broadcastToAllWindows("api-limits-updated", snap);
+  } catch (_) {}
+}
+
+function recordApiLimitSuccess(modelId, { tokensTotal = 0, headers = null } = {}) {
+  const target = resolveApiLimitTarget(modelId);
+  if (!target.tracked) return null;
+  const b = getOrCreateLimitBucket(target);
+  const tok = Math.max(0, Math.round(Number(tokensTotal) || 0));
+  b.dayRequests = (Number(b.dayRequests) || 0) + 1;
+  b.dayTokens = (Number(b.dayTokens) || 0) + tok;
+  b.totalRequests = (Number(b.totalRequests) || 0) + 1;
+  b.totalTokens = (Number(b.totalTokens) || 0) + tok;
+  b.recentEvents.push({ t: Date.now(), tok });
+  if (b.recentEvents.length > 200) b.recentEvents = b.recentEvents.slice(-200);
+  const curRpm = b.recentEvents.length;
+  const curTpm = b.recentEvents.reduce((acc, e) => acc + (Number(e.tok) || 0), 0);
+  b.peakRpmToday = Math.max(Number(b.peakRpmToday) || 0, curRpm);
+  b.peakTpmToday = Math.max(Number(b.peakTpmToday) || 0, curTpm);
+  b.cooldownUntil = 0;
+  b.cooldownReason = "";
+  const hdrLimits = parseRateLimitHeaders(headers);
+  if (hdrLimits) {
+    b.serverLimits = hdrLimits;
+    b.supportsServerLimits = true;
+    b.lastNote = "";
+  } else if (target.providerKind === "custom" && b.supportsServerLimits === null) {
+    b.supportsServerLimits = false;
+  }
+  b.updatedAt = Date.now();
+  saveApiLimitsStore();
+  broadcastApiLimits(modelId);
+  return buildApiLimitSnapshot(modelId);
+}
+
+function recordApiLimit429(modelId, rawMsg, headers = null) {
+  const target = resolveApiLimitTarget(modelId);
+  if (!target.tracked) return null;
+  const b = getOrCreateLimitBucket(target);
+  const s = String(rawMsg || "");
+  const isPaidOnly = /limit:\s*0\b/i.test(s);
+  const isRpd = /per_day|per day|rpd|requests_per_day/i.test(s);
+  const isTpm = /token/i.test(s) && !isRpd;
+  const delayMs = isPaidOnly ? 0 : parseRetryDelayMs(s, headers);
+  if (isPaidOnly) {
+    b.lastNote = "Бесплатный лимит = 0 (модель только на платном биллинге)";
+  } else {
+    b.cooldownUntil = Date.now() + delayMs;
+    b.cooldownReason = isRpd ? "rpd" : (isTpm ? "tpm" : "rpm");
+    if (isRpd && b.dayRequests > 0) {
+      b.calibratedRpdLimit = b.dayRequests;
+    }
+    b.lastNote = isRpd ? "Дневной лимит исчерпан" : (isTpm ? "Лимит токенов в минуту" : "Лимит запросов в минуту");
+  }
+  const hdrLimits = parseRateLimitHeaders(headers);
+  if (hdrLimits) {
+    b.serverLimits = hdrLimits;
+    b.supportsServerLimits = true;
+  }
+  b.updatedAt = Date.now();
+  saveApiLimitsStore();
+  broadcastApiLimits(modelId);
+  return buildApiLimitSnapshot(modelId);
+}
+
+function recalcApiLimitsFromChats(modelId) {
+  const target = resolveApiLimitTarget(modelId);
+  if (!target.tracked) return { ok: false, message: "Для этой модели локальный трекер лимитов не требуется." };
+  const b = getOrCreateLimitBucket(target);
+  const saved = loadSavedAgentChats();
+  const tabs = Array.isArray(saved.tabs) ? saved.tabs : [];
+  const curDay = getDayKeyForTz(target.dayTz);
+
+  const dayOfIso = (iso) => {
+    if (!iso) return "";
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return "";
+    if (target.dayTz === "America/Los_Angeles") {
+      try {
+        const parts = new Intl.DateTimeFormat("en-CA", {
+          timeZone: "America/Los_Angeles",
+          year: "numeric", month: "2-digit", day: "2-digit"
+        }).formatToParts(d);
+        return `${parts.find((p) => p.type === "year")?.value}-${parts.find((p) => p.type === "month")?.value}-${parts.find((p) => p.type === "day")?.value}`;
+      } catch (_) {}
+    }
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  };
+
+  let exactToday = 0;
+  let exactTotal = 0;
+  let untaggedToday = 0;
+  const wantNorm = target.modelId.toLowerCase();
+  const wantRaw = target.rawModel.toLowerCase();
+
+  for (const t of tabs) {
+    const items = Array.isArray(t.displayItems) && t.displayItems.length
+      ? t.displayItems.filter((x) => x && x.kind === "assistant")
+      : (Array.isArray(t.logEntries) ? t.logEntries.filter((x) => x && x.role === "assistant") : []);
+    for (const it of items) {
+      const m = String(it.modelId || "").toLowerCase();
+      const atDay = dayOfIso(it.at || t.updatedAt);
+      if (m) {
+        if (m === wantNorm || m === wantRaw || m.endsWith("/" + wantRaw)) {
+          exactTotal += 1;
+          if (atDay === curDay) exactToday += 1;
+        }
+      } else if (atDay === curDay) {
+        untaggedToday += 1;
+      }
+    }
+  }
+
+  if (exactTotal > 0) {
+    b.dayRequests = Math.max(b.dayRequests, exactToday);
+    b.totalRequests = Math.max(b.totalRequests, exactTotal);
+    b.lastNote = `Пересчитано по ${tabs.length} чатам: сегодня ${exactToday}, всего ${exactTotal}`;
+  } else {
+    b.lastNote = untaggedToday > 0
+      ? `В ${tabs.length} чатах старые сообщения без метки модели (сегодня ${untaggedToday} ответов) — новые ответы считаются точно`
+      : `В ${tabs.length} сохранённых чатах ответов этой модели за сегодня не найдено`;
+  }
+  b.updatedAt = Date.now();
+  saveApiLimitsStore();
+  const snapshot = buildApiLimitSnapshot(modelId);
+  broadcastApiLimits(modelId);
+  return { ok: true, message: b.lastNote, snapshot };
+}
+
+async function probeApiLimitsFromProvider(modelId) {
+  const target = resolveApiLimitTarget(modelId);
+  if (!target.tracked) return { ok: false, message: "Модель не использует отдельный API-ключ." };
+  const b = getOrCreateLimitBucket(target);
+
+  // 1. OpenRouter: официальный бесплатный эндпоинт /api/v1/auth/key возвращает точные лимиты и траты!
+  if (target.providerType === "openrouter" && target.apiKey) {
+    try {
+      const r = await fetch("https://openrouter.ai/api/v1/auth/key", {
+        headers: { Authorization: `Bearer ${target.apiKey}` },
+        signal: AbortSignal.timeout(7000)
+      });
+      const j = await r.json().catch(() => null);
+      const d = j && j.data;
+      if (r.ok && d) {
+        const limit = typeof d.limit === "number" ? d.limit : null;
+        const usage = typeof d.usage === "number" ? d.usage : 0;
+        const rem = typeof d.limit_remaining === "number" ? d.limit_remaining : (limit !== null ? Math.max(0, limit - usage) : null);
+        b.supportsServerLimits = true;
+        b.serverLimits = {
+          kind: limit !== null ? "credits" : "balance",
+          limit,
+          used: usage,
+          remaining: rem,
+          unit: "$",
+          resetText: d.is_free_tier ? "Free tier" : "OpenRouter",
+          updatedAt: Date.now()
+        };
+        b.lastNote = limit !== null
+          ? `OpenRouter: потрачено $${usage.toFixed(4)} из $${limit.toFixed(2)}`
+          : `OpenRouter: потрачено $${usage.toFixed(4)} (без жёсткого лимита ключа)`;
+        b.updatedAt = Date.now();
+        saveApiLimitsStore();
+        const snapshot = buildApiLimitSnapshot(modelId);
+        broadcastApiLimits(modelId);
+        return { ok: true, message: b.lastNote, snapshot, portalUrl: target.portalUrl };
+      }
+    } catch (_) {}
+  }
+
+  // 2. DeepSeek Direct: официальный бесплатный эндпоинт /user/balance
+  if (target.providerType === "deepseek" && target.apiKey) {
+    try {
+      const r = await fetch("https://api.deepseek.com/user/balance", {
+        headers: { Authorization: `Bearer ${target.apiKey}` },
+        signal: AbortSignal.timeout(7000)
+      });
+      const j = await r.json().catch(() => null);
+      const info = j && Array.isArray(j.balance_infos) && j.balance_infos[0];
+      if (r.ok && info) {
+        const bal = Number(info.total_balance || 0);
+        const cur = info.currency || "USD";
+        b.supportsServerLimits = true;
+        b.serverLimits = {
+          kind: "balance",
+          limit: null,
+          used: null,
+          remaining: bal,
+          unit: cur,
+          resetText: "DeepSeek API",
+          updatedAt: Date.now()
+        };
+        b.lastNote = `DeepSeek API: остаток ${bal.toFixed(2)} ${cur}`;
+        b.updatedAt = Date.now();
+        saveApiLimitsStore();
+        const snapshot = buildApiLimitSnapshot(modelId);
+        broadcastApiLimits(modelId);
+        return { ok: true, message: b.lastNote, snapshot, portalUrl: target.portalUrl };
+      }
+    } catch (_) {}
+  }
+
+  // 3. Google AI Studio: проверяем доступность ключа и честно уведомляем про отсутствие API-эндпоинта остатка
+  if (target.providerKind === "google") {
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(target.rawModel)}`;
+      const r = await fetch(url, {
+        headers: { "X-goog-api-key": target.apiKey },
+        signal: AbortSignal.timeout(6500)
+      });
+      b.supportsServerLimits = false;
+      if (r.ok) {
+        b.lastNote = "Ключ активен, но Google API не отдаёт точный остаток по ключу — посмотрите в кабинете Google";
+      } else {
+        b.lastNote = `Google API ответил HTTP ${r.status} — проверьте ключ или VPN`;
+      }
+    } catch (_) {
+      b.lastNote = "Не удалось связаться с Google API (проверьте VPN)";
+    }
+    b.updatedAt = Date.now();
+    saveApiLimitsStore();
+    const snapshot = buildApiLimitSnapshot(modelId);
+    broadcastApiLimits(modelId);
+    return { ok: false, message: b.lastNote, snapshot, portalUrl: target.portalUrl };
+  }
+
+  // 4. Прочие OpenAI-совместимые сервисы: пробуем GET /models (0 ₽) и читаем заголовки x-ratelimit-*
+  try {
+    const baseModelsUrl = target.apiUrl.replace(/\/chat\/completions\/?$/i, "/models");
+    const hdrs = target.apiKey ? { Authorization: `Bearer ${target.apiKey}` } : {};
+    const r = await fetch(baseModelsUrl, { headers: hdrs, signal: AbortSignal.timeout(6500) });
+    const parsedHdr = parseRateLimitHeaders(r.headers);
+    if (parsedHdr) {
+      b.supportsServerLimits = true;
+      b.serverLimits = parsedHdr;
+      b.lastNote = "Получены точные лимиты из заголовков сервиса";
+      b.updatedAt = Date.now();
+      saveApiLimitsStore();
+      const snapshot = buildApiLimitSnapshot(modelId);
+      broadcastApiLimits(modelId);
+      return { ok: true, message: b.lastNote, snapshot, portalUrl: target.portalUrl };
+    }
+    b.supportsServerLimits = false;
+    b.lastNote = "Этот сервис не отдаёт остаток лимитов по API-ключу — используется локальный счётчик";
+  } catch (_) {
+    b.supportsServerLimits = false;
+    b.lastNote = "Не удалось запросить лимиты у сервиса — используется локальный счётчик";
+  }
+  b.updatedAt = Date.now();
+  saveApiLimitsStore();
+  const snapshot = buildApiLimitSnapshot(modelId);
+  broadcastApiLimits(modelId);
+  return { ok: false, message: b.lastNote, snapshot, portalUrl: target.portalUrl };
+}
+
+// ==================== IPC: ПЕРЕВОД, КАРТИНКИ, СТРИМИНГ ИИ ====================
+function setupIpc() {
+  ipcMain.handle("tray-menu-get-state", () => buildTrayMenuState());
+  ipcMain.on("tray-menu-close", () => hideCustomTrayMenu());
+  ipcMain.on("tray-menu-action", (_ev, { action } = {}) => executeTrayMenuAction(action));
+  ipcMain.on("tray-menu-resize", (_ev, { height, seq } = {}) => {
+    if (!trayMenuWin || trayMenuWin.isDestroyed()) return;
+    const h = Math.round(Number(height) || 0);
+    if (!isFinite(h) || h < 120 || h > 900) return;
+    trayMenuExactHeight = h;
+
+    if (trayMenuPendingReveal && (!seq || trayMenuPendingReveal.seq === seq) && !trayMenuPendingReveal.done) {
+      const pending = trayMenuPendingReveal;
+      pending.done = true;
+      trayMenuPendingReveal = null;
+      if (trayMenuShowTimer) {
+        clearTimeout(trayMenuShowTimer);
+        trayMenuShowTimer = null;
+      }
+      const waitMore = Math.max(0, 36 - (Date.now() - pending.startedAt));
+      if (waitMore > 0) {
+        trayMenuShowTimer = setTimeout(() => {
+          trayMenuShowTimer = null;
+          revealCustomTrayMenuNow(trayMenuWin, pending.anchorPt, h);
+        }, waitMore);
+      } else {
+        revealCustomTrayMenuNow(trayMenuWin, pending.anchorPt, h);
+      }
+      return;
+    }
+
+    if (trayMenuWin.isVisible()) {
+      positionTrayMenuBounds(trayMenuWin, trayMenuLastAnchor, 306, h);
+    }
+  });
+
+  // Плавающий мини-док: позиция, перетаскивание, вертикальный прилипающий режим у правого края
+  let dockAnchorRect = null; // { x, y, w, h, dockedRight }
+
+  function getDockAnchorState() {
+    const disp = (dockWin && !dockWin.isDestroyed())
+      ? screen.getDisplayMatching(dockWin.getBounds())
+      : screen.getPrimaryDisplay();
+    const wa = disp.workArea;
+    const b = (dockWin && !dockWin.isDestroyed()) ? dockWin.getBounds() : { x: wa.x + 10, y: wa.y + wa.height - 48, width: 148, height: 40 };
+    const saved = (appConfig.dockPosition && typeof appConfig.dockPosition === "object") ? appConfig.dockPosition : null;
+    const dockedRight = Boolean(dockAnchorRect ? dockAnchorRect.dockedRight : (saved && saved.dockedRight));
+    const ref = dockAnchorRect || { x: b.x, y: b.y, w: b.width, h: b.height, dockedRight };
+    const centerX = ref.x + ref.w / 2;
+    const centerY = ref.y + ref.h / 2;
+    return {
+      x: ref.x,
+      y: ref.y,
+      dockedRight,
+      nearTop: centerY < wa.y + wa.height * 0.48,
+      nearRight: dockedRight || centerX > wa.x + wa.width * 0.56,
+      workArea: wa
+    };
+  }
+
+  ipcMain.handle("dock-get-layout", () => getDockAnchorState());
+
+  ipcMain.handle("dock-drag-move", (_ev, { offsetX, offsetY, pillW, pillH, verticalW, verticalH, wasDockedRight } = {}) => {
+    if (!dockWin || dockWin.isDestroyed()) return null;
+    // Берём реальные системные координаты курсора (устойчиво при любом DPI и при смене размера окна)
+    const pt = screen.getCursorScreenPoint();
+    const wa = screen.getDisplayNearestPoint(pt).workArea;
+    const pw = Math.max(40, Math.round(Number(pillW) || 152));
+    const ph = Math.max(36, Math.round(Number(pillH) || 40));
+    const vw = Math.max(38, Math.round(Number(verticalW) || 44));
+    const vh = Math.max(80, Math.round(Number(verticalH) || 150));
+
+    // Единая метрика расстояния курсора от правого края с широким гистерезисом (42px вход / 115px выход) — полностью исключает дёрганье!
+    const distFromRight = (wa.x + wa.width) - pt.x;
+    let dockedRight = Boolean(wasDockedRight);
+    if (!dockedRight && distFromRight <= 42) {
+      dockedRight = true;
+    } else if (dockedRight && distFromRight >= 115) {
+      dockedRight = false;
+    }
+
+    const targetW = dockedRight ? vw : pw;
+    const targetH = dockedRight ? vh : ph;
+    const clampedX = dockedRight
+      ? (wa.x + wa.width - targetW - 6)
+      : Math.max(wa.x + 6, Math.min(Math.round(pt.x - Math.min(pw - 12, Math.max(8, Number(offsetX) || pw / 2))), wa.x + wa.width - targetW - 6));
+    const clampedY = dockedRight
+      ? Math.max(wa.y + 6, Math.min(Math.round(pt.y - targetH / 2), wa.y + wa.height - targetH - 6))
+      : Math.max(wa.y + 6, Math.min(Math.round(pt.y - Math.min(ph - 8, Math.max(6, Number(offsetY) || ph / 2))), wa.y + wa.height - targetH - 6));
+
+    dockAnchorRect = { x: clampedX, y: clampedY, w: targetW, h: targetH, dockedRight };
+    try {
+      const cur = dockWin.getBounds();
+      if (cur.x !== clampedX || cur.y !== clampedY || cur.width !== targetW || cur.height !== targetH) {
+        dockWin.setBounds({ x: clampedX, y: clampedY, width: targetW, height: targetH });
+      }
+    } catch (_) {}
+
+    return {
+      x: clampedX,
+      y: clampedY,
+      dockedRight,
+      nearTop: (clampedY + targetH / 2) < wa.y + wa.height * 0.48,
+      nearRight: dockedRight || (clampedX + targetW / 2) > wa.x + wa.width * 0.56
+    };
+  });
+
+  ipcMain.handle("dock-drag-end", (_ev, pos = {}) => {
+    if (!dockWin || dockWin.isDestroyed()) return { ok: false };
+    const b = dockWin.getBounds();
+    const dockedRight = Boolean(pos.dockedRight);
+    dockAnchorRect = { x: b.x, y: b.y, w: b.width, h: b.height, dockedRight };
+    appConfig.dockPosition = { x: b.x, y: b.y, dockedRight };
+    saveConfig();
+    return { ok: true, position: appConfig.dockPosition };
+  });
+
+  ipcMain.handle("dock-set-layout", (_ev, { expanded, width, height, pillW, pillH } = {}) => {
+    if (!dockWin || dockWin.isDestroyed()) return null;
+    const cur = dockWin.getBounds();
+    const wa = screen.getDisplayMatching(cur).workArea;
+    const saved = (appConfig.dockPosition && typeof appConfig.dockPosition === "object") ? appConfig.dockPosition : null;
+    const dockedRight = Boolean(dockAnchorRect ? dockAnchorRect.dockedRight : (saved && saved.dockedRight));
+
+    if (!dockAnchorRect) {
+      dockAnchorRect = {
+        x: saved && typeof saved.x === "number" ? saved.x : cur.x,
+        y: saved && typeof saved.y === "number" ? saved.y : cur.y,
+        w: Math.max(40, Math.round(Number(pillW) || cur.width)),
+        h: Math.max(36, Math.round(Number(pillH) || cur.height)),
+        dockedRight
+      };
+    }
+
+    const w = Math.min(wa.width - 16, Math.max(40, Math.round(Number(width) || 148)));
+    const h = Math.min(wa.height - 16, Math.max(36, Math.round(Number(height) || 40)));
+
+    const nearTop = (dockAnchorRect.y + dockAnchorRect.h / 2) < wa.y + wa.height * 0.48;
+    const nearRight = dockedRight || (dockAnchorRect.x + dockAnchorRect.w / 2) > wa.x + wa.width * 0.56;
+
+    let nx;
+    let ny;
+    if (!expanded) {
+      dockAnchorRect.w = w;
+      dockAnchorRect.h = h;
+      nx = dockedRight
+        ? (wa.x + wa.width - w - 6)
+        : Math.max(wa.x + 6, Math.min(dockAnchorRect.x, wa.x + wa.width - w - 6));
+      ny = Math.max(wa.y + 6, Math.min(dockAnchorRect.y, wa.y + wa.height - h - 6));
+      dockAnchorRect.x = nx;
+      dockAnchorRect.y = ny;
+    } else if (dockedRight) {
+      nx = wa.x + wa.width - w - 6;
+      const desiredY = nearTop
+        ? dockAnchorRect.y
+        : (dockAnchorRect.y + dockAnchorRect.h - h);
+      ny = Math.max(wa.y + 6, Math.min(desiredY, wa.y + wa.height - h - 6));
+    } else {
+      const desiredX = nearRight
+        ? (dockAnchorRect.x + dockAnchorRect.w - w)
+        : dockAnchorRect.x;
+      const desiredY = nearTop
+        ? dockAnchorRect.y
+        : (dockAnchorRect.y + dockAnchorRect.h - h);
+      nx = Math.max(wa.x + 6, Math.min(desiredX, wa.x + wa.width - w - 6));
+      ny = Math.max(wa.y + 6, Math.min(desiredY, wa.y + wa.height - h - 6));
+    }
+
+    try {
+      if (cur.x !== nx || cur.y !== ny || cur.width !== w || cur.height !== h) {
+        dockWin.setBounds({ x: Math.round(nx), y: Math.round(ny), width: w, height: h });
+      }
+    } catch (_) {}
+
+    return { x: Math.round(nx), y: Math.round(ny), dockedRight, nearTop, nearRight };
+  });
+  ipcMain.handle("get-router-balance", async (_ev, { force }) => fetchRouterBalance(Boolean(force)));
+  ipcMain.handle("spellcheck-text", async (_ev, { text } = {}) => {
+    const res = await runSpellCheckScript(text);
+    if (res && res.ok && String(text || "").trim()) recordZeroRubSaving("spell");
+    return res;
+  });
+  ipcMain.handle("spellcheck-polish-ai", async (_ev, { text } = {}) => polishTextWithAi(text));
+  ipcMain.on("open-text-rewrite", (_ev, payload = {}) => openTextRewriteWindow(payload));
+  ipcMain.handle("rewrite-text-ai", async (_ev, { text, style } = {}) => rewriteTextWithAi(text, style));
+  ipcMain.handle("paste-text-to-window", async (_ev, { text, hwnd } = {}) => {
+    const clean = String(text || "");
+    if (!clean) return { ok: false };
+    clipboard.writeText(clean);
+    const exe = getHelperPath("ForegroundHelper.exe");
+    if (hwnd && fs.existsSync(exe)) {
+      await new Promise((resolve) => {
+        execFile(exe, ["--paste", String(hwnd)], { windowsHide: true, timeout: 2500 }, () => resolve());
+      });
+      return { ok: true, pasted: true };
+    }
+    return { ok: true, pasted: false };
+  });
+  ipcMain.handle("ptt-send-to-agent", async (_ev, { text } = {}) => {
+    const clean = String(text || "").trim();
+    if (!clean) return { ok: false };
+    const win = openAgentWindow(false, { keepCurrentTab: true });
+    if (!win || win.isDestroyed()) return { ok: false };
+    const sendNow = () => {
+      if (win && !win.isDestroyed()) {
+        try { bringWindowAboveEverything(win, !cardMeta.get(win.id)?.isFullscreen); } catch (_) {}
+        win.webContents.send("agent-new-chat-insert", { text: clean, autoSend: true });
+      }
+    };
+    const meta = cardMeta.get(win.id);
+    if (meta && meta.loaded) sendNow();
+    else win.webContents.once("did-finish-load", () => setTimeout(sendNow, 100));
+    return { ok: true };
+  });
+  ipcMain.handle("savings-stats-get", () => getSavingsSnapshot());
+  ipcMain.on("pomodoro-notify", (_ev, { title, body } = {}) => {
+    try {
+      if (Notification.isSupported()) {
+        new Notification({
+          title: String(title || "⏱ Vektor AI — Помодоро"),
+          body: String(body || "Сессия завершена!"),
+          icon: getAssetPath("icon.png")
+        }).show();
+      }
+    } catch (_) {}
+  });
+  ipcMain.handle("backup-export-zip", async (ev, { includeKeys = false } = {}) => {
+    try {
+      const parentWin = BrowserWindow.fromWebContents(ev.sender) || undefined;
+      const d = new Date();
+      const stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      const res = await dialog.showSaveDialog(parentWin, {
+        title: "Экспорт резервной копии Vektor AI (ZIP)",
+        defaultPath: path.join(app.getPath("desktop"), `VektorAI-Backup-${stamp}.zip`),
+        filters: [{ name: "ZIP-архив (*.zip)", extensions: ["zip"] }]
+      });
+      if (res.canceled || !res.filePath) return { ok: false, canceled: true };
+
+      const userDir = app.getPath("userData");
+      const cfgCopy = JSON.parse(JSON.stringify(appConfig));
+      if (!includeKeys) {
+        cfgCopy.deepseekApiKey = "";
+        cfgCopy.geminiApiKey = "";
+        cfgCopy.savedKeyBackups = [];
+        if (Array.isArray(cfgCopy.customProviders)) {
+          cfgCopy.customProviders = cfgCopy.customProviders.map((cp) => ({ ...cp, apiKey: "" }));
+        }
+      }
+      const files = [
+        { name: "meta.json", data: JSON.stringify({ app: "Vektor AI", version: app.getVersion(), exportedAt: new Date().toISOString(), includesKeys: Boolean(includeKeys) }, null, 2) },
+        { name: "config.json", data: JSON.stringify(cfgCopy, null, 2) }
+      ];
+      for (const fname of ["agent-chats.json", "balance-history.json", "api-limits.json"]) {
+        const fp = path.join(userDir, fname);
+        if (fs.existsSync(fp)) {
+          files.push({ name: fname, data: fs.readFileSync(fp) });
+        }
+      }
+      const zipBuf = buildMinimalZipBuffer(files);
+      fs.writeFileSync(res.filePath, zipBuf);
+      return { ok: true, filePath: res.filePath, filesCount: files.length, includesKeys: Boolean(includeKeys) };
+    } catch (e) {
+      return { ok: false, error: (e && e.message) || "Ошибка экспорта ZIP" };
+    }
+  });
+  ipcMain.handle("backup-import-zip", async (ev) => {
+    try {
+      const parentWin = BrowserWindow.fromWebContents(ev.sender) || undefined;
+      const res = await dialog.showOpenDialog(parentWin, {
+        title: "Восстановление резервной копии Vektor AI (ZIP)",
+        filters: [{ name: "ZIP-архив (*.zip)", extensions: ["zip"] }],
+        properties: ["openFile"]
+      });
+      if (res.canceled || !res.filePaths || !res.filePaths[0]) return { ok: false, canceled: true };
+      const zipPath = res.filePaths[0];
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "vektor-restore-"));
+      try {
+        const escPs = (s) => String(s || "").replace(/'/g, "''");
+        await new Promise((resolve, reject) => {
+          execFile(
+            "powershell.exe",
+            ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", `Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::ExtractToDirectory('${escPs(zipPath)}', '${escPs(tmpDir)}')`],
+            { windowsHide: true, timeout: 15000 },
+            (err) => err ? reject(err) : resolve()
+          );
+        });
+        const cfgFile = path.join(tmpDir, "config.json");
+        if (!fs.existsSync(cfgFile)) {
+          return { ok: false, error: "В архиве не найден config.json — это не резервная копия Vektor AI" };
+        }
+        const importedCfg = JSON.parse(fs.readFileSync(cfgFile, "utf8"));
+        const restoredItems = [];
+        if (importedCfg && typeof importedCfg === "object") {
+          const keepDeepseek = appConfig.deepseekApiKey;
+          const keepGemini = appConfig.geminiApiKey;
+          const keepBackups = appConfig.savedKeyBackups;
+          const nextCfg = {
+            ...appConfig,
+            ...importedCfg,
+            ambient: { ...appConfig.ambient, ...(importedCfg.ambient || {}) },
+            hotkeys: { ...DEFAULT_HOTKEYS, ...(importedCfg.hotkeys || {}) }
+          };
+          if (!String(importedCfg.deepseekApiKey || "").trim()) nextCfg.deepseekApiKey = keepDeepseek;
+          if (!String(importedCfg.geminiApiKey || "").trim()) nextCfg.geminiApiKey = keepGemini;
+          if (!Array.isArray(importedCfg.savedKeyBackups) || !importedCfg.savedKeyBackups.length) nextCfg.savedKeyBackups = keepBackups;
+          appConfig = nextCfg;
+          saveConfigSync();
+          restoredItems.push("настройки");
+        }
+        const userDir = app.getPath("userData");
+        for (const [fname, label] of [["agent-chats.json", "чаты"], ["balance-history.json", "история баланса"], ["api-limits.json", "лимиты API"]]) {
+          const srcF = path.join(tmpDir, fname);
+          if (fs.existsSync(srcF)) {
+            JSON.parse(fs.readFileSync(srcF, "utf8"));
+            fs.copyFileSync(srcF, path.join(userDir, fname));
+            restoredItems.push(label);
+          }
+        }
+        apiLimitsStoreCache = null;
+        registerAllGlobalShortcuts();
+        broadcastToAllWindows("config-updated", {
+          agentModel: appConfig.agentModel || DEFAULT_GEMINI_MODEL,
+          previousAgentModel: appConfig.previousAgentModel || "",
+          hasGoogleKey: Boolean((appConfig.geminiApiKey || "").trim()),
+          googleModels: getEnabledGoogleModelsForUi(),
+          pcAgentEnabled: appConfig.pcAgentEnabled !== false,
+          localScriptsEnabled: appConfig.localScriptsEnabled !== false,
+          autoOpenCreatedFiles: Boolean(appConfig.autoOpenCreatedFiles),
+          f8StartFullscreen: Boolean(appConfig.f8StartFullscreen),
+          showPomodoroNotes: appConfig.showPomodoroNotes !== false,
+      dockOpacity: typeof appConfig.dockOpacity === "number" ? appConfig.dockOpacity : 0.64,
+          quickNotes: appConfig.quickNotes || "",
+          spellCheckEnabled: Boolean(appConfig.spellCheckEnabled),
+          spellCheckAuto: Boolean(appConfig.spellCheckAuto),
+          theme: appConfig.theme || "aurora",
+          customProviders: (appConfig.customProviders || []).map((c) => ({ id: c.id, name: c.name, model: c.model, apiUrl: c.apiUrl }))
+        });
+        broadcastToAllWindows("savings-updated", getSavingsSnapshot());
+        updateTrayMenu();
+        return { ok: true, restored: restoredItems };
+      } finally {
+        try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (_) {}
+      }
+    } catch (e) {
+      return { ok: false, error: (e && e.message) || "Не удалось восстановить архив" };
+    }
+  });
+  ipcMain.handle("api-limits-get", (_ev, { modelId } = {}) => buildApiLimitSnapshot(modelId));
+  ipcMain.handle("api-limits-recalc", (_ev, { modelId } = {}) => recalcApiLimitsFromChats(modelId));
+  ipcMain.handle("api-limits-probe-provider", async (_ev, { modelId } = {}) => probeApiLimitsFromProvider(modelId));
+  ipcMain.handle("api-limits-set-ui", (_ev, patch = {}) => {
+    if (typeof patch.noticeSeen === "boolean") appConfig.apiLimitsNoticeSeen = patch.noticeSeen;
+    if (typeof patch.minimized === "boolean") appConfig.apiLimitsMinimized = patch.minimized;
+    saveConfig();
+    if (patch.modelId) {
+      const snap = buildApiLimitSnapshot(patch.modelId);
+      broadcastApiLimits(patch.modelId);
+      return snap;
+    }
+    return { ok: true, noticeSeen: Boolean(appConfig.apiLimitsNoticeSeen), minimized: Boolean(appConfig.apiLimitsMinimized) };
+  });
+  ipcMain.handle("api-limits-set-custom", (_ev, { modelId, rpd, rpm, tpm } = {}) => {
+    const target = resolveApiLimitTarget(modelId);
+    if (!target.tracked) return { ok: false };
+    const b = getOrCreateLimitBucket(target);
+    const parsePos = (v) => {
+      if (v === null || v === undefined || String(v).trim() === "") return null;
+      const s = String(v).trim().toLowerCase().replace(/\s+/g, "").replace(",", ".");
+      const m = s.match(/^(\d+(?:\.\d+)?)([km])?$/);
+      if (!m) return null;
+      let n = Number(m[1]);
+      if (m[2] === "k") n *= 1000;
+      else if (m[2] === "m") n *= 1000000;
+      return Number.isFinite(n) && n > 0 ? Math.round(n) : null;
+    };
+    b.customRpdLimit = parsePos(rpd);
+    b.customRpmLimit = parsePos(rpm);
+    b.customTpmLimit = parsePos(tpm);
+    b.lastNote = (b.customRpdLimit || b.customRpmLimit || b.customTpmLimit)
+      ? "Лимиты заданы вручную (можно сбросить, очистив поля)."
+      : "";
+    b.updatedAt = Date.now();
+    saveApiLimitsStore();
+    const snapshot = buildApiLimitSnapshot(modelId);
+    broadcastApiLimits(modelId);
+    return { ok: true, snapshot };
+  });
+  ipcMain.handle("get-config", () => ({ ...appConfig }));
+  ipcMain.handle("save-config", (_ev, patch) => {
+    if (patch && typeof patch === "object") {
+      if (typeof patch.agentModel === "string") {
+        const nextM = patch.agentModel.trim();
+        if (nextM && appConfig.agentModel && appConfig.agentModel !== nextM) {
+          appConfig.previousAgentModel = appConfig.agentModel;
+        }
+        appConfig.agentModel = nextM || DEFAULT_GEMINI_MODEL;
+      }
+      if (typeof patch.previousAgentModel === "string") appConfig.previousAgentModel = patch.previousAgentModel.trim();
+      if (typeof patch.geminiApiKey === "string") appConfig.geminiApiKey = patch.geminiApiKey.trim();
+      if (typeof patch.deepseekApiKey === "string") {
+        appConfig.deepseekApiKey = patch.deepseekApiKey.trim();
+        routerBalanceCache = { value: null, updatedAt: 0 };
+      }
+      if (typeof patch.onboardingSeen === "boolean") appConfig.onboardingSeen = patch.onboardingSeen;
+      if (typeof patch.showOnboardingOnStart === "boolean") appConfig.showOnboardingOnStart = patch.showOnboardingOnStart;
+      if (typeof patch.pcAgentEnabled === "boolean") appConfig.pcAgentEnabled = patch.pcAgentEnabled;
+      if (typeof patch.localScriptsEnabled === "boolean") appConfig.localScriptsEnabled = patch.localScriptsEnabled;
+      if (typeof patch.autoOpenCreatedFiles === "boolean") appConfig.autoOpenCreatedFiles = patch.autoOpenCreatedFiles;
+      if (typeof patch.f8StartFullscreen === "boolean") appConfig.f8StartFullscreen = patch.f8StartFullscreen;
+      if (typeof patch.showPomodoroNotes === "boolean") appConfig.showPomodoroNotes = patch.showPomodoroNotes;
+    if (typeof patch.dockOpacity === "number" && isFinite(patch.dockOpacity)) {
+      appConfig.dockOpacity = Math.max(0.15, Math.min(1, Math.round(patch.dockOpacity * 100) / 100));
+    }
+      if (typeof patch.quickNotes === "string") appConfig.quickNotes = patch.quickNotes.slice(0, 12000);
+      if (typeof patch.pttTarget === "string" && ["paste", "agent"].includes(patch.pttTarget)) appConfig.pttTarget = patch.pttTarget;
+      if (typeof patch.spellCheckEnabled === "boolean") appConfig.spellCheckEnabled = patch.spellCheckEnabled;
+      if (typeof patch.spellCheckAuto === "boolean") appConfig.spellCheckAuto = patch.spellCheckAuto;
+      if (typeof patch.autoSendErrorLogs === "boolean") appConfig.autoSendErrorLogs = patch.autoSendErrorLogs;
+      if (typeof patch.f2ColorRulerEnabled === "boolean") appConfig.f2ColorRulerEnabled = patch.f2ColorRulerEnabled;
+      if (typeof patch.voiceInputMode === "string" && ["routerai", "windows"].includes(patch.voiceInputMode)) {
+        appConfig.voiceInputMode = patch.voiceInputMode;
+      }
+      if (typeof patch.voiceIntroSeen === "boolean") appConfig.voiceIntroSeen = patch.voiceIntroSeen;
+      if (typeof patch.theme === "string" && ["aurora", "sharp", "windows", "emerald", "crimson", "oled"].includes(patch.theme)) {
+        appConfig.theme = patch.theme;
+      }
+      if (typeof patch.disableHardwareAcceleration === "boolean") {
+        appConfig.disableHardwareAcceleration = patch.disableHardwareAcceleration;
+      }
+      if (typeof patch.googleKeyDeclined === "boolean") appConfig.googleKeyDeclined = patch.googleKeyDeclined;
+      if (typeof patch.apiLimitsNoticeSeen === "boolean") appConfig.apiLimitsNoticeSeen = patch.apiLimitsNoticeSeen;
+      if (typeof patch.apiLimitsMinimized === "boolean") appConfig.apiLimitsMinimized = patch.apiLimitsMinimized;
+      saveConfig();
+      broadcastToAllWindows("config-updated", {
+        agentModel: appConfig.agentModel || DEFAULT_GEMINI_MODEL,
+        previousAgentModel: appConfig.previousAgentModel || "",
+        hasGoogleKey: Boolean((appConfig.geminiApiKey || "").trim()),
+        googleModels: getEnabledGoogleModelsForUi(),
+        pcAgentEnabled: appConfig.pcAgentEnabled !== false,
+        localScriptsEnabled: appConfig.localScriptsEnabled !== false,
+        autoOpenCreatedFiles: Boolean(appConfig.autoOpenCreatedFiles),
+        f8StartFullscreen: Boolean(appConfig.f8StartFullscreen),
+        showPomodoroNotes: appConfig.showPomodoroNotes !== false,
+      dockOpacity: typeof appConfig.dockOpacity === "number" ? appConfig.dockOpacity : 0.64,
+        quickNotes: appConfig.quickNotes || "",
+        pttTarget: appConfig.pttTarget || "paste",
+        spellCheckEnabled: Boolean(appConfig.spellCheckEnabled),
+        spellCheckAuto: Boolean(appConfig.spellCheckAuto),
+        f2ColorRulerEnabled: appConfig.f2ColorRulerEnabled !== false,
+        voiceInputMode: appConfig.voiceInputMode || "routerai",
+        voiceIntroSeen: Boolean(appConfig.voiceIntroSeen),
+        theme: appConfig.theme || "aurora",
+        customProviders: (appConfig.customProviders || []).map((c) => ({ id: c.id, name: c.name, model: c.model, apiUrl: c.apiUrl }))
+      });
+      updateTrayMenu();
+    }
+    return { success: true };
+  });
+
+  // Менеджер API-ключей (встроенные + любые OpenAI-совместимые провайдеры + резервные копии с восстановлением)
+  function broadcastConfigSnap() {
+    broadcastToAllWindows("config-updated", {
+      agentModel: appConfig.agentModel || DEFAULT_GEMINI_MODEL,
+      hasGoogleKey: Boolean((appConfig.geminiApiKey || "").trim()),
+      googleModels: getEnabledGoogleModelsForUi(),
+      pcAgentEnabled: appConfig.pcAgentEnabled !== false,
+      customProviders: (appConfig.customProviders || []).map((c) => ({ id: c.id, name: c.name, model: c.model, apiUrl: c.apiUrl }))
+    });
+  }
+
+  function pushKeyBackup(entry) {
+    if (!entry || !entry.apiKey) return null;
+    const rec = {
+      backupId: `kb_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      savedAt: new Date().toISOString(),
+      kind: entry.kind, // "routerai" | "google" | "custom"
+      name: entry.name || entry.kind,
+      apiUrl: entry.apiUrl || "",
+      model: entry.model || "",
+      apiKey: String(entry.apiKey || ""),
+      reason: entry.reason || "delete"
+    };
+    appConfig.savedKeyBackups = [rec, ...(appConfig.savedKeyBackups || [])].slice(0, 40);
+    return rec;
+  }
+
+  function buildApiKeysState() {
+    return {
+      ok: true,
+      routerai: {
+        apiKey: (appConfig.deepseekApiKey || "").trim(),
+        apiUrl: (appConfig.deepseekApiUrl || DEFAULT_DEEPSEEK_URL).trim()
+      },
+      google: {
+        apiKey: (appConfig.geminiApiKey || "").trim(),
+        availableModels: (Array.isArray(appConfig.googleAvailableModels) ? appConfig.googleAvailableModels : []).map((m) => ({
+          ...m,
+          modalities: (Array.isArray(m.modalities) && m.modalities.length) ? m.modalities : inferModelModalities(m.id, null, m.description || "")
+        })),
+        enabledModels: Array.isArray(appConfig.googleEnabledModels) ? appConfig.googleEnabledModels : [],
+        statuses: (appConfig.googleModelStatuses && typeof appConfig.googleModelStatuses === "object") ? appConfig.googleModelStatuses : {},
+        configured: Boolean(appConfig.googleModelsConfigured),
+        updatedAt: String(appConfig.googleModelsUpdatedAt || "")
+      },
+      customProviders: (appConfig.customProviders || []).map((p) => ({ ...p })),
+      savedKeyBackups: (appConfig.savedKeyBackups || []).map((b) => ({ ...b }))
+    };
+  }
+
+  ipcMain.handle("api-keys-get", () => buildApiKeysState());
+
+  ipcMain.handle("google-models-refresh", async () => {
+    const res = await fetchGoogleAvailableModels();
+    if (res && res.ok) {
+      broadcastConfigSnap();
+    }
+    return { ...res, keysState: buildApiKeysState(), googleModels: getEnabledGoogleModelsForUi() };
+  });
+
+  ipcMain.handle("google-models-probe", async () => {
+    const res = await probeGoogleModelsAccess();
+    if (res && res.ok) {
+      broadcastConfigSnap();
+    }
+    return { ...res, keysState: buildApiKeysState(), googleModels: getEnabledGoogleModelsForUi() };
+  });
+
+  ipcMain.handle("google-models-set-enabled", (_ev, { enabledIds } = {}) => {
+    const avail = Array.isArray(appConfig.googleAvailableModels) ? appConfig.googleAvailableModels : [];
+    const availSet = new Set(avail.map((m) => m.id));
+    const clean = Array.isArray(enabledIds)
+      ? Array.from(new Set(enabledIds.map((x) => String(x || "").trim()).filter((id) => id && (!availSet.size || availSet.has(id)))))
+      : [];
+    appConfig.googleEnabledModels = clean;
+    appConfig.googleModelsConfigured = true;
+    saveConfig();
+    broadcastConfigSnap();
+    return { ok: true, keysState: buildApiKeysState(), googleModels: getEnabledGoogleModelsForUi() };
+  });
+
+  ipcMain.handle("api-keys-save-builtin", (_ev, { provider, apiKey, backupOld } = {}) => {
+    const cleanKey = String(apiKey || "").trim();
+    if (provider === "routerai") {
+      const prev = (appConfig.deepseekApiKey || "").trim();
+      if (backupOld && prev && prev !== cleanKey) {
+        pushKeyBackup({ kind: "routerai", name: "RouterAI", apiUrl: appConfig.deepseekApiUrl || DEFAULT_DEEPSEEK_URL, apiKey: prev, reason: "edit" });
+      }
+      appConfig.deepseekApiKey = cleanKey;
+      routerBalanceCache = { value: null, updatedAt: 0 };
+      saveConfig();
+      fetchRouterBalance(true);
+      broadcastConfigSnap();
+      return buildApiKeysState();
+    }
+    if (provider === "google") {
+      const prev = (appConfig.geminiApiKey || "").trim();
+      if (backupOld && prev && prev !== cleanKey) {
+        pushKeyBackup({ kind: "google", name: "Google AI Studio", apiKey: prev, reason: "edit" });
+      }
+      appConfig.geminiApiKey = cleanKey;
+      if (prev !== cleanKey) {
+        appConfig.googleAvailableModels = [];
+        appConfig.googleEnabledModels = [];
+        appConfig.googleModelStatuses = {};
+        appConfig.googleModelsConfigured = false;
+        appConfig.googleModelsUpdatedAt = "";
+      }
+      if (cleanKey) appConfig.googleKeyDeclined = false;
+      saveConfig();
+      broadcastConfigSnap();
+      return buildApiKeysState();
+    }
+    return { ok: false, error: "Неизвестный провайдер" };
+  });
+
+  ipcMain.handle("api-keys-delete-builtin", (_ev, { provider, saveBackup } = {}) => {
+    if (provider === "routerai") {
+      const prev = (appConfig.deepseekApiKey || "").trim();
+      if (saveBackup && prev) {
+        pushKeyBackup({ kind: "routerai", name: "RouterAI", apiUrl: appConfig.deepseekApiUrl || DEFAULT_DEEPSEEK_URL, apiKey: prev, reason: "delete" });
+      }
+      appConfig.deepseekApiKey = "";
+      routerBalanceCache = { value: null, updatedAt: 0 };
+      saveConfig();
+      broadcastConfigSnap();
+      return buildApiKeysState();
+    }
+    if (provider === "google") {
+      const prev = (appConfig.geminiApiKey || "").trim();
+      if (saveBackup && prev) {
+        pushKeyBackup({ kind: "google", name: "Google AI Studio", apiKey: prev, reason: "delete" });
+      }
+      appConfig.geminiApiKey = "";
+      if (appConfig.agentModel && !String(appConfig.agentModel).startsWith("routerai:") && !String(appConfig.agentModel).startsWith("custom:")) {
+        appConfig.agentModel = DEFAULT_GEMINI_MODEL;
+      }
+      saveConfig();
+      broadcastConfigSnap();
+      return buildApiKeysState();
+    }
+    return { ok: false, error: "Неизвестный провайдер" };
+  });
+
+  ipcMain.handle("api-keys-upsert-custom", (_ev, payload = {}) => {
+    const name = String(payload.name || "").trim();
+    const apiUrl = String(payload.apiUrl || "").trim();
+    const model = String(payload.model || "").trim();
+    const apiKey = String(payload.apiKey || "").trim();
+    if (!name || !apiUrl || !model) {
+      return { ok: false, error: "Заполните название, URL API и ID модели." };
+    }
+    const list = Array.isArray(appConfig.customProviders) ? [...appConfig.customProviders] : [];
+    const existingIdx = payload.id ? list.findIndex((p) => p.id === payload.id) : -1;
+    if (existingIdx >= 0) {
+      const prev = list[existingIdx];
+      if (payload.backupOld && prev.apiKey && prev.apiKey !== apiKey) {
+        pushKeyBackup({ kind: "custom", name: prev.name, apiUrl: prev.apiUrl, model: prev.model, apiKey: prev.apiKey, reason: "edit" });
+      }
+      list[existingIdx] = { ...prev, name, apiUrl, model, apiKey };
+    } else {
+      const id = `cp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      list.push({ id, name, apiUrl, model, apiKey });
+    }
+    appConfig.customProviders = list;
+    saveConfig();
+    broadcastConfigSnap();
+    return buildApiKeysState();
+  });
+
+  ipcMain.handle("api-keys-delete-custom", (_ev, { id, saveBackup } = {}) => {
+    const list = Array.isArray(appConfig.customProviders) ? [...appConfig.customProviders] : [];
+    const idx = list.findIndex((p) => p.id === id);
+    if (idx >= 0) {
+      const prev = list[idx];
+      if (saveBackup) {
+        pushKeyBackup({ kind: "custom", name: prev.name, apiUrl: prev.apiUrl, model: prev.model, apiKey: prev.apiKey || "(без ключа)", reason: "delete" });
+      }
+      list.splice(idx, 1);
+      appConfig.customProviders = list;
+      if (appConfig.agentModel === `custom:${id}`) {
+        appConfig.agentModel = DEFAULT_GEMINI_MODEL;
+      }
+      saveConfig();
+      broadcastConfigSnap();
+    }
+    return buildApiKeysState();
+  });
+
+  ipcMain.handle("api-keys-restore-backup", (_ev, { backupId } = {}) => {
+    const backups = Array.isArray(appConfig.savedKeyBackups) ? [...appConfig.savedKeyBackups] : [];
+    const idx = backups.findIndex((b) => b.backupId === backupId);
+    if (idx < 0) return { ok: false, error: "Резервная копия не найдена." };
+    const b = backups[idx];
+    if (b.kind === "routerai") {
+      appConfig.deepseekApiKey = b.apiKey;
+      routerBalanceCache = { value: null, updatedAt: 0 };
+      fetchRouterBalance(true);
+    } else if (b.kind === "google") {
+      appConfig.geminiApiKey = b.apiKey;
+      appConfig.googleKeyDeclined = false;
+    } else if (b.kind === "custom") {
+      const id = `cp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      appConfig.customProviders = [
+        ...(appConfig.customProviders || []),
+        { id, name: b.name || "Свой провайдер", apiUrl: b.apiUrl || "", model: b.model || "", apiKey: b.apiKey === "(без ключа)" ? "" : b.apiKey }
+      ];
+    }
+    backups.splice(idx, 1);
+    appConfig.savedKeyBackups = backups;
+    saveConfig();
+    broadcastConfigSnap();
+    return buildApiKeysState();
+  });
+
+  ipcMain.handle("api-keys-remove-backup", (_ev, { backupId } = {}) => {
+    appConfig.savedKeyBackups = (appConfig.savedKeyBackups || []).filter((b) => b.backupId !== backupId);
+    saveConfig();
+    return buildApiKeysState();
+  });
+
+  ipcMain.handle("api-keys-export-file", async (_ev, { fileName, content } = {}) => {
+    const parentWin = modelsCatalogWin && !modelsCatalogWin.isDestroyed() ? modelsCatalogWin : undefined;
+    const res = await dialog.showSaveDialog(parentWin, {
+      title: "Сохранить резервную копию API-ключа",
+      defaultPath: path.join(app.getPath("desktop"), fileName || "api-key-backup.txt"),
+      filters: [{ name: "Текстовый файл (*.txt)", extensions: ["txt"] }]
+    });
+    if (res.canceled || !res.filePath) return { ok: false, canceled: true };
+    try {
+      fs.writeFileSync(res.filePath, String(content || ""), "utf8");
+      return { ok: true, filePath: res.filePath };
+    } catch (err) {
+      return { ok: false, error: (err && err.message) || "Ошибка сохранения файла" };
+    }
+  });
+
+  ipcMain.on("open-models-catalog", () => {
+    openModelsCatalogWindow();
+  });
+
+  ipcMain.on("open-settings", (_ev, tab = "general") => {
+    openSettingsWindow(tab || "general");
+  });
+
+  ipcMain.on("open-balance-history", () => {
+    openBalanceHistoryWindow();
+  });
+
+  ipcMain.on("open-logs-folder", () => {
+    openLogsFolder();
+  });
+
+  ipcMain.on("restart-app", () => {
+    restartApplication();
+  });
+
+  ipcMain.handle("get-user-data-overview", () => getUserDataOverview());
+
+  ipcMain.handle("open-data-path", (_ev, { targetPath } = {}) => {
+    if (!targetPath || !fs.existsSync(targetPath)) return { ok: false, error: "Путь ещё не создан" };
+    try {
+      const st = fs.statSync(targetPath);
+      if (st.isDirectory()) shell.openPath(targetPath);
+      else shell.showItemInFolder(targetPath);
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: e.message };
+    }
+  });
+
+  ipcMain.handle("uninstall-app", async (_ev, { mode = "wipe" } = {}) => uninstallApplication(mode));
+
+  ipcMain.handle("get-models-catalog", async (_ev, { force } = {}) => {
+    return await fetchRouterModelsCatalog(Boolean(force));
+  });
+
+  ipcMain.handle("select-agent-model", (_ev, { modelId } = {}) => {
+    if (!modelId || typeof modelId !== "string") return { ok: false };
+    const nextM = modelId.trim();
+    if (nextM && appConfig.agentModel && appConfig.agentModel !== nextM) {
+      appConfig.previousAgentModel = appConfig.agentModel;
+    }
+    appConfig.agentModel = nextM;
+    saveConfig();
+    broadcastToAllWindows("config-updated", {
+      agentModel: appConfig.agentModel,
+      previousAgentModel: appConfig.previousAgentModel || "",
+      hasGoogleKey: Boolean((appConfig.geminiApiKey || "").trim()),
+      googleModels: getEnabledGoogleModelsForUi(),
+      pcAgentEnabled: appConfig.pcAgentEnabled !== false
+    });
+    return { ok: true, agentModel: appConfig.agentModel, previousAgentModel: appConfig.previousAgentModel || "" };
+  });
+
+  ipcMain.on("open-external", (_ev, { url }) => {
+    if (url && (/^https?:\/\//i.test(url) || /^ms-settings:[a-z0-9_-]+$/i.test(url))) {
+      shell.openExternal(url);
+    }
+  });
+
+  ipcMain.on("copy-text", (_ev, { text }) => {
+    if (typeof text === "string") clipboard.writeText(text);
+  });
+
+  ipcMain.handle("copy-image-data-url", (_ev, { dataUrl } = {}) => {
+    try {
+      const img = nativeImage.createFromDataURL(String(dataUrl || ""));
+      if (!img || img.isEmpty()) return { ok: false, error: "Пустое изображение" };
+      clipboard.writeImage(img);
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: (e && e.message) || "Ошибка копирования" };
+    }
+  });
+
+  ipcMain.handle("save-code-snippet", async (ev, { code, lang, suggestedName } = {}) => {
+    try {
+      const extMap = {
+        python: "py", py: "py", javascript: "js", js: "js", typescript: "ts", ts: "ts",
+        html: "html", css: "css", json: "json", yaml: "yaml", yml: "yaml",
+        cpp: "cpp", "c++": "cpp", c: "c", ino: "ino", arduino: "ino",
+        csharp: "cs", cs: "cs", java: "java", go: "go", rust: "rs", rs: "rs",
+        php: "php", ruby: "rb", sql: "sql", bash: "sh", sh: "sh",
+        powershell: "ps1", ps1: "ps1", bat: "bat", cmd: "cmd", xml: "xml",
+        markdown: "md", md: "md", lua: "lua", txt: "txt"
+      };
+      const ext = extMap[String(lang || "").toLowerCase().trim()] || "txt";
+      const baseName = String(suggestedName || `snippet.${ext}`).replace(/[<>:"/\\|?*]+/g, "_");
+      const defaultPath = path.join(app.getPath("downloads"), baseName);
+      const win = BrowserWindow.fromWebContents(ev.sender);
+      const res = await dialog.showSaveDialog(win || undefined, {
+        title: "Сохранить код",
+        defaultPath,
+        filters: [
+          { name: `Файл кода (*.${ext})`, extensions: [ext] },
+          { name: "Все файлы (*.*)", extensions: ["*"] }
+        ]
+      });
+      if (res.canceled || !res.filePath) return { ok: false, canceled: true };
+      fs.writeFileSync(res.filePath, String(code || ""), "utf8");
+      return { ok: true, path: res.filePath };
+    } catch (e) {
+      return { ok: false, error: (e && e.message) || "Ошибка сохранения" };
+    }
+  });
+
+  ipcMain.handle("read-clipboard-text", () => {
+    try {
+      return clipboard.readText() || "";
+    } catch (_) {
+      return "";
+    }
+  });
+
+  ipcMain.on("open-card", (ev, payload) => {
+    const srcWin = BrowserWindow.fromWebContents(ev.sender);
+    if (srcWin === toolbarWin) closeToolbarWindow();
+    openCardWindow(payload, srcWin !== toolbarWin ? srcWin : null);
+  });
+
+  ipcMain.on("window-minimize-self", (ev) => {
+    const win = BrowserWindow.fromWebContents(ev.sender);
+    if (!win || win.isDestroyed()) return;
+    try { win.minimize(); } catch (_) {}
+  });
+
+  ipcMain.handle("app-check-updates", async (_ev, { manual = true } = {}) => checkForAppUpdates({ manual: Boolean(manual) }));
+  ipcMain.handle("app-download-install-update", async () => downloadAndInstallAppUpdate());
+  ipcMain.handle("app-launch-downloaded-update", async () => {
+    if (!lastDownloadedUpdatePath || !fs.existsSync(lastDownloadedUpdatePath)) {
+      return { ok: false, error: "Файл установщика не найден. Нажмите «Скачать обновление» ещё раз." };
+    }
+    try {
+      const err = await shell.openPath(lastDownloadedUpdatePath);
+      if (err) return { ok: false, error: err };
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: (e && e.message) || "Не удалось запустить установщик" };
+    }
+  });
+  ipcMain.handle("app-show-downloaded-update", () => {
+    if (!lastDownloadedUpdatePath || !fs.existsSync(lastDownloadedUpdatePath)) return { ok: false };
+    try { shell.showItemInFolder(lastDownloadedUpdatePath); return { ok: true }; } catch (_) { return { ok: false }; }
+  });
+  ipcMain.handle("telemetry-get-meta", () => ({
+    isDevReceiver: IS_DEV_LOG_RECEIVER,
+    appVersion: app.getVersion(),
+    releasesRepo: GITHUB_RELEASES_REPO,
+    autoSendErrorLogs: appConfig.autoSendErrorLogs !== false,
+    latestUpdate: latestAvailableUpdate,
+    testerUnreadCount,
+    devUnreadCountTotal
+  }));
+
+  ipcMain.on("open-tester-manager", () => openTesterManagerWindow());
+  ipcMain.on("open-dev-chat", () => openDevChatWindow());
+  ipcMain.on("open-price-monitor", () => openPriceMonitorWindow());
+  ipcMain.handle("price-monitor-get", async () => {
+    const st = loadDevPriceMonitorState();
+    if (!st.lastCheckedAt) return await checkRouterAiPrices({ manual: false });
+    return getDevPricePayload();
+  });
+  ipcMain.handle("price-monitor-refresh", async () => {
+    return await checkRouterAiPrices({ manual: true });
+  });
+  ipcMain.handle("price-monitor-reset-baseline", async () => {
+    const st = loadDevPriceMonitorState();
+    const primaryId = getPrimaryMonitoredModelId();
+    const trackedModels = getTrackedPriceModels();
+    const nowIso = new Date().toISOString();
+    st.baseline = {};
+    for (const item of trackedModels) {
+      const c = st.current && st.current[item.id];
+      if (c && c.available) {
+        st.baseline[item.id] = { inRub: c.inRub, outRub: c.outRub, cacheRub: c.cacheRub, setAt: nowIso };
+      }
+    }
+    st.lastAlertedPriceKey = "";
+    st.hasUnreadAlert = false;
+    const prim = st.current && st.current[primaryId];
+    pushDevPriceEvent(
+      st,
+      "info",
+      prim && prim.available
+        ? `Новая базовая цена зафиксирована вручную: ${prim.inRub.toFixed(2)} / ${prim.outRub.toFixed(2)} ₽ за 1M.`
+        : "Базовая цена сброшена."
+    );
+    saveDevPriceMonitorState(st);
+    updateTrayMenu();
+    notifyPriceMonitorWindow();
+    return getDevPricePayload();
+  });
+  ipcMain.handle("price-monitor-set-threshold", async (_ev, { pct = 15 } = {}) => {
+    const st = loadDevPriceMonitorState();
+    const val = Math.max(5, Math.min(200, Math.round(Number(pct) || 15)));
+    st.alertThresholdPct = val;
+    st.lastAlertedPriceKey = "";
+    saveDevPriceMonitorState(st);
+    notifyPriceMonitorWindow();
+    return getDevPricePayload();
+  });
+  ipcMain.handle("price-monitor-clear-alert", async () => {
+    const st = loadDevPriceMonitorState();
+    if (st.hasUnreadAlert) {
+      st.hasUnreadAlert = false;
+      saveDevPriceMonitorState(st);
+      updateTrayMenu();
+    }
+    return { ok: true };
+  });
+  ipcMain.handle("testers-get-overview", async (_ev, { forceRelease = false } = {}) => fetchAllTestersOverview(Boolean(forceRelease)));
+  ipcMain.handle("testers-rename", async (_ev, { testerId = "", customName = "" } = {}) => {
+    const tid = String(testerId || "").trim();
+    if (!tid) return { ok: false, error: "Не указан тестер" };
+    const clean = String(customName || "").trim().slice(0, 48);
+    const cur = await ghReadJsonFile("testers/_nicknames.json");
+    const map = (cur.exists && cur.data && typeof cur.data === "object") ? { ...cur.data } : { ...(appConfig.testerNicknames || {}) };
+    if (clean) map[tid] = clean;
+    else delete map[tid];
+    appConfig.testerNicknames = map;
+    saveConfig();
+    const wr = await ghWriteJsonFile("testers/_nicknames.json", map, `rename tester ${tid}`, cur.sha || "");
+    return { ok: true, savedRemote: Boolean(wr && wr.ok), customName: clean };
+  });
+  ipcMain.handle("testers-delete", async (_ev, { testerId = "" } = {}) => {
+    return await deleteTesterFromRemote(testerId);
+  });
+  ipcMain.handle("testers-set-chat-status", async (_ev, { testerId = "", status = "pending" } = {}) => {
+    return await setTesterChatStatus(testerId, status);
+  });
+  ipcMain.handle("testers-get-attachment", async (_ev, { remotePath = "", mime = "application/octet-stream", name = "file", saveToDisk = false } = {}) => {
+    if (!IS_DEV_LOG_RECEIVER) return { ok: false, error: "Доступно только разработчику" };
+    const r = await ghReadBinaryFile(remotePath);
+    if (!r.ok) return r;
+    if (saveToDisk) {
+      try {
+        const safeName = path.basename(String(name || "attachment")).replace(/[^a-zA-Z0-9._-]/g, "_") || "attachment";
+        const picked = await dialog.showSaveDialog(testerManagerWin || null, {
+          title: "Сохранить вложение из чата",
+          defaultPath: path.join(app.getPath("downloads"), safeName)
+        });
+        if (picked.canceled || !picked.filePath) return { ok: false, canceled: true };
+        fs.writeFileSync(picked.filePath, Buffer.from(r.base64, "base64"));
+        return { ok: true, savedPath: picked.filePath };
+      } catch (e) {
+        return { ok: false, error: (e && e.message) || "Не удалось сохранить файл" };
+      }
+    }
+    return { ok: true, dataUrl: `data:${mime};base64,${r.base64}` };
+  });
+  ipcMain.handle("testers-send-dev-msg", async (_ev, { testerId = "", text = "" } = {}) => {
+    return await appendChatMessage(String(testerId || "").trim(), "dev", text);
+  });
+  ipcMain.handle("testers-mark-read", (_ev, { testerId = "", lastMsgId = "" } = {}) => {
+    if (testerId && lastMsgId) {
+      appConfig.devChatReadIds = appConfig.devChatReadIds || {};
+      appConfig.devChatReadIds[testerId] = lastMsgId;
+      saveConfig();
+    }
+    return { ok: true };
+  });
+  ipcMain.handle("dev-chat-load", async () => {
+    const loaded = await loadTesterChatState();
+    const { testerId, messages, chatStatus } = loaded;
+    if (messages.length) {
+      appConfig.testerChatReadId = messages[messages.length - 1].id;
+      saveConfig();
+      if (testerUnreadCount > 0) {
+        testerUnreadCount = 0;
+        updateTrayMenu();
+      }
+    }
+    return { ok: Boolean(loaded.ok), testerId, chatStatus, messages, error: loaded.error };
+  });
+  ipcMain.handle("dev-chat-send", async (_ev, { text = "", attachment = null } = {}) => {
+    const testerId = getStableTesterId();
+    // При добровольной отправке сообщения гарантируем, что чат появится в менеджере
+    pushTesterHeartbeat(true);
+    return await appendChatMessage(testerId, "tester", text, attachment);
+  });
+  ipcMain.handle("dev-chat-mark-read", (_ev, { lastMsgId = "" } = {}) => {
+    if (lastMsgId) {
+      appConfig.testerChatReadId = lastMsgId;
+      saveConfig();
+    }
+    if (testerUnreadCount > 0) {
+      testerUnreadCount = 0;
+      updateTrayMenu();
+    }
+    return { ok: true };
+  });
+
+  // Голосовой ввод F8: распознавание через RouterAI (google/gemini-3.1-flash-lite, ~0.015–0.02 ₽ за 10с)
+  ipcMain.handle("voice-transcribe-audio", async (_ev, { audioBase64 = "", durationSec = 0 } = {}) => {
+    const b64 = String(audioBase64 || "").trim();
+    if (!b64 || b64.length < 100) {
+      return { ok: false, error: "Запись слишком короткая — удерживайте или говорите чуть дольше." };
+    }
+    const apiKey = (appConfig.deepseekApiKey && appConfig.deepseekApiKey.trim()) || DEFAULT_DEEPSEEK_KEY;
+    const apiUrl = (appConfig.deepseekApiUrl && appConfig.deepseekApiUrl.trim()) || DEFAULT_DEEPSEEK_URL;
+    if (!apiKey) {
+      return {
+        ok: false,
+        error: "API-ключ RouterAI не задан. Введите ключ в Настройках или переключите голосовой ввод на бесплатную диктовку Windows (Win+H)."
+      };
+    }
+
+    const beforeBal = routerBalanceCache.value;
+    try {
+      const ctrl = new AbortController();
+      const tm = setTimeout(() => ctrl.abort(), 22000);
+      const resp = await fetch(apiUrl, {
+        method: "POST",
+        signal: ctrl.signal,
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${apiKey}`
+        },
+        body: JSON.stringify({
+          model: "google/gemini-3.1-flash-lite",
+          messages: [
+            {
+              role: "user",
+              content: [
+                {
+                  type: "text",
+                  text: "Ты точный диктовщик. Расшифруй речь пользователя на том языке, на котором он говорит (обычно русский, возможны английские ИТ-термины и названия программ). Выведи ТОЛЬКО чистый распознанный текст с правильной пунктуацией, без комментариев, без кавычек и без меток времени. Если на записи тишина или неразборчивый шум, ответь строго: [EMPTY]"
+                },
+                {
+                  type: "input_audio",
+                  input_audio: { data: b64, format: "wav" }
+                }
+              ]
+            }
+          ],
+          temperature: 0,
+          max_tokens: 1200
+        })
+      });
+      clearTimeout(tm);
+
+      if (!resp.ok) {
+        const errJ = await resp.json().catch(() => null);
+        const msg = (errJ && errJ.error && (errJ.error.message || errJ.error)) || `Ошибка API (${resp.status})`;
+        return { ok: false, error: typeof msg === "string" ? msg : JSON.stringify(msg) };
+      }
+
+      const data = await resp.json().catch(() => null);
+      let text = String(data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content || "").trim();
+      if (!text || /^\[EMPTY\]/i.test(text)) {
+        return { ok: false, empty: true, error: "Речь не распознана — говорите чуть громче или проверьте выбранный микрофон Windows." };
+      }
+      text = text.replace(/^["«]|["»]$/g, "").trim();
+
+      if (apiUrl.includes("routerai.ru")) {
+        const dur = Math.max(1, Math.round(durationSec || 0));
+        setTimeout(async () => {
+          try {
+            const fresh = await fetchRouterBalance(true);
+            if (fresh && fresh.success && typeof beforeBal === "number" && typeof fresh.balance === "number") {
+              const spent = Math.max(0, beforeBal - fresh.balance);
+              if (spent > 0.00005) {
+                addBalanceHistoryEntry({
+                  type: "spend",
+                  amount: spent,
+                  balanceAfter: fresh.balance,
+                  action: "🎙 Голосовой ввод",
+                  model: "google/gemini-3.1-flash-lite",
+                  detail: `${dur}с: ${text.slice(0, 60)}`
+                });
+              }
+            }
+          } catch (_) {}
+        }, 2200);
+      }
+      return { ok: true, text };
+    } catch (err) {
+      return { ok: false, error: (err && err.name === "AbortError") ? "Превышено время ожидания распознавания." : ((err && err.message) || "Ошибка соединения") };
+    }
+  });
+
+  // Голосовой ввод F8: запуск встроенной бесплатной диктовки Windows (Win+H)
+  ipcMain.handle("voice-trigger-win-dictation", async () => {
+    try {
+      const ps = `
+Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public class WinHDict {
+  [DllImport("user32.dll")] public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
+  public static void Trigger() {
+    keybd_event(0x5B, 0, 0, UIntPtr.Zero);
+    keybd_event(0x48, 0, 0, UIntPtr.Zero);
+    System.Threading.Thread.Sleep(45);
+    keybd_event(0x48, 0, 2, UIntPtr.Zero);
+    keybd_event(0x5B, 0, 2, UIntPtr.Zero);
+  }
+}
+"@
+[WinHDict]::Trigger()
+`;
+      await new Promise((resolve) => {
+        execFile("powershell.exe", ["-NoProfile", "-WindowStyle", "Hidden", "-Command", ps], { windowsHide: true, timeout: 4500 }, () => resolve());
+      });
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: (err && err.message) || "Не удалось вызвать Win+H" };
+    }
+  });
+
+  ipcMain.handle("save-chat-log", async (_ev, payload = {}) => {
+    try {
+      const dir = getLogsDir();
+      fs.mkdirSync(dir, { recursive: true });
+      const ts = formatLogTimestamp(new Date());
+      const safeVer = String(app.getVersion() || "0").replace(/[^0-9A-Za-z._-]/g, "");
+      const fileName = `${ts.datePart}_${ts.timePart}_v${safeVer}_chat.log`;
+      const filePath = path.join(dir, fileName);
+
+      const header = [
+        `=== Vektor AI Chat Log ===`,
+        `Time: ${ts.iso}`,
+        `AppVersion: v${app.getVersion()} | OS: ${os.platform()} ${os.release()} (${os.arch()}) | Electron: ${process.versions.electron}`,
+        `Tab: ${payload.tabTitle || "Чат"} | Model: ${payload.model || "?"} | PcAgent: ${Boolean(payload.pcAgentEnabled)}`,
+        `============================================================`,
+        ""
+      ];
+
+      const entries = Array.isArray(payload.entries) ? payload.entries : [];
+      const body = entries.map((e, idx) => {
+        const lines = [`--- #${idx + 1} [${e.role || "?"}] ${e.at || ""} ---`];
+        if (e.text) lines.push(redactSecrets(String(e.text)));
+        if (e.raw && e.raw !== e.text) {
+          lines.push(`[RAW AI OUTPUT]:\n${redactSecrets(String(e.raw))}`);
+        }
+        if (Array.isArray(e.actions) && e.actions.length) {
+          lines.push(`[ACTIONS]:\n${redactSecrets(JSON.stringify(e.actions, null, 2))}`);
+        }
+        return lines.join("\n");
+      });
+
+      const snap = collectDiagnosticSnapshot();
+      const fullText = [
+        ...header,
+        ...body,
+        "",
+        "=== DIAGNOSTICS ===",
+        redactSecrets(JSON.stringify(snap, null, 2))
+      ].join("\n\n");
+
+      fs.writeFileSync(filePath, fullText, "utf8");
+      clipboard.writeText(fullText);
+      let uploadedToDev = false;
+      if (!IS_DEV_LOG_RECEIVER && appConfig.autoSendErrorLogs !== false) {
+        uploadedToDev = await uploadLogFileToGitHub(filePath, "chat");
+      }
+      return { ok: true, filePath, fileName, uploadedToDev };
+    } catch (err) {
+      return { ok: false, error: (err && err.message) || "Не удалось сохранить лог чата" };
+    }
+  });
+
+  ipcMain.handle("agent-chats-load", () => loadSavedAgentChats());
+  ipcMain.handle("agent-new-chat-insert", async (_ev, { text }) => {
+    const clean = String(text || "").trim();
+    if (!clean) return { success: false };
+    const win = openAgentWindow(false, { keepCurrentTab: true });
+    if (!win || win.isDestroyed()) return { success: false };
+    const sendNow = () => {
+      if (win && !win.isDestroyed()) {
+        try { bringWindowAboveEverything(win, true); } catch (_) {}
+        win.webContents.send("agent-new-chat-insert", { text: clean });
+      }
+    };
+    const meta = cardMeta.get(win.id);
+    if (meta && meta.loaded) {
+      sendNow();
+    } else {
+      win.webContents.once("did-finish-load", () => {
+        setTimeout(sendNow, 80);
+      });
+    }
+    return { success: true };
+  });
+  ipcMain.handle("agent-chats-save", (_ev, payload) => saveAgentChatsToDisk(payload));
+
+  ipcMain.handle("export-chat-notepad", (_ev, payload = {}) => {
+    try {
+      const items = Array.isArray(payload.displayItems) ? payload.displayItems : [];
+      if (!items.length) {
+        return { ok: false, error: "Чат пока пустой — напишите хотя бы одно сообщение" };
+      }
+
+      const dir = getSavedChatsExportDir();
+      fs.mkdirSync(dir, { recursive: true });
+      const now = new Date();
+      const ts = formatLogTimestamp(now);
+      const rawTitle = String(payload.tabTitle || "Чат").trim();
+      const safeTitle = rawTitle
+        .replace(/[<>:"/\\|?*\x00-\x1F]/g, " ")
+        .replace(/\s+/g, "_")
+        .replace(/^_+|_+$/g, "")
+        .slice(0, 42) || "chat";
+      const fileName = `${ts.datePart}_${ts.timePart}_${safeTitle}.txt`;
+      const filePath = path.join(dir, fileName);
+
+      const dateHuman = now.toLocaleString("ru-RU");
+      const lines = [
+        "================================================================================",
+        "КОНТЕКСТ ДЛЯ ИИ (СОХРАНЁННАЯ / ПЕРЕНЕСЁННАЯ ПЕРЕПИСКА)",
+        "================================================================================",
+        "Ниже приведена переписка пользователя с ИИ-ассистентом.",
+        "Пожалуйста, внимательно прочитай всю историю диалога, контекст, выполненные",
+        "действия и полученные результаты.",
+        "",
+        "У пользователя будет вопрос по этой переписке: возможно, здесь осталась",
+        "какая-то нерешённая задача, ошибка, которую нужно доработать, просьба",
+        "продолжить работу с того места, на котором остановились, либо общий вопрос",
+        "по содержанию этого диалога.",
+        "Используй текст ниже как полный контекст переписки.",
+        "",
+        `Название чата: ${rawTitle}`,
+        `Модель: ${payload.model || "DeepSeek"}`,
+        `Дата сохранения: ${dateHuman}`,
+        `Сохранено на ПК: ${filePath}`,
+        "================================================================================",
+        "",
+        "--- НАЧАЛО ПЕРЕПИСКИ ---",
+        ""
+      ];
+
+      items.forEach((item, idx) => {
+        if (item.kind === "user") {
+          const prefix = item.hadScreen ? "[Скриншот экрана] " : "";
+          const attNames = Array.isArray(item.attachments) && item.attachments.length
+            ? `[Вложения: ${item.attachments.map((a) => a.name).join(", ")}]\r\n`
+            : "";
+          lines.push(`[Пользователь #${idx + 1}]:`);
+          lines.push(attNames + prefix + String(item.text || "").trim());
+          lines.push("");
+        } else {
+          lines.push(`[ИИ-ассистент #${idx + 1}]:`);
+          const txt = String(item.text || "").trim();
+          if (txt) lines.push(txt);
+          if (Array.isArray(item.actions) && item.actions.length) {
+            lines.push("");
+            lines.push("Выполненные действия на ПК:");
+            item.actions.forEach((a) => {
+              const pStr = a.path ? ` (${a.path})` : "";
+              const stStr = a.status ? ` — ${a.status}` : "";
+              lines.push(`  • ${a.lbl || "Действие"}${pStr}${stStr}`);
+              if (a.out) {
+                lines.push(`    Вывод: ${String(a.out).slice(0, 600).replace(/\r?\n/g, " | ")}`);
+              }
+            });
+          }
+          lines.push("");
+        }
+      });
+
+      lines.push("--- КОНЕЦ ПЕРЕПИСКИ ---");
+      lines.push("");
+      lines.push("[МОЙ ВОПРОС / ЗАДАЧА ПО ЭТОЙ ПЕРЕПИСКЕ]:");
+      lines.push("(Допишите ваш вопрос здесь или скопируйте весь текст выше и отправьте в другой ИИ)");
+      lines.push("");
+
+      const content = "\uFEFF" + lines.join("\r\n");
+      fs.writeFileSync(filePath, content, "utf8");
+
+      try {
+        const child = spawn("notepad.exe", [filePath], { detached: true, stdio: "ignore" });
+        child.unref();
+      } catch (_) {
+        shell.openPath(filePath);
+      }
+
+      return { ok: true, filePath, fileName, dir };
+    } catch (err) {
+      return { ok: false, error: (err && err.message) || "Не удалось сохранить чат в Блокнот" };
+    }
+  });
+
+  ipcMain.on("window-close-self", (ev) => {
+    const win = BrowserWindow.fromWebContents(ev.sender);
+    if (!win || win.isDestroyed()) return;
+    if (win === toolbarWin) {
+      closeToolbarWindow();
+    } else if (win === captureWin || win === extInstallerWin || win === alreadyRunningWin || win === balanceHistoryWin || win === onboardingWin || win === modelsCatalogWin || win === settingsWin) {
+      win.close();
+    } else if (win === undoWin) {
+      dismissUndoWindow(true);
+    } else {
+      softCloseCardWindow(win);
+    }
+  });
+
+  ipcMain.on("already-running-action", (_ev, { action } = {}) => {
+    const targetExe = pendingRestartExe;
+    pendingRestartExe = "";
+    closeAlreadyRunningPrompt();
+    if (action === "restart") {
+      restartApplication(targetExe);
+    } else if (action === "open-chat") {
+      openAgentWindow();
+    }
+  });
+
+  // Инструкция при первом запуске
+  ipcMain.handle("get-autostart", () => ({ enabled: getAutoStartEnabled() }));
+  ipcMain.handle("set-autostart", (_ev, { enabled } = {}) => ({ enabled: setAutoStartEnabled(Boolean(enabled)) }));
+
+  ipcMain.handle("hotkeys-pause", (_ev, { paused } = {}) => {
+    hotkeysPausedForCapture = Boolean(paused);
+    if (hotkeysPausedForCapture) {
+      try { globalShortcut.unregisterAll(); } catch (_) {}
+    } else {
+      registerAllGlobalShortcuts();
+    }
+    return { ok: true, paused: hotkeysPausedForCapture };
+  });
+
+  ipcMain.handle("hotkeys-save", (_ev, { hotkeys } = {}) => {
+    const prev = getHotkeys();
+    const next = {
+      capture: typeof (hotkeys && hotkeys.capture) === "string" ? hotkeys.capture.trim() : prev.capture,
+      agent: typeof (hotkeys && hotkeys.agent) === "string" ? hotkeys.agent.trim() : prev.agent,
+      textPrimary: typeof (hotkeys && hotkeys.textPrimary) === "string" ? hotkeys.textPrimary.trim() : prev.textPrimary,
+      textSecondary: typeof (hotkeys && hotkeys.textSecondary) === "string" ? hotkeys.textSecondary.trim() : prev.textSecondary
+    };
+    // Проверяем дубликаты (без учёта регистра)
+    const used = new Map();
+    for (const [k, v] of Object.entries(next)) {
+      if (!v) continue;
+      const norm = v.toLowerCase();
+      if (used.has(norm)) {
+        hotkeysPausedForCapture = false;
+        registerAllGlobalShortcuts(prev);
+        return { ok: false, error: `Комбинация «${v}» уже назначена на другое действие.`, hotkeys: prev };
+      }
+      used.set(norm, k);
+    }
+    hotkeysPausedForCapture = false;
+    const reg = registerAllGlobalShortcuts(next);
+    if (!reg.ok) {
+      // Откатываем на предыдущие рабочие комбинации
+      registerAllGlobalShortcuts(prev);
+      const bad = reg.failed.map((f) => f.accelerator).join(", ");
+      return { ok: false, error: `Комбинация «${bad}» занята Windows/другой программой или не поддерживается.`, hotkeys: prev };
+    }
+    appConfig.hotkeys = next;
+    saveConfig();
+    updateTrayMenu();
+    return { ok: true, hotkeys: next };
+  });
+
+  ipcMain.handle("hotkeys-reset", () => {
+    hotkeysPausedForCapture = false;
+    appConfig.hotkeys = { ...DEFAULT_HOTKEYS };
+    registerAllGlobalShortcuts(appConfig.hotkeys);
+    saveConfig();
+    updateTrayMenu();
+    return { ok: true, hotkeys: getHotkeys() };
+  });
+
+  ipcMain.on("open-onboarding", (_ev, tab) => {
+    openOnboardingWindow(typeof tab === "string" ? tab : "router");
+  });
+
+  // История трат и пополнений баланса
+  ipcMain.on("open-balance-history", () => {
+    openBalanceHistoryWindow();
+  });
+
+  ipcMain.handle("balance-history-get", async () => {
+    loadBalanceHistory();
+    await fetchRouterBalance(false);
+    return {
+      ok: true,
+      balance: routerBalanceCache.value,
+      entries: balanceHistoryData.entries
+    };
+  });
+
+  ipcMain.handle("balance-history-clear", () => {
+    loadBalanceHistory();
+    balanceHistoryData.entries = [];
+    saveBalanceHistory();
+    return { ok: true, balance: routerBalanceCache.value, entries: [] };
+  });
+
+  // Отправка ошибок рендерера в единую папку логов
+  ipcMain.on("report-renderer-error", (_ev, payload = {}) => {
+    writeErrorLog({
+      source: "desktop",
+      context: payload.context || "renderer",
+      message: payload.message || "Renderer error",
+      stack: payload.stack || "",
+      extra: payload.extra || null
+    });
+  });
+
+  // Встроенный установщик и автообновление расширения для браузера
+  ipcMain.on("open-extension-installer", () => {
+    closeF8Chooser();
+    openExtensionInstallerWindow();
+  });
+
+  ipcMain.handle("ext-get-info", async () => {
+    const synced = syncBundledExtensionToLocal(false);
+    const browsers = await detectInstalledBrowsersFull();
+    const anyConnected = browsers.some((b) => b.connected) || (Date.now() - lastExtPing.at < 25000);
+    return {
+      ok: synced.ok,
+      version: synced.version,
+      buildId: synced.buildId,
+      extDir: synced.extDir,
+      browsers,
+      connected: anyConnected,
+      connectedVersion: lastExtPing.version || "",
+      connectedBuildId: lastExtPing.buildId || "",
+      lastPingAt: lastExtPing.at
+    };
+  });
+
+  ipcMain.handle("ext-launch-install", async (_ev, { browserId } = {}) => {
+    const synced = syncBundledExtensionToLocal(true);
+    if (!synced.ok) return { ok: false, error: "Не удалось распаковать файлы расширения" };
+
+    const browsers = await detectInstalledBrowsersFull();
+    const chosen = browsers.find((b) => b.id === browserId) || browsers[0] || null;
+    const isUpdateMode = Boolean(chosen && chosen.installed && (chosen.isOutdated || chosen.disabled));
+    const extUrl = chosen ? chosen.extUrl : "chrome://extensions";
+    const bName = chosen ? chosen.name : "браузер";
+    const pingKey = chosen ? (chosen.pingKey || chosen.id) : "chromium";
+
+    // Копируем адрес страницы расширений (chrome://extensions), чтобы пользователь просто нажал Ctrl+V -> Enter
+    clipboard.writeText(extUrl);
+
+    // Открываем понятную визуальную страницу-инструкцию прямо внутри выбранного браузера
+    // (браузеры блокируют прямой запуск chrome:// из командной строки, а http://127.0.0.1 открывается всегда!)
+    const guideUrl =
+      `http://127.0.0.1:38472/install?browser=${encodeURIComponent(bName)}` +
+      `&extUrl=${encodeURIComponent(extUrl)}` +
+      `&browserId=${encodeURIComponent(pingKey)}` +
+      `&mode=${isUpdateMode ? "update" : "install"}` +
+      `&ver=${encodeURIComponent(synced.version || "2.33")}`;
+
+    if (extInstallerWin && !extInstallerWin.isDestroyed()) {
+      extInstallerWin.setAlwaysOnTop(false);
+    }
+
+    if (chosen && chosen.exe) {
+      try {
+        const child = spawn(chosen.exe, [guideUrl], {
+          detached: true,
+          stdio: "ignore",
+          windowsHide: false
+        });
+        child.unref();
+      } catch (_) {}
+    }
+
+    // НЕ открываем Проводник поверх всего экрана — пользователь спокойно видит понятную
+    // пошаговую инструкцию в браузере (с кнопкой копирования пути или открытия папки по желанию)
+    return {
+      ok: true,
+      mode: isUpdateMode ? "update" : "install",
+      extDir: synced.extDir,
+      browserId: chosen ? chosen.id : "",
+      browserName: bName,
+      extUrl
+    };
+  });
+
+  ipcMain.handle("ext-uninstall-browser", async (_ev, { browserId } = {}) => {
+    const browsers = await detectInstalledBrowsersFull();
+    const chosen = browsers.find((b) => b.id === browserId);
+    if (!chosen) return { ok: false, error: "Браузер не найден" };
+
+    const pingKey = chosen.pingKey || chosen.id;
+    const ping = extPingsByBrowser.get(pingKey);
+    const isLive = Boolean(ping && Date.now() - ping.at < 25000);
+
+    // Ставим команду самоудаления в очередь для моста (TTL 60с — успеет и после холодного старта + автообновления)
+    pendingUninstalls.set(pingKey, {
+      extId: chosen.extId || (ping && ping.extId) || "",
+      expiresAt: Date.now() + 60000
+    });
+    const pushedNow = dispatchBridgeCommand(pingKey, "uninstall", { extId: chosen.extId || "", skipQueue: true });
+
+    if (isLive || pushedNow) {
+      setTimeout(() => {
+        if (extInstallerWin && !extInstallerWin.isDestroyed()) {
+          try { extInstallerWin.webContents.send("extension-ping-updated", { forceRefresh: true }); } catch (_) {}
+        }
+      }, 1800);
+      return {
+        ok: true,
+        mode: "auto",
+        browserName: chosen.name,
+        message: `Удаляю расширение из ${chosen.name}...`
+      };
+    }
+
+    // Если браузер закрыт или стоит старая версия (<2.28) — открываем понятную страницу-подсказку удаления прямо в браузере
+    const extUrl = chosen.extUrl || "chrome://extensions";
+    clipboard.writeText(extUrl);
+    const uninstallGuideUrl =
+      `http://127.0.0.1:38472/install?browser=${encodeURIComponent(chosen.name)}` +
+      `&extUrl=${encodeURIComponent(extUrl)}` +
+      `&browserId=${encodeURIComponent(pingKey)}` +
+      `&mode=uninstall` +
+      `&ver=${encodeURIComponent(chosen.installedVersion || "1.x")}`;
+
+    if (extInstallerWin && !extInstallerWin.isDestroyed()) {
+      extInstallerWin.setAlwaysOnTop(false);
+    }
+
+    if (chosen.exe && fs.existsSync(chosen.exe)) {
+      try {
+        const child = spawn(chosen.exe, [uninstallGuideUrl], {
+          detached: true,
+          stdio: "ignore",
+          windowsHide: false
+        });
+        child.unref();
+      } catch (_) {}
+    }
+    return {
+      ok: true,
+      mode: chosen.isOutdated ? "manual_old" : "browser",
+      browserName: chosen.name,
+      message: chosen.isOutdated
+        ? `Открыта подсказка в ${chosen.name} (${extUrl} скопирован) — старую v${chosen.installedVersion} нужно удалить вручную`
+        : `Открыл ${chosen.name} — автоудаление сработает само или удалите через ${extUrl}`
+    };
+  });
+
+  ipcMain.handle("ext-pick-custom-browser", async () => {
+    const res = await dialog.showOpenDialog(extInstallerWin && !extInstallerWin.isDestroyed() ? extInstallerWin : undefined, {
+      title: "Выберите .exe файл браузера на движке Chromium",
+      filters: [{ name: "Программы (*.exe)", extensions: ["exe"] }],
+      properties: ["openFile"]
+    });
+    if (res.canceled || !res.filePaths || !res.filePaths[0]) {
+      return { ok: false, canceled: true };
+    }
+    const exePath = res.filePaths[0];
+    const check = checkChromiumEngine(exePath);
+    if (!check.ok) {
+      return { ok: false, error: check.reason || "Движок Chromium не обнаружен", engine: check.engine };
+    }
+
+    const baseName = path.basename(exePath, path.extname(exePath));
+    const parentName = path.basename(path.dirname(exePath));
+    const niceName = /^chrome|browser|application|bin$/i.test(baseName)
+      ? (parentName && !/^application|program files/i.test(parentName) ? parentName : baseName)
+      : baseName.charAt(0).toUpperCase() + baseName.slice(1);
+
+    const customId = "custom_" + Buffer.from(exePath.toLowerCase()).toString("hex").slice(0, 12);
+    const existing = (appConfig.customBrowsers || []).find((b) => String(b.exe || "").toLowerCase() === exePath.toLowerCase());
+    if (!existing) {
+      appConfig.customBrowsers = [
+        ...(appConfig.customBrowsers || []),
+        {
+          id: customId,
+          name: niceName,
+          exe: exePath,
+          extUrl: "chrome://extensions",
+          userDataDir: guessUserDataDirForExe(exePath)
+        }
+      ];
+      saveConfig();
+    }
+
+    const browsers = await detectInstalledBrowsersFull();
+    return {
+      ok: true,
+      engine: check.engine,
+      name: existing ? existing.name : niceName,
+      browsers
+    };
+  });
+
+  ipcMain.handle("ext-remove-custom-browser", async (_ev, { browserId } = {}) => {
+    appConfig.customBrowsers = (appConfig.customBrowsers || []).filter((b) => b.id !== browserId);
+    saveConfig();
+    const browsers = await detectInstalledBrowsersFull();
+    return { ok: true, browsers };
+  });
+
+  ipcMain.handle("ext-open-folder", () => {
+    const synced = syncBundledExtensionToLocal(false);
+    if (synced.extDir && fs.existsSync(synced.extDir)) {
+      try {
+        const exp = spawn("explorer.exe", [`/select,${synced.extDir}`], {
+          detached: true,
+          stdio: "ignore"
+        });
+        exp.unref();
+      } catch (_) {
+        shell.openPath(synced.extDir);
+      }
+      return { ok: true, extDir: synced.extDir };
+    }
+    return { ok: false };
+  });
+
+  ipcMain.handle("ext-force-reload", () => {
+    syncBundledExtensionToLocal(true);
+    extReloadNonce += 1;
+    dispatchBridgeCommand("*", "reload", { nonce: extReloadNonce });
+    return { ok: true, reloadNonce: extReloadNonce };
+  });
+
+  ipcMain.handle("window-get-pin", (ev) => {
+    const win = BrowserWindow.fromWebContents(ev.sender);
+    return Boolean(win && !win.isDestroyed() && win.isAlwaysOnTop());
+  });
+
+  ipcMain.handle("window-toggle-pin", (ev) => {
+    const win = BrowserWindow.fromWebContents(ev.sender);
+    if (!win || win.isDestroyed()) return false;
+    const next = !win.isAlwaysOnTop();
+    win.setAlwaysOnTop(next, next ? "screen-saver" : "normal", next ? 1 : 0);
+    return next;
+  });
+
+  ipcMain.handle("window-toggle-fullscreen", (ev, payload = {}) => {
+    const win = BrowserWindow.fromWebContents(ev.sender);
+    if (!win || win.isDestroyed()) return { isFullscreen: false, pinned: false };
+    const meta = cardMeta.get(win.id) || {};
+    const current = Boolean(meta.isFullscreen);
+    const target = typeof payload.force === "boolean" ? payload.force : !current;
+    if (target === current) {
+      return { isFullscreen: current, pinned: win.isAlwaysOnTop() };
+    }
+
+    const curBounds = win.getBounds();
+    const disp = screen.getDisplayNearestPoint({
+      x: Math.round(curBounds.x + curBounds.width / 2),
+      y: Math.round(curBounds.y + curBounds.height / 2)
+    });
+    const wa = disp.workArea;
+
+    if (target) {
+      meta.normalBounds = { ...curBounds };
+      meta.normalAlwaysOnTop = win.isAlwaysOnTop();
+      meta.isFullscreen = true;
+      win.setAlwaysOnTop(false, "normal", 0);
+      win.setBounds({ x: wa.x, y: wa.y, width: wa.width, height: wa.height });
+      stripNativeWindowFrame(win);
+      win.focus();
+      return { isFullscreen: true, pinned: false };
+    } else {
+      meta.isFullscreen = false;
+      const nb = meta.normalBounds;
+      const rw = nb ? Math.max(360, Math.min(nb.width, wa.width - 24)) : 460;
+      const rh = nb ? Math.max(380, Math.min(nb.height, wa.height - 24)) : Math.min(560, wa.height - 40);
+      const rx = nb
+        ? Math.max(wa.x + 8, Math.min(nb.x, wa.x + wa.width - rw - 8))
+        : (wa.x + wa.width - rw - 22);
+      const ry = nb
+        ? Math.max(wa.y + 8, Math.min(nb.y, wa.y + wa.height - rh - 8))
+        : (wa.y + wa.height - rh - 22);
+      const pin = meta.normalAlwaysOnTop !== false;
+      win.setBounds({ x: Math.round(rx), y: Math.round(ry), width: Math.round(rw), height: Math.round(rh) });
+      win.setAlwaysOnTop(pin, pin ? "screen-saver" : "normal", pin ? 1 : 0);
+      stripNativeWindowFrame(win);
+      win.focus();
+      return { isFullscreen: false, pinned: pin };
+    }
+  });
+
+  ipcMain.on("window-move-self", (ev, { x, y }) => {
+    const win = BrowserWindow.fromWebContents(ev.sender);
+    if (!win || win.isDestroyed()) return;
+    const b = win.getBounds();
+    win.setBounds({ x: Math.round(x), y: Math.round(y), width: b.width, height: b.height });
+  });
+
+  ipcMain.on("window-resize-self", (ev, { width, height, anchorBottom }) => {
+    const win = BrowserWindow.fromWebContents(ev.sender);
+    if (!win || win.isDestroyed()) return;
+    const meta = cardMeta.get(win.id);
+    if (meta && meta.isFullscreen) return;
+    const b = win.getBounds();
+    const nw = Math.max(40, Math.round(width));
+    const nh = Math.max(36, Math.round(height));
+    const ny = anchorBottom ? b.y + (b.height - nh) : b.y;
+    win.setBounds({ x: b.x, y: ny, width: nw, height: nh });
+    stripNativeWindowFrame(win);
+  });
+
+  // События от окна захвата F2
+  ipcMain.handle("capture-region-shot", async () => {
+    if (captureWin && !captureWin.isDestroyed() && captureWin._preShotDataUrl) {
+      return { success: true, dataUrl: captureWin._preShotDataUrl };
+    }
+    const disp = (captureWin && captureWin._display) || screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+    const dataUrl = await captureDisplayClean(disp);
+    if (captureWin && !captureWin.isDestroyed()) {
+      bringWindowAboveEverything(captureWin, true);
+    }
+    return { success: Boolean(dataUrl), dataUrl };
+  });
+
+  let pendingAgentRegionResolve = null;
+
+  ipcMain.handle("capture-region-for-agent", async () => {
+    if (pendingAgentRegionResolve) {
+      try { pendingAgentRegionResolve({ success: false, dataUrl: "" }); } catch (_) {}
+      pendingAgentRegionResolve = null;
+    }
+    if (captureWin && !captureWin.isDestroyed()) {
+      try { captureWin.close(); } catch (_) {}
+      captureWin = null;
+    }
+    const wasVisible = agentWin && !agentWin.isDestroyed() && agentWin.isVisible();
+    const wasPinned = agentWin && !agentWin.isDestroyed() && agentWin.isAlwaysOnTop();
+    if (wasVisible) agentWin.hide();
+    await new Promise((r) => setTimeout(r, 110));
+
+    const cursor = screen.getCursorScreenPoint();
+    const display = screen.getDisplayNearestPoint(cursor);
+    const { x, y, width, height } = display.bounds;
+    const preShot = await captureDisplayClean(display);
+
+    return await new Promise((resolve) => {
+      const done = (result) => {
+        if (!pendingAgentRegionResolve) return;
+        pendingAgentRegionResolve = null;
+        if (wasVisible && agentWin && !agentWin.isDestroyed()) {
+          bringWindowAboveEverything(agentWin, wasPinned);
+        }
+        resolve(result);
+      };
+      pendingAgentRegionResolve = done;
+
+      const hasFrozen = Boolean(preShot);
+      captureWin = new BrowserWindow({
+        x, y, width, height,
+        title: "Vektor AI",
+        frame: false,
+        thickFrame: false,
+        transparent: !hasFrozen,
+        backgroundColor: hasFrozen ? "#0b0d14" : "#00000000",
+        resizable: false,
+        maximizable: false,
+        movable: false,
+        fullscreenable: false,
+        skipTaskbar: true,
+        alwaysOnTop: true,
+        hasShadow: false,
+        show: false,
+        enableLargerThanScreen: true,
+        webPreferences: {
+          preload: path.join(__dirname, "preload.js"),
+          contextIsolation: true,
+          nodeIntegration: false
+        }
+      });
+      captureWin.setAlwaysOnTop(true, "screen-saver", 1);
+      stripNativeWindowFrame(captureWin);
+      captureWin.setBounds({ x, y, width, height });
+      captureWin._display = display;
+      captureWin._preShotDataUrl = preShot || "";
+      captureWin.loadFile(path.join(__dirname, "ui", "capture.html"));
+      captureWin.webContents.on("before-input-event", (_e, input) => {
+        if (input && input.type === "keyDown" && input.key === "Escape") {
+          if (captureWin && !captureWin.isDestroyed()) captureWin.close();
+        }
+      });
+
+      captureWin.webContents.once("did-finish-load", () => {
+        if (captureWin && !captureWin.isDestroyed()) {
+          captureWin.webContents.send("init-payload", {
+            agentRegionMode: true,
+            displayBounds: display.bounds,
+            winBounds: captureWin.getBounds(),
+            preShotDataUrl: preShot || ""
+          });
+          setTimeout(() => {
+            if (captureWin && !captureWin.isDestroyed()) {
+              bringWindowAboveEverything(captureWin, true);
+            }
+          }, hasFrozen ? 28 : 0);
+        }
+      });
+
+      captureWin.on("closed", () => {
+        captureWin = null;
+        done({ success: false, dataUrl: "" });
+      });
+    });
+  });
+
+  ipcMain.on("capture-cancel", () => {
+    if (captureWin && !captureWin.isDestroyed()) captureWin.close();
+  });
+
+  // Выбор режима F8, когда пользователь нажал F8 внутри браузера
+  ipcMain.on("f8-chooser-result", (_ev, { choice }) => {
+    const hwnd = f8TargetBrowserHwnd;
+    const procName = f8TargetBrowserProcess;
+    addBreadcrumb("f8:choice", `${choice} (${procName || "unknown"})`);
+    f8TargetBrowserHwnd = "";
+    f8TargetBrowserProcess = "";
+    closeF8Chooser();
+
+    if (choice === "desktop") {
+      openAgentWindow();
+      return;
+    }
+
+    const exe = getHelperPath("ForegroundHelper.exe");
+    if (choice === "browser") {
+      const targetBrowserId = processNameToBrowserId(procName);
+      // 1. Возвращаем фокус в окно браузера мягко (без ShowWindow / keybd_event)
+      if (fs.existsSync(exe) && hwnd) {
+        execFile(exe, ["--focus", hwnd], { windowsHide: true }, () => {});
+      }
+
+      // 2. Если расширение на связи через локальный мост — открываем F8 напрямую (мгновенно и без имитации клавиш!)
+      const delivered = dispatchBridgeCommand(targetBrowserId, "open-f8", { nonce: Date.now() });
+      const recentPing = extPingsByBrowser.get(targetBrowserId);
+      const hasLiveBridge = delivered || Boolean(recentPing && Date.now() - recentPing.at < 25000);
+      if (hasLiveBridge) {
+        return;
+      }
+
+      // 3. Резервный путь (только если в браузере старая версия расширения без моста): безопасный SendInput
+      const agentAcc = getHotkeys().agent;
+      if (agentAcc) { try { globalShortcut.unregister(agentAcc); } catch (_) {} }
+      if (fs.existsSync(exe) && hwnd) {
+        execFile(exe, ["--send-f8", hwnd], { windowsHide: true }, () => {
+          setTimeout(() => registerF8Shortcut(), 260);
+        });
+      } else {
+        setTimeout(() => registerF8Shortcut(), 260);
+      }
+      return;
+    }
+
+    // Отмена — просто возвращаем фокус в окно браузера
+    if (fs.existsSync(exe) && hwnd) {
+      execFile(exe, ["--focus", hwnd], { windowsHide: true }, () => {});
+    }
+  });
+
+  ipcMain.on("capture-result", async (_ev, payload) => {
+    const prevCapture = captureWin;
+    const fgBrowserId = captureTargetBrowserId;
+    const osScale = captureDisplayScale || 1;
+    captureWin = null;
+    if (payload && payload.actionMode === "agent_region") {
+      const fn = pendingAgentRegionResolve;
+      // ВАЖНО: сначала резолвим промис с вырезанным скриншотом, и ТОЛЬКО ПОТОМ закрываем captureWin,
+      // иначе обработчик captureWin.on("closed") успевал перехватить и вернуть { success: false }!
+      if (fn) fn({ success: Boolean(payload.croppedDataUrl), dataUrl: payload.croppedDataUrl || "" });
+      if (prevCapture && !prevCapture.isDestroyed()) prevCapture.close();
+      return;
+    }
+    if (payload && payload.actionMode === "pin_region") {
+      if (payload.croppedDataUrl) {
+        const sr = payload.screenRect || {};
+        const pad = 20;
+        const w = Math.max(90, Math.min(1200, Math.round(sr.width || 320)));
+        const h = Math.max(70, Math.min(900, Math.round(sr.height || 220)));
+        const x = Math.round((sr.left ?? 120) - 10);
+        const y = Math.round((sr.top ?? 120) - 10);
+        const pinWin = new BrowserWindow({
+          x, y,
+          width: w + pad,
+          height: h + pad,
+          title: "Vektor AI — Закреплённый скриншот",
+          frame: false,
+          thickFrame: false,
+          transparent: true,
+          backgroundColor: "#00000000",
+          resizable: false,
+          maximizable: false,
+          fullscreenable: false,
+          skipTaskbar: true,
+          alwaysOnTop: true,
+          hasShadow: false,
+          show: false,
+          icon: getAssetPath("icon.png"),
+          webPreferences: {
+            preload: path.join(__dirname, "preload.js"),
+            contextIsolation: true,
+            nodeIntegration: false
+          }
+        });
+        pinWin.setAlwaysOnTop(true, "screen-saver", 2);
+        stripNativeWindowFrame(pinWin);
+        pinWin.loadFile(path.join(__dirname, "ui", "pinned-shot.html"));
+        pinWin.webContents.once("did-finish-load", () => {
+          if (!pinWin.isDestroyed()) {
+            pinWin.webContents.send("init-payload", {
+              dataUrl: payload.croppedDataUrl,
+              width: w,
+              height: h
+            });
+            bringWindowAboveEverything(pinWin, true);
+          }
+        });
+      }
+      if (prevCapture && !prevCapture.isDestroyed()) prevCapture.close();
+      return;
+    }
+    if (!payload || !payload.actionMode) {
+      if (prevCapture && !prevCapture.isDestroyed()) prevCapture.close();
+      return;
+    }
+
+    // Если нажали «Перейти (ссылка / QR-код)» или «Детали кнопки» и нет локального QR —
+    // запрашиваем код всех элементов (DOM) под рамкой выделения у нашего расширения за ~20мс!
+    let preFoundButton = null;
+    if (
+      (payload.actionMode === "ocr_link" || payload.actionMode === "ocr_elements") &&
+      !(Array.isArray(payload.preDecodedLinks) && payload.preDecodedLinks.length) &&
+      payload.screenRect
+    ) {
+      // Скрываем оверлей F2, чтобы браузер и его координаты оставались чистыми
+      if (prevCapture && !prevCapture.isDestroyed()) {
+        prevCapture.hide();
+      }
+      const targetId = fgBrowserId || findAnyConnectedBrowserId();
+      if (targetId) {
+        try {
+          const domRes = await requestBrowserBridgeRpc(
+            targetId,
+            "inspect-screen-rect",
+            { rect: payload.screenRect, osScale },
+            750
+          );
+          if (domRes && domRes.found) {
+            preFoundButton = { ...domRes, browserId: targetId };
+          }
+        } catch (_) {}
+      }
+    }
+
+    // Сначала открываем карточку поверх всех окон, и только потом закрываем оверлей,
+    // чтобы Windows не успела вернуть фокус игре/другому окну и спрятать карточку под него!
+    const cardWin = openCardWindow({
+      type: payload.actionMode,
+      croppedDataUrl: payload.croppedDataUrl,
+      question: payload.question || "",
+      preDecodedLinks: payload.preDecodedLinks || null,
+      preFoundButton,
+      cursor: payload.cursor
+    });
+    if (prevCapture && !prevCapture.isDestroyed()) {
+      prevCapture.hide();
+      prevCapture.close();
+    }
+    bringWindowAboveEverything(cardWin, true);
+    setTimeout(() => bringWindowAboveEverything(cardWin, true), 120);
+  });
+
+  ipcMain.on("click-browser-element", (_ev, { browserId, clickId } = {}) => {
+    if (!clickId) return;
+    const targetId = browserId || findAnyConnectedBrowserId();
+    if (targetId) {
+      dispatchBridgeCommand(targetId, "click-inspected-element", { clickId });
+    }
+  });
+
+  ipcMain.handle("edit-browser-element", async (_ev, payload = {}) => {
+    const { browserId, clickId, mode, text, linkVal, html } = payload || {};
+    if (!clickId) return { ok: false, error: "Элемент не найден" };
+    const targetId = browserId || findAnyConnectedBrowserId();
+    if (!targetId) return { ok: false, error: "Браузерное расширение не подключено" };
+    const res = await requestBrowserBridgeRpc(
+      targetId,
+      "edit-inspected-element",
+      { clickId, mode: mode || "fields", text, linkVal, html },
+      1400
+    );
+    return (res && typeof res === "object") ? res : { ok: false, error: "Нет ответа от страницы браузера" };
+  });
+
+  // Связь «Объяснить» <-> «Картинки» и Undo Orb
+  ipcMain.on("card-link-action", (ev, payload) => {
+    if (!payload) return;
+    if (payload.action === "restore-undo" && payload.targetWinId) {
+      restoreStashedWindow(payload.targetWinId);
+      return;
+    }
+    if (payload.action === "expire-undo") {
+      dismissUndoWindow(true);
+      return;
+    }
+
+    const srcWin = BrowserWindow.fromWebContents(ev.sender);
+    if (!srcWin) return;
+    const meta = cardMeta.get(srcWin.id);
+    if (!meta) return;
+
+    if (payload.action === "restore-explain" && meta.linkedExplainId) {
+      restoreStashedWindow(meta.linkedExplainId);
+    } else if (payload.action === "restore-gallery" && meta.linkedGalleryId) {
+      restoreStashedWindow(meta.linkedGalleryId);
+    }
+  });
+
+  // Фоновая музыка
+  ipcMain.handle("ambient-get-state", () => getPublicAmbientState());
+  ipcMain.handle("ambient-set-state", (_ev, patch) => {
+    updateAmbientConfig(patch || {});
+    return getPublicAmbientState();
+  });
+  ipcMain.on("ambient-engine-ready", () => {
+    ambientReady = true;
+    sendAmbientCommand(false);
+    // Запускаем AudioMonitor только если фоновая музыка реально включена (экономит CPU/RAM на слабых ПК)
+    if (appConfig.ambient.enabled && appConfig.ambient.autoDuck) {
+      setTimeout(() => startSystemAudioMonitor(), 800);
+    }
+  });
+
+  // Скриншот экрана для F8 агента
+  ipcMain.handle("capture-screen-for-agent", async () => {
+    const wasVisible = agentWin && !agentWin.isDestroyed() && agentWin.isVisible();
+    if (wasVisible) try { agentWin.hide(); } catch (_) {}
+    await new Promise((r) => setTimeout(r, 90));
+
+    let dataUrl = null;
+    try {
+      const disp = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+      const sources = await desktopCapturer.getSources({
+        types: ["screen"],
+        thumbnailSize: { width: Math.min(1600, disp.bounds.width), height: Math.min(1000, disp.bounds.height) }
+      });
+      const matched = sources.find((s) => String(s.display_id) === String(disp.id)) || sources[0];
+      if (matched) dataUrl = matched.thumbnail.toDataURL();
+    } catch (_) {}
+
+    if (wasVisible && agentWin && !agentWin.isDestroyed()) try { agentWin.show(); } catch (_) {}
+    return { success: Boolean(dataUrl), dataUrl };
+  });
+
+  function formatAttachSize(bytes) {
+    const n = Number(bytes) || 0;
+    if (n < 1024) return `${n} Б`;
+    if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} КБ`;
+    return `${(n / (1024 * 1024)).toFixed(1)} МБ`;
+  }
+
+  function nativeImgToDataUrl(img) {
+    if (!img || img.isEmpty()) return "";
+    let target = img;
+    const sz = img.getSize();
+    if (sz.width > 1600 || sz.height > 1600) {
+      target = sz.width >= sz.height ? img.resize({ width: 1600 }) : img.resize({ height: 1600 });
+    }
+    try {
+      const jpg = target.toJPEG(86);
+      if (jpg && jpg.length > 0) return `data:image/jpeg;base64,${jpg.toString("base64")}`;
+    } catch (_) {}
+    return target.toDataURL();
+  }
+
+  function readFilePathAsAttachment(rawPath) {
+    const filePath = String(rawPath || "").trim().replace(/^"|"$/g, "");
+    if (!filePath || !fs.existsSync(filePath)) return null;
+    const st = fs.statSync(filePath);
+    const name = path.basename(filePath) || filePath;
+    if (st.isDirectory()) {
+      return {
+        kind: "file",
+        name,
+        path: filePath,
+        sizeText: "папка",
+        isDir: true
+      };
+    }
+    const ext = path.extname(name).toLowerCase();
+    const sizeText = formatAttachSize(st.size);
+    const imageExts = new Set([".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".ico"]);
+    if (imageExts.has(ext)) {
+      let dataUrl = "";
+      try {
+        const img = nativeImage.createFromPath(filePath);
+        if (img && !img.isEmpty()) dataUrl = nativeImgToDataUrl(img);
+      } catch (_) {}
+      if (!dataUrl && st.size <= 5 * 1024 * 1024) {
+        const mime = ext === ".png" ? "image/png" : (ext === ".webp" ? "image/webp" : (ext === ".gif" ? "image/gif" : "image/jpeg"));
+        dataUrl = `data:${mime};base64,${fs.readFileSync(filePath).toString("base64")}`;
+      }
+      if (dataUrl) {
+        return { kind: "image", name, path: filePath, sizeText, dataUrl };
+      }
+    }
+
+    // Пробуем прочитать как текстовый/кодовый файл
+    const MAX_READ = 96 * 1024;
+    let buf;
+    try {
+      const fd = fs.openSync(filePath, "r");
+      const toRead = Math.min(st.size, MAX_READ);
+      buf = Buffer.alloc(toRead);
+      fs.readSync(fd, buf, 0, toRead, 0);
+      fs.closeSync(fd);
+    } catch (_) {
+      return { kind: "file", name, path: filePath, sizeText, isBinary: true };
+    }
+
+    const probeLen = Math.min(buf.length, 4096);
+    let hasNull = false;
+    for (let i = 0; i < probeLen; i++) {
+      if (buf[i] === 0) { hasNull = true; break; }
+    }
+    if (hasNull) {
+      return { kind: "file", name, path: filePath, sizeText, isBinary: true };
+    }
+
+    const content = buf.toString("utf8");
+    return {
+      kind: "text",
+      name,
+      path: filePath,
+      sizeText,
+      content: content.slice(0, 80000),
+      truncated: st.size > MAX_READ || content.length > 80000
+    };
+  }
+
+  ipcMain.handle("pick-agent-files", async (ev) => {
+    try {
+      const win = BrowserWindow.fromWebContents(ev.sender);
+      const wasTop = win && !win.isDestroyed() && win.isAlwaysOnTop();
+      if (wasTop) win.setAlwaysOnTop(false, "normal", 0);
+      const res = await dialog.showOpenDialog(win || undefined, {
+        title: "Прикрепить файлы в чат",
+        properties: ["openFile", "multiSelections"],
+        filters: [
+          { name: "Все файлы", extensions: ["*"] },
+          { name: "Изображения", extensions: ["png", "jpg", "jpeg", "webp", "gif", "bmp"] },
+          { name: "Текст и код", extensions: ["txt", "md", "js", "ts", "py", "html", "css", "json", "xml", "csv", "log", "bat", "ps1", "cs", "cpp", "java", "sql", "yml", "yaml"] }
+        ]
+      });
+      if (wasTop && win && !win.isDestroyed()) win.setAlwaysOnTop(true, "screen-saver", 1);
+      if (res.canceled || !res.filePaths || !res.filePaths.length) return { ok: true, items: [] };
+      const items = res.filePaths.map(readFilePathAsAttachment).filter(Boolean);
+      return { ok: true, items };
+    } catch (err) {
+      return { ok: false, error: (err && err.message) || "Не удалось выбрать файл", items: [] };
+    }
+  });
+
+  ipcMain.handle("read-agent-file-paths", (_ev, { paths } = {}) => {
+    try {
+      const arr = Array.isArray(paths) ? paths.slice(0, 12) : [];
+      const items = arr.map(readFilePathAsAttachment).filter(Boolean);
+      return { ok: true, items };
+    } catch (err) {
+      return { ok: false, error: (err && err.message) || "Не удалось прочитать файлы", items: [] };
+    }
+  });
+
+  ipcMain.handle("read-clipboard-attachments", () => {
+    try {
+      const items = [];
+      const img = clipboard.readImage();
+      if (img && !img.isEmpty()) {
+        const dataUrl = nativeImgToDataUrl(img);
+        if (dataUrl) {
+          const sz = img.getSize();
+          items.push({
+            kind: "image",
+            name: `Буфер ${sz.width}×${sz.height}.png`,
+            sizeText: formatAttachSize(Math.round(dataUrl.length * 0.75)),
+            dataUrl
+          });
+        }
+      }
+      if (!items.length) {
+        try {
+          const rawBuf = clipboard.readBuffer("FileNameW");
+          if (rawBuf && rawBuf.length >= 4) {
+            const decoded = rawBuf.toString("utf16le").split("\0")[0].trim();
+            if (decoded && fs.existsSync(decoded)) {
+              const att = readFilePathAsAttachment(decoded);
+              if (att) items.push(att);
+            }
+          }
+        } catch (_) {}
+      }
+      return { ok: true, items };
+    } catch (err) {
+      return { ok: false, items: [], error: (err && err.message) || "Ошибка буфера" };
+    }
+  });
+
+  // Отказоустойчивый перевод текста (Google GTX POST -> Google Clients5 -> MyMemory -> резерв DeepSeek)
+  ipcMain.handle("translate", async (_ev, { text }) => {
+    const raw = String(text || "").trim();
+    if (!raw) return { error: "Пустой текст" };
+
+    const safeJson = (txt) => {
+      const s = String(txt || "").trim();
+      if (!s || s.startsWith("<")) return null;
+      try { return JSON.parse(s); } catch (_) { return null; }
+    };
+    const fetchWithTimeout = async (url, opts = {}, ms = 7500) => {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), ms);
+      try {
+        return await fetch(url, { ...opts, signal: ctrl.signal });
+      } finally {
+        clearTimeout(t);
+      }
+    };
+    const uaHeaders = {
+      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+      "Accept": "application/json, text/plain, */*"
+    };
+
+    // 1. Google Translate GTX (POST — без лимита длины URL)
+    try {
+      const res = await fetchWithTimeout(
+        "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=ru&dt=t",
+        {
+          method: "POST",
+          headers: { ...uaHeaders, "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
+          body: "q=" + encodeURIComponent(raw)
+        }
+      );
+      if (res.ok) {
+        const data = safeJson(await res.text());
+        if (Array.isArray(data) && Array.isArray(data[0])) {
+          const translation = data[0].map((s) => (Array.isArray(s) ? s[0] : "")).join("").trim();
+          const detectedLang = (typeof data[2] === "string" && data[2]) || "auto";
+          if (translation) return { success: true, translation, detectedLang };
+        }
+      }
+    } catch (_) {}
+
+    // 2. Резерв: Google clients5 (быстрый эндпоинт Chrome-словаря)
+    try {
+      const res = await fetchWithTimeout(
+        "https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=auto&tl=ru",
+        {
+          method: "POST",
+          headers: { ...uaHeaders, "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
+          body: "q=" + encodeURIComponent(raw)
+        }
+      );
+      if (res.ok) {
+        const data = safeJson(await res.text());
+        if (Array.isArray(data) && data.length) {
+          let translation = "";
+          let detectedLang = "auto";
+          if (Array.isArray(data[0])) {
+            translation = data.map((row) => (Array.isArray(row) ? row[0] : String(row || ""))).join("").trim();
+            if (typeof data[0][1] === "string") detectedLang = data[0][1];
+          } else if (typeof data[0] === "string") {
+            translation = data.join("").trim();
+          }
+          if (translation) return { success: true, translation, detectedLang };
+        }
+      }
+    } catch (_) {}
+
+    // 3. Резерв: MyMemory (независимый бесплатный переводчик, если Google заблокировал IP/HTML)
+    try {
+      if (raw.length <= 490) {
+        const hasCyr = /[а-яА-ЯёЁ]/.test(raw);
+        const hasLat = /[a-zA-Z]/.test(raw);
+        if (hasLat || !hasCyr) {
+          const mmUrl = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(raw)}&langpair=en|ru`;
+          const res = await fetchWithTimeout(mmUrl, { headers: uaHeaders });
+          if (res.ok) {
+            const data = safeJson(await res.text());
+            const tr = data && data.responseData && String(data.responseData.translatedText || "").trim();
+            if (tr && !/MYMEMORY WARNING|INVALID LANGUAGE/i.test(tr)) {
+              return { success: true, translation: tr, detectedLang: "en" };
+            }
+          }
+        }
+      }
+    } catch (_) {}
+
+    // 4. Финальный резерв: быстрый перевод через RouterAI, если у пользователя задан API-ключ
+    try {
+      const apiKey = (appConfig.deepseekApiKey && appConfig.deepseekApiKey.trim()) || DEFAULT_DEEPSEEK_KEY;
+      const apiUrl = (appConfig.deepseekApiUrl && appConfig.deepseekApiUrl.trim()) || DEFAULT_DEEPSEEK_URL;
+      if (apiKey) {
+        const res = await fetchWithTimeout(apiUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Authorization": `Bearer ${apiKey}` },
+          body: JSON.stringify({
+            model: DEFAULT_DEEPSEEK_MODEL,
+            messages: [
+              { role: "system", content: "Переведи текст пользователя на естественный русский язык. Выведи ТОЛЬКО перевод, без пояснений и кавычек." },
+              { role: "user", content: raw.slice(0, 3500) }
+            ],
+            temperature: 0.2,
+            max_tokens: 1500,
+            reasoning: { enabled: false }
+          })
+        }, 12000);
+        if (res.ok) {
+          const data = safeJson(await res.text());
+          const content = data && data.choices && data.choices[0] && data.choices[0].message && String(data.choices[0].message.content || "").trim();
+          if (content) return { success: true, translation: content, detectedLang: "auto" };
+        }
+      }
+    } catch (_) {}
+
+    return { error: "Сервис перевода временно недоступен. Попробуйте ещё раз через пару секунд." };
+  });
+
+  // Поиск картинок Bing + Wikimedia Commons
+  ipcMain.handle("search-images", async (_ev, { query, first = 1, count = 24 }) => {
+    const cleanQuery = String(query || "").replace(/\s+/g, " ").trim().slice(0, 90);
+    if (!cleanQuery) return { success: false, error: "Пустой запрос" };
+
+    const decodeHtml = (s) =>
+      String(s || "")
+        .replace(/&quot;/g, '"')
+        .replace(/&amp;/g, "&")
+        .replace(/&#39;/g, "'")
+        .replace(/&lt;/g, "<")
+        .replace(/&gt;/g, ">");
+
+    const images = [];
+    const seen = new Set();
+
+    try {
+      const bingUrl = `https://www.bing.com/images/async?q=${encodeURIComponent(cleanQuery)}&first=${first}&count=${count}&adlt=moderate`;
+      const resp = await fetch(bingUrl, {
+        headers: {
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+          "Accept-Language": "ru-RU,ru;q=0.9,en;q=0.8"
+        }
+      });
+      if (resp.ok) {
+        const html = await resp.text();
+        const re = /m="([^"]+)"/g;
+        let m;
+        while ((m = re.exec(html)) !== null) {
+          try {
+            const obj = JSON.parse(decodeHtml(m[1]));
+            const thumb = obj && (obj.turl || obj.murl);
+            const full = obj && (obj.murl || obj.turl);
+            if (!thumb || !/^https?:\/\//i.test(thumb)) continue;
+            const key = full || thumb;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            images.push({ thumb, full, title: (obj && obj.t) || cleanQuery });
+            if (images.length >= count) break;
+          } catch (_) {}
+        }
+      }
+    } catch (_) {}
+
+    if (images.length === 0 && first === 1) {
+      try {
+        const wikiUrl =
+          `https://commons.wikimedia.org/w/api.php?action=query&generator=search` +
+          `&gsrsearch=${encodeURIComponent(cleanQuery)}&gsrnamespace=6&gsrlimit=18` +
+          `&prop=imageinfo&iiprop=url&iiurlwidth=480&format=json`;
+        const r = await fetch(wikiUrl);
+        if (r.ok) {
+          const j = await r.json();
+          const pages = j && j.query && j.query.pages ? Object.values(j.query.pages) : [];
+          for (const p of pages) {
+            const info = p && p.imageinfo && p.imageinfo[0];
+            if (!info) continue;
+            const thumb = info.thumburl || info.url;
+            const full = info.url || info.thumburl;
+            if (!thumb || /\.(svg|pdf|ogg|webm|tif)$/i.test(full || "")) continue;
+            if (seen.has(full)) continue;
+            seen.add(full);
+            images.push({ thumb, full, title: (p.title || "").replace(/^File:/i, "") });
+          }
+        }
+      } catch (_) {}
+    }
+
+    return { success: true, images, hasMore: images.length >= 10 };
+  });
+
+  ipcMain.handle("pc-agent-exec", async (_ev, action) => executePcAgentAction(action));
+  ipcMain.handle("pc-agent-local-fast", async (_ev, payload) => {
+    const res = await tryLocalFastScript(payload);
+    if (res && res.handled) recordZeroRubSaving("script");
+    return res;
+  });
+  ipcMain.handle("pc-agent-undo", async (_ev, { undoId } = {}) => undoPcAgentAction(undoId));
+  ipcMain.on("pc-agent-open-path", (_ev, { filePath, showInFolder, openMode } = {}) => {
+    if (!filePath) return;
+    try {
+      const full = resolvePcAgentPath(filePath);
+      if (openMode === "notepad" || showInFolder === "notepad") {
+        spawn("notepad.exe", [full], { detached: true, stdio: "ignore" }).unref();
+      } else if (showInFolder) {
+        shell.showItemInFolder(full);
+      } else {
+        shell.openPath(full);
+      }
+    } catch (_) {}
+  });
+
+  // Стриминг ИИ (DeepSeek / RouterAI / Google Gemini API)
+  ipcMain.on("stream-abort", (_ev, { streamId }) => {
+    const ctrl = activeStreams.get(streamId);
+    if (ctrl) ctrl.abort();
+  });
+
+  ipcMain.on("stream-start", async (ev, payload) => {
+    const sender = ev.sender;
+    const { streamId, mode, messages, model: requestedModel, pcAgentEnabled } = payload || {};
+    const controller = new AbortController();
+    activeStreams.set(streamId, controller);
+
+    const sendEv = (data) => {
+      if (!sender.isDestroyed()) {
+        try { sender.send("stream-event", { streamId, ...data }); } catch (_) {}
+      }
+    };
+
+    try {
+      const isCustomProvider =
+        mode === "agent" &&
+        requestedModel &&
+        String(requestedModel).startsWith("custom:");
+
+      const isDirectGemini =
+        mode === "agent" &&
+        requestedModel &&
+        !String(requestedModel).startsWith("routerai:") &&
+        !isCustomProvider;
+
+      const agentSysPrompt = mode === "agent" && pcAgentEnabled ? buildPcAgentSystemPrompt() : AGENT_SYSTEM_PROMPT;
+      const effectiveMessages = mode === "agent" ? compactMessagesForLlm(messages || []) : (messages || []);
+
+      if (isDirectGemini) {
+        const apiKey = (appConfig.geminiApiKey || "").trim() || DEFAULT_GEMINI_KEY;
+        const geminiModel = String(requestedModel).trim().replace(/^models\//i, "");
+        const contents = effectiveMessages.map((m) => {
+          const parts = [];
+          if (m.text) parts.push({ text: m.text });
+          const imgs = [];
+          if (m.imageDataUrl) imgs.push(m.imageDataUrl);
+          if (Array.isArray(m.images)) imgs.push(...m.images);
+          for (const dUrl of imgs) {
+            const match = String(dUrl || "").match(/^data:([^;]+);base64,(.+)$/);
+            if (match) parts.push({ inlineData: { mimeType: match[1], data: match[2] } });
+          }
+          return { role: m.role === "model" || m.role === "assistant" ? "model" : "user", parts };
+        });
+
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(geminiModel)}:streamGenerateContent?alt=sse`;
+        const callGemini = async (withSysInstruction) => {
+          const reqBody = {
+            contents: withSysInstruction
+              ? contents
+              : contents.map((c, idx) => idx === 0
+                  ? { ...c, parts: [{ text: `${agentSysPrompt}\n\n---\n\n` }, ...c.parts] }
+                  : c),
+            generationConfig: { temperature: 0.45, maxOutputTokens: 8192 }
+          };
+          if (withSysInstruction && agentSysPrompt) {
+            reqBody.systemInstruction = { parts: [{ text: agentSysPrompt }] };
+          }
+          return await fetch(url, {
+            method: "POST",
+            signal: controller.signal,
+            headers: { "Content-Type": "application/json", "X-goog-api-key": apiKey },
+            body: JSON.stringify(reqBody)
+          });
+        };
+
+        let resp = await callGemini(true);
+        if (!resp.ok && resp.status === 400) {
+          const firstErr = await resp.json().catch(() => null);
+          const firstMsg = (firstErr && firstErr.error && firstErr.error.message) || "";
+          // Модели Gemma в Google AI Studio не поддерживают systemInstruction — повторяем с системным промптом внутри user-сообщения
+          if (/developer instruction is not enabled|systemInstruction/i.test(firstMsg)) {
+            resp = await callGemini(false);
+          } else {
+            sendEv({ type: "error", error: formatGoogleApiError(firstMsg, geminiModel, 400) });
+            return;
+          }
+        }
+
+        if (!resp.ok) {
+          const errJson = await resp.json().catch(() => null);
+          const rawMsg = (errJson && errJson.error && errJson.error.message) || `Ошибка Gemini API (${resp.status})`;
+          if (resp.status === 429) {
+            recordApiLimit429(requestedModel, rawMsg, resp.headers);
+          }
+          sendEv({ type: "error", error: formatGoogleApiError(rawMsg, geminiModel, resp.status) });
+          return;
+        }
+
+        const reader = resp.body.getReader();
+        const decoder = new TextDecoder("utf-8");
+        let buf = "";
+        let fullText = "";
+        let geminiTotalTokens = 0;
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done || controller.signal.aborted) break;
+          buf += decoder.decode(value, { stream: true });
+          const lines = buf.split(/\r?\n/);
+          buf = lines.pop() || "";
+          for (const raw of lines) {
+            const l = raw.trim();
+            if (!l.startsWith("data:")) continue;
+            try {
+              const j = JSON.parse(l.slice(5).trim());
+              if (j && j.usageMetadata && typeof j.usageMetadata.totalTokenCount === "number") {
+                geminiTotalTokens = j.usageMetadata.totalTokenCount;
+              }
+              const parts = j?.candidates?.[0]?.content?.parts || [];
+              for (const p of parts) {
+                if (p.text && !p.thought) {
+                  fullText += p.text;
+                  sendEv({ type: "chunk", delta: p.text });
+                }
+              }
+            } catch (_) {}
+          }
+        }
+
+        if (!geminiTotalTokens) {
+          geminiTotalTokens = Math.max(10, Math.round((fullText.length + JSON.stringify(contents).length * 0.25) / 4));
+        }
+        recordApiLimitSuccess(requestedModel, { tokensTotal: geminiTotalTokens, headers: resp.headers });
+
+        if (controller.signal.aborted) sendEv({ type: "aborted", fullText });
+        else sendEv({ type: "done", fullText: fullText.trim() });
+        sendEv({ type: "cost", cost: 0, provider: "Google API" });
+        return;
+      }
+
+      // RouterAI или пользовательский OpenAI-совместимый провайдер (OpenRouter / OpenAI / Groq / Ollama и др.)
+      const beforeVal = routerBalanceCache.value;
+      let apiKey = (appConfig.deepseekApiKey || "").trim() || DEFAULT_DEEPSEEK_KEY;
+      let apiUrl = (appConfig.deepseekApiUrl || "").trim() || DEFAULT_DEEPSEEK_URL;
+      let model = (appConfig.deepseekModel || DEFAULT_DEEPSEEK_MODEL).trim();
+      let isCustomNow = false;
+      let customProviderName = "";
+
+      if (isCustomProvider) {
+        const cid = String(requestedModel).slice("custom:".length);
+        const cp = (appConfig.customProviders || []).find((x) => x.id === cid);
+        if (!cp || !cp.apiUrl || !cp.model) {
+          sendEv({ type: "error", error: "Выбранный пользовательский ИИ-провайдер не найден или удалён. Выберите модель в списке." });
+          return;
+        }
+        isCustomNow = true;
+        customProviderName = cp.name || "Свой ИИ";
+        apiKey = String(cp.apiKey || "").trim();
+        apiUrl = String(cp.apiUrl || "").trim();
+        model = String(cp.model || "").trim();
+      } else if (mode === "agent" && requestedModel && String(requestedModel).startsWith("routerai:")) {
+        model = String(requestedModel).slice("routerai:".length);
+      }
+
+      const sysPrompt =
+        mode === "ocr_translate"
+          ? OCR_TRANSLATE_SYSTEM_PROMPT
+          : mode === "ocr_explain"
+            ? OCR_EXPLAIN_SYSTEM_PROMPT
+            : mode === "ocr_ask"
+              ? OCR_ASK_SYSTEM_PROMPT
+              : mode === "ocr_link"
+              ? OCR_LINK_SYSTEM_PROMPT
+              : mode === "agent"
+                ? agentSysPrompt
+                : EXPLAIN_SYSTEM_PROMPT;
+
+      const openAiMessages = [{ role: "system", content: sysPrompt }];
+      for (const m of effectiveMessages) {
+        const imgs = [];
+        if (m.imageDataUrl) imgs.push(m.imageDataUrl);
+        if (Array.isArray(m.images)) imgs.push(...m.images);
+        if (imgs.length > 0) {
+          const contentParts = [{ type: "text", text: m.text || "Посмотри на прикреплённые изображения." }];
+          for (const dUrl of imgs) {
+            if (dUrl) contentParts.push({ type: "image_url", image_url: { url: dUrl } });
+          }
+          openAiMessages.push({
+            role: m.role === "model" ? "assistant" : m.role,
+            content: contentParts
+          });
+        } else {
+          openAiMessages.push({
+            role: m.role === "model" ? "assistant" : m.role,
+            content: m.content !== undefined ? m.content : (m.text || "")
+          });
+        }
+      }
+
+      const reqHeaders = {
+        "Content-Type": "application/json",
+        Accept: "text/event-stream"
+      };
+      if (apiKey) reqHeaders.Authorization = `Bearer ${apiKey}`;
+
+      const resp = await fetch(apiUrl, {
+        method: "POST",
+        signal: controller.signal,
+        headers: reqHeaders,
+        body: JSON.stringify({
+          model,
+          stream: true,
+          messages: openAiMessages,
+          temperature: mode === "ocr_translate" || mode === "ocr_link" ? 0.2 : 0.55,
+          max_tokens: mode === "agent" ? 16384 : 3000,
+          ...(!isCustomNow && apiUrl.includes("routerai.ru") && /deepseek/i.test(model)
+            ? { reasoning: { enabled: false } }
+            : {})
+        })
+      });
+
+      if (!resp.ok) {
+        const errData = await resp.json().catch(() => null);
+        const msg =
+          (errData && errData.error && (errData.error.message || errData.error)) ||
+          `Ошибка сервера (${resp.status})`;
+        const msgStr = typeof msg === "string" ? msg : JSON.stringify(msg);
+        if (isCustomNow && resp.status === 429) {
+          recordApiLimit429(requestedModel, msgStr, resp.headers);
+        }
+        writeErrorLog({
+          source: "desktop",
+          context: `api-http:${resp.status}:${mode || "chat"}`,
+          message: msgStr,
+          extra: { status: resp.status, model }
+        });
+        sendEv({ type: "error", error: msgStr });
+        return;
+      }
+
+      const reader = resp.body.getReader();
+      const decoder = new TextDecoder("utf-8");
+      let buf = "";
+      let fullText = "";
+      let customUsageTokens = 0;
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done || controller.signal.aborted) break;
+        buf += decoder.decode(value, { stream: true });
+        const lines = buf.split(/\r?\n/);
+        buf = lines.pop() || "";
+        for (const raw of lines) {
+          const l = raw.trim();
+          if (!l || !l.startsWith("data:")) continue;
+          const d = l.slice(5).trim();
+          if (!d || d === "[DONE]") continue;
+          try {
+            const parsed = JSON.parse(d);
+            if (parsed && parsed.usage && typeof parsed.usage.total_tokens === "number") {
+              customUsageTokens = parsed.usage.total_tokens;
+            }
+            const delta = parsed?.choices?.[0]?.delta;
+            if (delta && delta.content) {
+              fullText += delta.content;
+              sendEv({ type: "chunk", delta: delta.content });
+            }
+          } catch (_) {}
+        }
+      }
+
+      if (controller.signal.aborted) {
+        sendEv({ type: "aborted", fullText: fullText.trim() });
+      } else {
+        sendEv({ type: "done", fullText: fullText.trim() });
+      }
+
+      if (isCustomNow) {
+        const approxTok = customUsageTokens || Math.max(10, Math.round(fullText.length / 4));
+        recordApiLimitSuccess(requestedModel, { tokensTotal: approxTok, headers: resp.headers });
+        sendEv({ type: "cost", cost: 0, provider: customProviderName || "Свой API" });
+        return;
+      }
+
+      // Обновляем баланс RouterAI через 2.2с после ответа (+ контрольная проверка ещё через 3с),
+      // отправляем точное списание в окно и записываем в общую историю трат
+      const spendDesc = describeDesktopSpend(mode, messages);
+      const modelLabel = friendlyModelName(model);
+      setTimeout(async () => {
+        const r = await fetchRouterBalance(true);
+        const spent1 = r.success && typeof beforeVal === "number" ? Math.max(0, beforeVal - r.balance) : 0;
+        if (spent1 > 0.00005) {
+          sendEv({ type: "cost", cost: spent1, balance: r.balance });
+          addBalanceHistoryEntry({
+            type: "spend",
+            amount: spent1,
+            balanceAfter: r.balance,
+            source: "desktop",
+            action: spendDesc.action,
+            model: modelLabel,
+            detail: spendDesc.detail
+          });
+        } else {
+          setTimeout(async () => {
+            const r2 = await fetchRouterBalance(true);
+            const spent2 = r2.success && typeof beforeVal === "number" ? Math.max(0, beforeVal - r2.balance) : 0;
+            sendEv({ type: "cost", cost: spent2, balance: r2.balance });
+            if (spent2 > 0.00005) {
+              addBalanceHistoryEntry({
+                type: "spend",
+                amount: spent2,
+                balanceAfter: r2.balance,
+                source: "desktop",
+                action: spendDesc.action,
+                model: modelLabel,
+                detail: spendDesc.detail
+              });
+            }
+          }, 3000);
+        }
+      }, 2200);
+    } catch (err) {
+      if (controller.signal.aborted) {
+        sendEv({ type: "aborted", fullText: "" });
+      } else {
+        writeErrorLog({
+          source: "desktop",
+          context: `stream:${mode || "chat"}`,
+          message: err.message || "Сетевая ошибка",
+          stack: err && err.stack ? err.stack : "",
+          extra: { model: requestedModel || appConfig.deepseekModel }
+        });
+        sendEv({ type: "error", error: err.message || "Сетевая ошибка" });
+      }
+    } finally {
+      activeStreams.delete(streamId);
+    }
+  });
+}
+
+const BROWSER_PROCESS_NAMES = new Set([
+  "msedge",
+  "chrome",
+  "opera",
+  "opera_gx",
+  "brave",
+  "vivaldi",
+  "yandex",
+  "browser",
+  "firefox",
+  "arc",
+  "chromium",
+  "waterfox",
+  "floorp"
+]);
+
+function getForegroundWindowInfo() {
+  return new Promise((resolve) => {
+    const exe = getHelperPath("ForegroundHelper.exe");
+    if (!fs.existsSync(exe)) {
+      resolve({ hwnd: "", processName: "" });
+      return;
+    }
+    execFile(exe, ["--get"], { windowsHide: true, timeout: 1200 }, (err, stdout) => {
+      if (err || !stdout) {
+        resolve({ hwnd: "", processName: "" });
+        return;
+      }
+      const parts = String(stdout).trim().split("|");
+      resolve({
+        hwnd: (parts[0] || "").trim(),
+        processName: (parts[1] || "").trim().toLowerCase()
+      });
+    });
+  });
+}
+
+function closeF8Chooser() {
+  if (f8ChooserWin && !f8ChooserWin.isDestroyed()) {
+    f8ChooserWin.close();
+  }
+  f8ChooserWin = null;
+}
+
+async function handleGlobalF8() {
+  if (f8ChooserWin && !f8ChooserWin.isDestroyed()) {
+    closeF8Chooser();
+    return;
+  }
+
+  const fg = await getForegroundWindowInfo();
+  if (!fg.processName || !BROWSER_PROCESS_NAMES.has(fg.processName)) {
+    openAgentWindow();
+    return;
+  }
+
+  f8TargetBrowserHwnd = fg.hwnd;
+  f8TargetBrowserProcess = fg.processName;
+  const cursor = screen.getCursorScreenPoint();
+  const disp = screen.getDisplayNearestPoint(cursor);
+  const wa = disp.workArea;
+  const w = 480;
+  const h = 280;
+
+  f8ChooserWin = new BrowserWindow({
+    x: Math.round(wa.x + (wa.width - w) / 2),
+    y: Math.round(wa.y + (wa.height - h) / 2),
+    width: w,
+    height: h,
+    title: "Vektor AI",
+    frame: false,
+    thickFrame: false,
+    transparent: true,
+    backgroundColor: "#00000000",
+    resizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    movable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    hasShadow: false,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+  f8ChooserWin.setAlwaysOnTop(true, "screen-saver", 1);
+  stripNativeWindowFrame(f8ChooserWin);
+  f8ChooserWin.loadFile(path.join(__dirname, "ui", "f8-chooser.html"));
+  f8ChooserWin.once("ready-to-show", () => {
+    bringWindowAboveEverything(f8ChooserWin, true);
+  });
+  f8ChooserWin.on("blur", () => {
+    closeF8Chooser();
+  });
+  f8ChooserWin.on("closed", () => {
+    f8ChooserWin = null;
+  });
+}
+
+let hotkeysPausedForCapture = false;
+
+function getHotkeys() {
+  const raw = (appConfig && appConfig.hotkeys && typeof appConfig.hotkeys === "object") ? appConfig.hotkeys : {};
+  return {
+    capture: typeof raw.capture === "string" ? raw.capture.trim() : DEFAULT_HOTKEYS.capture,
+    agent: typeof raw.agent === "string" ? raw.agent.trim() : DEFAULT_HOTKEYS.agent,
+    textPrimary: typeof raw.textPrimary === "string" ? raw.textPrimary.trim() : DEFAULT_HOTKEYS.textPrimary,
+    textSecondary: typeof raw.textSecondary === "string" ? raw.textSecondary.trim() : DEFAULT_HOTKEYS.textSecondary,
+    ptt: typeof raw.ptt === "string" ? raw.ptt.trim() : DEFAULT_HOTKEYS.ptt
+  };
+}
+
+function registerF8Shortcut() {
+  if (hotkeysPausedForCapture) return;
+  const acc = getHotkeys().agent;
+  if (!acc) return;
+  try {
+    globalShortcut.register(acc, () => handleGlobalF8());
+  } catch (_) {}
+}
+
+function registerAllGlobalShortcuts(overrideMap = null) {
+  const hk = overrideMap || getHotkeys();
+  try { globalShortcut.unregisterAll(); } catch (_) {}
+  if (hotkeysPausedForCapture) return { ok: true, failed: [] };
+
+  const failed = [];
+  const tryReg = (keyName, acc, fn) => {
+    const clean = String(acc || "").trim();
+    if (!clean) return;
+    let ok = false;
+    try { ok = Boolean(globalShortcut.register(clean, fn)); } catch (_) { ok = false; }
+    if (!ok) failed.push({ key: keyName, accelerator: clean });
+  };
+
+  tryReg("capture", hk.capture, () => { addBreadcrumb(`hotkey:${hk.capture}`); startScreenCapture(); });
+  tryReg("agent", hk.agent, () => handleGlobalF8());
+  tryReg("textPrimary", hk.textPrimary, () => { addBreadcrumb(`hotkey:${hk.textPrimary}`); triggerTextSelectionMenu(); });
+  tryReg("textSecondary", hk.textSecondary, () => { addBreadcrumb(`hotkey:${hk.textSecondary}`); triggerTextSelectionMenu(); });
+  tryReg("ptt", hk.ptt, () => { addBreadcrumb(`hotkey:${hk.ptt}`); triggerPushToTalk(); });
+
+  if (tray && !tray.isDestroyed()) {
+    try {
+      tray.setToolTip(`Vektor AI v${app.getVersion()} · ${hk.capture || "—"} экран · ${hk.textPrimary || hk.textSecondary || "—"} текст · ${hk.agent || "—"} чат`);
+    } catch (_) {}
+  }
+  return { ok: failed.length === 0, failed };
+}
+
+// ==================== ВСТРОЕННОЕ РАСШИРЕНИЕ И АВТО-ОБНОВЛЕНИЕ В БРАУЗЕРЕ ====================
+function getBundledExtensionDir() {
+  const candidates = [];
+  if (global.__VEKTOR_HOTFIX_DIR) {
+    candidates.push(path.join(global.__VEKTOR_HOTFIX_DIR, "bundled-extension"));
+  }
+  if (app.isPackaged) {
+    candidates.push(path.join(process.resourcesPath, "browser-extension"));
+  }
+  candidates.push(path.join(__dirname, "bundled-extension"));
+  candidates.push(path.resolve(__dirname, "..", "edge-translate-extension"));
+  for (const dir of candidates) {
+    if (fs.existsSync(path.join(dir, "manifest.json"))) return dir;
+  }
+  return "";
+}
+
+function getInstalledExtensionDir() {
+  const base = process.env.LOCALAPPDATA || app.getPath("userData");
+  return path.join(base, "DeepSeekAssistant", "browser-extension");
+}
+
+function readExtMeta(dir) {
+  let version = "";
+  let buildId = "";
+  try {
+    const mp = path.join(dir, "manifest.json");
+    if (fs.existsSync(mp)) {
+      const m = JSON.parse(fs.readFileSync(mp, "utf8"));
+      version = String(m.version || "").trim();
+    }
+  } catch (_) {}
+  try {
+    const ep = path.join(dir, "ext-meta.json");
+    if (fs.existsSync(ep)) {
+      const e = JSON.parse(fs.readFileSync(ep, "utf8"));
+      if (e.version) version = String(e.version).trim();
+      if (e.buildId) buildId = String(e.buildId).trim();
+    }
+  } catch (_) {}
+  return { version, buildId };
+}
+
+function copyDirContents(src, dst) {
+  fs.mkdirSync(dst, { recursive: true });
+  for (const ent of fs.readdirSync(src, { withFileTypes: true })) {
+    if (ent.name === ".git" || ent.name === "node_modules") continue;
+    const s = path.join(src, ent.name);
+    const d = path.join(dst, ent.name);
+    if (ent.isDirectory()) {
+      copyDirContents(s, d);
+    } else {
+      fs.copyFileSync(s, d);
+    }
+  }
+}
+
+function syncBundledExtensionToLocal(force = false) {
+  const src = getBundledExtensionDir();
+  const dst = getInstalledExtensionDir();
+  if (!src) {
+    const dstMeta = readExtMeta(dst);
+    return { ok: Boolean(dstMeta.version), extDir: dst, version: dstMeta.version, buildId: dstMeta.buildId, updated: false };
+  }
+
+  const srcMeta = readExtMeta(src);
+  const dstMeta = readExtMeta(dst);
+  const needsCopy =
+    force ||
+    !fs.existsSync(path.join(dst, "manifest.json")) ||
+    !fs.existsSync(path.join(dst, "background.js")) ||
+    !fs.existsSync(path.join(dst, "content.js")) ||
+    (srcMeta.buildId && srcMeta.buildId !== dstMeta.buildId) ||
+    (srcMeta.version && srcMeta.version !== dstMeta.version);
+
+  let updated = false;
+  if (needsCopy) {
+    try {
+      copyDirContents(src, dst);
+      updated = true;
+    } catch (_) {}
+  }
+
+  const finalMeta = readExtMeta(dst);
+  return {
+    ok: fs.existsSync(path.join(dst, "manifest.json")),
+    extDir: dst,
+    version: finalMeta.version || srcMeta.version || "2.27",
+    buildId: finalMeta.buildId || srcMeta.buildId || "",
+    updated
+  };
+}
+
+function getKnownBrowserDefs() {
+  const pf = process.env.ProgramFiles || "C:\\Program Files";
+  const pf86 = process.env["ProgramFiles(x86)"] || "C:\\Program Files (x86)";
+  const la = process.env.LOCALAPPDATA || "";
+  const ad = process.env.APPDATA || "";
+
+  return [
+    {
+      id: "edge",
+      pingKey: "edge",
+      name: "Microsoft Edge",
+      extUrl: "edge://extensions",
+      userDataDirs: [path.join(la, "Microsoft", "Edge", "User Data")],
+      paths: [
+        path.join(pf86, "Microsoft", "Edge", "Application", "msedge.exe"),
+        path.join(pf, "Microsoft", "Edge", "Application", "msedge.exe"),
+        path.join(la, "Microsoft", "Edge", "Application", "msedge.exe")
+      ]
+    },
+    {
+      id: "chrome",
+      pingKey: "chrome",
+      name: "Google Chrome",
+      extUrl: "chrome://extensions",
+      userDataDirs: [path.join(la, "Google", "Chrome", "User Data")],
+      paths: [
+        path.join(pf, "Google", "Chrome", "Application", "chrome.exe"),
+        path.join(pf86, "Google", "Chrome", "Application", "chrome.exe"),
+        path.join(la, "Google", "Chrome", "Application", "chrome.exe")
+      ]
+    },
+    {
+      id: "yandex",
+      pingKey: "yandex",
+      name: "Яндекс Браузер",
+      extUrl: "browser://extensions",
+      userDataDirs: [path.join(la, "Yandex", "YandexBrowser", "User Data")],
+      paths: [
+        path.join(la, "Yandex", "YandexBrowser", "Application", "browser.exe"),
+        path.join(pf86, "Yandex", "YandexBrowser", "Application", "browser.exe"),
+        path.join(pf, "Yandex", "YandexBrowser", "Application", "browser.exe")
+      ]
+    },
+    {
+      id: "opera_gx",
+      pingKey: "opera",
+      name: "Opera GX",
+      extUrl: "opera://extensions",
+      userDataDirs: [path.join(ad, "Opera Software", "Opera GX Stable")],
+      paths: [
+        path.join(la, "Programs", "Opera GX", "opera.exe"),
+        path.join(la, "Programs", "Opera GX", "launcher.exe"),
+        path.join(pf, "Opera GX", "opera.exe")
+      ]
+    },
+    {
+      id: "opera",
+      pingKey: "opera",
+      name: "Opera",
+      extUrl: "opera://extensions",
+      userDataDirs: [path.join(ad, "Opera Software", "Opera Stable")],
+      paths: [
+        path.join(la, "Programs", "Opera", "opera.exe"),
+        path.join(la, "Programs", "Opera", "launcher.exe"),
+        path.join(pf, "Opera", "opera.exe"),
+        path.join(pf86, "Opera", "opera.exe")
+      ]
+    },
+    {
+      id: "brave",
+      pingKey: "brave",
+      name: "Brave",
+      extUrl: "brave://extensions",
+      userDataDirs: [path.join(la, "BraveSoftware", "Brave-Browser", "User Data")],
+      paths: [
+        path.join(pf, "BraveSoftware", "Brave-Browser", "Application", "brave.exe"),
+        path.join(pf86, "BraveSoftware", "Brave-Browser", "Application", "brave.exe"),
+        path.join(la, "BraveSoftware", "Brave-Browser", "Application", "brave.exe")
+      ]
+    },
+    {
+      id: "vivaldi",
+      pingKey: "vivaldi",
+      name: "Vivaldi",
+      extUrl: "vivaldi://extensions",
+      userDataDirs: [path.join(la, "Vivaldi", "User Data")],
+      paths: [
+        path.join(la, "Vivaldi", "Application", "vivaldi.exe"),
+        path.join(pf, "Vivaldi", "Application", "vivaldi.exe"),
+        path.join(pf86, "Vivaldi", "Application", "vivaldi.exe")
+      ]
+    },
+    {
+      id: "arc",
+      pingKey: "arc",
+      name: "Arc",
+      extUrl: "arc://extensions",
+      userDataDirs: [path.join(la, "Arc", "User Data")],
+      paths: [
+        path.join(la, "Programs", "Arc", "Arc.exe"),
+        path.join(pf, "Arc", "Arc.exe")
+      ]
+    },
+    {
+      id: "cent",
+      pingKey: "cent",
+      name: "Cent Browser",
+      extUrl: "chrome://extensions",
+      userDataDirs: [path.join(la, "CentBrowser", "User Data")],
+      paths: [
+        path.join(la, "CentBrowser", "Application", "chrome.exe"),
+        path.join(pf, "CentBrowser", "Application", "chrome.exe"),
+        path.join(pf86, "CentBrowser", "Application", "chrome.exe")
+      ]
+    },
+    {
+      id: "thorium",
+      pingKey: "thorium",
+      name: "Thorium",
+      extUrl: "chrome://extensions",
+      userDataDirs: [path.join(la, "Thorium", "User Data")],
+      paths: [
+        path.join(la, "Thorium", "Application", "thorium.exe"),
+        path.join(pf, "Thorium", "Application", "thorium.exe")
+      ]
+    },
+    {
+      id: "chromium",
+      pingKey: "chromium",
+      name: "Chromium",
+      extUrl: "chrome://extensions",
+      userDataDirs: [path.join(la, "Chromium", "User Data")],
+      paths: [
+        path.join(la, "Chromium", "Application", "chrome.exe"),
+        path.join(pf, "Chromium", "Application", "chrome.exe"),
+        path.join(pf86, "Chromium", "Application", "chrome.exe")
+      ]
+    },
+    {
+      id: "atom",
+      pingKey: "atom",
+      name: "Atom (VK)",
+      extUrl: "atom://extensions",
+      userDataDirs: [path.join(la, "Mail.Ru", "Atom", "User Data")],
+      paths: [
+        path.join(la, "Mail.Ru", "Atom", "Application", "atom.exe"),
+        path.join(pf, "Mail.Ru", "Atom", "Application", "atom.exe")
+      ]
+    },
+    {
+      id: "dragon",
+      pingKey: "chrome",
+      name: "Comodo Dragon",
+      extUrl: "chrome://extensions",
+      userDataDirs: [path.join(la, "Comodo", "Dragon", "User Data")],
+      paths: [
+        path.join(pf, "Comodo", "Dragon", "dragon.exe"),
+        path.join(pf86, "Comodo", "Dragon", "dragon.exe")
+      ]
+    },
+    {
+      id: "iron",
+      pingKey: "chromium",
+      name: "SRWare Iron",
+      extUrl: "chrome://extensions",
+      userDataDirs: [path.join(la, "Chromium", "User Data")],
+      paths: [
+        path.join(pf, "SRWare Iron (64-Bit)", "chrome.exe"),
+        path.join(pf86, "SRWare Iron", "chrome.exe")
+      ]
+    }
+  ];
+}
+
+function checkChromiumEngine(exePath) {
+  try {
+    if (!exePath || !fs.existsSync(exePath) || !/\.exe$/i.test(exePath)) {
+      return { ok: false, engine: "Нет файла", reason: "Указанный .exe файл не найден." };
+    }
+    const baseName = path.basename(exePath).toLowerCase();
+    const dir = path.dirname(exePath);
+
+    // Собираем имена файлов в папке exe и на 1 уровень глубже (папки версий Chromium, например 131.0.xxxx.xx)
+    const names = new Set();
+    try {
+      for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+        names.add(ent.name.toLowerCase());
+        if (ent.isDirectory()) {
+          try {
+            for (const sub of fs.readdirSync(path.join(dir, ent.name))) {
+              names.add(sub.toLowerCase());
+            }
+          } catch (_) {}
+        }
+      }
+    } catch (_) {}
+
+    const geckoMarkers = ["xul.dll", "mozglue.dll", "firefox.exe", "waterfox.exe", "librewolf.exe", "zen.exe", "palemoon.exe"];
+    if (geckoMarkers.includes(baseName) || names.has("xul.dll") || names.has("mozglue.dll")) {
+      return {
+        ok: false,
+        engine: "Gecko (Firefox)",
+        reason: "Обнаружен движок Gecko (Firefox). Он не совместим с Chromium-расширениями."
+      };
+    }
+
+    const strongChromium = [
+      "chrome.dll",
+      "msedge.dll",
+      "opera_browser.dll",
+      "vivaldi.dll",
+      "browser.dll",
+      "chrome_elf.dll",
+      "msedge_elf.dll",
+      "brave_resources.pak",
+      "thorium_100_percent.pak"
+    ];
+    const softChromium = [
+      "icudtl.dat",
+      "v8_context_snapshot.bin",
+      "snapshot_blob.bin",
+      "resources.pak",
+      "chrome_100_percent.pak",
+      "msedge_100_percent.pak",
+      "opera.pak",
+      "vivaldi_100_percent.pak",
+      "libglesv2.dll",
+      "libegl.dll"
+    ];
+
+    const hasStrong = strongChromium.some((m) => names.has(m));
+    const softHits = softChromium.filter((m) => names.has(m)).length;
+
+    if (hasStrong || softHits >= 2) {
+      return { ok: true, engine: "Chromium" };
+    }
+
+    return {
+      ok: false,
+      engine: "Неизвестный",
+      reason: "Движок Chromium в папке этого файла не найден. Выберите главный .exe файл браузера на базе Chromium."
+    };
+  } catch (e) {
+    return { ok: false, engine: "Ошибка", reason: e.message || "Не удалось проверить файл." };
+  }
+}
+
+function guessUserDataDirForExe(exePath) {
+  try {
+    const dir = path.dirname(exePath);
+    const parent = path.dirname(dir);
+    const candidates = [
+      path.join(dir, "User Data"),
+      path.join(parent, "User Data")
+    ];
+    for (const c of candidates) {
+      if (fs.existsSync(c)) return c;
+    }
+  } catch (_) {}
+  return "";
+}
+
+function checkExtensionInstalledInUserData(userDataDirs) {
+  const dirs = Array.isArray(userDataDirs) ? userDataDirs : (userDataDirs ? [userDataDirs] : []);
+  for (const rootDir of dirs) {
+    if (!rootDir || !fs.existsSync(rootDir)) continue;
+    const profileDirs = [rootDir];
+    try {
+      for (const ent of fs.readdirSync(rootDir, { withFileTypes: true })) {
+        if (ent.isDirectory() && (ent.name === "Default" || /^Profile \d+$/i.test(ent.name))) {
+          profileDirs.push(path.join(rootDir, ent.name));
+        }
+      }
+    } catch (_) {}
+
+    for (const pDir of profileDirs) {
+      for (const fn of ["Secure Preferences", "Preferences"]) {
+        const fp = path.join(pDir, fn);
+        if (!fs.existsSync(fp)) continue;
+        try {
+          const raw = fs.readFileSync(fp, "utf8");
+          if (
+            !raw.includes("edge-translate-extension") &&
+            !raw.includes("DeepSeekAssistant") &&
+            !raw.includes("Быстрый перевод и объяснение")
+          ) {
+            continue;
+          }
+          const json = JSON.parse(raw);
+          const settings = json && json.extensions && json.extensions.settings;
+          if (!settings || typeof settings !== "object") continue;
+          for (const [extId, info] of Object.entries(settings)) {
+            if (!info || typeof info !== "object") continue;
+            const ep = String(info.path || "");
+            const mName = String((info.manifest && info.manifest.name) || "");
+            if (
+              /edge-translate-extension|DeepSeekAssistant[\\/]+browser-extension/i.test(ep) ||
+              mName.includes("Быстрый перевод и объяснение")
+            ) {
+              const swVer = String(
+                (info.service_worker_registration_info && info.service_worker_registration_info.version) ||
+                (info.manifest && info.manifest.version) ||
+                ""
+              ).trim();
+              const disabled = Boolean(
+                info.state === 0 ||
+                (Array.isArray(info.disable_reasons) && info.disable_reasons.length > 0)
+              );
+              const isOutdated = Boolean(swVer && !versionSupportsAutoUninstall(swVer));
+              return {
+                installed: true,
+                extId,
+                installedPath: ep,
+                installedVersion: swVer,
+                disabled,
+                isOutdated,
+                profile: path.basename(pDir)
+              };
+            }
+          }
+        } catch (_) {}
+      }
+    }
+  }
+  return { installed: false, extId: "", installedPath: "", installedVersion: "", disabled: false, isOutdated: false, profile: "" };
+}
+
+async function getBrowserIconDataUrl(exePath) {
+  if (!exePath || !fs.existsSync(exePath)) return "";
+  const key = exePath.toLowerCase();
+  if (browserIconCache.has(key)) return browserIconCache.get(key);
+  try {
+    const img = await app.getFileIcon(exePath, { size: "normal" });
+    if (img && !img.isEmpty()) {
+      const url = img.toDataURL();
+      browserIconCache.set(key, url);
+      return url;
+    }
+  } catch (_) {}
+  return "";
+}
+
+async function detectInstalledBrowsersFull() {
+  const defs = getKnownBrowserDefs();
+  const list = [];
+  const seenExe = new Set();
+
+  for (const d of defs) {
+    const exe = d.paths.find((p) => p && fs.existsSync(p));
+    if (!exe) continue;
+    seenExe.add(exe.toLowerCase());
+    list.push({
+      id: d.id,
+      pingKey: d.pingKey || d.id,
+      name: d.name,
+      extUrl: d.extUrl,
+      exe,
+      userDataDirs: d.userDataDirs,
+      isCustom: false
+    });
+  }
+
+  for (const cb of appConfig.customBrowsers || []) {
+    if (!cb || !cb.exe || !fs.existsSync(cb.exe)) continue;
+    if (seenExe.has(cb.exe.toLowerCase())) continue;
+    seenExe.add(cb.exe.toLowerCase());
+    list.push({
+      id: cb.id,
+      pingKey: cb.id,
+      name: cb.name || path.basename(cb.exe, ".exe"),
+      extUrl: cb.extUrl || "chrome://extensions",
+      exe: cb.exe,
+      userDataDirs: cb.userDataDir ? [cb.userDataDir] : [],
+      isCustom: true
+    });
+  }
+
+  const now = Date.now();
+  const enriched = await Promise.all(
+    list.map(async (b) => {
+      const diskState = checkExtensionInstalledInUserData(b.userDataDirs);
+      const ping = extPingsByBrowser.get(b.pingKey) || extPingsByBrowser.get(b.id) || null;
+      const connected = Boolean(ping && now - ping.at < 25000);
+      const installed = Boolean(diskState.installed || connected);
+      const isOutdated = Boolean(!connected && diskState.installed && diskState.isOutdated);
+      const disabled = Boolean(!connected && diskState.installed && diskState.disabled);
+      const iconDataUrl = await getBrowserIconDataUrl(b.exe);
+      return {
+        id: b.id,
+        pingKey: b.pingKey,
+        name: b.name,
+        extUrl: b.extUrl,
+        exe: b.exe,
+        isCustom: b.isCustom,
+        installed,
+        isOutdated,
+        disabled,
+        installedVersion: (connected && ping && ping.version) || diskState.installedVersion || "",
+        connected,
+        connectedVersion: connected && ping ? ping.version : "",
+        extId: diskState.extId || (ping && ping.extId) || "",
+        iconDataUrl
+      };
+    })
+  );
+
+  // Сначала установленные/подключённые, затем остальные
+  enriched.sort((a, b) => Number(b.installed) - Number(a.installed) || Number(b.connected) - Number(a.connected));
+  return enriched;
+}
+
+function processNameToBrowserId(procName) {
+  const p = String(procName || "").toLowerCase();
+  if (p === "msedge") return "edge";
+  if (p === "chrome") return "chrome";
+  if (p === "browser" || p === "yandex") return "yandex";
+  if (p === "opera" || p === "opera_gx") return "opera";
+  if (p === "brave") return "brave";
+  if (p === "vivaldi") return "vivaldi";
+  if (p === "arc") return "arc";
+  if (p === "thorium") return "thorium";
+  if (p === "atom") return "atom";
+  return p || "chromium";
+}
+
+function dispatchBridgeCommand(browserId, action, extra = {}) {
+  const payload = JSON.stringify({ ok: true, action, ...extra });
+  let delivered = false;
+
+  const targetKeys = browserId === "*" ? Array.from(bridgeListeners.keys()) : [browserId];
+  for (const key of targetKeys) {
+    const set = bridgeListeners.get(key);
+    if (set && set.size > 0) {
+      for (const item of Array.from(set)) {
+        set.delete(item);
+        clearTimeout(item.timer);
+        try {
+          if (!item.res.writableEnded) {
+            item.res.writeHead(200);
+            item.res.end(payload);
+            delivered = true;
+          }
+        } catch (_) {}
+      }
+      if (set.size === 0) bridgeListeners.delete(key);
+    }
+  }
+
+  // На случай, если сервис-воркер в браузере проснётся через 1–2с — также сохраняем короткую очередь
+  if (!delivered && !extra.skipQueue && browserId && browserId !== "*" && action !== "reload") {
+    pendingBridgeActions.set(browserId, {
+      action,
+      nonce: extra.nonce || Date.now(),
+      extra,
+      expiresAt: Date.now() + 8000
+    });
+  }
+  return delivered;
+}
+
+function findAnyConnectedBrowserId() {
+  const now = Date.now();
+  for (const [bid, set] of bridgeListeners.entries()) {
+    if (set && set.size > 0) return bid;
+  }
+  for (const [bid, p] of extPingsByBrowser.entries()) {
+    if (p && now - p.at < 25000) return bid;
+  }
+  return "";
+}
+
+function requestBrowserBridgeRpc(browserId, action, payload = {}, timeoutMs = 750) {
+  return new Promise((resolve) => {
+    if (!browserId) {
+      resolve(null);
+      return;
+    }
+    const requestId = `rpc_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const timer = setTimeout(() => {
+      pendingBridgeReplies.delete(requestId);
+      resolve(null);
+    }, timeoutMs);
+    pendingBridgeReplies.set(requestId, { resolve, timer });
+    const delivered = dispatchBridgeCommand(browserId, action, { ...payload, requestId });
+    if (!delivered) {
+      // Если long-poll прямо сейчас переподключается — даём короткое окно (pendingBridgeActions доставит при подключении)
+      const ping = extPingsByBrowser.get(browserId);
+      if (!ping || Date.now() - ping.at > 25000) {
+        clearTimeout(timer);
+        pendingBridgeReplies.delete(requestId);
+        resolve(null);
+      }
+    }
+  });
+}
+
+function versionSupportsAutoUninstall(verStr) {
+  const parts = String(verStr || "").split(".").map((n) => parseInt(n, 10) || 0);
+  const major = parts[0] || 0;
+  const minor = parts[1] || 0;
+  return major > 2 || (major === 2 && minor >= 28);
+}
+
+function renderBrowserInstallGuideHtml({ browserName, extUrl, browserId, mode, version }) {
+  const escH = (s) =>
+    String(s || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  const isUpdate = mode === "update";
+  const isUninstall = mode === "uninstall";
+  const safeName = escH(browserName || "браузер");
+  const safeUrl = escH(extUrl || "chrome://extensions");
+  const safeId = escH(browserId || "chromium");
+  const safeVer = escH(version || "2.37");
+  const titleWord = isUninstall ? "Удаление" : (isUpdate ? "Обновление" : "Установка");
+
+  return `<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <title>${titleWord} расширения · Vektor AI</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: #f1f5f9;
+      background:
+        radial-gradient(ellipse 75% 55% at 15% 10%, rgba(59, 130, 246, 0.25), transparent 60%),
+        radial-gradient(ellipse 70% 55% at 85% 90%, rgba(139, 92, 246, 0.24), transparent 60%),
+        #0b0e19;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 18px 20px 36px;
+    }
+    @keyframes bob { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-6px)} }
+    .top-arrow {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      margin-bottom: 18px;
+      color: #7dd3fc;
+      font-size: 13.5px;
+      font-weight: 700;
+    }
+    .arrow-ico {
+      font-size: 24px;
+      line-height: 1;
+      animation: bob 1.3s ease-in-out infinite;
+    }
+    .card {
+      width: 100%;
+      max-width: 620px;
+      border-radius: 22px;
+      padding: 26px 28px;
+      background: linear-gradient(160deg, rgba(20, 24, 42, 0.96), rgba(12, 15, 28, 0.98));
+      border: 1px solid rgba(135, 165, 255, 0.32);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .title { font-size: 21px; font-weight: 800; color: #fff; }
+    .badge {
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 11px;
+      border-radius: 999px;
+      background: rgba(59, 130, 246, 0.2);
+      border: 1px solid rgba(125, 211, 252, 0.4);
+      color: #bae6fd;
+    }
+    .step {
+      display: flex;
+      align-items: flex-start;
+      gap: 14px;
+      padding: 15px 16px;
+      border-radius: 15px;
+      background: rgba(255, 255, 255, 0.045);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .num {
+      width: 32px;
+      height: 32px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #3b82f6, #6366f1);
+      color: #fff;
+      font-size: 15px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .step-body { flex: 1; display: flex; flex-direction: column; gap: 9px; }
+    .step-title { font-size: 15.5px; font-weight: 700; color: #f8fafc; line-height: 1.35; }
+    .step-sub { font-size: 13.2px; color: #cbd5e1; line-height: 1.45; }
+    kbd {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      color: #fff;
+      font-family: Consolas, monospace;
+      font-size: 12.5px;
+      font-weight: 700;
+    }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .btn {
+      border: 1px solid rgba(125, 211, 252, 0.5);
+      border-radius: 11px;
+      padding: 10px 16px;
+      background: linear-gradient(135deg, #3b82f6, #6366f1);
+      color: #fff;
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: filter 0.14s, transform 0.1s;
+    }
+    .btn:hover { filter: brightness(1.1); }
+    .btn:active { transform: scale(0.97); }
+    .btn-sec {
+      background: rgba(255, 255, 255, 0.07);
+      border-color: rgba(255, 255, 255, 0.18);
+      color: #e2e8f0;
+    }
+    .btn-sec:hover { background: rgba(255, 255, 255, 0.14); filter: none; }
+    .url-code {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 7px;
+      background: rgba(56, 189, 248, 0.15);
+      border: 1px solid rgba(125, 211, 252, 0.35);
+      color: #7dd3fc;
+      font-family: Consolas, monospace;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .mock-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(59, 130, 246, 0.16);
+      border: 1px solid rgba(96, 165, 250, 0.4);
+      font-size: 12px;
+      font-weight: 700;
+      color: #bae6fd;
+      vertical-align: middle;
+    }
+    .pill-dot {
+      width: 22px; height: 12px; border-radius: 999px;
+      background: #3b82f6; position: relative; display: inline-block;
+    }
+    .pill-dot::after {
+      content: ""; position: absolute; right: 2px; top: 2px;
+      width: 8px; height: 8px; border-radius: 999px; background: #fff;
+    }
+    .done-banner {
+      display: none;
+      padding: 18px;
+      border-radius: 15px;
+      background: rgba(16, 185, 129, 0.16);
+      border: 1px solid rgba(52, 211, 153, 0.55);
+      text-align: center;
+      color: #d1fae5;
+      font-size: 15px;
+      font-weight: 700;
+      line-height: 1.5;
+    }
+    .done-banner.show { display: block; }
+  </style>
+</head>
+<body>
+  <div class="top-arrow">
+    <div class="arrow-ico">⬆️</div>
+    <div>Адрес <span class="url-code">${safeUrl}</span> уже скопирован — вставьте его в адресную строку выше!</div>
+  </div>
+
+  <div class="card">
+    <div class="head">
+      <div class="title">🧩 ${titleWord} в ${safeName}</div>
+      <div class="badge">v${safeVer}</div>
+    </div>
+
+    <div class="done-banner" id="doneBanner">
+      ${isUninstall
+        ? `✅ Расширение удалено из ${safeName}! Эту вкладку можно закрыть.`
+        : `✅ Готово! Расширение v${safeVer} успешно подключилось к ${safeName}!<br>Дальше оно будет обновляться само — эту вкладку можно закрыть.`}
+    </div>
+
+    ${!isUninstall ? `
+    <div style="padding:10px 13px;border-radius:12px;background:rgba(56,189,248,0.1);border:1px solid rgba(125,211,252,0.28);font-size:12.6px;line-height:1.45;color:#bae6fd;">
+      💡 <b>Это займёт 15 секунд:</b> браузеры из соображений безопасности не разрешают программам ставить расширения втихую. Сделайте 3 простых клика ниже — а все будущие обновления установятся сами!
+    </div>
+    ` : ""}
+
+    <div class="step">
+      <div class="num">1</div>
+      <div class="step-body">
+        <div class="step-title">Откройте страницу расширений</div>
+        <div class="step-sub">
+          Адрес <span class="url-code">${safeUrl}</span> уже скопирован. Кликните в адресную строку сверху, нажмите <kbd>Ctrl</kbd> + <kbd>V</kbd> и <kbd>Enter</kbd>.
+        </div>
+        <div class="btn-row">
+          <button class="btn" id="copyUrlBtn">📋 Скопировать ${safeUrl}</button>
+        </div>
+      </div>
+    </div>
+
+    ${isUninstall ? `
+    <div class="step">
+      <div class="num">2</div>
+      <div class="step-body">
+        <div class="step-title">Удалите карточку «Быстрый перевод и объяснение»</div>
+        <div class="step-sub">
+          Найдите на странице карточку <b>«Быстрый перевод и объяснение при выделении»</b> и нажмите на ней кнопку <b>«Удалить»</b>.<br>
+          <span style="opacity:.78;">(Автоудаление работает автоматически только в открытом браузере с версией расширения ≥ 2.28.)</span>
+        </div>
+      </div>
+    </div>
+    ` : isUpdate ? `
+    <div class="step">
+      <div class="num">2</div>
+      <div class="step-body">
+        <div class="step-title">Обновите карточку «Быстрый перевод и объяснение»</div>
+        <div class="step-sub">
+          Нажмите на карточке значок <b>🔄</b> (обновить) и проверьте, что переключатель в правом нижнем углу карточки <b>включён</b> <span class="mock-toggle"><span class="pill-dot"></span> Вкл</span>.<br>
+          Если карточки нет — скопируйте путь к папке ниже и нажмите «Загрузить распакованное».
+        </div>
+        <div class="btn-row">
+          <button class="btn" id="copyPathBtn">📋 Скопировать путь к папке</button>
+          <button class="btn btn-sec" id="openDirBtn">📁 Открыть папку</button>
+        </div>
+      </div>
+    </div>
+    ` : `
+    <div class="step">
+      <div class="num">2</div>
+      <div class="step-body">
+        <div class="step-title">Включите «Режим разработчика»</div>
+        <div class="step-sub">
+          В углу страницы расширений переключите тумблер <span class="mock-toggle"><span class="pill-dot"></span> Режим разработчика</span> — сверху появится кнопка <b>«Загрузить распакованное»</b>.
+        </div>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="num">3</div>
+      <div class="step-body">
+        <div class="step-title">Нажмите «Загрузить распакованное» и вставьте путь к папке</div>
+        <div class="step-sub">
+          Нажмите синюю кнопку ниже (путь скопируется), затем на странице расширений нажмите <b>«Загрузить распакованное»</b> → в открывшемся окне вставьте путь (<kbd>Ctrl</kbd> + <kbd>V</kbd> → <kbd>Enter</kbd>) → <b>«Выбор папки»</b>.
+        </div>
+        <div class="btn-row">
+          <button class="btn" id="copyPathBtn">📋 Скопировать путь к папке расширения</button>
+          <button class="btn btn-sec" id="openDirBtn">📁 Или открыть папку (перетащить мышкой)</button>
+        </div>
+      </div>
+    </div>
+    `}
+  </div>
+
+<script>
+(() => {
+  const urlToCopy = ${JSON.stringify(extUrl || "chrome://extensions")};
+  const extDirToCopy = ${JSON.stringify(getInstalledExtensionDir())};
+  const targetBrowserId = ${JSON.stringify(browserId || "chromium")};
+  const copyBtn = document.getElementById("copyUrlBtn");
+  const copyPathBtn = document.getElementById("copyPathBtn");
+  const openDirBtn = document.getElementById("openDirBtn");
+  const doneBanner = document.getElementById("doneBanner");
+
+  copyBtn.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(urlToCopy); } catch (_) {}
+    copyBtn.textContent = "✓ Скопировано! Вставьте Ctrl+V в адресную строку сверху";
+    setTimeout(() => { copyBtn.textContent = "📋 Скопировать " + urlToCopy; }, 3500);
+  });
+
+  if (copyPathBtn) {
+    copyPathBtn.addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(extDirToCopy); } catch (_) {}
+      copyPathBtn.textContent = "✓ Путь скопирован! Вставьте в «Загрузить распакованное» (Ctrl+V)";
+      setTimeout(() => { copyPathBtn.textContent = "📋 Скопировать путь к папке расширения"; }, 4000);
+    });
+  }
+
+  if (openDirBtn) {
+    openDirBtn.addEventListener("click", () => {
+      fetch("/open-folder").catch(() => {});
+      openDirBtn.textContent = "📁 Папка открыта — перетащите browser-extension в браузер";
+      setTimeout(() => { openDirBtn.textContent = "📁 Или открыть папку (перетащить мышкой)"; }, 3500);
+    });
+  }
+
+  // Проверяем, подключилось ли расширение в этом браузере
+  async function checkDone() {
+    try {
+      const r = await fetch("/is-browser-connected?browserId=" + encodeURIComponent(targetBrowserId), { cache: "no-store" });
+      if (r.ok) {
+        const j = await r.json();
+        if (j && j.connected) {
+          doneBanner.classList.add("show");
+          return;
+        }
+      }
+    } catch (_) {}
+    setTimeout(checkDone, 2000);
+  }
+  setTimeout(checkDone, 2500);
+})();
+</script>
+</body>
+</html>`;
+}
+
+function startExtensionBridgeServer() {
+  if (extBridgeServer) return;
+  try {
+    extBridgeServer = http.createServer((req, res) => {
+      res.setHeader("Access-Control-Allow-Origin", "*");
+      res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+      res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+      res.setHeader("Cache-Control", "no-store");
+      res.setHeader("Content-Type", "application/json; charset=utf-8");
+
+      if (req.method === "OPTIONS") {
+        res.writeHead(204);
+        res.end();
+        return;
+      }
+
+      const parsedUrl = new URL(req.url || "/", "http://127.0.0.1:38472");
+
+      // Понятная визуальная страница-инструкция, открываемая прямо в браузере
+      if (parsedUrl.pathname === "/install" && req.method === "GET") {
+        const html = renderBrowserInstallGuideHtml({
+          browserName: parsedUrl.searchParams.get("browser") || "браузер",
+          extUrl: parsedUrl.searchParams.get("extUrl") || "chrome://extensions",
+          browserId: parsedUrl.searchParams.get("browserId") || "chromium",
+          mode: parsedUrl.searchParams.get("mode") || "install",
+          version: parsedUrl.searchParams.get("ver") || "2.37"
+        });
+        res.setHeader("Content-Type", "text/html; charset=utf-8");
+        res.writeHead(200);
+        res.end(html);
+        return;
+      }
+
+      if (parsedUrl.pathname === "/open-folder" && req.method === "GET") {
+        const synced = syncBundledExtensionToLocal(false);
+        if (synced.extDir && fs.existsSync(synced.extDir)) {
+          try {
+            const exp = spawn("explorer.exe", [`/select,${synced.extDir}`], { detached: true, stdio: "ignore" });
+            exp.unref();
+          } catch (_) {
+            shell.openPath(synced.extDir);
+          }
+        }
+        res.writeHead(200);
+        res.end(JSON.stringify({ ok: true }));
+        return;
+      }
+
+      if (parsedUrl.pathname === "/is-browser-connected" && req.method === "GET") {
+        const bid = (parsedUrl.searchParams.get("browserId") || "chromium").toLowerCase();
+        const ping = extPingsByBrowser.get(bid);
+        const connected = Boolean(ping && Date.now() - ping.at < 25000);
+        res.writeHead(200);
+        res.end(JSON.stringify({ ok: true, connected, version: connected ? ping.version : "" }));
+        return;
+      }
+
+      // Приём ответа от браузерного расширения на RPC-запрос Desktop (например, DOM-инспекция области F2)
+      if (parsedUrl.pathname === "/bridge-reply" && req.method === "POST") {
+        let body = "";
+        req.on("data", (chunk) => {
+          body += chunk;
+          if (body.length > 64 * 1024) body = body.slice(0, 64 * 1024);
+        });
+        req.on("end", () => {
+          try {
+            const parsed = JSON.parse(body || "{}");
+            const reqId = parsed && parsed.requestId;
+            if (reqId && pendingBridgeReplies.has(reqId)) {
+              const entry = pendingBridgeReplies.get(reqId);
+              pendingBridgeReplies.delete(reqId);
+              clearTimeout(entry.timer);
+              entry.resolve(parsed.result || null);
+            }
+          } catch (_) {}
+          res.writeHead(200);
+          res.end(JSON.stringify({ ok: true }));
+        });
+        return;
+      }
+
+      // Приём записей трат от браузерного расширения в общую историю баланса
+      if (parsedUrl.pathname === "/log-balance" && req.method === "POST") {
+        let body = "";
+        let overLimit = false;
+        req.on("data", (chunk) => {
+          body += chunk;
+          if (body.length > 128 * 1024) overLimit = true;
+        });
+        req.on("end", () => {
+          if (!overLimit && body) {
+            try {
+              const parsed = JSON.parse(body);
+              const entries = Array.isArray(parsed && parsed.entries) ? parsed.entries : [parsed];
+              for (const e of entries) {
+                if (!e || typeof e !== "object") continue;
+                addBalanceHistoryEntry({
+                  type: e.type === "topup" ? "topup" : "spend",
+                  amount: Number(e.amount),
+                  balanceAfter: typeof e.balanceAfter === "number" ? e.balanceAfter : routerBalanceCache.value,
+                  source: "browser",
+                  action: e.action || "Запрос в браузере",
+                  model: e.model ? friendlyModelName(e.model) : "DeepSeek V4.1",
+                  detail: e.detail || "",
+                  timestamp: e.timestamp || null
+                });
+              }
+            } catch (_) {}
+          }
+          res.writeHead(200);
+          res.end(JSON.stringify({ ok: true }));
+        });
+        return;
+      }
+
+      // Приём логов ошибок от браузерного расширения (в ту же папку с суффиксом _browser.log)
+      if (parsedUrl.pathname === "/log-error" && req.method === "POST") {
+        let body = "";
+        let overLimit = false;
+        req.on("data", (chunk) => {
+          body += chunk;
+          if (body.length > 128 * 1024) overLimit = true;
+        });
+        req.on("end", () => {
+          if (!overLimit && body) {
+            try {
+              const parsed = JSON.parse(body);
+              const entries = Array.isArray(parsed && parsed.entries) ? parsed.entries : [parsed];
+              for (const e of entries) {
+                if (!e || typeof e !== "object") continue;
+                writeErrorLog({
+                  source: "browser",
+                  version: e.version || "",
+                  context: e.context || "extension",
+                  message: e.message || "Browser extension error",
+                  stack: e.stack || "",
+                  timestamp: e.timestamp || null,
+                  extra: {
+                    browserId: e.browserId || "",
+                    url: e.url || "",
+                    ...(e.extra && typeof e.extra === "object" ? e.extra : {})
+                  }
+                });
+              }
+            } catch (_) {}
+          }
+          res.writeHead(200);
+          res.end(JSON.stringify({ ok: true }));
+        });
+        return;
+      }
+      const qVer = parsedUrl.searchParams.get("version") || "";
+      const qBuild = parsedUrl.searchParams.get("buildId") || "";
+      const qBrowser = (parsedUrl.searchParams.get("browserId") || "chromium").toLowerCase();
+      const qExtId = parsedUrl.searchParams.get("extId") || "";
+      const now = Date.now();
+
+      const recordPing = () => {
+        if (qVer || qBuild) {
+          lastExtPing = { version: qVer, buildId: qBuild, browserId: qBrowser, extId: qExtId, at: now };
+          extPingsByBrowser.set(qBrowser, { version: qVer, buildId: qBuild, extId: qExtId, at: now });
+          if (extInstallerWin && !extInstallerWin.isDestroyed()) {
+            try {
+              extInstallerWin.webContents.send("extension-ping-updated", {
+                connected: true,
+                browserId: qBrowser,
+                connectedVersion: qVer,
+                connectedBuildId: qBuild,
+                extId: qExtId,
+                lastPingAt: now
+              });
+            } catch (_) {}
+          }
+        }
+      };
+
+      const consumeQueuedAction = () => {
+        const pendingUn = pendingUninstalls.get(qBrowser);
+        if (pendingUn) {
+          if (now > pendingUn.expiresAt) {
+            pendingUninstalls.delete(qBrowser);
+          } else if (versionSupportsAutoUninstall(qVer) && (!pendingUn.extId || !qExtId || pendingUn.extId === qExtId)) {
+            pendingUninstalls.delete(qBrowser);
+            extPingsByBrowser.delete(qBrowser);
+            setTimeout(() => {
+              if (extInstallerWin && !extInstallerWin.isDestroyed()) {
+                try { extInstallerWin.webContents.send("extension-ping-updated", { forceRefresh: true }); } catch (_) {}
+              }
+            }, 1800);
+            return { action: "uninstall" };
+          }
+        }
+        const pendingAct = pendingBridgeActions.get(qBrowser);
+        if (pendingAct) {
+          pendingBridgeActions.delete(qBrowser);
+          if (now <= pendingAct.expiresAt) {
+            return { ...(pendingAct.extra || {}), action: pendingAct.action, nonce: pendingAct.nonce };
+          }
+        }
+        return null;
+      };
+
+      // Мгновенный long-poll канал (открывает F8 в браузере за <5 мс без имитации клавиатуры)
+      if (parsedUrl.pathname === "/extension-listen") {
+        recordPing();
+        const queued = consumeQueuedAction();
+        if (queued) {
+          res.writeHead(200);
+          res.end(JSON.stringify({ ok: true, ...queued }));
+          return;
+        }
+        let set = bridgeListeners.get(qBrowser);
+        if (!set) {
+          set = new Set();
+          bridgeListeners.set(qBrowser, set);
+        }
+        const entry = { res, extId: qExtId, timer: null };
+        const cleanup = () => {
+          clearTimeout(entry.timer);
+          const s = bridgeListeners.get(qBrowser);
+          if (s) {
+            s.delete(entry);
+            if (s.size === 0) bridgeListeners.delete(qBrowser);
+          }
+        };
+        entry.timer = setTimeout(() => {
+          cleanup();
+          try {
+            if (!res.writableEnded) {
+              res.writeHead(200);
+              res.end(JSON.stringify({ ok: true, action: "" }));
+            }
+          } catch (_) {}
+        }, 18000);
+        set.add(entry);
+        req.on("close", cleanup);
+        return;
+      }
+
+      if (parsedUrl.pathname === "/extension-status") {
+        recordPing();
+        const queued = consumeQueuedAction();
+        const extDir = getInstalledExtensionDir();
+        const meta = readExtMeta(extDir);
+        res.writeHead(200);
+        res.end(JSON.stringify({
+          ok: true,
+          appVersion: app.getVersion(),
+          version: meta.version,
+          buildId: meta.buildId,
+          extDir,
+          reloadNonce: extReloadNonce,
+          action: queued ? queued.action : "",
+          nonce: queued ? queued.nonce : 0,
+          syncedKeys: {
+            deepseekApiKey: String(appConfig.deepseekApiKey || "").trim(),
+            deepseekApiUrl: String(appConfig.deepseekApiUrl || DEFAULT_DEEPSEEK_URL).trim(),
+            geminiApiKey: String(appConfig.geminiApiKey || "").trim()
+          }
+        }));
+        return;
+      }
+
+      res.writeHead(404);
+      res.end(JSON.stringify({ ok: false }));
+    });
+    extBridgeServer.on("error", () => {
+      extBridgeServer = null;
+    });
+    extBridgeServer.listen(38472, "127.0.0.1");
+  } catch (_) {
+    extBridgeServer = null;
+  }
+}
+
+// ==================== КАТАЛОГ ВСЕХ ДОСТУПНЫХ МОДЕЛЕЙ (ROUTERAI + GOOGLE) ====================
+let routerModelsCache = { items: [], updatedAt: 0 };
+
+function classifyModelPriceRub(avgRub) {
+  if (avgRub <= 0.08) return { tier: "cheap", tierLabel: "Дешёво" };
+  if (avgRub <= 0.40) return { tier: "medium", tierLabel: "Средняя цена" };
+  if (avgRub <= 1.25) return { tier: "expensive", tierLabel: "Дорого" };
+  return { tier: "very_expensive", tierLabel: "Очень дорого" };
+}
+
+function formatGoogleApiError(rawMsg, modelId = "", status = 0) {
+  const s = String(rawMsg || "").trim();
+  const m = modelId ? `«${modelId}»` : "выбранная модель";
+  if (/location is not supported/i.test(s)) {
+    return "🌍 Google API заблокирован для вашего региона — включите VPN и повторите запрос.";
+  }
+  if (/api key not valid|invalid api key|unauthenticated/i.test(s) || status === 401) {
+    return "🔑 Ключ Google API недействителен — проверьте его в «Управление API».";
+  }
+  if (/free_tier.*limit:\s*0|limit:\s*0.*free_tier|free tier.*limit:\s*0|limit:\s*0.*free tier/i.test(s)) {
+    return `💳 Модель ${m} недоступна на бесплатном тарифе Google API (требуется платный биллинг). Откройте «Управление API → 🧪 Проверить модели», чтобы выбрать бесплатные.`;
+  }
+  if (/quota exceeded|rate limit|resource_exhausted/i.test(s) || status === 429) {
+    const retryM = s.match(/retry in\s+([0-9hms.\s]+)/i);
+    const waitTxt = retryM ? ` Повторите через ${retryM[1].trim()}.` : "";
+    return `⏳ Превышен временный лимит запросов Google API для ${m}.${waitTxt}`;
+  }
+  if (/billing|payment required/i.test(s)) {
+    return `💳 Для модели ${m} требуется подключённый платный биллинг в Google AI Studio.`;
+  }
+  if (/not found|is not supported for generateContent/i.test(s) || status === 404) {
+    return `🚫 Модель ${m} недоступна или снята с поддержки Google API.`;
+  }
+  return s.length > 260 ? `${s.slice(0, 260)}…` : (s || `Ошибка Google API (${status || "?"})`);
+}
+
+function inferModelModalities(id, arch = null, description = "") {
+  const mods = new Set();
+  if (arch && typeof arch === "object") {
+    const inp = Array.isArray(arch.input_modalities) ? arch.input_modalities : [];
+    const out = Array.isArray(arch.output_modalities) ? arch.output_modalities : [];
+    const all = [...inp, ...out].map((x) => String(x || "").toLowerCase());
+    if (all.includes("text")) mods.add("text");
+    if (all.includes("image")) mods.add("image");
+    if (all.includes("audio") || all.includes("speech")) mods.add("audio");
+    if (all.includes("video")) mods.add("video");
+    const modStr = String(arch.modality || "").toLowerCase();
+    if (modStr.includes("text")) mods.add("text");
+    if (modStr.includes("image")) mods.add("image");
+    if (modStr.includes("audio") || modStr.includes("speech")) mods.add("audio");
+    if (modStr.includes("video")) mods.add("video");
+  }
+  const s = `${String(id || "")} ${String(description || "")}`.toLowerCase();
+  const idLow = String(id || "").toLowerCase();
+  if (!mods.size) {
+    mods.add("text");
+    if (/transcribe|audio|speech|whisper/i.test(idLow)) {
+      mods.add("audio");
+    } else if (/^gemini-(1\.5|2\.|3\.|4\.|5\.|exp|flash|pro)/i.test(idLow)) {
+      mods.add("image");
+      mods.add("audio");
+      mods.add("video");
+    } else if (/^gemma-3-(4b|12b|27b)/i.test(idLow) || /vision|\bvl\b|multimodal/i.test(idLow)) {
+      mods.add("image");
+    }
+    if (/\bimage(s)?\b|\bvision\b|\bphoto/i.test(s)) mods.add("image");
+    if (/\baudio\b|\bspeech\b|\btranscrib/i.test(s)) mods.add("audio");
+    if (/\bvideo(s)?\b/i.test(s)) mods.add("video");
+  }
+  if (!mods.size) mods.add("text");
+  return ["text", "image", "audio", "video"].filter((k) => mods.has(k));
+}
+
+function getEnabledGoogleModelsForUi() {
+  const hasKey = Boolean((appConfig.geminiApiKey || "").trim());
+  if (!hasKey) return [];
+  const avail = Array.isArray(appConfig.googleAvailableModels) ? appConfig.googleAvailableModels : [];
+  if (!avail.length) return [];
+  const statuses = (appConfig.googleModelStatuses && typeof appConfig.googleModelStatuses === "object") ? appConfig.googleModelStatuses : {};
+  const enabledList = Array.isArray(appConfig.googleEnabledModels) ? appConfig.googleEnabledModels : [];
+  let chosen = avail;
+  if (appConfig.googleModelsConfigured) {
+    const set = new Set(enabledList);
+    chosen = avail.filter((m) => set.has(m.id));
+  } else if (enabledList.length) {
+    const set = new Set(enabledList);
+    chosen = avail.filter((m) => set.has(m.id));
+  }
+  return chosen.map((m) => {
+    const st = statuses[m.id] || null;
+    const accessStatus = st ? st.status : "unknown";
+    const tierLabel = accessStatus === "free"
+      ? "🟢 Бесплатно (Google)"
+      : accessStatus === "paid"
+        ? "💳 Платно (Google)"
+        : accessStatus === "unavailable"
+          ? "🚫 Недоступна"
+          : "Свой ключ Google";
+    const modalities = (Array.isArray(m.modalities) && m.modalities.length)
+      ? m.modalities
+      : inferModelModalities(m.id, null, m.description || "");
+    return {
+      id: m.id,
+      rawId: m.id,
+      name: `${m.name || m.id} (Google API)`,
+      label: m.name || m.id,
+      provider: "google-direct",
+      avgRub: 0,
+      tier: "google",
+      tierLabel,
+      accessStatus,
+      accessNote: st ? (st.note || "") : "",
+      modalities,
+      contextLength: Number(m.contextLength) || 0,
+      isDefault: false
+    };
+  });
+}
+
+let googleProbeRunning = false;
+async function probeGoogleModelsAccess() {
+  const apiKey = (appConfig.geminiApiKey || "").trim();
+  if (!apiKey) return { ok: false, error: "Сначала добавьте API-ключ Google AI Studio." };
+  if (googleProbeRunning) return { ok: false, error: "Проверка моделей уже выполняется..." };
+
+  let avail = Array.isArray(appConfig.googleAvailableModels) ? appConfig.googleAvailableModels : [];
+  if (!avail.length) {
+    const fetched = await fetchGoogleAvailableModels(apiKey);
+    if (!fetched || !fetched.ok) return fetched;
+    avail = fetched.availableModels || [];
+  }
+  if (!avail.length) return { ok: false, error: "Список моделей Google пуст." };
+
+  googleProbeRunning = true;
+  const statuses = { ...((appConfig.googleModelStatuses && typeof appConfig.googleModelStatuses === "object") ? appConfig.googleModelStatuses : {}) };
+  let doneCount = 0;
+  let abortedError = "";
+  const total = avail.length;
+
+  const emitProgress = (currentId) => {
+    broadcastToAllWindows("google-models-probe-progress", {
+      done: doneCount,
+      total,
+      currentId,
+      statuses
+    });
+  };
+
+  const probeOne = async (model) => {
+    if (abortedError) return;
+    const mid = model.id;
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(mid)}:generateContent`;
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 9000);
+      const resp = await fetch(url, {
+        method: "POST",
+        signal: ctrl.signal,
+        headers: { "Content-Type": "application/json", "X-goog-api-key": apiKey },
+        body: JSON.stringify({
+          contents: [{ role: "user", parts: [{ text: "." }] }],
+          generationConfig: { maxOutputTokens: 1 }
+        })
+      });
+      clearTimeout(timer);
+
+      const nowIso = new Date().toISOString();
+      if (resp.ok) {
+        statuses[mid] = { status: "free", note: "Работает бесплатно по вашему ключу", checkedAt: nowIso };
+      } else {
+        const errJson = await resp.json().catch(() => null);
+        const msg = (errJson && errJson.error && errJson.error.message) || `HTTP ${resp.status}`;
+        if (/location is not supported/i.test(msg)) {
+          abortedError = "Google ограничил доступ из вашего региона — включите VPN и повторите проверку.";
+          return;
+        }
+        if (/api key not valid|invalid api key|unauthenticated/i.test(msg) || resp.status === 401) {
+          abortedError = "Ключ Google API недействителен — проверьте ключ в Google AI Studio.";
+          return;
+        }
+        if (resp.status === 429) {
+          if (/free_tier.*limit:\s*0|limit:\s*0.*free_tier|free tier.*limit:\s*0|limit:\s*0.*free tier/i.test(msg)) {
+            statuses[mid] = { status: "paid", note: "Только платный тариф (limit: 0 на Free Tier)", checkedAt: nowIso };
+          } else {
+            statuses[mid] = { status: "free", note: "Бесплатная (сейчас временный лимит запросов)", checkedAt: nowIso };
+          }
+        } else if (/billing|paid|payment/i.test(msg)) {
+          statuses[mid] = { status: "paid", note: "Требуется платный биллинг Google", checkedAt: nowIso };
+        } else {
+          statuses[mid] = { status: "unavailable", note: msg.slice(0, 140), checkedAt: nowIso };
+        }
+      }
+    } catch (err) {
+      statuses[mid] = {
+        status: "unavailable",
+        note: (err && err.name === "AbortError") ? "Таймаут ответа" : ((err && err.message) || "Ошибка сети"),
+        checkedAt: new Date().toISOString()
+      };
+    } finally {
+      doneCount++;
+      emitProgress(mid);
+    }
+  };
+
+  try {
+    const queue = [...avail];
+    const workers = Array.from({ length: Math.min(4, queue.length) }, async () => {
+      while (queue.length && !abortedError) {
+        const next = queue.shift();
+        if (next) await probeOne(next);
+      }
+    });
+    await Promise.all(workers);
+
+    if (abortedError) {
+      return { ok: false, error: abortedError };
+    }
+
+    appConfig.googleModelStatuses = statuses;
+    // Если пользователь ещё вручную не фиксировал выбор — автоматически оставляем включёнными только бесплатные/рабочие модели!
+    if (!appConfig.googleModelsConfigured) {
+      const freeIds = avail.filter((m) => statuses[m.id] && statuses[m.id].status === "free").map((m) => m.id);
+      if (freeIds.length) {
+        appConfig.googleEnabledModels = freeIds;
+      }
+    }
+    saveConfig();
+
+    const freeCount = avail.filter((m) => statuses[m.id] && statuses[m.id].status === "free").length;
+    const paidCount = avail.filter((m) => statuses[m.id] && statuses[m.id].status === "paid").length;
+    const unavailCount = avail.filter((m) => statuses[m.id] && statuses[m.id].status === "unavailable").length;
+    return { ok: true, total, freeCount, paidCount, unavailCount, statuses };
+  } finally {
+    googleProbeRunning = false;
+  }
+}
+
+async function fetchGoogleAvailableModels(keyOverride = "") {
+  const apiKey = String(keyOverride || appConfig.geminiApiKey || "").trim();
+  if (!apiKey) {
+    return { ok: false, error: "Сначала введите API-ключ Google AI Studio." };
+  }
+  try {
+    const allRaw = [];
+    let pageToken = "";
+    for (let page = 0; page < 5; page++) {
+      const qs = new URLSearchParams({ pageSize: "200" });
+      if (pageToken) qs.set("pageToken", pageToken);
+      const url = `https://generativelanguage.googleapis.com/v1beta/models?${qs.toString()}`;
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 14000);
+      const resp = await fetch(url, {
+        headers: { "X-goog-api-key": apiKey },
+        signal: ctrl.signal
+      });
+      clearTimeout(timer);
+      if (!resp.ok) {
+        const errJson = await resp.json().catch(() => null);
+        const rawMsg = (errJson && errJson.error && errJson.error.message) || `HTTP ${resp.status}`;
+        if (/location is not supported/i.test(rawMsg)) {
+          return { ok: false, error: "Google ограничил доступ из вашего региона — включите VPN и нажмите «Обновить модели» ещё раз." };
+        }
+        if (/api key not valid|invalid api key|unauthenticated|permission/i.test(rawMsg) || resp.status === 401 || resp.status === 403) {
+          return { ok: false, error: `Ключ Google API отклонён: ${rawMsg}` };
+        }
+        return { ok: false, error: rawMsg };
+      }
+      const json = await resp.json();
+      if (Array.isArray(json && json.models)) allRaw.push(...json.models);
+      pageToken = (json && json.nextPageToken) || "";
+      if (!pageToken) break;
+    }
+
+    const parsed = [];
+    const seen = new Set();
+    for (const m of allRaw) {
+      if (!m || !m.name) continue;
+      const methods = Array.isArray(m.supportedGenerationMethods) ? m.supportedGenerationMethods : [];
+      if (methods.length && !methods.includes("generateContent")) continue;
+      const id = String(m.name).replace(/^models\//i, "").trim();
+      if (!id || seen.has(id)) continue;
+      if (/embedding|aqa|imagen|veo|tts\b|whisper|robotics|bisociat|attribution|learnlm-audio/i.test(id)) continue;
+      seen.add(id);
+      parsed.push({
+        id,
+        name: String(m.displayName || id).trim(),
+        description: String(m.description || "").trim().slice(0, 180),
+        modalities: inferModelModalities(id, null, m.description || ""),
+        contextLength: Number(m.inputTokenLimit) || 0,
+        outputLimit: Number(m.outputTokenLimit) || 0
+      });
+    }
+
+    const scoreModel = (id) => {
+      const s = id.toLowerCase();
+      let sc = 0;
+      if (s.startsWith("gemini-")) sc += 1000;
+      else if (s.startsWith("gemma-")) sc += 400;
+      const vm = s.match(/(\d+)(?:\.(\d+))?/);
+      if (vm) sc += Number(vm[1]) * 100 + Number(vm[2] || 0) * 10;
+      if (s.includes("flash-lite")) sc += 28;
+      else if (s.includes("flash")) sc += 30;
+      else if (s.includes("pro")) sc += 25;
+      if (s.includes("latest")) sc += 5;
+      if (s.includes("exp") || s.includes("preview") || /-\d{3,4}$/.test(s)) sc -= 6;
+      return sc;
+    };
+    parsed.sort((a, b) => scoreModel(b.id) - scoreModel(a.id) || a.id.localeCompare(b.id));
+
+    appConfig.googleAvailableModels = parsed;
+    appConfig.googleModelsUpdatedAt = new Date().toISOString();
+
+    const availSet = new Set(parsed.map((m) => m.id));
+    if (appConfig.googleModelsConfigured) {
+      appConfig.googleEnabledModels = (appConfig.googleEnabledModels || []).filter((id) => availSet.has(id));
+    } else {
+      // Первый импорт: автоматически включаем актуальные модели Gemini (до 8 лучших), чтобы сразу работали в каталоге и F8
+      const geminiOnly = parsed.filter((m) => /^gemini-/i.test(m.id));
+      const initial = (geminiOnly.length ? geminiOnly : parsed).slice(0, 8).map((m) => m.id);
+      appConfig.googleEnabledModels = initial;
+    }
+    saveConfig();
+    return {
+      ok: true,
+      count: parsed.length,
+      availableModels: parsed,
+      enabledModels: appConfig.googleEnabledModels,
+      updatedAt: appConfig.googleModelsUpdatedAt
+    };
+  } catch (err) {
+    const msg = (err && err.name === "AbortError")
+      ? "Таймаут подключения к Google API (проверьте интернет или VPN)."
+      : ((err && err.message) || "Ошибка подключения к Google API.");
+    return { ok: false, error: msg };
+  }
+}
+
+async function fetchRouterModelsCatalog(force = false) {
+  const TTL = 10 * 60 * 1000;
+  if (!force && routerModelsCache.items.length > 0 && Date.now() - routerModelsCache.updatedAt < TTL) {
+    return {
+      ok: true,
+      items: routerModelsCache.items,
+      activeModel: appConfig.agentModel || DEFAULT_GEMINI_MODEL,
+      hasGoogleKey: Boolean((appConfig.geminiApiKey || "").trim()),
+      googleModels: getEnabledGoogleModelsForUi(),
+      customProviders: (appConfig.customProviders || []).map((c) => ({ id: c.id, name: c.name, model: c.model, apiUrl: c.apiUrl }))
+    };
+  }
+
+  try {
+    const resp = await fetch("https://routerai.ru/api/v1/models");
+    if (resp.ok) {
+      const json = await resp.json();
+      const raw = Array.isArray(json && json.data) ? json.data : [];
+      const parsed = [];
+      for (const m of raw) {
+        if (!m || !m.id) continue;
+        const id = String(m.id);
+        const pr = m.pricing || {};
+        const pIn = Number(pr.prompt) || 0;
+        const pOut = Number(pr.completion) || 0;
+        // Оставляем ТОЛЬКО реальные текстовые/мультимодальные чат-модели (исключаем decisions, embeddings, TTS, transcribe, image/video-only)
+        const arch = m.architecture || {};
+        const outMods = Array.isArray(arch.output_modalities) ? arch.output_modalities.map((x) => String(x).toLowerCase()) : [];
+        const modStr = String(arch.modality || "").toLowerCase();
+        if (outMods.length > 0 && !outMods.includes("text")) continue;
+        if (modStr && modStr.includes("->") && !modStr.split("->")[1].includes("text")) continue;
+        if (pOut <= 0 && !/:free\b/i.test(id)) continue;
+        if (/decisions?\b|embedding|whisper|tts|moderation|transcribe|speechify|-image-/i.test(id)) continue;
+        // Средняя стоимость стандартного запроса (~1500 входных + ~600 выходных токенов) в рублях
+        const avgRub = pIn * 1500 + pOut * 600;
+        const { tier, tierLabel } = classifyModelPriceRub(avgRub);
+        const cleanName = String(m.name || id).replace(/^[A-Za-z0-9.\s-]+:\s*/, "").trim() || id;
+        const provider = id.includes("/") ? id.split("/")[0] : "routerai";
+        parsed.push({
+          id: `routerai:${id}`,
+          rawId: id,
+          name: cleanName,
+          provider,
+          avgRub,
+          tier,
+          tierLabel,
+          modalities: inferModelModalities(id, arch, m.description || ""),
+          contextLength: Number(m.context_length) || 0,
+          isDefault: id === DEFAULT_DEEPSEEK_MODEL
+        });
+      }
+      // Сначала стандартная DeepSeek V4.1 Flash, затем сортировка по цене (от дешёвых к дорогим)
+      parsed.sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || a.avgRub - b.avgRub || a.name.localeCompare(b.name));
+      routerModelsCache = { items: parsed, updatedAt: Date.now() };
+    }
+  } catch (_) {}
+
+  return {
+    ok: routerModelsCache.items.length > 0,
+    items: routerModelsCache.items,
+    activeModel: appConfig.agentModel || DEFAULT_GEMINI_MODEL,
+    hasGoogleKey: Boolean((appConfig.geminiApiKey || "").trim()),
+    googleModels: getEnabledGoogleModelsForUi(),
+    customProviders: (appConfig.customProviders || []).map((c) => ({ id: c.id, name: c.name, model: c.model, apiUrl: c.apiUrl }))
+  };
+}
+
+function openModelsCatalogWindow() {
+  if (modelsCatalogWin && !modelsCatalogWin.isDestroyed()) {
+    bringWindowAboveEverything(modelsCatalogWin, true);
+    return modelsCatalogWin;
+  }
+
+  const cursor = screen.getCursorScreenPoint();
+  const disp = screen.getDisplayNearestPoint(cursor);
+  const wa = disp.workArea;
+  const w = 620;
+  const h = Math.min(640, wa.height - 36);
+
+  modelsCatalogWin = new BrowserWindow({
+    x: Math.round(wa.x + (wa.width - w) / 2),
+    y: Math.round(wa.y + (wa.height - h) / 2),
+    width: w,
+    height: h,
+    minWidth: 480,
+    minHeight: 420,
+    title: "Vektor AI",
+    frame: false,
+    thickFrame: false,
+    transparent: true,
+    backgroundColor: "#00000000",
+    resizable: false,
+    minimizable: true,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: false,
+    alwaysOnTop: true,
+    hasShadow: false,
+    show: false,
+    icon: getAssetPath("icon.png"),
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+  modelsCatalogWin.setAlwaysOnTop(true, "screen-saver", 1);
+  stripNativeWindowFrame(modelsCatalogWin);
+  modelsCatalogWin.loadFile(path.join(__dirname, "ui", "models-catalog.html"));
+  modelsCatalogWin.once("ready-to-show", () => {
+    stripNativeWindowFrame(modelsCatalogWin);
+    bringWindowAboveEverything(modelsCatalogWin, true);
+  });
+  modelsCatalogWin.on("closed", () => {
+    modelsCatalogWin = null;
+  });
+  return modelsCatalogWin;
+}
+
+function getDirStatsSafe(dirPath) {
+  let bytes = 0;
+  let files = 0;
+  const exists = Boolean(dirPath && fs.existsSync(dirPath));
+  if (!exists) return { exists: false, bytes: 0, files: 0, sizeText: "не создана" };
+  const walk = (d, depth) => {
+    if (depth > 5) return;
+    let ents;
+    try { ents = fs.readdirSync(d, { withFileTypes: true }); } catch (_) { return; }
+    for (const e of ents) {
+      const full = path.join(d, e.name);
+      if (e.isDirectory()) walk(full, depth + 1);
+      else {
+        files += 1;
+        try { bytes += fs.statSync(full).size; } catch (_) {}
+      }
+    }
+  };
+  try {
+    const st = fs.statSync(dirPath);
+    if (st.isDirectory()) walk(dirPath, 0);
+    else { files = 1; bytes = st.size; }
+  } catch (_) {}
+  return { exists: true, bytes, files, sizeText: formatBytesHuman(bytes) };
+}
+
+function getUserDataOverview() {
+  const userDataDir = app.getPath("userData");
+  const localBase = path.join(process.env.LOCALAPPDATA || userDataDir, "DeepSeekAssistant");
+  const logsDir = getLogsDir();
+  const extDir = path.join(localBase, "browser-extension");
+  const chatsExportDir = getSavedChatsExportDir();
+  const chatsFile = getAgentChatsFilePath();
+  const balFile = path.join(localBase, "balance-history.json");
+
+  const folderEntries = [
+    { key: "config", label: "Настройки и API-ключи (config.json)", path: userDataDir, ...getDirStatsSafe(userDataDir) },
+    { key: "local", label: "Чаты, история баланса и служебные данные", path: localBase, ...getDirStatsSafe(localBase) },
+    { key: "logs", label: "Логи ошибок и лог чатов", path: logsDir, ...getDirStatsSafe(logsDir) },
+    { key: "ext", label: "Встроенное расширение браузера", path: extDir, ...getDirStatsSafe(extDir) },
+    { key: "exports", label: "Сохранённые переписки для Блокнота", path: chatsExportDir, ...getDirStatsSafe(chatsExportDir) }
+  ];
+
+  const savedChats = loadSavedAgentChats();
+  const chatSummaries = (savedChats.tabs || []).map((t) => ({
+    title: t.title || "Чат",
+    messagesCount: Array.isArray(t.displayItems) ? t.displayItems.length : (Array.isArray(t.messages) ? t.messages.length : 0),
+    updatedAt: t.updatedAt || ""
+  }));
+
+  let balanceEventsCount = 0;
+  try {
+    if (fs.existsSync(balFile)) {
+      const bj = JSON.parse(fs.readFileSync(balFile, "utf8"));
+      if (bj && Array.isArray(bj.events)) balanceEventsCount = bj.events.length;
+    }
+  } catch (_) {}
+
+  let exportedFiles = [];
+  try {
+    if (fs.existsSync(chatsExportDir)) {
+      exportedFiles = fs.readdirSync(chatsExportDir).filter((f) => f.endsWith(".txt")).slice(0, 30);
+    }
+  } catch (_) {}
+
+  const maskK = (k) => {
+    const s = String(k || "").trim();
+    if (!s) return "не задан";
+    return s.length > 10 ? `${s.slice(0, 6)}••••${s.slice(-4)}` : "••••";
+  };
+
+  return {
+    appVersion: app.getVersion(),
+    exePath: process.env.PORTABLE_EXECUTABLE_FILE || process.execPath,
+    autostartEnabled: getAutoStartEnabled(),
+    folders: folderEntries,
+    userData: {
+      theme: appConfig.theme || "aurora",
+      agentModel: appConfig.agentModel || DEFAULT_GEMINI_MODEL,
+      pcAgentEnabled: appConfig.pcAgentEnabled !== false,
+      localScriptsEnabled: appConfig.localScriptsEnabled !== false,
+      routerKeyMasked: maskK(appConfig.deepseekApiKey),
+      googleKeyMasked: maskK(appConfig.geminiApiKey),
+      customProviders: (appConfig.customProviders || []).map((c) => ({ name: c.name, model: c.model, apiUrl: c.apiUrl })),
+      savedKeyBackupsCount: (appConfig.savedKeyBackups || []).length,
+      savedChatsCount: chatSummaries.length,
+      savedChats: chatSummaries,
+      balanceEventsCount,
+      lastBalance: routerBalanceCache.value,
+      exportedFilesCount: exportedFiles.length,
+      exportedFiles
+    }
+  };
+}
+
+async function uninstallApplication(mode = "wipe") {
+  try {
+    const userDataDir = app.getPath("userData");
+    const localBase = path.join(process.env.LOCALAPPDATA || userDataDir, "DeepSeekAssistant");
+    const chatsExportDir = getSavedChatsExportDir();
+    let archivePath = "";
+
+    // 1. Если выбран режим «Сохранить данные в архив на Рабочем столе и удалить»
+    if (mode === "archive") {
+      const desktopDir = app.getPath("desktop");
+      const ts = formatLogTimestamp(new Date());
+      const tmpStage = path.join(os.tmpdir(), `deepseek-backup-${Date.now()}`);
+      fs.mkdirSync(tmpStage, { recursive: true });
+      const copyIfExists = (src, dstName) => {
+        if (!src || !fs.existsSync(src)) return;
+        const dst = path.join(tmpStage, dstName);
+        const st = fs.statSync(src);
+        if (st.isDirectory()) fs.cpSync(src, dst, { recursive: true });
+        else fs.copyFileSync(src, dst);
+      };
+      copyIfExists(path.join(userDataDir, "config.json"), "config.json");
+      copyIfExists(path.join(localBase, "agent-chats.json"), "agent-chats.json");
+      copyIfExists(path.join(localBase, "balance-history.json"), "balance-history.json");
+      copyIfExists(chatsExportDir, "DeepSeek-Chats");
+      fs.writeFileSync(
+        path.join(tmpStage, "README-backup.txt"),
+        `\uFEFFРезервная копия данных Vektor AI (${new Date().toLocaleString("ru-RU")})\r\n\r\nСодержимое:\r\n- agent-chats.json — сохранённые чаты F8\r\n- DeepSeek-Chats/ — переписки, сохранённые для Блокнота\r\n- balance-history.json — история трат и пополнений\r\n- config.json — настройки и API-ключи\r\n`,
+        "utf8"
+      );
+      archivePath = path.join(desktopDir, `DeepSeek-Assistant-Backup-${ts.datePart}_${ts.timePart}.zip`);
+      await new Promise((resolve, reject) => {
+        execFile(
+          "powershell.exe",
+          ["-NoProfile", "-Command", `Compress-Archive -Path '${tmpStage.replace(/'/g, "''")}\\*' -DestinationPath '${archivePath.replace(/'/g, "''")}' -Force`],
+          { windowsHide: true, timeout: 45000 },
+          (err) => (err ? reject(err) : resolve())
+        );
+      });
+      try { fs.rmSync(tmpStage, { recursive: true, force: true }); } catch (_) {}
+    }
+
+    // 2. Убираем автозапуск из реестра Windows
+    try { setAutoStartEnabled(false); } catch (_) {}
+
+    // 3. Останавливаем вспомогательные процессы
+    try { if (audioMonitorProc) audioMonitorProc.kill(); } catch (_) {}
+
+    // 4. Планируем чистое удаление (для установленной NSIS-версии запускаем штатный деинсталлятор /S, затем чистим данные)
+    const exeToRemove = process.env.PORTABLE_EXECUTABLE_FILE || (app.isPackaged ? process.execPath : "");
+    const nsisUninstaller = app.isPackaged ? path.join(path.dirname(process.execPath), "Uninstall DeepSeek Assistant.exe") : "";
+    const hasNsisUninstaller = Boolean(nsisUninstaller && fs.existsSync(nsisUninstaller));
+    const targets = [userDataDir, localBase];
+    if (mode === "wipe") targets.push(chatsExportDir);
+    if (!hasNsisUninstaller && exeToRemove && !/electron\.exe$/i.test(exeToRemove)) targets.push(exeToRemove);
+
+    const psLines = ["Start-Sleep -Milliseconds 1400"];
+    if (hasNsisUninstaller) {
+      psLines.push(`Start-Process -FilePath '${nsisUninstaller.replace(/'/g, "''")}' -ArgumentList '/S' -Wait`);
+    }
+    for (const p of targets) {
+      psLines.push(`Remove-Item -LiteralPath '${String(p).replace(/'/g, "''")}' -Recurse -Force -ErrorAction SilentlyContinue`);
+    }
+    const child = spawn(
+      "powershell.exe",
+      ["-NoProfile", "-WindowStyle", "Hidden", "-Command", psLines.join("; ")],
+      { detached: true, stdio: "ignore", windowsHide: true }
+    );
+    child.unref();
+
+    setTimeout(() => {
+      isQuitting = true;
+      app.quit();
+    }, 350);
+
+    return { ok: true, archivePath };
+  } catch (err) {
+    return { ok: false, error: (err && err.message) || "Не удалось удалить программу" };
+  }
+}
+
+function openSettingsWindow(initialTab = "general") {
+  if (settingsWin && !settingsWin.isDestroyed()) {
+    bringWindowAboveEverything(settingsWin, true);
+    try { settingsWin.webContents.send("settings-switch-tab", initialTab); } catch (_) {}
+    return settingsWin;
+  }
+
+  const cursor = screen.getCursorScreenPoint();
+  const disp = screen.getDisplayNearestPoint(cursor);
+  const wa = disp.workArea;
+  const w = 680;
+  const h = Math.min(660, wa.height - 36);
+
+  settingsWin = new BrowserWindow({
+    x: Math.round(wa.x + (wa.width - w) / 2),
+    y: Math.round(wa.y + (wa.height - h) / 2),
+    width: w,
+    height: h,
+    minWidth: 520,
+    minHeight: 460,
+    title: "Vektor AI",
+    frame: false,
+    thickFrame: false,
+    transparent: true,
+    backgroundColor: "#00000000",
+    resizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    alwaysOnTop: true,
+    hasShadow: false,
+    show: false,
+    icon: getAssetPath("icon.png"),
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+  settingsWin.setAlwaysOnTop(true, "screen-saver", 1);
+  stripNativeWindowFrame(settingsWin);
+  settingsWin.loadFile(path.join(__dirname, "ui", "settings.html"));
+  settingsWin.webContents.once("did-finish-load", () => {
+    if (settingsWin && !settingsWin.isDestroyed()) {
+      settingsWin.webContents.send("settings-switch-tab", initialTab);
+    }
+  });
+  settingsWin.once("ready-to-show", () => {
+    stripNativeWindowFrame(settingsWin);
+    bringWindowAboveEverything(settingsWin, true);
+  });
+  settingsWin.on("closed", () => {
+    settingsWin = null;
+    if (hotkeysPausedForCapture) {
+      hotkeysPausedForCapture = false;
+      registerAllGlobalShortcuts();
+    }
+  });
+  return settingsWin;
+}
+
+function openOnboardingWindow(initialTab = "router") {
+  if (onboardingWin && !onboardingWin.isDestroyed()) {
+    bringWindowAboveEverything(onboardingWin, true);
+    try { onboardingWin.webContents.send("onboarding-switch-tab", initialTab); } catch (_) {}
+    return onboardingWin;
+  }
+
+  const cursor = screen.getCursorScreenPoint();
+  const disp = screen.getDisplayNearestPoint(cursor);
+  const wa = disp.workArea;
+  const w = 560;
+  const h = Math.min(640, wa.height - 36);
+
+  onboardingWin = new BrowserWindow({
+    x: Math.round(wa.x + (wa.width - w) / 2),
+    y: Math.round(wa.y + (wa.height - h) / 2),
+    width: w,
+    height: h,
+    minWidth: 460,
+    minHeight: 420,
+    title: "Vektor AI",
+    frame: false,
+    thickFrame: false,
+    transparent: true,
+    backgroundColor: "#00000000",
+    resizable: false,
+    minimizable: true,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: false,
+    alwaysOnTop: true,
+    hasShadow: false,
+    show: false,
+    icon: getAssetPath("icon.png"),
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+  onboardingWin.setAlwaysOnTop(true, "screen-saver", 1);
+  stripNativeWindowFrame(onboardingWin);
+  onboardingWin.loadFile(path.join(__dirname, "ui", "onboarding.html"));
+  onboardingWin.webContents.once("did-finish-load", () => {
+    if (onboardingWin && !onboardingWin.isDestroyed() && initialTab) {
+      try { onboardingWin.webContents.send("onboarding-switch-tab", initialTab); } catch (_) {}
+    }
+  });
+  onboardingWin.once("ready-to-show", () => {
+    stripNativeWindowFrame(onboardingWin);
+    bringWindowAboveEverything(onboardingWin, true);
+  });
+  onboardingWin.on("closed", () => {
+    onboardingWin = null;
+  });
+  return onboardingWin;
+}
+
+function openBalanceHistoryWindow() {
+  loadBalanceHistory();
+  fetchRouterBalance(true);
+  if (balanceHistoryWin && !balanceHistoryWin.isDestroyed()) {
+    bringWindowAboveEverything(balanceHistoryWin, true);
+    return balanceHistoryWin;
+  }
+
+  const cursor = screen.getCursorScreenPoint();
+  const disp = screen.getDisplayNearestPoint(cursor);
+  const wa = disp.workArea;
+  const w = 500;
+  const h = Math.min(560, wa.height - 40);
+
+  balanceHistoryWin = new BrowserWindow({
+    x: Math.round(wa.x + (wa.width - w) / 2),
+    y: Math.round(wa.y + (wa.height - h) / 2),
+    width: w,
+    height: h,
+    minWidth: 420,
+    minHeight: 400,
+    title: "Vektor AI",
+    frame: false,
+    thickFrame: false,
+    transparent: true,
+    backgroundColor: "#00000000",
+    resizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: false,
+    alwaysOnTop: true,
+    hasShadow: false,
+    show: false,
+    icon: getAssetPath("icon.png"),
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+  balanceHistoryWin.setAlwaysOnTop(true, "screen-saver", 1);
+  stripNativeWindowFrame(balanceHistoryWin);
+  balanceHistoryWin.loadFile(path.join(__dirname, "ui", "balance-history.html"));
+  balanceHistoryWin.once("ready-to-show", () => {
+    stripNativeWindowFrame(balanceHistoryWin);
+    bringWindowAboveEverything(balanceHistoryWin, true);
+  });
+  balanceHistoryWin.on("closed", () => {
+    balanceHistoryWin = null;
+  });
+  return balanceHistoryWin;
+}
+
+function openExtensionInstallerWindow() {
+  syncBundledExtensionToLocal(false);
+  if (extInstallerWin && !extInstallerWin.isDestroyed()) {
+    bringWindowAboveEverything(extInstallerWin, true);
+    return extInstallerWin;
+  }
+
+  const cursor = screen.getCursorScreenPoint();
+  const disp = screen.getDisplayNearestPoint(cursor);
+  const wa = disp.workArea;
+  const w = 580;
+  const h = Math.min(580, wa.height - 40);
+
+  extInstallerWin = new BrowserWindow({
+    x: Math.round(wa.x + (wa.width - w) / 2),
+    y: Math.round(wa.y + (wa.height - h) / 2),
+    width: w,
+    height: h,
+    minWidth: 460,
+    minHeight: 380,
+    title: "Vektor AI",
+    frame: false,
+    thickFrame: false,
+    transparent: true,
+    backgroundColor: "#00000000",
+    resizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: false,
+    alwaysOnTop: true,
+    hasShadow: false,
+    show: false,
+    icon: getAssetPath("icon.png"),
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+  extInstallerWin.setAlwaysOnTop(true, "screen-saver", 1);
+  stripNativeWindowFrame(extInstallerWin);
+  extInstallerWin.loadFile(path.join(__dirname, "ui", "extension-installer.html"));
+  extInstallerWin.once("ready-to-show", () => {
+    stripNativeWindowFrame(extInstallerWin);
+    bringWindowAboveEverything(extInstallerWin, true);
+  });
+  extInstallerWin.on("closed", () => {
+    extInstallerWin = null;
+  });
+  return extInstallerWin;
+}
+
+// ==================== ПОВТОРНЫЙ ЗАПУСК И ЧИСТЫЙ ПЕРЕЗАПУСК ====================
+function closeAlreadyRunningPrompt() {
+  if (alreadyRunningWin && !alreadyRunningWin.isDestroyed()) {
+    alreadyRunningWin.close();
+  }
+  alreadyRunningWin = null;
+}
+
+function openAlreadyRunningPrompt(additionalData) {
+  ensureTray();
+  const candExe =
+    (additionalData && additionalData.portableExe && fs.existsSync(additionalData.portableExe)
+      ? additionalData.portableExe
+      : "") ||
+    (process.env.PORTABLE_EXECUTABLE_FILE && fs.existsSync(process.env.PORTABLE_EXECUTABLE_FILE)
+      ? process.env.PORTABLE_EXECUTABLE_FILE
+      : "") ||
+    process.execPath;
+  pendingRestartExe = candExe;
+
+  if (alreadyRunningWin && !alreadyRunningWin.isDestroyed()) {
+    bringWindowAboveEverything(alreadyRunningWin, true);
+    return alreadyRunningWin;
+  }
+
+  const cursor = screen.getCursorScreenPoint();
+  const disp = screen.getDisplayNearestPoint(cursor);
+  const wa = disp.workArea;
+  const w = 474;
+  const h = 216;
+
+  alreadyRunningWin = new BrowserWindow({
+    x: Math.round(wa.x + (wa.width - w) / 2),
+    y: Math.round(wa.y + (wa.height - h) / 2),
+    width: w,
+    height: h,
+    title: "Vektor AI",
+    frame: false,
+    thickFrame: false,
+    transparent: true,
+    backgroundColor: "#00000000",
+    resizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: false,
+    alwaysOnTop: true,
+    hasShadow: false,
+    show: false,
+    icon: getAssetPath("icon.png"),
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+  alreadyRunningWin.setAlwaysOnTop(true, "screen-saver", 1);
+  stripNativeWindowFrame(alreadyRunningWin);
+  alreadyRunningWin.loadFile(path.join(__dirname, "ui", "already-running.html"));
+  alreadyRunningWin.webContents.once("did-finish-load", () => {
+    if (alreadyRunningWin && !alreadyRunningWin.isDestroyed()) {
+      alreadyRunningWin.webContents.send("init-payload", { version: app.getVersion() });
+      bringWindowAboveEverything(alreadyRunningWin, true);
+    }
+  });
+  alreadyRunningWin.on("closed", () => {
+    alreadyRunningWin = null;
+  });
+  return alreadyRunningWin;
+}
+
+function restartApplication(targetExeOverride = "") {
+  const targetExe =
+    (targetExeOverride && fs.existsSync(targetExeOverride) ? targetExeOverride : "") ||
+    (process.env.PORTABLE_EXECUTABLE_FILE && fs.existsSync(process.env.PORTABLE_EXECUTABLE_FILE)
+      ? process.env.PORTABLE_EXECUTABLE_FILE
+      : "") ||
+    process.execPath;
+
+  isQuitting = true;
+  try { flushPendingDiskWritesSync(); } catch (_) {}
+  try { globalShortcut.unregisterAll(); } catch (_) {}
+  try { stopSystemAudioMonitor(); } catch (_) {}
+  if (extBridgeServer) {
+    try { extBridgeServer.close(); } catch (_) {}
+    extBridgeServer = null;
+  }
+  if (tray && !tray.isDestroyed()) {
+    try { tray.destroy(); } catch (_) {}
+    tray = null;
+  }
+  try { app.releaseSingleInstanceLock(); } catch (_) {}
+
+  if (app.isPackaged && targetExe) {
+    try {
+      const psPath = targetExe.replace(/'/g, "''");
+      const launcher = spawn(
+        "powershell.exe",
+        [
+          "-NoProfile",
+          "-WindowStyle",
+          "Hidden",
+          "-Command",
+          `Start-Sleep -Milliseconds 1200; Start-Process -FilePath '${psPath}'`
+        ],
+        { detached: true, stdio: "ignore", windowsHide: true }
+      );
+      launcher.unref();
+    } catch (_) {
+      app.relaunch();
+    }
+  } else {
+    app.relaunch();
+  }
+
+  app.exit(0);
+}
+
+// ==================== ЗАПУСК ПРИЛОЖЕНИЯ ====================
+// Оптимизация для слабых ПК: не замедляем предзагруженные/свёрнутые окна Chromium
+app.commandLine.appendSwitch("disable-renderer-backgrounding");
+
+// Если ранее был включён безопасный графический режим (или был сбой GPU-драйвера Intel HD) — отключаем аппаратное ускорение ДО app.whenReady()
+let gpuSafeModeBootActive = false;
+try {
+  const earlyCfgPath = path.join(app.getPath("userData"), "config.json");
+  if (fs.existsSync(earlyCfgPath)) {
+    const earlyCfg = JSON.parse(fs.readFileSync(earlyCfgPath, "utf8"));
+    if (earlyCfg && earlyCfg.disableHardwareAcceleration === true) {
+      app.disableHardwareAcceleration();
+      gpuSafeModeBootActive = true;
+    }
+  }
+} catch (_) {}
+
+// Единое русское контекстное меню (ПКМ -> Вставить / Копировать / Вырезать) для всех полей ввода и выделенного текста
+app.on("web-contents-created", (_ev, wc) => {
+  wc.on("context-menu", (_e, params) => {
+    try {
+      const items = [];
+      if (params.isEditable) {
+        items.push({ label: "📋 Вставить", role: "paste", enabled: Boolean(params.editFlags && params.editFlags.canPaste) });
+        items.push({ type: "separator" });
+        items.push({ label: "✂ Вырезать", role: "cut", enabled: Boolean(params.editFlags && params.editFlags.canCut) });
+        items.push({ label: "📄 Копировать", role: "copy", enabled: Boolean(params.editFlags && params.editFlags.canCopy) });
+        items.push({ label: "☑ Выделить всё", role: "selectAll", enabled: Boolean(params.editFlags && params.editFlags.canSelectAll) });
+      } else if (params.selectionText && params.selectionText.trim()) {
+        items.push({ label: "📄 Копировать", role: "copy" });
+      }
+      if (!items.length) return;
+      const win = BrowserWindow.fromWebContents(wc);
+      const menu = Menu.buildFromTemplate(items);
+      menu.popup({ window: win || undefined });
+    } catch (_) {}
+  });
+});
+
+let autoSafeModeNotified = false;
+let rendererCrashCount = 0;
+
+function enableGpuSafeModeAndNotify(reasonText) {
+  try {
+    if (!appConfig.disableHardwareAcceleration) {
+      appConfig.disableHardwareAcceleration = true;
+      saveConfig();
+    }
+    if (!autoSafeModeNotified && tray && typeof tray.displayBalloon === "function") {
+      autoSafeModeNotified = true;
+      tray.displayBalloon({
+        iconType: "warning",
+        title: "Vektor AI — защита от вылетов GPU",
+        content: `${reasonText}. Включён безопасный графический режим — перезапустите программу (ПКМ по трею → Перезапустить).`
+      });
+    }
+  } catch (_) {}
+}
+
+app.on("render-process-gone", (_ev, wc, details) => {
+  if (!isQuitting && details && details.reason && details.reason !== "clean-exit") {
+    rendererCrashCount += 1;
+    writeErrorLog({
+      source: "desktop",
+      context: "render-process-gone",
+      message: `Renderer crashed: ${details.reason} (exitCode=${details.exitCode})`,
+      extra: { ...details, gpuSafeModeBootActive }
+    });
+    // exitCode -2147483645 (0x80000003) — классический сбой GPU/VRAM на старых встроенных видеокартах Intel HD
+    if (!gpuSafeModeBootActive && (details.exitCode === -2147483645 || rendererCrashCount >= 2)) {
+      enableGpuSafeModeAndNotify("Сбой графического рендера");
+    }
+    // Аккуратно закрываем зависшее окно, чтобы пользователь мог заново открыть его по F8/F2 без перезапуска
+    try {
+      const deadWin = wc ? BrowserWindow.fromWebContents(wc) : null;
+      if (deadWin && !deadWin.isDestroyed()) {
+        const meta = cardMeta.get(deadWin.id);
+        if (meta) meta.destroyed = true;
+        deadWin.destroy();
+      }
+    } catch (_) {}
+  }
+});
+
+app.on("child-process-gone", (_ev, details) => {
+  if (!isQuitting && details && details.reason && details.reason !== "clean-exit" && details.reason !== "killed") {
+    writeErrorLog({
+      source: "desktop",
+      context: "child-process-gone",
+      message: `Child process gone: ${details.type || "?"} (${details.reason})`,
+      extra: { ...details, gpuSafeModeBootActive }
+    });
+    if (!gpuSafeModeBootActive && String(details.type || "").toUpperCase() === "GPU") {
+      enableGpuSafeModeAndNotify("Сбой GPU-процесса видеодрайвера");
+    }
+  }
+});
+
+app.on("second-instance", (_ev, _argv, _cwd, additionalData) => {
+  openAlreadyRunningPrompt(additionalData);
+});
+
+app.whenReady().then(() => {
+  if (process.platform === "win32") {
+    try { app.setAppUserModelId("Vektor AI"); } catch (_) {}
+  }
+  loadConfig();
+  setTimeout(() => { try { probeOfficeAssociationAsync(); } catch (_) {} }, 1800);
+  // Разрешаем доступ к микрофону для локальных окон приложения (голосовой ввод в F8)
+  try {
+    session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
+      if (permission === "media" || permission === "microphone") return callback(true);
+      callback(false);
+    });
+  } catch (_) {}
+  if (app.isPackaged) {
+    // Зачищаем старые/дублирующие записи автозапуска (например, от прошлой portable-версии)
+    cleanupLegacyAutostartEntries(getRealExePath());
+    // По умолчанию включаем автозапуск с Windows (если пользователь сам его явно не отключил в настройках)
+    if (appConfig.autostartEnabled !== false) {
+      setAutoStartEnabled(true);
+    }
+    // Если установщик остался на рабочем столе после перехода с portable v2.5.x — прячем его в «Загрузки»
+    handlePostInstallSetupMove();
+  } else if (appConfig.autostartEnabled === true) {
+    setAutoStartEnabled(true);
+  }
+  syncBundledExtensionToLocal(false);
+  startExtensionBridgeServer();
+  setupIpc();
+  buildTray();
+  if (appConfig.ambient && appConfig.ambient.enabled) {
+    createAmbientEngineWindow();
+    if (appConfig.ambient.showWidget !== false) {
+      createDockWindow();
+    }
+  }
+  fetchRouterBalance(true);
+
+  // Регистрируем глобальные горячие клавиши на всю систему Windows
+  addBreadcrumb("app:ready", `v${app.getVersion()}`);
+  registerAllGlobalShortcuts();
+
+  // Тихий прогрев окна F8 в фоне через 2.2с после старта — чтобы первое нажатие F8 открывалось мгновенно даже на слабых ПК
+  if (!process.argv.includes("--smoke-test")) {
+    setTimeout(() => {
+      try {
+        if (!agentWin || agentWin.isDestroyed()) openAgentWindow(true);
+      } catch (_) {}
+    }, 2200);
+
+    // Авто-проверка обновлений из GitHub Releases (12с после старта + каждые 15 минут)
+    setTimeout(() => checkForAppUpdates({ manual: false }), 12000);
+    setInterval(() => checkForAppUpdates({ manual: false }), 15 * 60 * 1000);
+
+    if (IS_DEV_LOG_RECEIVER) {
+      // В сборке разработчика: авто-приём новых логов от тестера + мониторинг версий, сообщений и цен RouterAI
+      setTimeout(() => pullTesterLogsToDesktop(false), 5000);
+      setInterval(() => pullTesterLogsToDesktop(false), 90 * 1000);
+      setTimeout(() => checkRouterAiPrices({ manual: false }), 7000);
+      setInterval(() => checkRouterAiPrices({ manual: false }), 30 * 60 * 1000);
+      setTimeout(() => fetchAllTestersOverview(false), 9000);
+      setInterval(() => fetchAllTestersOverview(false), 45 * 1000);
+    } else {
+      // В сборке тестера: догружаем неотправленные оффлайн-логи, отправляем статус версии и проверяем ответы разработчика
+      setTimeout(() => flushPendingRemoteLogs(), 6000);
+      setInterval(() => flushPendingRemoteLogs(), 3 * 60 * 1000);
+      setTimeout(() => pushTesterHeartbeat(), 8000);
+      setInterval(() => pushTesterHeartbeat(), 10 * 60 * 1000);
+      setTimeout(() => pollDevChatForTester(), 15000);
+      setInterval(() => pollDevChatForTester(), 45 * 1000);
+    }
+  }
+
+  // Если запущены из тихого хотфикса — через 10с стабильной работы снимаем маркер booting.json (подтверждаем успешный старт)
+  if (global.__VEKTOR_HOTFIX_BOOT_GUARD) {
+    setTimeout(() => {
+      try {
+        if (fs.existsSync(global.__VEKTOR_HOTFIX_BOOT_GUARD)) {
+          fs.unlinkSync(global.__VEKTOR_HOTFIX_BOOT_GUARD);
+        }
+      } catch (_) {}
+    }, 10000);
+  }
+
+  const curAppVer = app.getVersion();
+  const prevSeenVer = appConfig.justUpdatedFrom || appConfig.lastSeenVersion || "";
+  const isSilentHotfixTransition = Boolean(
+    global.__VEKTOR_HOTFIX_VERSION &&
+    global.__VEKTOR_HOTFIX_VERSION === curAppVer &&
+    prevSeenVer &&
+    prevSeenVer !== curAppVer &&
+    sameMajorMinor(prevSeenVer, curAppVer) &&
+    !appConfig.justUpdatedFrom
+  );
+  const wasUpdated = Boolean(
+    !isSilentHotfixTransition &&
+    appConfig.onboardingSeen &&
+    (appConfig.justUpdatedFrom || (appConfig.lastSeenVersion && appConfig.lastSeenVersion !== curAppVer) || !appConfig.lastSeenVersion)
+  );
+  if (!process.argv.includes("--smoke-test")) {
+    if (wasUpdated || !appConfig.versionUpdatedAt) {
+      appConfig.versionUpdatedAt = new Date().toISOString();
+      if (prevSeenVer && prevSeenVer !== curAppVer) appConfig.versionUpdatedFrom = prevSeenVer;
+    }
+    if (appConfig.lastSeenVersion !== curAppVer || appConfig.justUpdatedFrom) {
+      appConfig.lastSeenVersion = curAppVer;
+      appConfig.justUpdatedFrom = "";
+      saveConfig();
+    }
+  }
+
+  if (!process.argv.includes("--smoke-test") && tray && typeof tray.displayBalloon === "function") {
+    try {
+      tray.displayBalloon({
+        iconType: "info",
+        title: wasUpdated ? `✨ Обновлено до v${curAppVer}` : `Vektor AI v${curAppVer}`,
+        content: wasUpdated
+          ? "Новая версия запущена! Посмотрите, что нового — все ключи и чаты сохранены."
+          : "Запущен в трее (проверьте значок ^) · F2 экран · F8 чат · Alt+Q текст"
+      });
+    } catch (_) {}
+  }
+
+  if (!process.argv.includes("--smoke-test")) {
+    if (!appConfig.onboardingSeen) {
+      setTimeout(() => openOnboardingWindow("router"), 450);
+    } else if (wasUpdated) {
+      setTimeout(() => openOnboardingWindow("changelog"), 500);
+    } else if (appConfig.showOnboardingOnStart) {
+      setTimeout(() => openOnboardingWindow("router"), 450);
+    }
+  }
+
+  if (process.argv.includes("--smoke-test")) {
+    console.log("SMOKE_TEST_OK");
+    setTimeout(() => {
+      isQuitting = true;
+      app.quit();
+    }, 1200);
+  }
+});
+
+app.on("window-all-closed", (ev) => {
+  if (!isQuitting) ev.preventDefault();
+});
+
+app.on("will-quit", () => {
+  flushPendingDiskWritesSync();
+  globalShortcut.unregisterAll();
+  stopSystemAudioMonitor();
+  if (extBridgeServer) {
+    try { extBridgeServer.close(); } catch (_) {}
+    extBridgeServer = null;
+  }
+});

@@ -1,0 +1,9 @@
+node_modules/
+dist/
+bundled-extension/
+.env
+.env.local
+*.log
+*.zip
+*.exe
+!helpers/*.exe

@@ -1,0 +1,299 @@
+const { contextBridge, ipcRenderer, webUtils } = require("electron");
+
+contextBridge.exposeInMainWorld("desktopAI", {
+  // Настройки, модели и баланс
+  getRouterBalance: (force = false) => ipcRenderer.invoke("get-router-balance", { force }),
+  getConfig: () => ipcRenderer.invoke("get-config"),
+  saveConfig: (patch) => ipcRenderer.invoke("save-config", patch),
+  onConfigUpdated: (cb) => {
+    const handler = (_ev, data) => cb(data);
+    ipcRenderer.on("config-updated", handler);
+    return () => ipcRenderer.removeListener("config-updated", handler);
+  },
+  openModelsCatalog: () => ipcRenderer.send("open-models-catalog"),
+  openSettings: (tab = "general") => ipcRenderer.send("open-settings", tab),
+  onSettingsTab: (cb) => {
+    const handler = (_ev, tab) => cb(tab);
+    ipcRenderer.on("settings-switch-tab", handler);
+    return () => ipcRenderer.removeListener("settings-switch-tab", handler);
+  },
+  openBalanceHistory: () => ipcRenderer.send("open-balance-history"),
+  openLogsFolder: () => ipcRenderer.send("open-logs-folder"),
+  restartApp: () => ipcRenderer.send("restart-app"),
+  getUserDataOverview: () => ipcRenderer.invoke("get-user-data-overview"),
+  openDataPath: (targetPath) => ipcRenderer.invoke("open-data-path", { targetPath }),
+  uninstallApp: (mode) => ipcRenderer.invoke("uninstall-app", { mode }),
+  getModelsCatalog: (force = false) => ipcRenderer.invoke("get-models-catalog", { force }),
+  selectAgentModel: (modelId) => ipcRenderer.invoke("select-agent-model", { modelId }),
+  getApiKeysState: () => ipcRenderer.invoke("api-keys-get"),
+  saveBuiltinApiKey: (payload) => ipcRenderer.invoke("api-keys-save-builtin", payload),
+  deleteBuiltinApiKey: (payload) => ipcRenderer.invoke("api-keys-delete-builtin", payload),
+  refreshGoogleModels: () => ipcRenderer.invoke("google-models-refresh"),
+  probeGoogleModels: () => ipcRenderer.invoke("google-models-probe"),
+  onGoogleModelsProbeProgress: (cb) => {
+    const handler = (_ev, data) => cb(data);
+    ipcRenderer.on("google-models-probe-progress", handler);
+    return () => ipcRenderer.removeListener("google-models-probe-progress", handler);
+  },
+  setGoogleEnabledModels: (enabledIds) => ipcRenderer.invoke("google-models-set-enabled", { enabledIds }),
+  upsertCustomProvider: (payload) => ipcRenderer.invoke("api-keys-upsert-custom", payload),
+  deleteCustomProvider: (payload) => ipcRenderer.invoke("api-keys-delete-custom", payload),
+  restoreApiKeyBackup: (backupId) => ipcRenderer.invoke("api-keys-restore-backup", { backupId }),
+  removeApiKeyBackup: (backupId) => ipcRenderer.invoke("api-keys-remove-backup", { backupId }),
+  exportApiKeyBackupFile: (payload) => ipcRenderer.invoke("api-keys-export-file", payload),
+
+  // Перевод и поиск картинок
+  translate: (text) => ipcRenderer.invoke("translate", { text }),
+  searchImages: (query, first = 1, count = 24) => ipcRenderer.invoke("search-images", { query, first, count }),
+
+  // Стриминг DeepSeek (Объяснить / F2) и F8 Агент ПК
+  startStream: (payload) => ipcRenderer.send("stream-start", payload),
+  abortStream: (streamId) => ipcRenderer.send("stream-abort", { streamId }),
+  pcAgentExec: (action) => ipcRenderer.invoke("pc-agent-exec", action),
+  tryLocalFastScript: (payload) => ipcRenderer.invoke("pc-agent-local-fast", payload),
+  pcAgentUndo: (undoId) => ipcRenderer.invoke("pc-agent-undo", { undoId }),
+  pcAgentOpenPath: (filePath, showInFolder = false) =>
+    ipcRenderer.send("pc-agent-open-path", {
+      filePath,
+      showInFolder: showInFolder === true,
+      openMode: showInFolder === "notepad" ? "notepad" : ""
+    }),
+  saveCodeSnippet: (payload) => ipcRenderer.invoke("save-code-snippet", payload),
+  onStreamEvent: (cb) => {
+    const handler = (_ev, data) => cb(data);
+    ipcRenderer.on("stream-event", handler);
+    return () => ipcRenderer.removeListener("stream-event", handler);
+  },
+
+  // Снимок экрана и вложения (для F8: скриншот, область, файлы, буфер обмена)
+  captureScreenForAgent: () => ipcRenderer.invoke("capture-screen-for-agent"),
+  captureRegionForAgent: () => ipcRenderer.invoke("capture-region-for-agent"),
+  pickAgentFiles: () => ipcRenderer.invoke("pick-agent-files"),
+  readAgentFilePaths: (paths) => ipcRenderer.invoke("read-agent-file-paths", { paths }),
+  readClipboardAttachments: () => ipcRenderer.invoke("read-clipboard-attachments"),
+  readClipboardText: () => ipcRenderer.invoke("read-clipboard-text"),
+  getPathForFile: (file) => {
+    try {
+      return (webUtils && typeof webUtils.getPathForFile === "function") ? (webUtils.getPathForFile(file) || "") : "";
+    } catch (_) {
+      return "";
+    }
+  },
+
+  // Управление окнами и действиями
+  openExternal: (url) => ipcRenderer.send("open-external", { url }),
+  copyText: (text) => ipcRenderer.send("copy-text", { text }),
+  copyImageDataUrl: (dataUrl) => ipcRenderer.invoke("copy-image-data-url", { dataUrl }),
+  openCard: (payload) => ipcRenderer.send("open-card", payload),
+  minimizeCurrentWindow: () => ipcRenderer.send("window-minimize-self"),
+  closeCurrentWindow: () => ipcRenderer.send("window-close-self"),
+  saveChatLog: (payload) => ipcRenderer.invoke("save-chat-log", payload),
+  loadAgentChats: () => ipcRenderer.invoke("agent-chats-load"),
+  saveAgentChats: (payload) => ipcRenderer.invoke("agent-chats-save", payload),
+  insertScriptToNewChat: (text) => ipcRenderer.invoke("agent-new-chat-insert", { text }),
+  onAgentNewChatInsert: (cb) => {
+    const handler = (_ev, data) => cb(data);
+    ipcRenderer.on("agent-new-chat-insert", handler);
+    return () => ipcRenderer.removeListener("agent-new-chat-insert", handler);
+  },
+  onAgentOpened: (cb) => {
+    const handler = (_ev, data) => cb(data);
+    ipcRenderer.on("agent-opened", handler);
+    return () => ipcRenderer.removeListener("agent-opened", handler);
+  },
+  exportChatToNotepad: (payload) => ipcRenderer.invoke("export-chat-notepad", payload),
+  getPinCurrentWindow: () => ipcRenderer.invoke("window-get-pin"),
+  togglePinCurrentWindow: () => ipcRenderer.invoke("window-toggle-pin"),
+  toggleFullscreenCurrentWindow: (force) => ipcRenderer.invoke("window-toggle-fullscreen", typeof force === "boolean" ? { force } : {}),
+  moveCurrentWindow: (x, y) => ipcRenderer.send("window-move-self", { x, y }),
+  resizeCurrentWindow: (width, height, anchorBottom = false) =>
+    ipcRenderer.send("window-resize-self", { width, height, anchorBottom }),
+  getDockLayout: () => ipcRenderer.invoke("dock-get-layout"),
+  dragMoveDock: (payload) => ipcRenderer.invoke("dock-drag-move", payload),
+  dragEndDock: (payload) => ipcRenderer.invoke("dock-drag-end", payload),
+  setDockLayout: (payload) => ipcRenderer.invoke("dock-set-layout", payload),
+
+  // Передача данных в окно при открытии
+  onInitPayload: (cb) => {
+    const handler = (_ev, payload) => cb(payload);
+    ipcRenderer.on("init-payload", handler);
+    return () => ipcRenderer.removeListener("init-payload", handler);
+  },
+
+  // Захват области F2
+  captureRegionShot: () => ipcRenderer.invoke("capture-region-shot"),
+  sendCaptureResult: (payload) => ipcRenderer.send("capture-result", payload),
+  cancelCapture: () => ipcRenderer.send("capture-cancel"),
+  clickBrowserElement: (payload) => ipcRenderer.send("click-browser-element", payload),
+  editBrowserElement: (payload) => ipcRenderer.invoke("edit-browser-element", payload),
+
+  // Связь «Объяснить» <-> «Картинки»
+  linkNotify: (payload) => ipcRenderer.send("card-link-action", payload),
+  onLinkEvent: (cb) => {
+    const handler = (_ev, data) => cb(data);
+    ipcRenderer.on("card-link-event", handler);
+    return () => ipcRenderer.removeListener("card-link-event", handler);
+  },
+
+  // Фоновая музыка и системная тишина
+  getAmbientState: () => ipcRenderer.invoke("ambient-get-state"),
+  setAmbientState: (patch) => ipcRenderer.invoke("ambient-set-state", patch),
+  onAmbientState: (cb) => {
+    const handler = (_ev, state) => cb(state);
+    ipcRenderer.on("ambient-state", handler);
+    return () => ipcRenderer.removeListener("ambient-state", handler);
+  },
+  onAmbientCommand: (cb) => {
+    const handler = (_ev, cmd) => cb(cmd);
+    ipcRenderer.on("ambient-command", handler);
+    return () => ipcRenderer.removeListener("ambient-command", handler);
+  },
+  notifyAmbientReady: () => ipcRenderer.send("ambient-engine-ready"),
+
+  // Живой баланс для всех открытых окон
+  onBalanceUpdated: (cb) => {
+    const handler = (_ev, data) => cb(data);
+    ipcRenderer.on("balance-updated", handler);
+    return () => ipcRenderer.removeListener("balance-updated", handler);
+  },
+
+  // Выбор режима F8 (Браузер / Отмена / Desktop)
+  chooseF8Mode: (choice) => ipcRenderer.send("f8-chooser-result", { choice }),
+
+  // Диалог «Приложение уже запущено» (Перезапустить / Открыть чат / Отмена)
+  alreadyRunningAction: (action) => ipcRenderer.send("already-running-action", { action }),
+
+  // Инструкция при первом запуске и настройка RouterAI
+  openOnboarding: (tab = "router") => ipcRenderer.send("open-onboarding", tab),
+  onOnboardingTab: (cb) => {
+    const handler = (_ev, tab) => cb(tab);
+    ipcRenderer.on("onboarding-switch-tab", handler);
+    return () => ipcRenderer.removeListener("onboarding-switch-tab", handler);
+  },
+  getAutoStart: () => ipcRenderer.invoke("get-autostart"),
+  setAutoStart: (enabled) => ipcRenderer.invoke("set-autostart", { enabled: Boolean(enabled) }),
+  pauseHotkeys: (paused) => ipcRenderer.invoke("hotkeys-pause", { paused: Boolean(paused) }),
+  saveHotkeys: (hotkeys) => ipcRenderer.invoke("hotkeys-save", { hotkeys }),
+  resetHotkeys: () => ipcRenderer.invoke("hotkeys-reset"),
+
+  // История трат и пополнений баланса
+  openBalanceHistory: () => ipcRenderer.send("open-balance-history"),
+  getBalanceHistory: () => ipcRenderer.invoke("balance-history-get"),
+  clearBalanceHistory: () => ipcRenderer.invoke("balance-history-clear"),
+  onBalanceHistoryUpdated: (cb) => {
+    const handler = (_ev, data) => cb(data);
+    ipcRenderer.on("balance-history-updated", handler);
+    return () => ipcRenderer.removeListener("balance-history-updated", handler);
+  },
+
+  // Отправка ошибок рендерера в единую папку логов
+  reportError: (payload) => ipcRenderer.send("report-renderer-error", payload),
+
+  // Встроенный установщик и автообновление расширения для браузера
+  openExtensionInstaller: () => ipcRenderer.send("open-extension-installer"),
+  getExtensionInfo: () => ipcRenderer.invoke("ext-get-info"),
+  launchExtensionInstall: (browserId) => ipcRenderer.invoke("ext-launch-install", { browserId }),
+  uninstallExtensionFromBrowser: (browserId) => ipcRenderer.invoke("ext-uninstall-browser", { browserId }),
+  pickCustomBrowser: () => ipcRenderer.invoke("ext-pick-custom-browser"),
+  removeCustomBrowser: (browserId) => ipcRenderer.invoke("ext-remove-custom-browser", { browserId }),
+  openExtensionFolder: () => ipcRenderer.invoke("ext-open-folder"),
+  forceReloadExtension: () => ipcRenderer.invoke("ext-force-reload"),
+  onExtensionPingUpdated: (cb) => {
+    const handler = (_ev, data) => cb(data);
+    ipcRenderer.on("extension-ping-updated", handler);
+    return () => ipcRenderer.removeListener("extension-ping-updated", handler);
+  },
+
+  // Автообновления GitHub Releases и синхронизация логов
+  checkForUpdates: (manual = true) => ipcRenderer.invoke("app-check-updates", { manual: Boolean(manual) }),
+  downloadAndInstallUpdate: () => ipcRenderer.invoke("app-download-install-update"),
+  launchDownloadedUpdate: () => ipcRenderer.invoke("app-launch-downloaded-update"),
+  showDownloadedUpdate: () => ipcRenderer.invoke("app-show-downloaded-update"),
+  onUpdateProgress: (cb) => {
+    const handler = (_ev, data) => cb(data);
+    ipcRenderer.on("update-progress", handler);
+    return () => ipcRenderer.removeListener("update-progress", handler);
+  },
+  getTelemetryMeta: () => ipcRenderer.invoke("telemetry-get-meta"),
+
+  // Голосовой ввод в F8 (RouterAI Gemini 3.1 Flash Lite или встроенная диктовка Windows Win+H)
+  transcribeVoiceAudio: (payload) => ipcRenderer.invoke("voice-transcribe-audio", payload),
+  triggerWindowsDictation: () => ipcRenderer.invoke("voice-trigger-win-dictation"),
+
+  // Менеджер тестеров (разработчик) и прямой чат с разработчиком (тестер)
+  openTesterManager: () => ipcRenderer.send("open-tester-manager"),
+  openDevChat: () => ipcRenderer.send("open-dev-chat"),
+  getTestersOverview: (forceRelease = false) => ipcRenderer.invoke("testers-get-overview", { forceRelease: Boolean(forceRelease) }),
+  renameTester: (testerId, customName) => ipcRenderer.invoke("testers-rename", { testerId, customName }),
+  deleteTester: (testerId) => ipcRenderer.invoke("testers-delete", { testerId }),
+  setTesterChatStatus: (testerId, status) => ipcRenderer.invoke("testers-set-chat-status", { testerId, status }),
+  getTesterAttachment: (payload) => ipcRenderer.invoke("testers-get-attachment", payload),
+  sendDevToTesterMessage: (testerId, text) => ipcRenderer.invoke("testers-send-dev-msg", { testerId, text }),
+  markTesterChatRead: (testerId, lastMsgId) => ipcRenderer.invoke("testers-mark-read", { testerId, lastMsgId }),
+  getTesterDevChat: () => ipcRenderer.invoke("dev-chat-load"),
+  sendTesterToDevMessage: (text, attachment = null) => ipcRenderer.invoke("dev-chat-send", { text, attachment }),
+  markDevChatRead: (lastMsgId) => ipcRenderer.invoke("dev-chat-mark-read", { lastMsgId }),
+  onDevChatUpdated: (cb) => {
+    const handler = (_ev, data) => cb(data);
+    ipcRenderer.on("dev-chat-updated", handler);
+    return () => ipcRenderer.removeListener("dev-chat-updated", handler);
+  },
+
+  // Мониторинг цен моделей RouterAI
+  openPriceMonitor: () => ipcRenderer.send("open-price-monitor"),
+  getPriceMonitorState: () => ipcRenderer.invoke("price-monitor-get"),
+  refreshPriceMonitor: () => ipcRenderer.invoke("price-monitor-refresh"),
+  resetPriceBaseline: () => ipcRenderer.invoke("price-monitor-reset-baseline"),
+  setPriceThreshold: (pct) => ipcRenderer.invoke("price-monitor-set-threshold", { pct }),
+  clearPriceAlert: () => ipcRenderer.invoke("price-monitor-clear-alert"),
+  onPriceMonitorUpdated: (cb) => {
+    const handler = (_ev, data) => cb(data);
+    ipcRenderer.on("price-monitor-updated", handler);
+    return () => ipcRenderer.removeListener("price-monitor-updated", handler);
+  },
+
+  // Проверка орфографии (бесплатно, 0 ₽ — локальный скрипт + Yandex.Speller + LanguageTool, плюс опциональный ИИ)
+  spellCheckText: (text) => ipcRenderer.invoke("spellcheck-text", { text }),
+  spellPolishWithAi: (text) => ipcRenderer.invoke("spellcheck-polish-ai", { text }),
+  openTextRewrite: (payload) => ipcRenderer.send("open-text-rewrite", payload),
+  rewriteTextAi: (payload) => ipcRenderer.invoke("rewrite-text-ai", payload),
+  pasteTextToWindow: (payload) => ipcRenderer.invoke("paste-text-to-window", payload),
+  pttSendToAgent: (text) => ipcRenderer.invoke("ptt-send-to-agent", { text }),
+  onPttToggleStop: (cb) => {
+    const handler = () => cb();
+    ipcRenderer.on("ptt-toggle-stop", handler);
+    return () => ipcRenderer.removeListener("ptt-toggle-stop", handler);
+  },
+  getSavingsStats: () => ipcRenderer.invoke("savings-stats-get"),
+  onSavingsUpdated: (cb) => {
+    const handler = (_ev, data) => cb(data);
+    ipcRenderer.on("savings-updated", handler);
+    return () => ipcRenderer.removeListener("savings-updated", handler);
+  },
+  exportBackupZip: (includeKeys = false) => ipcRenderer.invoke("backup-export-zip", { includeKeys: Boolean(includeKeys) }),
+  importBackupZip: () => ipcRenderer.invoke("backup-import-zip"),
+  notifyPomodoroDone: (payload) => ipcRenderer.send("pomodoro-notify", payload),
+
+  // Трекер лимитов пользовательских API-ключей (Google AI Studio и любые свои провайдеры)
+  getApiLimits: (modelId) => ipcRenderer.invoke("api-limits-get", { modelId }),
+  recalcApiLimitsFromChats: (modelId) => ipcRenderer.invoke("api-limits-recalc", { modelId }),
+  probeApiLimitsProvider: (modelId) => ipcRenderer.invoke("api-limits-probe-provider", { modelId }),
+  setApiLimitsUi: (patch) => ipcRenderer.invoke("api-limits-set-ui", patch),
+  setApiLimitsCustom: (payload) => ipcRenderer.invoke("api-limits-set-custom", payload),
+  onApiLimitsUpdated: (cb) => {
+    const handler = (_ev, data) => cb(data);
+    ipcRenderer.on("api-limits-updated", handler);
+    return () => ipcRenderer.removeListener("api-limits-updated", handler);
+  },
+
+  // Кастомное тематическое меню трея (ПКМ по иконке в трее)
+  getTrayMenuState: () => ipcRenderer.invoke("tray-menu-get-state"),
+  execTrayMenuAction: (action) => ipcRenderer.send("tray-menu-action", { action }),
+  closeTrayMenu: () => ipcRenderer.send("tray-menu-close"),
+  resizeTrayMenu: (height, seq = 0) => ipcRenderer.send("tray-menu-resize", { height, seq }),
+  onTrayMenuState: (cb) => {
+    const handler = (_ev, data) => cb(data);
+    ipcRenderer.on("tray-menu-state", handler);
+    return () => ipcRenderer.removeListener("tray-menu-state", handler);
+  }
+});

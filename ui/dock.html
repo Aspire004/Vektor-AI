@@ -1,0 +1,1088 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="aurora">
+<head>
+  <meta charset="UTF-8" />
+  <title></title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --pill-bg: rgba(18, 20, 34, 0.92);
+      --pill-border: rgba(129, 140, 248, 0.34);
+      --pill-border-live: rgba(96, 165, 250, 0.62);
+      --pill-border-pomo: rgba(52, 211, 153, 0.68);
+      --pop-bg: radial-gradient(ellipse 90% 65% at 15% 10%, rgba(77, 107, 254, 0.26), transparent 62%), linear-gradient(160deg, rgba(20, 23, 38, 0.98), rgba(11, 13, 22, 0.99));
+      --pop-border: rgba(129, 140, 248, 0.36);
+      --text: #e2e8f0;
+      --text-strong: #ffffff;
+      --muted: #94a3b8;
+      --btn-hover: rgba(255, 255, 255, 0.14);
+      --accent: #6366f1;
+      --accent-2: #38bdf8;
+      --accent-soft: rgba(99, 102, 241, 0.28);
+      --accent-border: rgba(125, 211, 252, 0.58);
+      --panel-item: rgba(255, 255, 255, 0.05);
+      --panel-item-border: rgba(255, 255, 255, 0.09);
+      --input-bg: rgba(2, 6, 23, 0.68);
+      --sep: rgba(148, 163, 184, 0.26);
+      --radius-pill: 999px;
+      --radius-pop: 13px;
+      --radius-btn: 8px;
+      --eq-grad: linear-gradient(180deg, #60cdff, #6366f1);
+      --shadow: 0 3px 10px rgba(0, 0, 0, 0.4);
+    }
+    html[data-theme="sharp"] {
+      --radius-pill: 4px;
+      --radius-pop: 3px;
+      --radius-btn: 2px;
+    }
+    html[data-theme="windows"] {
+      --pill-bg: rgba(255, 255, 255, 0.96);
+      --pill-border: #cbd5e1;
+      --pill-border-live: #0078d4;
+      --pill-border-pomo: #10b981;
+      --pop-bg: linear-gradient(180deg, #ffffff, #f8fafc);
+      --pop-border: #cbd5e1;
+      --text: #1e293b;
+      --text-strong: #0f172a;
+      --muted: #64748b;
+      --btn-hover: rgba(0, 120, 212, 0.12);
+      --accent: #0078d4;
+      --accent-2: #005fa8;
+      --accent-soft: #e5effa;
+      --accent-border: #60a5fa;
+      --panel-item: #f1f5f9;
+      --panel-item-border: #cbd5e1;
+      --input-bg: #ffffff;
+      --sep: #cbd5e1;
+      --radius-pill: 10px;
+      --radius-pop: 9px;
+      --radius-btn: 6px;
+      --eq-grad: linear-gradient(180deg, #38bdf8, #0078d4);
+      --shadow: 0 3px 10px rgba(15, 23, 42, 0.16);
+    }
+    html[data-theme="emerald"] {
+      --pill-bg: rgba(6, 26, 22, 0.94);
+      --pill-border: rgba(52, 211, 153, 0.42);
+      --pill-border-live: rgba(16, 185, 129, 0.72);
+      --pop-bg: radial-gradient(ellipse 90% 65% at 15% 10%, rgba(16, 185, 129, 0.24), transparent 62%), linear-gradient(160deg, rgba(6, 26, 22, 0.98), rgba(4, 14, 12, 0.99));
+      --pop-border: rgba(52, 211, 153, 0.38);
+      --accent: #10b981;
+      --accent-2: #34d399;
+      --accent-soft: rgba(16, 185, 129, 0.24);
+      --accent-border: rgba(52, 211, 153, 0.56);
+      --eq-grad: linear-gradient(180deg, #6ee7b7, #10b981);
+    }
+    html[data-theme="crimson"] {
+      --pill-bg: rgba(31, 11, 22, 0.94);
+      --pill-border: rgba(251, 113, 133, 0.44);
+      --pill-border-live: rgba(244, 63, 94, 0.78);
+      --pop-bg: radial-gradient(ellipse 90% 65% at 15% 10%, rgba(244, 63, 94, 0.24), transparent 62%), linear-gradient(160deg, rgba(31, 11, 22, 0.98), rgba(14, 7, 15, 0.99));
+      --pop-border: rgba(251, 113, 133, 0.4);
+      --accent: #f43f5e;
+      --accent-2: #fb7185;
+      --accent-soft: rgba(244, 63, 94, 0.24);
+      --accent-border: rgba(251, 113, 133, 0.58);
+      --eq-grad: linear-gradient(180deg, #fda4af, #f43f5e);
+    }
+    html[data-theme="oled"] {
+      --pill-bg: rgba(3, 4, 7, 0.96);
+      --pill-border: rgba(56, 189, 248, 0.38);
+      --pill-border-live: rgba(56, 189, 248, 0.72);
+      --pop-bg: #020305;
+      --pop-border: rgba(148, 163, 184, 0.34);
+      --accent: #0ea5e9;
+      --accent-2: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.18);
+      --accent-border: rgba(56, 189, 248, 0.52);
+      --eq-grad: linear-gradient(180deg, #7dd3fc, #0284c7);
+    }
+
+    html, body {
+      width: 100%; height: 100%;
+      background: transparent;
+      overflow: hidden;
+      font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+      color: var(--text);
+      user-select: none;
+    }
+
+    .wrap {
+      width: 100%; height: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      align-items: flex-start;
+      padding: 4px;
+      gap: 7px;
+      opacity: var(--dock-idle-opacity, 0.64);
+      transition: opacity 0.18s ease;
+    }
+    .wrap:hover, .wrap.open, .wrap.pomo-running, .wrap.is-dragging { opacity: 1; }
+    .wrap.preview-opacity .pill { opacity: var(--dock-idle-opacity, 0.64); }
+    .wrap.near-right { align-items: flex-end; }
+    .wrap.near-top { flex-direction: column-reverse; justify-content: flex-end; }
+
+    /* Вертикальный режим у правого края монитора */
+    .wrap.is-vertical {
+      flex-direction: row;
+      justify-content: flex-end;
+      align-items: flex-end;
+    }
+    .wrap.is-vertical.near-top {
+      align-items: flex-start;
+    }
+
+    .pill {
+      display: inline-flex;
+      flex-direction: row;
+      align-items: center;
+      height: 32px;
+      padding: 2px 4px;
+      gap: 2px;
+      border-radius: var(--radius-pill);
+      background: var(--pill-bg);
+      border: 1px solid var(--pill-border);
+      box-shadow: var(--shadow);
+      flex-shrink: 0;
+      transition:
+        background 0.22s ease,
+        border-color 0.22s ease,
+        border-radius 0.22s ease,
+        transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 0.18s ease;
+    }
+    .wrap.morphing .pill {
+      transform: scale(0.92);
+      opacity: 0.82;
+    }
+    .wrap.is-vertical .pill {
+      flex-direction: column;
+      height: auto;
+      width: 34px;
+      padding: 4px 2px;
+      gap: 3px;
+    }
+    .wrap.playing .pill { border-color: var(--pill-border-live); }
+    .wrap.pomo-running .pill { border-color: var(--pill-border-pomo); }
+
+    .drag-grip {
+      width: 12px;
+      height: 22px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--muted);
+      font-size: 11px;
+      letter-spacing: -1px;
+      cursor: grab;
+      opacity: 0.65;
+      border-radius: 6px;
+      flex-shrink: 0;
+      transition: opacity 0.12s, color 0.12s;
+    }
+    .drag-grip:hover { opacity: 1; color: var(--text-strong); }
+    .wrap.is-dragging .drag-grip { cursor: grabbing; opacity: 1; }
+    .wrap.is-vertical .drag-grip {
+      width: 24px;
+      height: 11px;
+      transform: rotate(90deg);
+    }
+
+    .pill-sep {
+      width: 1px;
+      height: 16px;
+      background: var(--sep);
+      margin: 0 2px;
+      flex-shrink: 0;
+      transition: width 0.2s, height 0.2s;
+    }
+    .wrap.is-vertical .pill-sep {
+      width: 18px;
+      height: 1px;
+      margin: 2px 0;
+    }
+
+    .btn {
+      min-width: 26px; height: 26px;
+      padding: 0 4px;
+      border: none;
+      border-radius: var(--radius-pill);
+      background: transparent;
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      transition: background 0.12s, color 0.12s;
+    }
+    .btn:hover { background: var(--btn-hover); color: var(--text-strong); }
+    .btn.active-tab { background: var(--accent-soft); color: var(--text-strong); }
+    .btn.pomo-live { color: #34d399; padding: 0 6px; font-size: 11px; }
+    .btn.pomo-break { color: var(--accent-2); padding: 0 6px; font-size: 11px; }
+    .wrap.is-vertical .btn {
+      width: 28px;
+      min-width: 28px;
+      padding: 0;
+      font-size: 12px;
+    }
+    .wrap.is-vertical .btn.pomo-live,
+    .wrap.is-vertical .btn.pomo-break {
+      height: auto;
+      padding: 3px 1px;
+      font-size: 9.2px;
+      line-height: 1.05;
+      flex-direction: column;
+      gap: 1px;
+    }
+
+    .eq {
+      display: none;
+      align-items: flex-end;
+      gap: 2px;
+      height: 11px;
+    }
+    .eq i {
+      width: 2.3px;
+      border-radius: 2px;
+      background: var(--eq-grad);
+      animation: bounce 1.05s ease-in-out infinite;
+    }
+    .eq i:nth-child(1) { height: 5px; }
+    .eq i:nth-child(2) { height: 10px; animation-delay: 0.25s; }
+    .eq i:nth-child(3) { height: 7px; animation-delay: 0.5s; }
+    @keyframes bounce {
+      0%,100% { transform: scaleY(0.45); opacity: 0.7; }
+      50% { transform: scaleY(1); opacity: 1; }
+    }
+    .play-i, .pause-i { display: none; font-size: 11px; }
+    .wrap.playing .eq { display: inline-flex; }
+    .wrap.playing .toggle:hover .eq { display: none; }
+    .wrap.playing .toggle:hover .pause-i { display: inline; }
+    .wrap.ducked .eq { display: inline-flex; }
+    .wrap.ducked .eq i { animation: none; height: 3.5px; background: #f59e0b; }
+    .wrap.ducked .toggle:hover .eq { display: none; }
+    .wrap.ducked .toggle:hover .pause-i { display: inline; }
+    .wrap.paused .play-i { display: inline; margin-left: 1px; }
+
+    .pop {
+      width: 266px;
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      padding: 11px;
+      border-radius: var(--radius-pop);
+      background: var(--pop-bg);
+      border: 1px solid var(--pop-border);
+      box-shadow: var(--shadow);
+      color: var(--text);
+      transition: width 0.14s ease;
+    }
+    .wrap.open .pop { display: flex; }
+    .panel { display: none; flex-direction: column; gap: 8px; }
+    .panel.show { display: flex; }
+
+    .pop-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .pop-title { font-size: 12.2px; font-weight: 700; color: var(--text-strong); }
+    .pop-status { font-size: 10.5px; font-weight: 600; color: var(--muted); }
+    .pop-status.live { color: #34d399; }
+    .pop-status.duck { color: #f59e0b; }
+
+    .presets-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      max-height: 214px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+    .presets-list::-webkit-scrollbar { width: 4px; }
+    .presets-list::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 99px; }
+    .preset-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      width: 100%;
+      text-align: left;
+      background: var(--panel-item);
+      border: 1px solid var(--panel-item-border);
+      border-radius: var(--radius-btn);
+      padding: 6px 8px;
+      color: var(--text);
+      font-family: inherit;
+      cursor: pointer;
+      transition: background 0.12s, border-color 0.12s;
+    }
+    .preset-item:hover { background: var(--btn-hover); color: var(--text-strong); }
+    .preset-item.active {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: var(--text-strong);
+    }
+    .preset-l { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .preset-ico { font-size: 14px; flex-shrink: 0; }
+    .preset-txt { display: flex; flex-direction: column; min-width: 0; }
+    .preset-name { font-size: 11.4px; font-weight: 600; line-height: 1.15; }
+    .preset-desc { font-size: 9.8px; color: var(--muted); line-height: 1.2; margin-top: 1px; }
+    .preset-dot { width: 7px; height: 7px; border-radius: 50%; background: transparent; flex-shrink: 0; }
+    .preset-item.active .preset-dot { background: var(--accent-2); box-shadow: 0 0 8px var(--accent-2); }
+
+    .preset {
+      background: var(--panel-item);
+      border: 1px solid var(--panel-item-border);
+      border-radius: var(--radius-btn);
+      padding: 5.5px 4px;
+      color: var(--text);
+      font-size: 11px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      transition: background 0.12s, border-color 0.12s;
+    }
+    .preset:hover { background: var(--btn-hover); color: var(--text-strong); }
+    .preset.active {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: var(--text-strong);
+    }
+
+    .vol-row { display: flex; align-items: center; gap: 6px; font-size: 11px; }
+    .vol-row input { flex: 1; accent-color: var(--accent); cursor: pointer; }
+    .chk { display: flex; align-items: center; gap: 7px; font-size: 11.4px; color: var(--text); cursor: pointer; }
+    .chk input { accent-color: var(--accent); }
+    .quick-row { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+    .small-btn {
+      background: var(--panel-item);
+      border: 1px solid var(--panel-item-border);
+      border-radius: var(--radius-btn);
+      padding: 6px 7px;
+      color: var(--text);
+      font-size: 11.2px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+    }
+    .small-btn:hover { background: var(--btn-hover); color: var(--text-strong); }
+    .small-btn.prim { background: var(--accent-soft); border-color: var(--accent-border); color: var(--text-strong); }
+
+    /* Помодоро с выбором пресетов и своим временем */
+    .pomo-presets {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 4px;
+    }
+    .pomo-custom-row {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .pomo-inp {
+      width: 50px;
+      padding: 4px 6px;
+      border-radius: var(--radius-btn);
+      border: 1px solid var(--panel-item-border);
+      background: var(--input-bg);
+      color: var(--text-strong);
+      font-family: inherit;
+      font-size: 11.8px;
+      font-weight: 600;
+      text-align: center;
+      outline: none;
+      user-select: text;
+    }
+    .pomo-inp:focus { border-color: var(--accent); }
+    .pomo-apply-btn {
+      flex: 1;
+      padding: 4.5px 8px;
+      border-radius: var(--radius-btn);
+      border: 1px solid var(--accent-border);
+      background: var(--accent-soft);
+      color: var(--text-strong);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .pomo-apply-btn:hover { filter: brightness(1.12); }
+    .pomo-clock {
+      text-align: center;
+      font-size: 31px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-strong);
+      padding: 2px 0;
+    }
+
+    /* Авто-растущий блокнот-черновик */
+    .notes-ta {
+      width: 100%;
+      min-height: 110px;
+      max-height: 410px;
+      resize: none;
+      padding: 8px 10px;
+      border-radius: var(--radius-btn);
+      border: 1px solid var(--panel-item-border);
+      background: var(--input-bg);
+      color: var(--text-strong);
+      font-family: inherit;
+      font-size: 12.2px;
+      line-height: 1.46;
+      outline: none;
+      user-select: text;
+      overflow-y: auto;
+    }
+    .notes-ta:focus { border-color: var(--accent); }
+    .notes-ta::-webkit-scrollbar { width: 5px; }
+    .notes-ta::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 99px; }
+  </style>
+</head>
+<body>
+  <div class="wrap paused" id="wrap">
+    <div class="pop" id="pop">
+      <!-- Панель 1: Фоновая музыка -->
+      <div class="panel" id="panelMusic">
+        <div class="pop-head">
+          <span class="pop-title">🎵 Фоновая музыка</span>
+          <span class="pop-status" id="st">На паузе</span>
+        </div>
+        <div class="presets-list">
+          <button class="preset-item" data-p="space">
+            <span class="preset-l"><span class="preset-ico">🌌</span><span class="preset-txt"><span class="preset-name">Космос</span><span class="preset-desc">Глубокий синт и арпеджио</span></span></span>
+            <span class="preset-dot"></span>
+          </button>
+          <button class="preset-item" data-p="lofi">
+            <span class="preset-l"><span class="preset-ico">🎹</span><span class="preset-txt"><span class="preset-name">Lo-Fi</span><span class="preset-desc">Электропиано и лёгкий дождь</span></span></span>
+            <span class="preset-dot"></span>
+          </button>
+          <button class="preset-item" data-p="zen">
+            <span class="preset-l"><span class="preset-ico">🎐</span><span class="preset-txt"><span class="preset-name">Дзен</span><span class="preset-desc">Колокольчики и тёплый дрон</span></span></span>
+            <span class="preset-dot"></span>
+          </button>
+          <button class="preset-item" data-p="rain">
+            <span class="preset-l"><span class="preset-ico">⛈</span><span class="preset-txt"><span class="preset-name">Дождь за окном</span><span class="preset-desc">Шум ливня, капли и далёкий гром</span></span></span>
+            <span class="preset-dot"></span>
+          </button>
+          <button class="preset-item" data-p="fire">
+            <span class="preset-l"><span class="preset-ico">🔥</span><span class="preset-txt"><span class="preset-name">Уютный камин</span><span class="preset-desc">Тёплый огонь и треск поленьев</span></span></span>
+            <span class="preset-dot"></span>
+          </button>
+          <button class="preset-item" data-p="ocean">
+            <span class="preset-l"><span class="preset-ico">🌊</span><span class="preset-txt"><span class="preset-name">Океанский прибой</span><span class="preset-desc">Плавные волны и морской бриз</span></span></span>
+            <span class="preset-dot"></span>
+          </button>
+        </div>
+        <div class="vol-row" title="Громкость фоновой музыки">
+          <span>🔈</span>
+          <input type="range" id="vol" min="2" max="100" value="22" />
+          <span id="volVal">22%</span>
+        </div>
+        <div class="vol-row" title="Прозрачность мини-виджета в покое (при наведении всегда 100%)">
+          <span>👁</span>
+          <input type="range" id="dockOp" min="15" max="100" value="64" />
+          <span id="dockOpVal">64%</span>
+        </div>
+        <label class="chk">
+          <input type="checkbox" id="duck" checked />
+          <span>Тише при звуке в Windows</span>
+        </label>
+        <div class="quick-row">
+          <button class="small-btn" id="openF8">✨ Чат (F8)</button>
+          <button class="small-btn" id="hideDock">Скрыть в трей</button>
+        </div>
+      </div>
+
+      <!-- Панель 2: Таймер / Помодоро (0 ₽) -->
+      <div class="panel" id="panelPomo">
+        <div class="pop-head">
+          <span class="pop-title">⏱ Таймер / Помодоро (0 ₽)</span>
+          <span class="pop-status" id="pomoSt">25 мин</span>
+        </div>
+        <div class="pomo-presets" id="pomoPresets">
+          <button type="button" class="preset" data-min="5">5м</button>
+          <button type="button" class="preset" data-min="10">10м</button>
+          <button type="button" class="preset" data-min="15">15м</button>
+          <button type="button" class="preset active" data-min="25">25м</button>
+          <button type="button" class="preset" data-min="45">45м</button>
+          <button type="button" class="preset" data-min="60">60м</button>
+        </div>
+        <div class="pomo-custom-row">
+          <input type="number" class="pomo-inp" id="pomoCustomMin" min="0" max="240" value="25" title="Минуты" />
+          <span>мин</span>
+          <input type="number" class="pomo-inp" id="pomoCustomSec" min="0" max="59" value="0" title="Секунды" />
+          <span>сек</span>
+          <button type="button" class="pomo-apply-btn" id="pomoApplyCustom">Задать</button>
+        </div>
+        <div class="pomo-clock" id="pomoClock">25:00</div>
+        <div class="quick-row">
+          <button class="small-btn prim" id="pomoStartBtn">▶ Старт</button>
+          <button class="small-btn" id="pomoResetBtn">↺ Сброс</button>
+        </div>
+      </div>
+
+      <!-- Панель 3: Авто-растущие быстрые заметки (0 ₽) -->
+      <div class="panel" id="panelNotes">
+        <div class="pop-head">
+          <span class="pop-title">📝 Черновик заметок</span>
+          <span class="pop-status" id="notesSt">Сохранено</span>
+        </div>
+        <textarea class="notes-ta" id="notesTa" placeholder="Быстрые заметки, ссылки, идеи... Окно само растёт по мере ввода текста"></textarea>
+        <div class="quick-row">
+          <button class="small-btn" id="notesCopyBtn">📋 Копировать</button>
+          <button class="small-btn" id="notesClearBtn">🧹 Очистить</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="pill" id="pill" title="Потяните, чтобы переместить виджет (у правого края плавно станет вертикальным)">
+      <span class="drag-grip" id="dragGrip" title="Переместить виджет">⋮⋮</span>
+      <button class="btn toggle" id="toggleBtn" title="Фоновая музыка: пауза / включить">
+        <span class="eq"><i></i><i></i><i></i></span>
+        <span class="play-i">▶</span>
+        <span class="pause-i">⏸</span>
+      </button>
+      <button class="btn" id="moreBtn" title="Звуки и громкость">⋯</button>
+      <span class="pill-sep" id="extrasSep"></span>
+      <button class="btn" id="pomoBtn" title="Таймер / Помодоро (0 ₽)">⏱</button>
+      <button class="btn" id="notesBtn" title="Быстрые заметки-черновик (0 ₽)">📝</button>
+    </div>
+  </div>
+<script>
+(() => {
+  const wrap = document.getElementById("wrap");
+  const pop = document.getElementById("pop");
+  const pill = document.getElementById("pill");
+  const stEl = document.getElementById("st");
+  const toggleBtn = document.getElementById("toggleBtn");
+  const moreBtn = document.getElementById("moreBtn");
+  const extrasSep = document.getElementById("extrasSep");
+  const pomoBtn = document.getElementById("pomoBtn");
+  const notesBtn = document.getElementById("notesBtn");
+  const panelMusic = document.getElementById("panelMusic");
+  const panelPomo = document.getElementById("panelPomo");
+  const panelNotes = document.getElementById("panelNotes");
+  const vol = document.getElementById("vol");
+  const volVal = document.getElementById("volVal");
+  const dockOp = document.getElementById("dockOp");
+  const dockOpVal = document.getElementById("dockOpVal");
+  const duck = document.getElementById("duck");
+  const presets = Array.from(document.querySelectorAll("#panelMusic .preset-item"));
+
+  const pomoSt = document.getElementById("pomoSt");
+  const pomoClock = document.getElementById("pomoClock");
+  const pomoPresetBtns = Array.from(document.querySelectorAll("#pomoPresets .preset"));
+  const pomoCustomMin = document.getElementById("pomoCustomMin");
+  const pomoCustomSec = document.getElementById("pomoCustomSec");
+  const pomoApplyCustom = document.getElementById("pomoApplyCustom");
+  const pomoStartBtn = document.getElementById("pomoStartBtn");
+  const pomoResetBtn = document.getElementById("pomoResetBtn");
+
+  const notesTa = document.getElementById("notesTa");
+  const notesSt = document.getElementById("notesSt");
+  const notesCopyBtn = document.getElementById("notesCopyBtn");
+  const notesClearBtn = document.getElementById("notesClearBtn");
+
+  let state = { enabled: true, preset: "space", volume: 0.22, autoDuck: true, showWidget: true, ducked: false };
+  let showExtras = true;
+  let openPanel = ""; // "" | "music" | "pomo" | "notes"
+
+  let dockedRight = false;
+  let nearTop = false;
+  let nearRight = false;
+  let morphTimer = null;
+
+  // Таймер / Помодоро состояние
+  let pomoDurationSec = 25 * 60;
+  let pomoSec = 25 * 60;
+  let pomoRunning = false;
+  let pomoTimer = null;
+
+  function applyTheme(theme) {
+    const valid = ["aurora", "sharp", "windows", "emerald", "crimson", "oled"];
+    document.documentElement.setAttribute("data-theme", valid.includes(theme) ? theme : "aurora");
+  }
+
+  function applyOrientationClasses(nextDockedRight, nextNearTop, nextNearRight) {
+    const orientationChanged = nextDockedRight !== dockedRight;
+    dockedRight = Boolean(nextDockedRight);
+    nearTop = Boolean(nextNearTop);
+    nearRight = Boolean(nextNearRight);
+
+    if (orientationChanged) {
+      wrap.classList.add("morphing");
+      clearTimeout(morphTimer);
+      morphTimer = setTimeout(() => wrap.classList.remove("morphing"), 190);
+    }
+    wrap.classList.toggle("is-vertical", dockedRight);
+    wrap.classList.toggle("near-top", nearTop);
+    wrap.classList.toggle("near-right", nearRight);
+    renderPomo();
+  }
+
+  function fmtMMSS(sec) {
+    const s = Math.max(0, Math.floor(sec));
+    const hrs = Math.floor(s / 3600);
+    const mins = Math.floor((s % 3600) / 60);
+    const secs = s % 60;
+    if (hrs > 0) {
+      return `${hrs}:${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+    }
+    return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  }
+
+  function fmtDurationLabel(totalSec) {
+    const m = Math.floor(totalSec / 60);
+    const s = totalSec % 60;
+    if (m > 0 && s > 0) return `${m} мин ${s} с`;
+    if (m > 0) return `${m} мин`;
+    return `${s} сек`;
+  }
+
+  function playGentleChime() {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const now = ctx.currentTime;
+      [523.25, 659.25, 783.99].forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.001, now + i * 0.14);
+        gain.gain.exponentialRampToValueAtTime(0.12, now + i * 0.14 + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.14 + 0.45);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + i * 0.14);
+        osc.stop(now + i * 0.14 + 0.48);
+      });
+    } catch (_) {}
+  }
+
+  function getCollapsedMetrics() {
+    const horizW = !showExtras ? 84 : (pomoRunning ? 196 : 152);
+    const horizH = 40;
+    const vertW = 44;
+    const vertH = !showExtras ? 86 : (pomoRunning ? 168 : 150);
+    return { horizW, horizH, vertW, vertH };
+  }
+
+  // Авто-подбор ширины и высоты окна блокнота от введённого текста
+  function measureNotesDimensions() {
+    const val = String(notesTa.value || "");
+    const lines = val.split(/\r?\n/);
+    const maxLineLen = lines.reduce((m, l) => Math.max(m, l.length), 0);
+    let popW = 266;
+    if (val.length > 360 || maxLineLen > 52) popW = 366;
+    else if (val.length > 160 || maxLineLen > 34) popW = 318;
+
+    pop.style.width = `${popW}px`;
+    notesTa.style.height = "auto";
+    const desiredTaH = Math.max(110, Math.min(410, notesTa.scrollHeight + 4));
+    notesTa.style.height = `${desiredTaH}px`;
+    const popH = desiredTaH + 92;
+    return { popW, popH };
+  }
+
+  let layoutSyncQueued = false;
+  function syncDockSize() {
+    if (dragState && dragState.moved) return;
+    if (layoutSyncQueued) return;
+    layoutSyncQueued = true;
+    requestAnimationFrame(async () => {
+      layoutSyncQueued = false;
+      const m = getCollapsedMetrics();
+      const pillW = dockedRight ? m.vertW : m.horizW;
+      const pillH = dockedRight ? m.vertH : m.horizH;
+
+      let w = pillW;
+      let h = pillH;
+
+      if (openPanel) {
+        let popW = 266;
+        let popH = 392;
+        if (openPanel === "music") {
+          pop.style.width = "266px";
+          popW = 266;
+          popH = 414;
+        } else if (openPanel === "pomo") {
+          pop.style.width = "276px";
+          popW = 276;
+          popH = 268;
+        } else if (openPanel === "notes") {
+          const nd = measureNotesDimensions();
+          popW = nd.popW;
+          popH = nd.popH;
+        }
+
+        if (dockedRight) {
+          w = popW + m.vertW + 15;
+          h = Math.max(popH + 10, m.vertH + 8);
+        } else {
+          w = Math.max(popW + 10, m.horizW + 8);
+          h = popH + m.horizH + 15;
+        }
+      }
+
+      if (window.desktopAI && window.desktopAI.setDockLayout) {
+        const res = await window.desktopAI.setDockLayout({
+          expanded: Boolean(openPanel),
+          width: w,
+          height: h,
+          pillW,
+          pillH
+        });
+        if (res) applyOrientationClasses(res.dockedRight, res.nearTop, res.nearRight);
+      } else {
+        window.desktopAI.resizeCurrentWindow(w, h, true);
+      }
+    });
+  }
+
+  function setOpenPanel(panel) {
+    const next = openPanel === panel ? "" : panel;
+    openPanel = next;
+    wrap.classList.toggle("open", Boolean(openPanel));
+    panelMusic.classList.toggle("show", openPanel === "music");
+    panelPomo.classList.toggle("show", openPanel === "pomo");
+    panelNotes.classList.toggle("show", openPanel === "notes");
+    moreBtn.classList.toggle("active-tab", openPanel === "music");
+    pomoBtn.classList.toggle("active-tab", openPanel === "pomo");
+    notesBtn.classList.toggle("active-tab", openPanel === "notes");
+    syncDockSize();
+    if (openPanel === "notes") setTimeout(() => { try { notesTa.focus(); } catch (_) {} }, 50);
+  }
+
+  // ==================== ПЕРЕТАСКИВАНИЕ ВИДЖЕТА (Pointer Capture, без потерь и дёрганий) ====================
+  let dragState = null;
+  let suppressNextClickUntil = 0;
+
+  function pumpDragMove() {
+    if (!dragState || !dragState.moved || dragState.inFlight || !window.desktopAI || !window.desktopAI.dragMoveDock) return;
+    if (!dragState.dirty) return;
+    dragState.dirty = false;
+    dragState.inFlight = true;
+    const m = getCollapsedMetrics();
+    window.desktopAI.dragMoveDock({
+      offsetX: dragState.offsetX,
+      offsetY: dragState.offsetY,
+      pillW: m.horizW,
+      pillH: m.horizH,
+      verticalW: m.vertW,
+      verticalH: m.vertH,
+      wasDockedRight: dockedRight
+    }).then((res) => {
+      if (res) applyOrientationClasses(res.dockedRight, res.nearTop, res.nearRight);
+    }).catch(() => {}).finally(() => {
+      if (dragState) {
+        dragState.inFlight = false;
+        if (dragState.dirty) pumpDragMove();
+      }
+    });
+  }
+
+  function finishDrag(ev) {
+    if (!dragState) return;
+    const wasMoved = dragState.moved;
+    const pid = dragState.pointerId;
+    dragState = null;
+    wrap.classList.remove("is-dragging");
+    try { if (typeof pid === "number") pill.releasePointerCapture(pid); } catch (_) {}
+    if (wasMoved) {
+      suppressNextClickUntil = Date.now() + 240;
+      if (window.desktopAI && window.desktopAI.dragEndDock) {
+        window.desktopAI.dragEndDock({ dockedRight }).catch(() => {});
+      }
+    }
+  }
+
+  pill.addEventListener("pointerdown", (ev) => {
+    if (ev.button !== 0) return;
+    const isGrip = ev.target.closest("#dragGrip");
+    if (openPanel && !isGrip) return;
+    dragState = {
+      pointerId: ev.pointerId,
+      startScreenX: ev.screenX,
+      startScreenY: ev.screenY,
+      offsetX: ev.clientX,
+      offsetY: ev.clientY,
+      moved: false,
+      inFlight: false,
+      dirty: false
+    };
+  });
+
+  pill.addEventListener("pointermove", (ev) => {
+    if (!dragState || ev.pointerId !== dragState.pointerId) return;
+    const dx = ev.screenX - dragState.startScreenX;
+    const dy = ev.screenY - dragState.startScreenY;
+    if (!dragState.moved) {
+      if (Math.hypot(dx, dy) < 5) return;
+      dragState.moved = true;
+      wrap.classList.add("is-dragging");
+      try { pill.setPointerCapture(ev.pointerId); } catch (_) {}
+      if (openPanel) {
+        openPanel = "";
+        wrap.classList.remove("open");
+        panelMusic.classList.remove("show");
+        panelPomo.classList.remove("show");
+        panelNotes.classList.remove("show");
+        moreBtn.classList.remove("active-tab");
+        pomoBtn.classList.remove("active-tab");
+        notesBtn.classList.remove("active-tab");
+      }
+    }
+    dragState.dirty = true;
+    pumpDragMove();
+  });
+
+  pill.addEventListener("pointerup", finishDrag);
+  pill.addEventListener("pointercancel", finishDrag);
+
+  pill.addEventListener("click", (ev) => {
+    if (Date.now() < suppressNextClickUntil) {
+      ev.preventDefault();
+      ev.stopPropagation();
+    }
+  }, true);
+
+  // ==================== ТАЙМЕР / ПОМОДОРО ====================
+  function setPomoDuration(totalSec) {
+    const clean = Math.max(10, Math.min(240 * 60, Math.round(totalSec)));
+    stopPomoTick();
+    pomoDurationSec = clean;
+    pomoSec = clean;
+    pomoCustomMin.value = String(Math.floor(clean / 60));
+    pomoCustomSec.value = String(clean % 60);
+    pomoPresetBtns.forEach((b) => {
+      b.classList.toggle("active", Number(b.dataset.min) * 60 === clean);
+    });
+    renderPomo();
+  }
+
+  function renderPomo() {
+    const txt = fmtMMSS(pomoSec);
+    pomoClock.textContent = txt;
+    pomoStartBtn.textContent = pomoRunning ? "⏸ Пауза" : "▶ Старт";
+    pomoSt.textContent = pomoRunning
+      ? `Идёт таймер (${fmtDurationLabel(pomoDurationSec)})`
+      : fmtDurationLabel(pomoDurationSec);
+    pomoSt.className = "pop-status" + (pomoRunning ? " live" : "");
+    wrap.classList.toggle("pomo-running", pomoRunning);
+    if (pomoRunning) {
+      pomoBtn.textContent = dockedRight ? txt : `⏱ ${txt}`;
+      pomoBtn.className = `btn pomo-live${openPanel === "pomo" ? " active-tab" : ""}`;
+    } else {
+      pomoBtn.textContent = "⏱";
+      pomoBtn.className = `btn${openPanel === "pomo" ? " active-tab" : ""}`;
+    }
+  }
+
+  function stopPomoTick() {
+    if (pomoTimer) { clearInterval(pomoTimer); pomoTimer = null; }
+    pomoRunning = false;
+    renderPomo();
+    if (!openPanel) syncDockSize();
+  }
+
+  function startPomoTick() {
+    if (pomoRunning) return;
+    if (pomoSec <= 0) pomoSec = pomoDurationSec;
+    pomoRunning = true;
+    renderPomo();
+    if (!openPanel) syncDockSize();
+    pomoTimer = setInterval(() => {
+      pomoSec -= 1;
+      if (pomoSec <= 0) {
+        stopPomoTick();
+        playGentleChime();
+        if (window.desktopAI && window.desktopAI.notifyPomodoroDone) {
+          window.desktopAI.notifyPomodoroDone({
+            title: "⏱ Vektor AI — Таймер завершён!",
+            body: `Отрезок ${fmtDurationLabel(pomoDurationSec)} подошёл к концу.`
+          });
+        }
+        pomoSec = pomoDurationSec;
+        renderPomo();
+      } else {
+        renderPomo();
+      }
+    }, 1000);
+  }
+
+  pomoPresetBtns.forEach((b) => {
+    b.addEventListener("click", () => setPomoDuration(Number(b.dataset.min) * 60));
+  });
+
+  function applyCustomPomoInput() {
+    const m = Math.max(0, Math.min(240, parseInt(pomoCustomMin.value, 10) || 0));
+    const s = Math.max(0, Math.min(59, parseInt(pomoCustomSec.value, 10) || 0));
+    const total = m * 60 + s;
+    setPomoDuration(total >= 10 ? total : 60);
+  }
+  pomoApplyCustom.addEventListener("click", applyCustomPomoInput);
+  [pomoCustomMin, pomoCustomSec].forEach((inp) => {
+    inp.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") applyCustomPomoInput();
+    });
+  });
+
+  pomoStartBtn.addEventListener("click", () => {
+    if (pomoRunning) stopPomoTick(); else startPomoTick();
+  });
+  pomoResetBtn.addEventListener("click", () => {
+    stopPomoTick();
+    pomoSec = pomoDurationSec;
+    renderPomo();
+  });
+
+  // ==================== МУЗЫКА И ЗАМЕТКИ ====================
+  function applyShowExtras(flag) {
+    showExtras = flag !== false;
+    const disp = showExtras ? "" : "none";
+    extrasSep.style.display = disp;
+    pomoBtn.style.display = disp;
+    notesBtn.style.display = disp;
+    if (!showExtras && (openPanel === "pomo" || openPanel === "notes")) {
+      setOpenPanel("");
+    } else {
+      syncDockSize();
+    }
+  }
+
+  function render() {
+    const live = state.enabled && !(state.autoDuck && state.ducked);
+    const ducked = state.enabled && state.autoDuck && state.ducked;
+    wrap.classList.toggle("playing", live);
+    wrap.classList.toggle("ducked", ducked);
+    wrap.classList.toggle("paused", !state.enabled);
+
+    stEl.className = "pop-status";
+    if (!state.enabled) stEl.textContent = "На паузе";
+    else if (ducked) { stEl.textContent = "Звук в системе"; stEl.classList.add("duck"); }
+    else { stEl.textContent = "Играет"; stEl.classList.add("live"); }
+
+    const pct = Math.round((state.volume || 0.22) * 100);
+    vol.value = String(pct);
+    volVal.textContent = pct + "%";
+    duck.checked = state.autoDuck !== false;
+    presets.forEach((b) => b.classList.toggle("active", b.dataset.p === state.preset));
+  }
+
+  async function patch(p) {
+    state = await window.desktopAI.setAmbientState(p);
+    render();
+  }
+
+  toggleBtn.addEventListener("click", () => patch({ enabled: !state.enabled }));
+  moreBtn.addEventListener("click", () => setOpenPanel("music"));
+  pomoBtn.addEventListener("click", () => setOpenPanel("pomo"));
+  notesBtn.addEventListener("click", () => setOpenPanel("notes"));
+
+  presets.forEach((b) => b.addEventListener("click", () => patch({ preset: b.dataset.p, enabled: true })));
+  function applyDockOpacity(val) {
+    const clean = Math.max(0.15, Math.min(1, Number(val) || 0.64));
+    const pct = Math.round(clean * 100);
+    document.documentElement.style.setProperty("--dock-idle-opacity", String(clean));
+    if (dockOp) dockOp.value = String(pct);
+    if (dockOpVal) dockOpVal.textContent = pct + "%";
+  }
+
+  let dockOpSaveTimer = null;
+  if (dockOp) {
+    dockOp.addEventListener("pointerdown", () => wrap.classList.add("preview-opacity"));
+    const endPreview = () => wrap.classList.remove("preview-opacity");
+    dockOp.addEventListener("pointerup", endPreview);
+    dockOp.addEventListener("pointercancel", endPreview);
+    dockOp.addEventListener("blur", endPreview);
+    dockOp.addEventListener("input", () => {
+      const pct = Math.max(15, Math.min(100, Number(dockOp.value) || 64));
+      applyDockOpacity(pct / 100);
+      clearTimeout(dockOpSaveTimer);
+      dockOpSaveTimer = setTimeout(() => {
+        if (window.desktopAI && window.desktopAI.saveConfig) {
+          window.desktopAI.saveConfig({ dockOpacity: pct / 100 });
+        }
+      }, 150);
+    });
+  }
+
+  vol.addEventListener("input", () => {
+    const p = Number(vol.value) || 20;
+    volVal.textContent = p + "%";
+    patch({ volume: p / 100 });
+  });
+  duck.addEventListener("change", () => patch({ autoDuck: duck.checked }));
+  document.getElementById("openF8").addEventListener("click", () => {
+    setOpenPanel("");
+    window.desktopAI.openCard({ type: "agent" });
+  });
+  document.getElementById("hideDock").addEventListener("click", () => {
+    setOpenPanel("");
+    patch({ showWidget: false });
+  });
+
+  let notesSaveTimer = null;
+  notesTa.addEventListener("input", () => {
+    notesSt.textContent = "Сохранение...";
+    if (openPanel === "notes") syncDockSize();
+    clearTimeout(notesSaveTimer);
+    notesSaveTimer = setTimeout(() => {
+      window.desktopAI.saveConfig({ quickNotes: notesTa.value });
+      notesSt.textContent = "Сохранено ✓";
+    }, 350);
+  });
+  notesCopyBtn.addEventListener("click", () => {
+    window.desktopAI.copyText(notesTa.value || "");
+    notesCopyBtn.textContent = "✓ Скопировано";
+    setTimeout(() => { notesCopyBtn.textContent = "📋 Копировать"; }, 1000);
+  });
+  notesClearBtn.addEventListener("click", () => {
+    notesTa.value = "";
+    window.desktopAI.saveConfig({ quickNotes: "" });
+    notesSt.textContent = "Очищено";
+    if (openPanel === "notes") syncDockSize();
+  });
+
+  window.addEventListener("blur", () => { if (openPanel && !dragState) setOpenPanel(""); });
+
+  window.desktopAI.onAmbientState((s) => { state = s; render(); });
+  window.desktopAI.getAmbientState().then((s) => { state = s; render(); });
+  if (window.desktopAI.getDockLayout) {
+    window.desktopAI.getDockLayout().then((res) => {
+      if (res) applyOrientationClasses(res.dockedRight, res.nearTop, res.nearRight);
+    }).catch(() => {});
+  }
+  if (window.desktopAI.getConfig) {
+    window.desktopAI.getConfig().then((cfg) => {
+      if (!cfg) return;
+      if (cfg.theme) applyTheme(cfg.theme);
+      if (typeof cfg.dockOpacity === "number") applyDockOpacity(cfg.dockOpacity);
+      notesTa.value = cfg.quickNotes || "";
+      applyShowExtras(cfg.showPomodoroNotes !== false);
+    }).catch(() => {});
+  }
+  if (window.desktopAI.onConfigUpdated) {
+    window.desktopAI.onConfigUpdated((d) => {
+      if (!d) return;
+      if (d.theme) applyTheme(d.theme);
+      if (typeof d.dockOpacity === "number") applyDockOpacity(d.dockOpacity);
+      if (typeof d.showPomodoroNotes === "boolean") applyShowExtras(d.showPomodoroNotes);
+      if (typeof d.quickNotes === "string" && document.activeElement !== notesTa) {
+        notesTa.value = d.quickNotes;
+        if (openPanel === "notes") syncDockSize();
+      }
+    });
+  }
+  renderPomo();
+})();
+</script>
+</body>
+</html>

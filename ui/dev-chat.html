@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <title>Чат с разработчиком — Vektor AI</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg-shell: radial-gradient(ellipse 72% 52% at 18% 12%, rgba(56, 189, 248, 0.2), transparent 62%),
+                  radial-gradient(ellipse 68% 52% at 86% 88%, rgba(139, 92, 246, 0.22), transparent 62%),
+                  linear-gradient(155deg, #111626 0%, #090d19 100%);
+      --border: rgba(125, 160, 255, 0.34);
+      --panel: rgba(255, 255, 255, 0.05);
+      --panel-border: rgba(255, 255, 255, 0.1);
+      --text: #e2e8f0;
+      --text-strong: #ffffff;
+      --muted: #94a3b8;
+      --accent: linear-gradient(135deg, #3b82f6, #6366f1);
+      --warn-bg: rgba(245, 158, 11, 0.15);
+      --warn-border: rgba(251, 191, 36, 0.45);
+      --warn-txt: #fde68a;
+      --ok-bg: rgba(16, 185, 129, 0.15);
+      --ok-border: rgba(52, 211, 153, 0.45);
+      --ok-txt: #6ee7b7;
+      --bad-bg: rgba(239, 68, 68, 0.16);
+      --bad-border: rgba(248, 113, 113, 0.5);
+      --bad-txt: #fca5a5;
+      --radius-shell: 16px;
+      --radius-card: 11px;
+      --radius-btn: 8px;
+    }
+    html[data-theme="sharp"] { --radius-shell: 2px; --radius-card: 2px; --radius-btn: 2px; }
+    html[data-theme="windows"] {
+      --bg-shell: linear-gradient(180deg, #f3f4f6 0%, #e9edf3 100%);
+      --border: #94a3b8;
+      --panel: #ffffff;
+      --panel-border: #cbd5e1;
+      --text: #1f2937;
+      --text-strong: #0f172a;
+      --muted: #64748b;
+      --accent: linear-gradient(180deg, #0078d4, #005fa8);
+      --warn-bg: #fef3c7; --warn-border: #f59e0b; --warn-txt: #92400e;
+      --ok-bg: #e6f6ee; --ok-border: #6cc99e; --ok-txt: #0b6e44;
+      --bad-bg: #fee2e2; --bad-border: #ef4444; --bad-txt: #991b1b;
+      --radius-shell: 8px; --radius-card: 6px; --radius-btn: 5px;
+    }
+    html[data-theme="emerald"] {
+      --bg-shell: linear-gradient(155deg, #081a16 0%, #040e0c 100%);
+      --border: rgba(52, 211, 153, 0.36);
+      --panel: rgba(16, 185, 129, 0.065);
+      --panel-border: rgba(52, 211, 153, 0.16);
+      --accent: linear-gradient(135deg, #059669, #10b981);
+    }
+    html[data-theme="crimson"] {
+      --bg-shell: linear-gradient(155deg, #1d0c16 0%, #0d0710 100%);
+      --border: rgba(251, 113, 133, 0.36);
+      --panel: rgba(244, 63, 94, 0.065);
+      --panel-border: rgba(251, 113, 133, 0.16);
+      --accent: linear-gradient(135deg, #e11d48, #f43f5e);
+    }
+    html[data-theme="oled"] {
+      --bg-shell: #000000;
+      --border: rgba(148, 163, 184, 0.28);
+      --panel: rgba(255, 255, 255, 0.045);
+      --panel-border: rgba(255, 255, 255, 0.1);
+      --accent: linear-gradient(135deg, #0284c7, #0ea5e9);
+    }
+    html, body {
+      width: 100%; height: 100%;
+      background: transparent; overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: var(--text); user-select: none;
+    }
+    body { padding: 16px; }
+    .shell {
+      width: 100%; height: 100%;
+      display: flex; flex-direction: column;
+      border-radius: var(--radius-shell);
+      background: var(--bg-shell);
+      border: 1px solid var(--border);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.36), 0 1px 3px rgba(0, 0, 0, 0.24);
+      overflow: hidden;
+    }
+    .head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 12px 15px;
+      border-bottom: 1px solid var(--panel-border);
+      -webkit-app-region: drag; flex-shrink: 0;
+    }
+    .head-title { font-size: 14px; font-weight: 700; color: var(--text-strong); }
+    .head-acts { display: flex; align-items: center; gap: 6px; -webkit-app-region: no-drag; }
+    .h-btn {
+      width: 28px; height: 28px; border-radius: var(--radius-btn);
+      border: 1px solid var(--panel-border); background: var(--panel);
+      color: var(--text); font-size: 14px; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .h-btn:hover { filter: brightness(1.12); }
+    .h-btn.is-close:hover { background: rgba(239, 68, 68, 0.24); color: #fecaca; border-color: rgba(248, 113, 113, 0.5); }
+    .h-btn.is-pinned { background: rgba(99, 102, 241, 0.26); border-color: rgba(129, 140, 248, 0.62); color: #c7d2fe; }
+    html[data-theme="windows"] .h-btn.is-pinned { background: #e5effa; border-color: #0067c0; color: #005099; }
+
+    .banner {
+      padding: 9px 14px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--panel-border);
+      font-size: 11.6px; line-height: 1.44; color: var(--muted);
+    }
+    .banner b { color: var(--text-strong); }
+    .banner.is-warn { background: var(--warn-bg); border-bottom-color: var(--warn-border); color: var(--warn-txt); }
+    .banner.is-ok { background: var(--ok-bg); border-bottom-color: var(--ok-border); color: var(--ok-txt); }
+    .banner.is-bad { background: var(--bad-bg); border-bottom-color: var(--bad-border); color: var(--bad-txt); }
+
+    .msgs {
+      flex: 1; min-height: 0; overflow-y: auto;
+      padding: 12px 14px; display: flex; flex-direction: column; gap: 8px;
+      user-select: text;
+    }
+    .msgs::-webkit-scrollbar { width: 6px; }
+    .msgs::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 6px; }
+    .msg {
+      max-width: 84%; padding: 8px 11px; border-radius: 11px;
+      font-size: 12.6px; line-height: 1.44; white-space: pre-wrap; word-break: break-word;
+    }
+    .msg.from-dev {
+      align-self: flex-start;
+      background: var(--panel); border: 1px solid var(--panel-border); color: var(--text-strong);
+    }
+    .msg.from-tester {
+      align-self: flex-end;
+      background: var(--accent); color: #ffffff;
+    }
+    .msg-att {
+      margin-top: 5px; padding: 5px 8px; border-radius: 7px;
+      background: rgba(0, 0, 0, 0.22); font-size: 11.2px;
+      display: flex; align-items: center; gap: 6px;
+    }
+    .msg-time {
+      display: block; margin-top: 3px; font-size: 10px; opacity: 0.72; text-align: right;
+    }
+    .empty {
+      margin: auto; text-align: center; padding: 18px;
+      font-size: 12.4px; line-height: 1.5; color: var(--muted);
+    }
+    .empty b { display: block; color: var(--text-strong); margin-bottom: 5px; font-size: 13.5px; }
+
+    .att-bar {
+      display: none; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 6px 14px;
+      border-top: 1px solid var(--panel-border);
+      background: rgba(99, 102, 241, 0.12);
+      font-size: 11.5px; color: var(--text-strong);
+    }
+    .att-bar.show { display: flex; }
+    .att-rm {
+      border: none; background: transparent; color: var(--muted);
+      cursor: pointer; font-size: 14px; padding: 0 4px;
+    }
+    .att-rm:hover { color: #f87171; }
+
+    .err-bar {
+      display: none; padding: 6px 14px;
+      background: var(--bad-bg); border-top: 1px solid var(--bad-border);
+      color: var(--bad-txt); font-size: 11.4px;
+    }
+    .err-bar.show { display: block; }
+
+    .foot-wrap {
+      border-top: 1px solid var(--panel-border);
+      padding: 9px 14px 11px;
+      display: flex; flex-direction: column; gap: 5px;
+    }
+    .foot {
+      display: flex; gap: 7px; align-items: center;
+    }
+    .att-btn {
+      width: 34px; height: 34px; border-radius: var(--radius-btn);
+      border: 1px solid var(--panel-border); background: var(--panel);
+      color: var(--text); font-size: 15px; cursor: pointer; flex-shrink: 0;
+      display: none; align-items: center; justify-content: center;
+    }
+    .att-btn.show { display: flex; }
+    .att-btn:hover { filter: brightness(1.15); }
+    .inp {
+      flex: 1; min-width: 0; padding: 8px 11px;
+      border-radius: var(--radius-btn); border: 1px solid var(--panel-border);
+      background: rgba(0, 0, 0, 0.22); color: var(--text-strong);
+      font-family: inherit; font-size: 12.8px; outline: none;
+    }
+    html[data-theme="windows"] .inp { background: #ffffff; }
+    .inp:focus { border-color: #60a5fa; }
+    .inp:disabled { opacity: 0.5; cursor: not-allowed; }
+    .send-btn {
+      padding: 8px 13px; border-radius: var(--radius-btn);
+      border: none; background: var(--accent); color: #ffffff;
+      font-family: inherit; font-size: 12.4px; font-weight: 600; cursor: pointer;
+    }
+    .send-btn:disabled { opacity: 0.48; cursor: not-allowed; }
+    .foot-meta {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 10.8px; color: var(--muted);
+    }
+    .char-cnt.warn { color: #fbbf24; font-weight: 700; }
+    .char-cnt.max { color: #f87171; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="head">
+      <div class="head-title">💬 Чат с разработчиком</div>
+      <div class="head-acts">
+        <button type="button" class="h-btn" id="refBtn" title="Обновить сообщения">↻</button>
+        <button type="button" class="h-btn" id="pinBtn" title="Закрепить поверх всех окон"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg></button>
+        <button type="button" class="h-btn" id="minBtn" title="Свернуть">—</button>
+        <button type="button" class="h-btn is-close" id="closeBtn" title="Закрыть">&times;</button>
+      </div>
+    </div>
+
+    <div class="banner" id="bannerEl">
+      Загрузка статуса чата...
+    </div>
+
+    <div class="msgs" id="msgsEl">
+      <div class="empty">
+        <b>Пока нет сообщений</b>
+        Опишите суть вопроса, бага или предложения коротко в первом сообщении (до 200 символов).
+      </div>
+    </div>
+
+    <div class="att-bar" id="attBar">
+      <span id="attLabel">📎 Файл</span>
+      <button type="button" class="att-rm" id="attRmBtn" title="Убрать вложение">&times;</button>
+    </div>
+    <div class="err-bar" id="errBar"></div>
+
+    <div class="foot-wrap">
+      <div class="foot">
+        <input type="file" id="fileInp" style="display:none;" />
+        <button type="button" class="att-btn" id="attBtn" title="Прикрепить файл, картинку (до 1 МБ) или видео (до 20 сек и до 1 МБ)">📎</button>
+        <input type="text" class="inp" id="inpEl" placeholder="Написать первое сообщение (до 200 симв.)..." autocomplete="off" maxlength="200" />
+        <button type="button" class="send-btn" id="sendBtn">Отправить</button>
+      </div>
+      <div class="foot-meta">
+        <span id="hintEl">После 1-го сообщения отправка закроется до одобрения разработчиком</span>
+        <span class="char-cnt" id="charCnt">0 / 200</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const MAX_FIRST_LEN = 200;
+      const MAX_ALLOWED_LEN = 2000;
+      const MAX_FILE_BYTES = 1024 * 1024; // 1 МБ
+      const MAX_VIDEO_SEC = 20;
+      const BLOCKED_EXT = /\.(?:exe|bat|cmd|com|msi|msp|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|scr|pif|cpl|hta|reg|lnk|dll|sys|jar)$/i;
+
+      const bannerEl = document.getElementById("bannerEl");
+      const msgsEl = document.getElementById("msgsEl");
+      const inpEl = document.getElementById("inpEl");
+      const sendBtn = document.getElementById("sendBtn");
+      const refBtn = document.getElementById("refBtn");
+      const charCnt = document.getElementById("charCnt");
+      const hintEl = document.getElementById("hintEl");
+      const attBtn = document.getElementById("attBtn");
+      const fileInp = document.getElementById("fileInp");
+      const attBar = document.getElementById("attBar");
+      const attLabel = document.getElementById("attLabel");
+      const attRmBtn = document.getElementById("attRmBtn");
+      const errBar = document.getElementById("errBar");
+
+      let pollTimer = null;
+      let chatStatus = "pending";
+      let messages = [];
+      let pendingAttachment = null;
+      let sending = false;
+
+      function applyTheme(t) {
+        document.documentElement.setAttribute("data-theme", ["aurora", "sharp", "windows", "emerald", "crimson", "oled"].includes(t) ? t : "aurora");
+      }
+      function esc(s) {
+        const d = document.createElement("div");
+        d.textContent = String(s || "");
+        return d.innerHTML;
+      }
+      function fmtTime(iso) {
+        if (!iso) return "";
+        const d = new Date(iso);
+        if (isNaN(d.getTime())) return "";
+        return d.toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+      }
+      function fmtBytes(b) {
+        if (!b) return "0 Б";
+        if (b < 1024) return `${b} Б`;
+        if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} КБ`;
+        return `${(b / (1024 * 1024)).toFixed(2)} МБ`;
+      }
+      function showError(msg) {
+        if (!msg) {
+          errBar.textContent = "";
+          errBar.classList.remove("show");
+          return;
+        }
+        errBar.textContent = "⚠️ " + msg;
+        errBar.classList.add("show");
+      }
+      function clearAttachment() {
+        pendingAttachment = null;
+        fileInp.value = "";
+        attBar.classList.remove("show");
+      }
+
+      function getCurrentLimit() {
+        return chatStatus === "allowed" ? MAX_ALLOWED_LEN : MAX_FIRST_LEN;
+      }
+
+      function updateCharCounter() {
+        const maxLen = getCurrentLimit();
+        const len = inpEl.value.length;
+        charCnt.textContent = `${len} / ${maxLen}`;
+        charCnt.classList.toggle("warn", len >= Math.floor(maxLen * 0.85) && len < maxLen);
+        charCnt.classList.toggle("max", len >= maxLen);
+      }
+
+      function updateUiByStatus() {
+        const testerMsgCount = messages.filter((m) => m && m.from === "tester").length;
+        const maxLen = getCurrentLimit();
+        inpEl.maxLength = maxLen;
+        if (inpEl.value.length > maxLen) inpEl.value = inpEl.value.slice(0, maxLen);
+
+        bannerEl.className = "banner";
+        if (chatStatus === "blocked") {
+          bannerEl.classList.add("is-bad");
+          bannerEl.innerHTML = `🚫 <b>Отправка сообщений ограничена разработчиком.</b> Новые сообщения в этом чате недоступны.`;
+          inpEl.disabled = true;
+          sendBtn.disabled = true;
+          attBtn.classList.remove("show");
+          clearAttachment();
+          inpEl.placeholder = "Чат закрыт для отправки";
+          hintEl.textContent = "Отправка отключена";
+        } else if (chatStatus === "allowed") {
+          bannerEl.classList.add("is-ok");
+          bannerEl.innerHTML = `✅ <b>Диалог одобрен разработчиком.</b> Вы можете писать дальше и прикреплять файлы/картинки (до <b>1 МБ</b>) или видео (до <b>20 сек</b> и до <b>1 МБ</b>).`;
+          inpEl.disabled = sending;
+          sendBtn.disabled = sending;
+          attBtn.classList.add("show");
+          inpEl.placeholder = "Написать сообщение разработчику...";
+          hintEl.textContent = "Файлы/картинки ≤ 1 МБ, видео ≤ 20с и ≤ 1 МБ";
+        } else if (testerMsgCount >= 1) {
+          bannerEl.classList.add("is-warn");
+          bannerEl.innerHTML = `⏳ <b>Первое сообщение отправлено.</b> Повторная отправка временно закрыта — диалог и загрузка файлов откроются, как только разработчик разрешит продолжить переписку.`;
+          inpEl.disabled = true;
+          sendBtn.disabled = true;
+          attBtn.classList.remove("show");
+          clearAttachment();
+          inpEl.placeholder = "Ожидайте ответа или одобрения разработчика...";
+          hintEl.textContent = "Входное сообщение доставлено";
+        } else {
+          bannerEl.classList.add("is-warn");
+          bannerEl.innerHTML = `⚠️ <b>Важно перед отправкой:</b> вы можете отправить <b>только 1 первое сообщение до 200 символов</b>. После отправки писать дальше нельзя, пока разработчик не откроет диалог.`;
+          inpEl.disabled = sending;
+          sendBtn.disabled = sending;
+          attBtn.classList.remove("show");
+          clearAttachment();
+          inpEl.placeholder = "Коротко опишите вопрос или баг (до 200 симв.)...";
+          hintEl.textContent = "1 сообщение (до 200 симв.) до одобрения разработчиком";
+        }
+        updateCharCounter();
+      }
+
+      function renderMessages() {
+        const wasAtBottom = msgsEl.scrollHeight - msgsEl.scrollTop - msgsEl.clientHeight < 60;
+        msgsEl.innerHTML = "";
+        if (!Array.isArray(messages) || !messages.length) {
+          msgsEl.innerHTML = `<div class="empty"><b>Пока нет сообщений</b>Напишите одно короткое сообщение (до 200 символов), чтобы связаться с разработчиком напрямую.</div>`;
+        } else {
+          for (const m of messages) {
+            const b = document.createElement("div");
+            b.className = "msg " + (m.from === "dev" ? "from-dev" : "from-tester");
+            let attHtml = "";
+            if (m.attachment && m.attachment.name) {
+              const icon = m.attachment.kind === "image" ? "🖼" : (m.attachment.kind === "video" ? "🎬" : "📎");
+              const durTxt = m.attachment.kind === "video" && m.attachment.durationSec ? ` · ${m.attachment.durationSec}с` : "";
+              attHtml = `<div class="msg-att">${icon} <span>${esc(m.attachment.name)}</span> <span style="opacity:.75;">(${esc(fmtBytes(m.attachment.size))}${durTxt})</span></div>`;
+            }
+            const txtPart = m.text ? `<div>${esc(m.text)}</div>` : "";
+            b.innerHTML = `${txtPart}${attHtml}<span class="msg-time">${m.from === "dev" ? "Разработчик" : "Вы"} · ${esc(fmtTime(m.at))}</span>`;
+            msgsEl.appendChild(b);
+          }
+          if (wasAtBottom) msgsEl.scrollTop = msgsEl.scrollHeight;
+        }
+        updateUiByStatus();
+      }
+
+      async function loadChat() {
+        const res = await window.desktopAI.getTesterDevChat();
+        if (res && res.ok) {
+          chatStatus = res.chatStatus || "pending";
+          messages = res.messages || [];
+          renderMessages();
+          msgsEl.scrollTop = msgsEl.scrollHeight;
+        }
+      }
+
+      async function getVideoDuration(file) {
+        return new Promise((resolve) => {
+          const url = URL.createObjectURL(file);
+          const v = document.createElement("video");
+          v.preload = "metadata";
+          const finish = (sec) => {
+            try { URL.revokeObjectURL(url); } catch (_) {}
+            resolve(sec);
+          };
+          v.onloadedmetadata = () => finish(Number(v.duration) || 0);
+          v.onerror = () => finish(-1);
+          v.src = url;
+        });
+      }
+
+      attBtn.addEventListener("click", () => {
+        if (chatStatus !== "allowed" || sending) return;
+        showError("");
+        fileInp.click();
+      });
+      attRmBtn.addEventListener("click", () => {
+        clearAttachment();
+        showError("");
+      });
+      fileInp.addEventListener("change", async () => {
+        showError("");
+        const file = fileInp.files && fileInp.files[0];
+        if (!file) return;
+        if (BLOCKED_EXT.test(file.name)) {
+          showError("Исполняемые файлы (.exe, .bat, .ps1, .js и др.) запрещены.");
+          clearAttachment();
+          return;
+        }
+        if (file.size > MAX_FILE_BYTES) {
+          showError(`Файл слишком большой (${fmtBytes(file.size)}). Максимум — 1 МБ.`);
+          clearAttachment();
+          return;
+        }
+        const mime = file.type || "application/octet-stream";
+        let durationSec = 0;
+        if (mime.startsWith("video/")) {
+          durationSec = await getVideoDuration(file);
+          if (durationSec <= 0) {
+            showError("Не удалось прочитать длительность видео. Попробуйте MP4/WebM.");
+            clearAttachment();
+            return;
+          }
+          if (durationSec > MAX_VIDEO_SEC + 0.5) {
+            showError(`Видео слишком длинное (${Math.round(durationSec)} сек). Максимум — ${MAX_VIDEO_SEC} сек.`);
+            clearAttachment();
+            return;
+          }
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+          const dataUrl = String(reader.result || "");
+          const b64 = dataUrl.includes(",") ? dataUrl.split(",")[1] : dataUrl;
+          pendingAttachment = {
+            name: file.name,
+            mime,
+            size: file.size,
+            durationSec: Math.round(durationSec),
+            base64: b64
+          };
+          const icon = mime.startsWith("image/") ? "🖼" : (mime.startsWith("video/") ? "🎬" : "📎");
+          attLabel.textContent = `${icon} ${file.name} (${fmtBytes(file.size)}${durationSec ? `, ${Math.round(durationSec)}с` : ""})`;
+          attBar.classList.add("show");
+        };
+        reader.onerror = () => {
+          showError("Не удалось прочитать выбранный файл.");
+          clearAttachment();
+        };
+        reader.readAsDataURL(file);
+      });
+
+      async function send() {
+        if (sending || inpEl.disabled) return;
+        showError("");
+        const txt = inpEl.value.trim();
+        if (!txt && !pendingAttachment) return;
+        if (chatStatus !== "allowed" && txt.length > MAX_FIRST_LEN) {
+          showError(`Первое сообщение не может превышать ${MAX_FIRST_LEN} символов.`);
+          return;
+        }
+        const attToSend = pendingAttachment;
+        sending = true;
+        sendBtn.disabled = true;
+        sendBtn.textContent = "⏳...";
+        try {
+          const res = await window.desktopAI.sendTesterToDevMessage(txt, attToSend);
+          if (res && res.ok) {
+            inpEl.value = "";
+            clearAttachment();
+            chatStatus = res.chatStatus || chatStatus;
+            messages = res.messages || messages;
+            renderMessages();
+            msgsEl.scrollTop = msgsEl.scrollHeight;
+          } else {
+            if (res && res.chatStatus) chatStatus = res.chatStatus;
+            showError((res && res.error) || "Не удалось отправить сообщение");
+            updateUiByStatus();
+          }
+        } finally {
+          sending = false;
+          sendBtn.textContent = "Отправить";
+          updateUiByStatus();
+          if (!inpEl.disabled) inpEl.focus();
+        }
+      }
+
+      inpEl.addEventListener("input", updateCharCounter);
+      sendBtn.addEventListener("click", send);
+      inpEl.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); send(); } });
+      refBtn.addEventListener("click", loadChat);
+
+      const pinBtn = document.getElementById("pinBtn");
+      if (pinBtn && window.desktopAI.togglePinCurrentWindow) {
+        const syncPin = (p) => {
+          pinBtn.classList.toggle("is-pinned", Boolean(p));
+          pinBtn.title = p ? "Закреплено поверх окон (нажмите, чтобы открепить)" : "Закрепить поверх всех окон";
+        };
+        if (window.desktopAI.getPinCurrentWindow) window.desktopAI.getPinCurrentWindow().then(syncPin).catch(() => {});
+        pinBtn.addEventListener("click", async () => { syncPin(await window.desktopAI.togglePinCurrentWindow()); });
+      }
+      document.getElementById("minBtn").addEventListener("click", () => window.desktopAI.minimizeCurrentWindow());
+      document.getElementById("closeBtn").addEventListener("click", () => window.desktopAI.closeCurrentWindow());
+      window.addEventListener("keydown", (e) => { if (e.key === "Escape") window.desktopAI.closeCurrentWindow(); });
+
+      window.desktopAI.onInitPayload((p) => {
+        if (p && p.theme) applyTheme(p.theme);
+        loadChat();
+        if (pollTimer) clearInterval(pollTimer);
+        pollTimer = setInterval(loadChat, 12000);
+      });
+      if (window.desktopAI.onDevChatUpdated) {
+        window.desktopAI.onDevChatUpdated((d) => {
+          if (d) {
+            if (d.chatStatus) chatStatus = d.chatStatus;
+            if (Array.isArray(d.messages)) messages = d.messages;
+            renderMessages();
+          }
+        });
+      }
+      if (window.desktopAI.onConfigUpdated) {
+        window.desktopAI.onConfigUpdated((d) => { if (d && d.theme) applyTheme(d.theme); });
+      }
+    })();
+  </script>
+</body>
+</html>

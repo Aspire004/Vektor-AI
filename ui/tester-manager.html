@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <title>Менеджер версий тестеров и чат</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg-shell: radial-gradient(ellipse 68% 50% at 15% 10%, rgba(56, 189, 248, 0.2), transparent 60%),
+                  radial-gradient(ellipse 64% 50% at 88% 90%, rgba(139, 92, 246, 0.22), transparent 60%),
+                  linear-gradient(155deg, #111626 0%, #090d19 100%);
+      --border: rgba(125, 160, 255, 0.32);
+      --panel: rgba(255, 255, 255, 0.045);
+      --panel-hover: rgba(255, 255, 255, 0.085);
+      --panel-active: rgba(99, 102, 241, 0.2);
+      --panel-border: rgba(255, 255, 255, 0.09);
+      --text: #e2e8f0;
+      --text-strong: #ffffff;
+      --muted: #94a3b8;
+      --accent: linear-gradient(135deg, #3b82f6, #6366f1);
+      --ok-bg: rgba(16, 185, 129, 0.16);
+      --ok-border: rgba(52, 211, 153, 0.45);
+      --ok-txt: #6ee7b7;
+      --warn-bg: rgba(245, 158, 11, 0.16);
+      --warn-border: rgba(251, 191, 36, 0.48);
+      --warn-txt: #fcd34d;
+      --radius-shell: 16px;
+      --radius-card: 11px;
+      --radius-btn: 8px;
+    }
+    html[data-theme="sharp"] { --radius-shell: 2px; --radius-card: 2px; --radius-btn: 2px; }
+    html[data-theme="windows"] {
+      --bg-shell: linear-gradient(180deg, #f3f4f6 0%, #e9edf3 100%);
+      --border: #94a3b8;
+      --panel: #ffffff;
+      --panel-hover: #eef2f7;
+      --panel-active: #e5effa;
+      --panel-border: #cbd5e1;
+      --text: #1f2937;
+      --text-strong: #0f172a;
+      --muted: #64748b;
+      --accent: linear-gradient(180deg, #0078d4, #005fa8);
+      --ok-bg: #e6f6ee; --ok-border: #6cc99e; --ok-txt: #0b6e44;
+      --warn-bg: #fef3c7; --warn-border: #f59e0b; --warn-txt: #92400e;
+      --radius-shell: 8px; --radius-card: 6px; --radius-btn: 5px;
+    }
+    html[data-theme="emerald"] {
+      --bg-shell: linear-gradient(155deg, #081a16 0%, #040e0c 100%);
+      --border: rgba(52, 211, 153, 0.36);
+      --panel: rgba(16, 185, 129, 0.06);
+      --panel-hover: rgba(16, 185, 129, 0.12);
+      --panel-active: rgba(16, 185, 129, 0.22);
+      --panel-border: rgba(52, 211, 153, 0.16);
+      --accent: linear-gradient(135deg, #059669, #10b981);
+    }
+    html[data-theme="crimson"] {
+      --bg-shell: linear-gradient(155deg, #1d0c16 0%, #0d0710 100%);
+      --border: rgba(251, 113, 133, 0.36);
+      --panel: rgba(244, 63, 94, 0.065);
+      --panel-hover: rgba(244, 63, 94, 0.13);
+      --panel-active: rgba(244, 63, 94, 0.22);
+      --panel-border: rgba(251, 113, 133, 0.16);
+      --accent: linear-gradient(135deg, #e11d48, #f43f5e);
+    }
+    html[data-theme="oled"] {
+      --bg-shell: #000000;
+      --border: rgba(148, 163, 184, 0.28);
+      --panel: rgba(255, 255, 255, 0.04);
+      --panel-hover: rgba(255, 255, 255, 0.085);
+      --panel-active: rgba(56, 189, 248, 0.18);
+      --panel-border: rgba(255, 255, 255, 0.1);
+      --accent: linear-gradient(135deg, #0284c7, #0ea5e9);
+    }
+    html, body {
+      width: 100%; height: 100%;
+      background: transparent; overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: var(--text); user-select: none;
+    }
+    body { padding: 16px; }
+    .shell {
+      width: 100%; height: 100%;
+      display: flex; flex-direction: column;
+      border-radius: var(--radius-shell);
+      background: var(--bg-shell);
+      border: 1px solid var(--border);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.36), 0 1px 3px rgba(0, 0, 0, 0.24);
+      overflow: hidden;
+    }
+    .head {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--panel-border);
+      -webkit-app-region: drag;
+      flex-shrink: 0;
+    }
+    .head-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .head-title { font-size: 14.5px; font-weight: 700; color: var(--text-strong); }
+    .rel-pill {
+      font-size: 11.2px; font-weight: 600;
+      padding: 3px 9px; border-radius: 999px;
+      background: var(--panel); border: 1px solid var(--panel-border);
+      color: var(--text);
+    }
+    .rel-pill b { color: var(--ok-txt); font-family: Consolas, monospace; }
+    .head-acts { display: flex; align-items: center; gap: 6px; -webkit-app-region: no-drag; }
+    .h-btn {
+      padding: 5px 10px; border-radius: var(--radius-btn);
+      border: 1px solid var(--panel-border); background: var(--panel);
+      color: var(--text); font-family: inherit; font-size: 12px; font-weight: 600;
+      cursor: pointer;
+    }
+    .h-btn:hover { background: var(--panel-hover); }
+    .x-btn {
+      width: 28px; height: 28px; padding: 0;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 15px;
+    }
+    .x-btn.is-close:hover { background: rgba(239, 68, 68, 0.24); color: #fecaca; border-color: rgba(248, 113, 113, 0.5); }
+    .x-btn.is-pinned { background: rgba(99, 102, 241, 0.26); border-color: rgba(129, 140, 248, 0.62); color: #c7d2fe; }
+    html[data-theme="windows"] .x-btn.is-pinned { background: #e5effa; border-color: #0067c0; color: #005099; }
+
+    .main {
+      flex: 1; min-height: 0;
+      display: grid; grid-template-columns: 280px minmax(0, 1fr);
+    }
+    .side {
+      border-right: 1px solid var(--panel-border);
+      display: flex; flex-direction: column; min-height: 0;
+      background: rgba(0, 0, 0, 0.12);
+    }
+    html[data-theme="windows"] .side { background: #f8fafc; }
+    .side-top {
+      padding: 10px 12px; font-size: 11.5px; color: var(--muted);
+      border-bottom: 1px solid var(--panel-border);
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .list {
+      flex: 1; overflow-y: auto; padding: 8px;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .list::-webkit-scrollbar, .chat-msgs::-webkit-scrollbar { width: 6px; }
+    .list::-webkit-scrollbar-thumb, .chat-msgs::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 6px; }
+
+    .t-card {
+      padding: 9px 10px; border-radius: var(--radius-card);
+      border: 1px solid var(--panel-border); background: var(--panel);
+      cursor: pointer; display: flex; flex-direction: column; gap: 5px;
+      text-align: left; color: var(--text); font-family: inherit;
+    }
+    .t-card:hover { background: var(--panel-hover); }
+    .t-card.active {
+      background: var(--panel-active);
+      border-color: rgba(129, 140, 248, 0.6);
+    }
+    .t-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .t-name { font-size: 12.8px; font-weight: 700; color: var(--text-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .t-unread {
+      min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px;
+      background: #ef4444; color: #fff; font-size: 10.5px; font-weight: 700;
+      display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .t-meta { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11px; color: var(--muted); }
+    .v-badge {
+      font-family: Consolas, monospace; font-size: 10.8px; font-weight: 700;
+      padding: 1px 6px; border-radius: 999px;
+      border: 1px solid var(--ok-border); background: var(--ok-bg); color: var(--ok-txt);
+    }
+    .v-badge.outdated {
+      border-color: var(--warn-border); background: var(--warn-bg); color: var(--warn-txt);
+    }
+    .online-dot {
+      display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+      background: #64748b; margin-right: 4px;
+    }
+    .online-dot.on { background: #22c55e; }
+
+    .detail {
+      display: flex; flex-direction: column; min-height: 0; overflow: hidden;
+    }
+    .empty-state {
+      flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; padding: 28px; gap: 8px; color: var(--muted); font-size: 13px;
+    }
+    .empty-state b { color: var(--text-strong); font-size: 14.5px; }
+
+    .info-box {
+      padding: 12px 15px;
+      border-bottom: 1px solid var(--panel-border);
+      display: flex; flex-direction: column; gap: 9px;
+      flex-shrink: 0;
+    }
+    .rename-row { display: flex; align-items: center; gap: 7px; }
+    .rename-inp {
+      flex: 1; min-width: 0; padding: 7px 10px;
+      border-radius: var(--radius-btn); border: 1px solid var(--panel-border);
+      background: rgba(0, 0, 0, 0.22); color: var(--text-strong);
+      font-family: inherit; font-size: 13px; font-weight: 600; outline: none;
+    }
+    html[data-theme="windows"] .rename-inp { background: #ffffff; }
+    .rename-inp:focus { border-color: #60a5fa; }
+    .save-btn {
+      padding: 7px 12px; border-radius: var(--radius-btn);
+      border: none; background: var(--accent); color: #fff;
+      font-family: inherit; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap;
+    }
+    .save-btn:hover { filter: brightness(1.08); }
+    .del-btn {
+      padding: 7px 11px; border-radius: var(--radius-btn);
+      border: 1px solid rgba(248, 113, 113, 0.42);
+      background: rgba(239, 68, 68, 0.14);
+      color: #fca5a5;
+      font-family: inherit; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap;
+      transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+    }
+    .del-btn:hover { background: rgba(239, 68, 68, 0.24); border-color: rgba(248, 113, 113, 0.7); color: #fee2e2; }
+    .del-btn.confirming {
+      background: #dc2626; border-color: #f87171; color: #ffffff;
+    }
+    html[data-theme="windows"] .del-btn {
+      background: #fee2e2; border-color: #ef4444; color: #b91c1c;
+    }
+    html[data-theme="windows"] .del-btn:hover { background: #fecaca; color: #991b1b; }
+    html[data-theme="windows"] .del-btn.confirming { background: #dc2626; border-color: #b91c1c; color: #ffffff; }
+    .del-btn:disabled { opacity: 0.55; cursor: default; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; font-size: 11.4px; }
+    .chip {
+      padding: 3px 8px; border-radius: 7px;
+      background: var(--panel); border: 1px solid var(--panel-border);
+      color: var(--text);
+    }
+    .chip.ok { background: var(--ok-bg); border-color: var(--ok-border); color: var(--ok-txt); font-weight: 600; }
+    .chip.warn { background: var(--warn-bg); border-color: var(--warn-border); color: var(--warn-txt); font-weight: 600; }
+
+    .chat-wrap {
+      flex: 1; min-height: 0; display: flex; flex-direction: column;
+    }
+    .chat-head {
+      padding: 8px 15px; font-size: 11.8px; font-weight: 700; color: var(--muted);
+      border-bottom: 1px solid var(--panel-border);
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    }
+    .mod-bar {
+      display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
+    }
+    .mod-pill {
+      font-size: 10.6px; font-weight: 700; padding: 2px 7px; border-radius: 999px;
+      border: 1px solid var(--panel-border); background: var(--panel); color: var(--muted);
+    }
+    .mod-pill.allowed { background: var(--ok-bg); border-color: var(--ok-border); color: var(--ok-txt); }
+    .mod-pill.muted { background: var(--warn-bg); border-color: var(--warn-border); color: var(--warn-txt); }
+    .mod-pill.blocked { background: rgba(239, 68, 68, 0.16); border-color: rgba(248, 113, 113, 0.5); color: #fca5a5; }
+    .mod-btn {
+      padding: 4px 8px; border-radius: 6px;
+      border: 1px solid var(--panel-border); background: var(--panel);
+      color: var(--text); font-family: inherit; font-size: 11px; font-weight: 600; cursor: pointer;
+    }
+    .mod-btn:hover { background: var(--panel-hover); }
+    .mod-btn.is-active-ok { background: var(--ok-bg); border-color: var(--ok-border); color: var(--ok-txt); }
+    .mod-btn.is-active-warn { background: var(--warn-bg); border-color: var(--warn-border); color: var(--warn-txt); }
+    .mod-btn.is-active-bad { background: rgba(239, 68, 68, 0.22); border-color: rgba(248, 113, 113, 0.6); color: #fecaca; }
+    .mod-btn:disabled { opacity: 0.5; cursor: default; }
+    .att-box {
+      margin-top: 6px; padding: 6px 8px; border-radius: 8px;
+      background: rgba(0, 0, 0, 0.2); border: 1px solid var(--panel-border);
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .att-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11.2px; }
+    .att-acts { display: flex; gap: 5px; }
+    .att-mini-btn {
+      padding: 3px 7px; border-radius: 5px; border: 1px solid var(--panel-border);
+      background: var(--panel); color: var(--text-strong);
+      font-family: inherit; font-size: 10.6px; font-weight: 600; cursor: pointer;
+    }
+    .att-mini-btn:hover { background: var(--panel-hover); }
+    .att-preview img, .att-preview video {
+      max-width: 100%; max-height: 220px; border-radius: 7px; display: block;
+    }
+    .chat-msgs {
+      flex: 1; min-height: 0; overflow-y: auto;
+      padding: 12px 15px; display: flex; flex-direction: column; gap: 8px;
+      user-select: text;
+    }
+    .msg {
+      max-width: 78%; padding: 8px 11px; border-radius: 11px;
+      font-size: 12.6px; line-height: 1.44; white-space: pre-wrap; word-break: break-word;
+    }
+    .msg.from-tester {
+      align-self: flex-start;
+      background: var(--panel); border: 1px solid var(--panel-border); color: var(--text-strong);
+    }
+    .msg.from-dev {
+      align-self: flex-end;
+      background: var(--accent); color: #ffffff;
+    }
+    .msg-time {
+      display: block; margin-top: 3px; font-size: 10px; opacity: 0.72; text-align: right;
+    }
+    .chat-foot {
+      padding: 10px 14px 12px;
+      border-top: 1px solid var(--panel-border);
+      display: flex; gap: 8px; align-items: center;
+    }
+    .chat-inp {
+      flex: 1; min-width: 0; padding: 9px 11px;
+      border-radius: var(--radius-btn); border: 1px solid var(--panel-border);
+      background: rgba(0, 0, 0, 0.22); color: var(--text-strong);
+      font-family: inherit; font-size: 12.8px; outline: none;
+    }
+    html[data-theme="windows"] .chat-inp { background: #ffffff; }
+    .chat-inp:focus { border-color: #60a5fa; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="head">
+      <div class="head-left">
+        <span class="head-title">👥 Менеджер тестеров и чат</span>
+        <span class="rel-pill" id="relPill">GitHub: <b>v...</b></span>
+        <span class="rel-pill" id="statsPill">Загрузка...</span>
+      </div>
+      <div class="head-acts">
+        <button type="button" class="h-btn" id="refreshBtn">🔄 Обновить</button>
+        <button type="button" class="h-btn x-btn" id="pinBtn" title="Закрепить поверх всех окон"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg></button>
+        <button type="button" class="h-btn x-btn" id="minBtn" title="Свернуть">—</button>
+        <button type="button" class="h-btn x-btn is-close" id="closeBtn" title="Закрыть">&times;</button>
+      </div>
+    </div>
+
+    <div class="main">
+      <div class="side">
+        <div class="side-top">
+          <span>Тестеры</span>
+          <span id="sideCount">0</span>
+        </div>
+        <div class="list" id="testerList"></div>
+      </div>
+
+      <div class="detail" id="detailPane">
+        <div class="empty-state" id="emptyState">
+          <b>Выберите тестера слева</b>
+          <span>Как только тестер запустит сборку v2.5.0+, он автоматически появится в списке с версией, датой обновления и прямым чатом.</span>
+        </div>
+
+        <div id="selectedView" style="display:none;flex:1;min-height:0;flex-direction:column;">
+          <div class="info-box">
+            <div class="rename-row">
+              <input type="text" class="rename-inp" id="aliasInp" placeholder="Имя тестера (оставьте пустым для стандартного)" maxlength="48" />
+              <button type="button" class="save-btn" id="saveAliasBtn">💾 Сохранить имя</button>
+              <button type="button" class="del-btn" id="deleteTesterBtn" title="Удалить тестера из списка (удаляет его status/chat и ник на сервере)">🗑 Удалить</button>
+            </div>
+            <div class="chips" id="infoChips"></div>
+          </div>
+
+          <div class="chat-wrap">
+            <div class="chat-head">
+              <span id="chatHead">💬 Прямой чат с тестером</span>
+              <div class="mod-bar" id="modBar">
+                <span class="mod-pill" id="modStatusPill">⏳ Ожидает</span>
+                <button type="button" class="mod-btn" id="btnAllowChat" title="Разрешить пользователю писать дальше и отправлять файлы до 1 МБ / видео до 20с">✅ Разрешить</button>
+                <button type="button" class="mod-btn" id="btnMuteChat" title="Игнорировать: отключить уведомления и счётчик непрочитанных от этого пользователя">🔕 Игнорировать</button>
+                <button type="button" class="mod-btn" id="btnBlockChat" title="Запретить пользователю писать любые сообщения">🚫 Запретить</button>
+              </div>
+            </div>
+            <div class="chat-msgs" id="chatMsgs"></div>
+            <div class="chat-foot">
+              <input type="text" class="chat-inp" id="msgInp" placeholder="Написать сообщение тестеру..." autocomplete="off" />
+              <button type="button" class="save-btn" id="sendMsgBtn">Отправить →</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const relPill = document.getElementById("relPill");
+      const statsPill = document.getElementById("statsPill");
+      const sideCount = document.getElementById("sideCount");
+      const testerList = document.getElementById("testerList");
+      const emptyState = document.getElementById("emptyState");
+      const selectedView = document.getElementById("selectedView");
+      const aliasInp = document.getElementById("aliasInp");
+      const saveAliasBtn = document.getElementById("saveAliasBtn");
+      const deleteTesterBtn = document.getElementById("deleteTesterBtn");
+      const infoChips = document.getElementById("infoChips");
+      const chatHead = document.getElementById("chatHead");
+      const modStatusPill = document.getElementById("modStatusPill");
+      const btnAllowChat = document.getElementById("btnAllowChat");
+      const btnMuteChat = document.getElementById("btnMuteChat");
+      const btnBlockChat = document.getElementById("btnBlockChat");
+      const chatMsgs = document.getElementById("chatMsgs");
+      const msgInp = document.getElementById("msgInp");
+      const sendMsgBtn = document.getElementById("sendMsgBtn");
+      const refreshBtn = document.getElementById("refreshBtn");
+
+      let overview = { latestRelease: "?", publishedRelease: "?", devVersion: "", githubReleaseOk: false, testers: [] };
+      let activeTesterId = "";
+      let pollTimer = null;
+      let deleteConfirmArmedId = "";
+      let deleteConfirmTimer = null;
+
+      function resetDeleteConfirm() {
+        deleteConfirmArmedId = "";
+        if (deleteConfirmTimer) { clearTimeout(deleteConfirmTimer); deleteConfirmTimer = null; }
+        if (deleteTesterBtn) {
+          deleteTesterBtn.classList.remove("confirming");
+          deleteTesterBtn.disabled = false;
+          deleteTesterBtn.textContent = "🗑 Удалить";
+        }
+      }
+
+      function applyTheme(t) {
+        document.documentElement.setAttribute("data-theme", ["aurora", "sharp", "windows", "emerald", "crimson", "oled"].includes(t) ? t : "aurora");
+      }
+      function esc(s) {
+        const d = document.createElement("div");
+        d.textContent = String(s || "");
+        return d.innerHTML;
+      }
+      function fmtDateTime(iso) {
+        if (!iso) return "неизвестно";
+        const d = new Date(iso);
+        if (isNaN(d.getTime())) return "неизвестно";
+        return d.toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+      }
+      function fmtAgo(iso) {
+        if (!iso) return { text: "давно", online: false };
+        const diffSec = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
+        if (diffSec < 15 * 60) return { text: diffSec < 90 ? "в сети сейчас" : `в сети (${Math.floor(diffSec / 60)} мин назад)`, online: true };
+        if (diffSec < 3600) return { text: `${Math.floor(diffSec / 60)} мин назад`, online: false };
+        if (diffSec < 86400) return { text: `${Math.floor(diffSec / 3600)} ч назад`, online: false };
+        return { text: `${Math.floor(diffSec / 86400)} дн назад`, online: false };
+      }
+
+      function renderList() {
+        const list = overview.testers || [];
+        sideCount.textContent = String(list.length);
+        const upCount = list.filter((t) => t.isUpToDate).length;
+        const ghVer = overview.publishedRelease || overview.latestRelease || "?";
+        const devVer = overview.devVersion || "";
+        const devSuffix = devVer && ghVer && devVer !== ghVer ? ` <span style="opacity:.72;">· у вас v${esc(devVer)}</span>` : "";
+        relPill.innerHTML = `GitHub: <b>v${esc(ghVer)}</b>${devSuffix}`;
+        relPill.title = overview.githubReleaseOk
+          ? `Актуальный релиз на GitHub: v${ghVer}${devVer ? ` (ваша локальная версия: v${devVer})` : ""}`
+          : `Не удалось получить релиз с GitHub, показана версия v${ghVer}`;
+        statsPill.textContent = list.length
+          ? `На актуальной: ${upCount} из ${list.length}`
+          : "Тестеры ещё не выходили на связь";
+
+        testerList.innerHTML = "";
+        if (!list.length) {
+          testerList.innerHTML = `<div style="padding:14px;font-size:12px;color:var(--muted);text-align:center;">Пока пусто.<br>После запуска тестером v2.5.0+ он появится здесь.</div>`;
+          return;
+        }
+        for (const t of list) {
+          const ago = fmtAgo(t.lastSeenAt);
+          const card = document.createElement("button");
+          card.type = "button";
+          card.className = "t-card" + (t.testerId === activeTesterId ? " active" : "");
+          const stIcon = t.chatStatus === "allowed" ? " ✅" : (t.chatStatus === "muted" ? " 🔕" : (t.chatStatus === "blocked" ? " 🚫" : ""));
+          card.innerHTML = `
+            <div class="t-top">
+              <span class="t-name" title="${esc(t.displayName)}">${esc(t.displayName)}${stIcon}</span>
+              ${t.unread > 0 ? `<span class="t-unread">${t.unread}</span>` : ""}
+            </div>
+            <div class="t-meta">
+              <span class="v-badge ${t.isUpToDate ? "" : "outdated"}">${t.isUpToDate ? "✓" : "⬆"} v${esc(t.version)}</span>
+              <span><span class="online-dot ${ago.online ? "on" : ""}"></span>${esc(ago.text)}</span>
+            </div>
+            <div class="t-meta" style="font-size:10.4px;opacity:.8;">
+              <span>Обновлён: ${esc(fmtDateTime(t.updatedAt))}</span>
+            </div>
+          `;
+          card.addEventListener("click", () => selectTester(t.testerId));
+          testerList.appendChild(card);
+        }
+      }
+
+      function renderDetail(preserveAliasFocus = false) {
+        const t = (overview.testers || []).find((x) => x.testerId === activeTesterId);
+        if (!t) {
+          emptyState.style.display = "flex";
+          selectedView.style.display = "none";
+          return;
+        }
+        emptyState.style.display = "none";
+        selectedView.style.display = "flex";
+
+        if (!preserveAliasFocus || document.activeElement !== aliasInp) {
+          aliasInp.value = t.customName || "";
+          aliasInp.placeholder = `Стандартное имя: ${t.defaultName}`;
+        }
+
+        const ago = fmtAgo(t.lastSeenAt);
+        const updInfo = t.prevVersion
+          ? `${fmtDateTime(t.updatedAt)} (с v${t.prevVersion})`
+          : fmtDateTime(t.updatedAt);
+
+        infoChips.innerHTML = `
+          <span class="chip ${t.isUpToDate ? "ok" : "warn"}">${t.isUpToDate ? `✅ На актуальной v${esc(t.version)}` : `⚠️ Устаревшая v${esc(t.version)} (нужна v${esc(overview.latestRelease)})`}</span>
+          <span class="chip">🕒 Скачал/обновил: <b>${esc(updInfo)}</b></span>
+          <span class="chip">📡 Был: <b>${esc(ago.text)}</b></span>
+          <span class="chip">💻 ID: <code>${esc(t.defaultName)}</code></span>
+          ${t.os ? `<span class="chip">🪟 ${esc(t.os)}</span>` : ""}
+          ${t.extBrowsers && t.extBrowsers.length ? `<span class="chip">🧩 ${esc(t.extBrowsers.join(", "))}</span>` : ""}
+          ${t.gpuSafeMode ? `<span class="chip">🛡 Без GPU</span>` : ""}
+        `;
+
+        chatHead.textContent = `💬 Чат — ${t.displayName}`;
+        const st = t.chatStatus || "pending";
+        modStatusPill.className = "mod-pill " + (st === "allowed" ? "allowed" : (st === "muted" ? "muted" : (st === "blocked" ? "blocked" : "")));
+        modStatusPill.textContent = st === "allowed"
+          ? "✅ Разрешено"
+          : (st === "muted" ? "🔕 Игнор" : (st === "blocked" ? "🚫 Запрещено" : "⏳ 1 сообщ."));
+        btnAllowChat.className = "mod-btn" + (st === "allowed" ? " is-active-ok" : "");
+        btnMuteChat.className = "mod-btn" + (st === "muted" ? " is-active-warn" : "");
+        btnBlockChat.className = "mod-btn" + (st === "blocked" ? " is-active-bad" : "");
+
+        const wasAtBottom = chatMsgs.scrollHeight - chatMsgs.scrollTop - chatMsgs.clientHeight < 60;
+        chatMsgs.innerHTML = "";
+        if (!t.messages || !t.messages.length) {
+          chatMsgs.innerHTML = `<div style="margin:auto;text-align:center;color:var(--muted);font-size:12.4px;">Сообщений пока нет.<br>Вы можете написать пользователю первым или дождаться его первого сообщения (до 200 симв.).</div>`;
+        } else {
+          const fmtSize = (sz) => !sz ? "0 Б" : (sz < 1024 ? `${sz} Б` : (sz < 1024 * 1024 ? `${(sz / 1024).toFixed(1)} КБ` : `${(sz / (1024 * 1024)).toFixed(2)} МБ`));
+          for (const m of t.messages) {
+            const b = document.createElement("div");
+            b.className = "msg " + (m.from === "dev" ? "from-dev" : "from-tester");
+            const txtHtml = m.text ? `<div>${esc(m.text)}</div>` : "";
+            b.innerHTML = `${txtHtml}<span class="msg-time">${m.from === "dev" ? "Вы" : esc(t.displayName)} · ${esc(fmtDateTime(m.at))}</span>`;
+            if (m.attachment && m.attachment.remotePath) {
+              const att = m.attachment;
+              const box = document.createElement("div");
+              box.className = "att-box";
+              const icon = att.kind === "image" ? "🖼" : (att.kind === "video" ? "🎬" : "📎");
+              const dur = att.kind === "video" && att.durationSec ? ` · ${att.durationSec}с` : "";
+              box.innerHTML = `
+                <div class="att-top">
+                  <span>${icon} <b>${esc(att.name)}</b> <span style="opacity:.75;">(${esc(fmtSize(att.size))}${dur})</span></span>
+                  <div class="att-acts">
+                    ${(att.kind === "image" || att.kind === "video") ? `<button type="button" class="att-mini-btn js-view">👁 Показать</button>` : ""}
+                    <button type="button" class="att-mini-btn js-save">💾 Сохранить</button>
+                  </div>
+                </div>
+                <div class="att-preview"></div>
+              `;
+              const viewBtn = box.querySelector(".js-view");
+              const saveBtn = box.querySelector(".js-save");
+              const prevDiv = box.querySelector(".att-preview");
+              if (viewBtn && window.desktopAI.getTesterAttachment) {
+                viewBtn.addEventListener("click", async () => {
+                  viewBtn.disabled = true;
+                  viewBtn.textContent = "⏳...";
+                  try {
+                    const r = await window.desktopAI.getTesterAttachment({ remotePath: att.remotePath, mime: att.mime, name: att.name, saveToDisk: false });
+                    if (r && r.ok && r.dataUrl) {
+                      prevDiv.innerHTML = att.kind === "video"
+                        ? `<video controls src="${r.dataUrl}"></video>`
+                        : `<img src="${r.dataUrl}" alt="${esc(att.name)}" />`;
+                      viewBtn.remove();
+                    } else {
+                      viewBtn.textContent = "Ошибка";
+                    }
+                  } catch (_) {
+                    viewBtn.textContent = "Ошибка";
+                  }
+                });
+              }
+              if (saveBtn && window.desktopAI.getTesterAttachment) {
+                saveBtn.addEventListener("click", async () => {
+                  saveBtn.disabled = true;
+                  saveBtn.textContent = "⏳...";
+                  try {
+                    const r = await window.desktopAI.getTesterAttachment({ remotePath: att.remotePath, mime: att.mime, name: att.name, saveToDisk: true });
+                    saveBtn.textContent = (r && r.ok) ? "✓ Сохранено" : (r && r.canceled ? "💾 Сохранить" : "Ошибка");
+                  } finally {
+                    setTimeout(() => { saveBtn.disabled = false; saveBtn.textContent = "💾 Сохранить"; }, 1800);
+                  }
+                });
+              }
+              b.insertBefore(box, b.querySelector(".msg-time"));
+            }
+            chatMsgs.appendChild(b);
+          }
+          if (wasAtBottom) chatMsgs.scrollTop = chatMsgs.scrollHeight;
+        }
+      }
+
+      async function selectTester(tid) {
+        if (tid !== activeTesterId) resetDeleteConfirm();
+        activeTesterId = tid;
+        const t = (overview.testers || []).find((x) => x.testerId === tid);
+        if (t && t.messages && t.messages.length && t.unread > 0) {
+          t.unread = 0;
+          await window.desktopAI.markTesterChatRead(tid, t.messages[t.messages.length - 1].id);
+        }
+        renderList();
+        renderDetail(false);
+        chatMsgs.scrollTop = chatMsgs.scrollHeight;
+      }
+
+      async function reload(forceRelease = false) {
+        refreshBtn.disabled = true;
+        refreshBtn.textContent = "⏳...";
+        try {
+          const res = await window.desktopAI.getTestersOverview(forceRelease);
+          if (res && res.ok) {
+            overview = res;
+            if (!activeTesterId && res.testers.length) {
+              activeTesterId = res.testers[0].testerId;
+            }
+            const cur = (overview.testers || []).find((x) => x.testerId === activeTesterId);
+            if (cur && cur.messages && cur.messages.length && cur.unread > 0 && document.hasFocus()) {
+              cur.unread = 0;
+              window.desktopAI.markTesterChatRead(cur.testerId, cur.messages[cur.messages.length - 1].id);
+            }
+            renderList();
+            renderDetail(true);
+          }
+        } finally {
+          refreshBtn.disabled = false;
+          refreshBtn.textContent = "🔄 Обновить";
+        }
+      }
+
+      saveAliasBtn.addEventListener("click", async () => {
+        if (!activeTesterId) return;
+        const val = aliasInp.value.trim();
+        saveAliasBtn.disabled = true;
+        saveAliasBtn.textContent = "⏳...";
+        try {
+          const res = await window.desktopAI.renameTester(activeTesterId, val);
+          if (res && res.ok) {
+            const t = (overview.testers || []).find((x) => x.testerId === activeTesterId);
+            if (t) {
+              t.customName = val;
+              t.displayName = val || t.defaultName;
+            }
+            renderList();
+            renderDetail(true);
+            saveAliasBtn.textContent = "✓ Сохранено";
+            setTimeout(() => { saveAliasBtn.textContent = "💾 Сохранить имя"; }, 1800);
+          }
+        } finally {
+          saveAliasBtn.disabled = false;
+        }
+      });
+      aliasInp.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") { e.preventDefault(); saveAliasBtn.click(); }
+      });
+
+      if (deleteTesterBtn && window.desktopAI.deleteTester) {
+        deleteTesterBtn.addEventListener("click", async () => {
+          if (!activeTesterId) return;
+          if (deleteConfirmArmedId !== activeTesterId) {
+            deleteConfirmArmedId = activeTesterId;
+            deleteTesterBtn.classList.add("confirming");
+            deleteTesterBtn.textContent = "Точно удалить?";
+            if (deleteConfirmTimer) clearTimeout(deleteConfirmTimer);
+            deleteConfirmTimer = setTimeout(() => resetDeleteConfirm(), 5000);
+            return;
+          }
+          const targetId = activeTesterId;
+          if (deleteConfirmTimer) { clearTimeout(deleteConfirmTimer); deleteConfirmTimer = null; }
+          deleteTesterBtn.disabled = true;
+          deleteTesterBtn.textContent = "⏳ Удаление...";
+          try {
+            const res = await window.desktopAI.deleteTester(targetId);
+            if (res && res.ok) {
+              overview.testers = (overview.testers || []).filter((x) => x.testerId !== targetId);
+              activeTesterId = overview.testers.length ? overview.testers[0].testerId : "";
+              resetDeleteConfirm();
+              renderList();
+              renderDetail(false);
+            } else {
+              deleteTesterBtn.classList.remove("confirming");
+              deleteTesterBtn.textContent = "Ошибка";
+              setTimeout(() => resetDeleteConfirm(), 2200);
+            }
+          } catch (_) {
+            deleteTesterBtn.classList.remove("confirming");
+            deleteTesterBtn.textContent = "Ошибка";
+            setTimeout(() => resetDeleteConfirm(), 2200);
+          }
+        });
+      }
+
+      async function sendDevMessage() {
+        if (!activeTesterId) return;
+        const txt = msgInp.value.trim();
+        if (!txt) return;
+        msgInp.value = "";
+        sendMsgBtn.disabled = true;
+        try {
+          const res = await window.desktopAI.sendDevToTesterMessage(activeTesterId, txt);
+          if (res && res.ok) {
+            const t = (overview.testers || []).find((x) => x.testerId === activeTesterId);
+            if (t) t.messages = res.messages || t.messages;
+            renderDetail(true);
+            chatMsgs.scrollTop = chatMsgs.scrollHeight;
+          } else {
+            msgInp.value = txt;
+          }
+        } finally {
+          sendMsgBtn.disabled = false;
+          msgInp.focus();
+        }
+      }
+      sendMsgBtn.addEventListener("click", sendDevMessage);
+      msgInp.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") { e.preventDefault(); sendDevMessage(); }
+      });
+
+      async function setModStatus(nextStatus) {
+        if (!activeTesterId || !window.desktopAI.setTesterChatStatus) return;
+        const btns = [btnAllowChat, btnMuteChat, btnBlockChat];
+        btns.forEach((b) => { b.disabled = true; });
+        try {
+          const res = await window.desktopAI.setTesterChatStatus(activeTesterId, nextStatus);
+          if (res && res.ok) {
+            const t = (overview.testers || []).find((x) => x.testerId === activeTesterId);
+            if (t) {
+              t.chatStatus = res.status;
+              if (res.status === "muted" || res.status === "blocked") t.unread = 0;
+            }
+            renderList();
+            renderDetail(true);
+          }
+        } finally {
+          btns.forEach((b) => { b.disabled = false; });
+        }
+      }
+      btnAllowChat.addEventListener("click", () => setModStatus("allowed"));
+      btnMuteChat.addEventListener("click", () => setModStatus("muted"));
+      btnBlockChat.addEventListener("click", () => setModStatus("blocked"));
+
+      refreshBtn.addEventListener("click", () => reload(true));
+      const pinBtn = document.getElementById("pinBtn");
+      if (pinBtn && window.desktopAI.togglePinCurrentWindow) {
+        const syncPin = (p) => {
+          pinBtn.classList.toggle("is-pinned", Boolean(p));
+          pinBtn.title = p ? "Закреплено поверх окон (нажмите, чтобы открепить)" : "Закрепить поверх всех окон";
+        };
+        if (window.desktopAI.getPinCurrentWindow) window.desktopAI.getPinCurrentWindow().then(syncPin).catch(() => {});
+        pinBtn.addEventListener("click", async () => { syncPin(await window.desktopAI.togglePinCurrentWindow()); });
+      }
+      document.getElementById("minBtn").addEventListener("click", () => window.desktopAI.minimizeCurrentWindow());
+      document.getElementById("closeBtn").addEventListener("click", () => window.desktopAI.closeCurrentWindow());
+      window.addEventListener("keydown", (e) => { if (e.key === "Escape") window.desktopAI.closeCurrentWindow(); });
+
+      window.desktopAI.onInitPayload((p) => {
+        if (p && p.theme) applyTheme(p.theme);
+        reload(true);
+        if (pollTimer) clearInterval(pollTimer);
+        pollTimer = setInterval(() => reload(false), 14000);
+      });
+      if (window.desktopAI.onConfigUpdated) {
+        window.desktopAI.onConfigUpdated((d) => { if (d && d.theme) applyTheme(d.theme); });
+      }
+    })();
+  </script>
+</body>
+</html>

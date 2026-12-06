@@ -1,0 +1,47 @@
+{
+  "name": "deepseek-desktop-assistant",
+  "version": "3.2.0",
+  "description": "Vektor AI — ИИ-ассистент для Windows: F2 захват и стикеры, Alt+Q орфография и переписывание, F8-чат с Excel/PowerPoint и TTS, Push-to-Talk и фоновая музыка",
+  "main": "bootstrap.js",
+  "scripts": {
+    "start": "electron .",
+    "sync-ext": "node scripts/sync-extension.js",
+    "build": "node scripts/sync-extension.js && electron-builder --win dir && node scripts/build-custom-installer.js"
+  },
+  "build": {
+    "appId": "com.local.deepseek.desktop.assistant",
+    "productName": "Vektor AI",
+    "executableName": "DeepSeek Assistant",
+    "asar": true,
+    "afterPack": "scripts/after-pack.js",
+    "extraResources": [
+      {
+        "from": "assets",
+        "to": "assets"
+      },
+      {
+        "from": "helpers",
+        "to": "helpers"
+      },
+      {
+        "from": "bundled-extension",
+        "to": "browser-extension"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "dir",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.ico"
+    }
+  },
+  "devDependencies": {
+    "electron": "39.8.10",
+    "electron-builder": "^26.0.12"
+  }
+}

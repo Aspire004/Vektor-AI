@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <title>Vektor AI</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: linear-gradient(155deg, rgba(19, 23, 44, 0.98), rgba(11, 14, 26, 0.99));
+      --border: rgba(129, 140, 248, 0.42);
+      --sep: rgba(148, 163, 184, 0.16);
+      --text: #e2e8f0;
+      --text-strong: #f8fafc;
+      --muted: #94a3b8;
+      --hover-bg: rgba(99, 102, 241, 0.22);
+      --hover-border: rgba(129, 140, 248, 0.42);
+      --accent: #818cf8;
+      --accent-soft: rgba(99, 102, 241, 0.18);
+      --ok-bg: rgba(16, 185, 129, 0.16);
+      --ok-border: rgba(52, 211, 153, 0.42);
+      --ok-text: #6ee7b7;
+      --warn-bg: rgba(249, 115, 22, 0.16);
+      --warn-border: rgba(251, 146, 60, 0.45);
+      --warn-text: #fdba74;
+      --danger-hover: rgba(239, 68, 68, 0.22);
+      --danger-text: #fca5a5;
+      --radius-shell: 13px;
+      --radius-item: 8px;
+      --shadow: 0 3px 10px rgba(0, 0, 0, 0.36), 0 1px 3px rgba(0, 0, 0, 0.22);
+    }
+    html[data-theme="sharp"] {
+      --radius-shell: 3px;
+      --radius-item: 2px;
+    }
+    html[data-theme="windows"] {
+      --bg: linear-gradient(180deg, #ffffff, #f8fafc);
+      --border: #cbd5e1;
+      --sep: #e2e8f0;
+      --text: #1e293b;
+      --text-strong: #0f172a;
+      --muted: #64748b;
+      --hover-bg: #e5effa;
+      --hover-border: #93c5fd;
+      --accent: #0067c0;
+      --accent-soft: #eff6ff;
+      --ok-bg: #ecfdf5;
+      --ok-border: #6ee7b7;
+      --ok-text: #047857;
+      --warn-bg: #fff7ed;
+      --warn-border: #fdba74;
+      --warn-text: #c2410c;
+      --danger-hover: #fee2e2;
+      --danger-text: #b91c1c;
+      --radius-shell: 8px;
+      --radius-item: 5px;
+      --shadow: 0 3px 10px rgba(15, 23, 42, 0.14), 0 1px 3px rgba(15, 23, 42, 0.08);
+    }
+    html[data-theme="emerald"] {
+      --bg: linear-gradient(155deg, rgba(6, 26, 22, 0.98), rgba(4, 15, 13, 0.99));
+      --border: rgba(52, 211, 153, 0.38);
+      --hover-bg: rgba(16, 185, 129, 0.22);
+      --hover-border: rgba(52, 211, 153, 0.48);
+      --accent: #34d399;
+      --accent-soft: rgba(16, 185, 129, 0.16);
+    }
+    html[data-theme="crimson"] {
+      --bg: linear-gradient(155deg, rgba(31, 11, 22, 0.98), rgba(14, 7, 15, 0.99));
+      --border: rgba(251, 113, 133, 0.38);
+      --hover-bg: rgba(244, 63, 94, 0.22);
+      --hover-border: rgba(251, 113, 133, 0.48);
+      --accent: #fb7185;
+      --accent-soft: rgba(244, 63, 94, 0.16);
+    }
+    html[data-theme="oled"] {
+      --bg: #020305;
+      --border: rgba(148, 163, 184, 0.34);
+      --hover-bg: rgba(56, 189, 248, 0.16);
+      --hover-border: rgba(56, 189, 248, 0.42);
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.14);
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: transparent;
+      overflow: hidden;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      color: var(--text);
+      user-select: none;
+    }
+    .wrap {
+      width: 100%;
+      height: 100%;
+      padding: 12px;
+      display: flex;
+      align-items: flex-start;
+    }
+    .menu {
+      width: 100%;
+      height: auto;
+      max-height: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-shell);
+      box-shadow: var(--shadow);
+      padding: 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      overflow-y: auto;
+    }
+    .menu::-webkit-scrollbar { width: 5px; }
+    .menu::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 5px; }
+
+    .head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 8px 8px;
+      border-bottom: 1px solid var(--sep);
+      margin-bottom: 3px;
+      flex-shrink: 0;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+    }
+    .brand-dot {
+      width: 22px;
+      height: 22px;
+      border-radius: 7px;
+      background: linear-gradient(135deg, #6366f1, #06b6d4);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      box-shadow: 0 2px 10px rgba(99, 102, 241, 0.45);
+    }
+    .brand-txt { display: flex; flex-direction: column; min-width: 0; }
+    .brand-txt b { font-size: 12.6px; color: var(--text-strong); line-height: 1.15; }
+    .brand-txt small { font-size: 10px; color: var(--muted); line-height: 1.15; }
+    .bal-pill {
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--ok-bg);
+      border: 1px solid var(--ok-border);
+      color: var(--ok-text);
+      font-size: 10.8px;
+      font-weight: 700;
+      white-space: nowrap;
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+    .bal-pill:hover { filter: brightness(1.12); }
+
+    .sep {
+      height: 1px;
+      background: var(--sep);
+      margin: 3px 6px;
+      flex-shrink: 0;
+    }
+
+    .item {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 9px;
+      border-radius: var(--radius-item);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 12.2px;
+      font-weight: 500;
+      text-align: left;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background 0.1s, border-color 0.1s, color 0.1s;
+    }
+    .item:hover {
+      background: var(--hover-bg);
+      border-color: var(--hover-border);
+      color: var(--text-strong);
+    }
+    .item-l {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      overflow: hidden;
+    }
+    .item-ico {
+      width: 16px;
+      text-align: center;
+      flex-shrink: 0;
+      font-size: 13px;
+    }
+    .item-lbl {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .item-kbd {
+      font-size: 10.2px;
+      font-weight: 600;
+      color: var(--muted);
+      padding: 1px 6px;
+      border-radius: 5px;
+      background: var(--accent-soft);
+      flex-shrink: 0;
+    }
+    .item.is-update {
+      background: var(--ok-bg);
+      border-color: var(--ok-border);
+      color: var(--ok-text);
+      font-weight: 700;
+    }
+    .item.is-update:hover { filter: brightness(1.12); }
+    .item.is-danger:hover {
+      background: var(--danger-hover);
+      border-color: rgba(239, 68, 68, 0.45);
+      color: var(--danger-text);
+    }
+    .badge-dot {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: var(--warn-bg);
+      border: 1px solid var(--warn-border);
+      color: var(--warn-text);
+      font-size: 10px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+    .badge-dot::before {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #f97316;
+      box-shadow: 0 0 6px #f97316;
+    }
+    .music-pill {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+    .music-pill.on {
+      background: var(--ok-bg);
+      color: var(--ok-text);
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="menu" id="menuRoot"></div>
+  </div>
+<script>
+(() => {
+  const root = document.getElementById("menuRoot");
+
+  function esc(s) {
+    return String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]));
+  }
+
+  function render(st) {
+    if (!st) return;
+    document.documentElement.dataset.theme = st.theme || "aurora";
+    const hk = st.hotkeys || {};
+    const balTxt = (typeof st.balance === "number" && isFinite(st.balance))
+      ? st.balance.toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " ₽"
+      : "";
+
+    let html = `
+      <div class="head">
+        <div class="brand">
+          <img src="../assets/icon.png" width="22" height="22" style="border-radius:6px;flex-shrink:0;" alt="Vektor AI" />
+          <div class="brand-txt">
+            <b>Vektor AI</b>
+            <small>v${esc(st.version || "3.0.0")}</small>
+          </div>
+        </div>
+        ${balTxt ? `<button type="button" class="bal-pill" data-act="balance" title="История трат и пополнений">${esc(balTxt)}</button>` : ""}
+      </div>
+    `;
+
+    html += `
+      <button type="button" class="item" data-act="open-agent">
+        <span class="item-l"><span class="item-ico">✨</span><span class="item-lbl">Открыть ИИ-чат</span></span>
+        ${hk.agent ? `<span class="item-kbd">${esc(hk.agent)}</span>` : ""}
+      </button>
+      <button type="button" class="item" data-act="capture-screen">
+        <span class="item-l"><span class="item-ico">🖼</span><span class="item-lbl">Выделить экран</span></span>
+        ${hk.capture ? `<span class="item-kbd">${esc(hk.capture)}</span>` : ""}
+      </button>
+      <button type="button" class="item" data-act="text-menu">
+        <span class="item-l"><span class="item-ico">🔍</span><span class="item-lbl">Меню для текста</span></span>
+        ${(hk.textPrimary || hk.textSecondary) ? `<span class="item-kbd">${esc(hk.textPrimary || hk.textSecondary)}</span>` : ""}
+      </button>
+      <div class="sep"></div>
+      <button type="button" class="item" data-act="models">
+        <span class="item-l"><span class="item-ico">🧠</span><span class="item-lbl">Модели и API-ключи</span></span>
+      </button>
+      <button type="button" class="item" data-act="balance">
+        <span class="item-l"><span class="item-ico">💰</span><span class="item-lbl">Траты и пополнения</span></span>
+      </button>
+      <button type="button" class="item" data-act="toggle-ambient">
+        <span class="item-l"><span class="item-ico">🎵</span><span class="item-lbl">Фоновая музыка</span></span>
+        <span class="music-pill ${st.ambientEnabled ? "on" : ""}">${esc(st.ambientStatus || "Пауза")}</span>
+      </button>
+      <div class="sep"></div>
+      <button type="button" class="item" data-act="settings">
+        <span class="item-l"><span class="item-ico">⚙️</span><span class="item-lbl">Настройки, темы и данные</span></span>
+      </button>
+      <button type="button" class="item" data-act="extension">
+        <span class="item-l"><span class="item-ico">🧩</span><span class="item-lbl">Расширение для браузера</span></span>
+      </button>
+      ${st.updateVersion
+        ? `<button type="button" class="item is-update" data-act="open-update">
+             <span class="item-l"><span class="item-ico">🚀</span><span class="item-lbl">Обновить приложение</span></span>
+             <span class="item-kbd">v${esc(st.updateVersion)}</span>
+           </button>`
+        : `<button type="button" class="item" data-act="check-updates">
+             <span class="item-l"><span class="item-ico">🔄</span><span class="item-lbl">Проверить обновления</span></span>
+           </button>`
+      }
+    `;
+
+    if (st.isDev) {
+      html += `
+        <div class="sep"></div>
+        <button type="button" class="item" data-act="tester-manager">
+          <span class="item-l"><span class="item-ico">👥</span><span class="item-lbl">Менеджер тестеров и чат</span></span>
+          ${st.devUnread > 0 ? `<span class="badge-dot">${st.devUnread}</span>` : ""}
+        </button>
+        <button type="button" class="item" data-act="price-monitor">
+          <span class="item-l"><span class="item-ico">📊</span><span class="item-lbl">Цены RouterAI${esc(st.priceSuffix || "")}</span></span>
+          ${st.priceAlert ? `<span class="badge-dot">!</span>` : ""}
+        </button>
+        <button type="button" class="item" data-act="pull-logs">
+          <span class="item-l"><span class="item-ico">📥</span><span class="item-lbl">Проверить логи тестера</span></span>
+        </button>
+        <button type="button" class="item" data-act="open-tester-logs">
+          <span class="item-l"><span class="item-ico">📂</span><span class="item-lbl">Папка Tester-Logs</span></span>
+        </button>
+      `;
+    } else {
+      html += `
+        <div class="sep"></div>
+        <button type="button" class="item" data-act="dev-chat">
+          <span class="item-l"><span class="item-ico">💬</span><span class="item-lbl">Чат с разработчиком</span></span>
+          ${st.testerUnread > 0 ? `<span class="badge-dot">${st.testerUnread}</span>` : ""}
+        </button>
+      `;
+    }
+
+    html += `
+      <div class="sep"></div>
+      <button type="button" class="item is-danger" data-act="quit">
+        <span class="item-l"><span class="item-ico" style="display:inline-flex;align-items:center;justify-content:center;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg></span><span class="item-lbl">Выход</span></span>
+      </button>
+    `;
+
+    root.innerHTML = html;
+    root.scrollTop = 0;
+    root.querySelectorAll("[data-act]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        window.desktopAI.execTrayMenuAction(btn.dataset.act);
+      });
+    });
+    // Измеряем точную высоту синхронно (rAF в скрытом окне Electron может не сработать до show!)
+    try {
+      const menuH = Math.ceil(root.scrollHeight || root.getBoundingClientRect().height);
+      const needed = menuH + 24;
+      if (needed > 100 && window.desktopAI && window.desktopAI.resizeTrayMenu) {
+        window.desktopAI.resizeTrayMenu(needed, st.seq || 0);
+      }
+    } catch (_) {}
+  }
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") window.desktopAI.closeTrayMenu();
+  });
+
+  if (window.desktopAI && window.desktopAI.onTrayMenuState) {
+    window.desktopAI.onTrayMenuState(render);
+  }
+  if (window.desktopAI && window.desktopAI.getTrayMenuState) {
+    window.desktopAI.getTrayMenuState().then(render).catch(() => {});
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <title></title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%;
+      background: transparent;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: #f1f5f9;
+      user-select: none;
+    }
+    body { padding: 10px; }
+
+    @keyframes popIn {
+      from { opacity: 0; transform: scale(0.94) translateY(6px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    @keyframes drift {
+      0% { transform: translate3d(-15%, -10%, 0) scale(1); }
+      50% { transform: translate3d(18%, 14%, 0) scale(1.1); }
+      100% { transform: translate3d(-15%, -10%, 0) scale(1); }
+    }
+
+    .shell {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 18px;
+      padding: 18px 20px;
+      background: linear-gradient(158deg, rgba(18, 21, 36, 0.97), rgba(11, 13, 24, 0.99));
+      border: 1px solid rgba(135, 165, 255, 0.38);
+      box-shadow:
+        0 16px 38px rgba(0, 0, 0, 0.65),
+        0 1px 0 rgba(255, 255, 255, 0.16) inset;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow: hidden;
+      animation: popIn 0.14s ease-out;
+    }
+
+    .shell::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(ellipse 68% 58% at 22% 24%, rgba(56, 189, 248, 0.22), transparent 62%),
+        radial-gradient(ellipse 68% 58% at 80% 76%, rgba(139, 92, 246, 0.22), transparent 62%);
+      pointer-events: none;
+    }
+
+    .top {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: flex-start;
+      gap: 13px;
+      -webkit-app-region: drag;
+    }
+    .icon-box {
+      width: 44px;
+      height: 44px;
+      border-radius: 13px;
+      background: linear-gradient(135deg, rgba(59, 130, 246, 0.28), rgba(139, 92, 246, 0.34));
+      border: 1px solid rgba(147, 197, 253, 0.45);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 21px;
+      flex-shrink: 0;
+    }
+    .copy {
+      flex: 1;
+    }
+    .kicker {
+      display: inline-block;
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.6px;
+      text-transform: uppercase;
+      color: #6ee7b7;
+      background: rgba(16, 185, 129, 0.16);
+      border: 1px solid rgba(52, 211, 153, 0.34);
+      border-radius: 999px;
+      padding: 2px 8px;
+      margin-bottom: 6px;
+    }
+    .title {
+      font-size: 16px;
+      font-weight: 700;
+      color: #f8fafc;
+      margin-bottom: 5px;
+    }
+    .desc {
+      font-size: 12.4px;
+      line-height: 1.45;
+      color: #cbd5e1;
+    }
+    .desc b { color: #f8fafc; }
+
+    .actions {
+      position: relative;
+      z-index: 2;
+      display: grid;
+      grid-template-columns: 1.25fr 1fr 0.85fr;
+      gap: 8px;
+      margin-top: 14px;
+    }
+
+    .btn {
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 12.5px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.06);
+      color: #e2e8f0;
+      transition: transform 0.12s, background 0.15s, border-color 0.15s, filter 0.15s;
+    }
+    .btn:hover { transform: translateY(-1px); background: rgba(255, 255, 255, 0.13); color: #fff; }
+    .btn:active { transform: scale(0.97); }
+
+    .btn-restart {
+      background: linear-gradient(135deg, #3b82f6, #6366f1);
+      border-color: rgba(125, 211, 252, 0.55);
+      color: #fff;
+      box-shadow: 0 8px 20px rgba(79, 70, 229, 0.36);
+    }
+    .btn-restart:hover { filter: brightness(1.08); background: linear-gradient(135deg, #3b82f6, #6366f1); }
+
+    .btn-open {
+      background: rgba(56, 189, 248, 0.14);
+      border-color: rgba(125, 211, 252, 0.34);
+      color: #bae6fd;
+    }
+    .btn-open:hover { background: rgba(56, 189, 248, 0.25); color: #fff; }
+  </style>
+  <link rel="stylesheet" href="themes-extra.css" />
+</head>
+<body>
+  <div class="shell">
+    <div class="top">
+      <div class="icon-box">⚡</div>
+      <div class="copy">
+        <div class="kicker" id="verBadge">Уже работает</div>
+        <div class="title">Vektor AI уже запущен</div>
+        <div class="desc">
+          Копия программы уже активна в системе (<b>F2</b> экран, <b>F8</b> чат, <b>Alt+Q</b> текст, значок в трее / под стрелкой <b>^</b>). Перезапустить её?
+        </div>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button class="btn btn-restart" id="btnRestart">🔄 Перезапустить</button>
+      <button class="btn btn-open" id="btnOpen">✨ Открыть чат</button>
+      <button class="btn" id="btnCancel">Отмена</button>
+    </div>
+  </div>
+
+<script>
+(() => {
+  const verBadge = document.getElementById("verBadge");
+  window.desktopAI.onInitPayload((p) => {
+    if (p && p.version) verBadge.textContent = `Уже работает · v${p.version}`;
+  });
+  const send = (action) => window.desktopAI.alreadyRunningAction(action);
+  document.getElementById("btnRestart").addEventListener("click", () => send("restart"));
+  document.getElementById("btnOpen").addEventListener("click", () => send("open-chat"));
+  document.getElementById("btnCancel").addEventListener("click", () => send("cancel"));
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") send("cancel");
+    else if (e.key === "Enter") send("restart");
+  });
+})();
+</script>
+<script src="theme-sync.js"></script>
+</body>
+</html>

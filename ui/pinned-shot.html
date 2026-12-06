@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <title>Закреплённый скриншот — Vektor AI</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%;
+      background: transparent;
+      overflow: hidden;
+      font-family: "Segoe UI", system-ui, sans-serif;
+      user-select: none;
+    }
+    body { padding: 10px; }
+    .shot-wrap {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1.5px solid rgba(96, 165, 250, 0.72);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.44), 0 1px 3px rgba(0, 0, 0, 0.28);
+      background: #0b0e18;
+      cursor: grab;
+      transition: opacity 0.1s ease, border-color 0.14s ease;
+    }
+    .shot-wrap.dragging { cursor: grabbing; border-color: rgba(56, 189, 248, 0.95); }
+    .shot-img {
+      width: 100%;
+      height: 100%;
+      display: block;
+      object-fit: contain;
+      pointer-events: none;
+    }
+    .hud {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 5px;
+      border-radius: 999px;
+      background: rgba(11, 14, 26, 0.84);
+      border: 1px solid rgba(148, 163, 184, 0.34);
+      opacity: 0;
+      transition: opacity 0.14s ease;
+      pointer-events: auto;
+    }
+    .shot-wrap:hover .hud { opacity: 1; }
+    .hud-btn {
+      border: none;
+      background: transparent;
+      color: #e2e8f0;
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 999px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .hud-btn:hover { background: rgba(255, 255, 255, 0.16); color: #fff; }
+    .hud-btn.close:hover { background: rgba(239, 68, 68, 0.65); color: #fff; }
+    .hud-meta {
+      font-size: 10px;
+      color: #93c5fd;
+      font-weight: 700;
+      padding: 0 4px;
+      font-variant-numeric: tabular-nums;
+    }
+    .hint-bar {
+      position: absolute;
+      left: 6px;
+      bottom: 6px;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: rgba(11, 14, 26, 0.82);
+      border: 1px solid rgba(148, 163, 184, 0.26);
+      color: #cbd5e1;
+      font-size: 10px;
+      opacity: 0;
+      transition: opacity 0.14s ease;
+      pointer-events: none;
+    }
+    .shot-wrap:hover .hint-bar { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div class="shot-wrap" id="shotWrap">
+    <img class="shot-img" id="shotImg" alt="" />
+    <div class="hud" id="hud">
+      <span class="hud-meta" id="zoomLbl">100%</span>
+      <button type="button" class="hud-btn" id="btnCopy" title="Копировать изображение (Ctrl+C)">📋</button>
+      <button type="button" class="hud-btn" id="btnReset" title="Сбросить масштаб 100% и прозрачность">1:1</button>
+      <button type="button" class="hud-btn close" id="btnClose" title="Закрыть (ПКМ / Esc)">✕</button>
+    </div>
+    <div class="hint-bar">Колёсико — масштаб · Ctrl+колёсико — прозрачность · ПКМ / Esc — закрыть</div>
+  </div>
+<script>
+(() => {
+  const wrap = document.getElementById("shotWrap");
+  const img = document.getElementById("shotImg");
+  const zoomLbl = document.getElementById("zoomLbl");
+  const btnCopy = document.getElementById("btnCopy");
+  const btnReset = document.getElementById("btnReset");
+  const btnClose = document.getElementById("btnClose");
+
+  let dataUrl = "";
+  let baseW = 300;
+  let baseH = 200;
+  let scale = 1;
+  let opacity = 0.96;
+  let dragging = false;
+  let dragStartScreenX = 0;
+  let dragStartScreenY = 0;
+  let winStartX = 0;
+  let winStartY = 0;
+
+  function applyScaleAndOpacity() {
+    const pad = 20;
+    const nw = Math.max(90, Math.round(baseW * scale) + pad);
+    const nh = Math.max(70, Math.round(baseH * scale) + pad);
+    wrap.style.opacity = opacity.toFixed(2);
+    zoomLbl.textContent = `${Math.round(scale * 100)}%${opacity < 0.95 ? ` · ${Math.round(opacity * 100)}%` : ""}`;
+    window.desktopAI.resizeCurrentWindow(nw, nh, false);
+  }
+
+  window.desktopAI.onInitPayload((p) => {
+    if (!p) return;
+    dataUrl = p.dataUrl || "";
+    baseW = Math.max(80, Number(p.width) || 300);
+    baseH = Math.max(60, Number(p.height) || 200);
+    img.src = dataUrl;
+    wrap.style.opacity = opacity.toFixed(2);
+    zoomLbl.textContent = "100%";
+  });
+
+  // ЛКМ — перетаскивание, ПКМ — мгновенное закрытие (как просил пользователь)
+  wrap.addEventListener("mousedown", (e) => {
+    if (e.target && e.target.closest && e.target.closest("#hud")) return;
+    if (e.button === 2) {
+      e.preventDefault();
+      window.desktopAI.closeCurrentWindow();
+      return;
+    }
+    if (e.button === 0) {
+      dragging = true;
+      wrap.classList.add("dragging");
+      dragStartScreenX = e.screenX;
+      dragStartScreenY = e.screenY;
+      winStartX = window.screenX;
+      winStartY = window.screenY;
+    }
+  });
+  wrap.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    window.desktopAI.closeCurrentWindow();
+  });
+  window.addEventListener("mousemove", (e) => {
+    if (!dragging) return;
+    const nx = winStartX + (e.screenX - dragStartScreenX);
+    const ny = winStartY + (e.screenY - dragStartScreenY);
+    window.desktopAI.moveCurrentWindow(nx, ny);
+  });
+  window.addEventListener("mouseup", () => {
+    if (dragging) {
+      dragging = false;
+      wrap.classList.remove("dragging");
+    }
+  });
+
+  // Колёсико — масштаб, Ctrl + колёсико — прозрачность
+  window.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const dir = e.deltaY < 0 ? 1 : -1;
+    if (e.ctrlKey) {
+      opacity = Math.max(0.22, Math.min(1, opacity + dir * 0.08));
+    } else {
+      scale = Math.max(0.25, Math.min(3.0, scale + dir * 0.1));
+    }
+    applyScaleAndOpacity();
+  }, { passive: false });
+
+  btnCopy.addEventListener("click", async (e) => {
+    e.stopPropagation();
+    if (!dataUrl) return;
+    await window.desktopAI.copyImageDataUrl(dataUrl);
+    btnCopy.textContent = "✓";
+    setTimeout(() => { btnCopy.textContent = "📋"; }, 900);
+  });
+  btnReset.addEventListener("click", (e) => {
+    e.stopPropagation();
+    scale = 1;
+    opacity = 0.96;
+    applyScaleAndOpacity();
+  });
+  btnClose.addEventListener("click", (e) => {
+    e.stopPropagation();
+    window.desktopAI.closeCurrentWindow();
+  });
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      window.desktopAI.closeCurrentWindow();
+    } else if ((e.ctrlKey || e.metaKey) && (e.code === "KeyC" || String(e.key || "").toLowerCase() === "c")) {
+      if (dataUrl) window.desktopAI.copyImageDataUrl(dataUrl);
+    }
+  });
+})();
+</script>
+</body>
+</html>

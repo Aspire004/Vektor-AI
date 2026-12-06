@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <title>Мониторинг цен RouterAI</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg-shell: radial-gradient(ellipse 68% 50% at 12% 8%, rgba(56, 189, 248, 0.2), transparent 60%),
+                  radial-gradient(ellipse 64% 50% at 90% 90%, rgba(139, 92, 246, 0.22), transparent 60%),
+                  linear-gradient(155deg, #111626 0%, #090d19 100%);
+      --border: rgba(125, 160, 255, 0.32);
+      --panel: rgba(255, 255, 255, 0.045);
+      --panel-hover: rgba(255, 255, 255, 0.085);
+      --panel-border: rgba(255, 255, 255, 0.09);
+      --text: #e2e8f0;
+      --text-strong: #ffffff;
+      --muted: #94a3b8;
+      --accent: linear-gradient(135deg, #3b82f6, #6366f1);
+      --ok-bg: rgba(16, 185, 129, 0.16);
+      --ok-border: rgba(52, 211, 153, 0.45);
+      --ok-txt: #6ee7b7;
+      --warn-bg: rgba(245, 158, 11, 0.16);
+      --warn-border: rgba(251, 191, 36, 0.48);
+      --warn-txt: #fcd34d;
+      --bad-bg: rgba(239, 68, 68, 0.18);
+      --bad-border: rgba(248, 113, 113, 0.5);
+      --bad-txt: #fca5a5;
+      --info-bg: rgba(56, 189, 248, 0.15);
+      --info-border: rgba(56, 189, 248, 0.45);
+      --info-txt: #7dd3fc;
+      --radius-shell: 16px;
+      --radius-card: 11px;
+      --radius-btn: 8px;
+    }
+    html[data-theme="sharp"] { --radius-shell: 2px; --radius-card: 2px; --radius-btn: 2px; }
+    html[data-theme="windows"] {
+      --bg-shell: linear-gradient(180deg, #f3f4f6 0%, #e9edf3 100%);
+      --border: #94a3b8;
+      --panel: #ffffff;
+      --panel-hover: #eef2f7;
+      --panel-border: #cbd5e1;
+      --text: #1f2937;
+      --text-strong: #0f172a;
+      --muted: #64748b;
+      --accent: linear-gradient(180deg, #0078d4, #005fa8);
+      --ok-bg: #e6f6ee; --ok-border: #6cc99e; --ok-txt: #0b6e44;
+      --warn-bg: #fef3c7; --warn-border: #f59e0b; --warn-txt: #92400e;
+      --bad-bg: #fee2e2; --bad-border: #ef4444; --bad-txt: #991b1b;
+      --info-bg: #e0f2fe; --info-border: #38bdf8; --info-txt: #0369a1;
+      --radius-shell: 8px; --radius-card: 6px; --radius-btn: 5px;
+    }
+    html[data-theme="emerald"] {
+      --bg-shell: linear-gradient(155deg, #081a16 0%, #040e0c 100%);
+      --border: rgba(52, 211, 153, 0.36);
+      --panel: rgba(16, 185, 129, 0.06);
+      --panel-hover: rgba(16, 185, 129, 0.12);
+      --panel-border: rgba(52, 211, 153, 0.16);
+      --accent: linear-gradient(135deg, #059669, #10b981);
+    }
+    html[data-theme="crimson"] {
+      --bg-shell: linear-gradient(155deg, #1d0c16 0%, #0d0710 100%);
+      --border: rgba(251, 113, 133, 0.36);
+      --panel: rgba(244, 63, 94, 0.065);
+      --panel-hover: rgba(244, 63, 94, 0.13);
+      --panel-border: rgba(251, 113, 133, 0.16);
+      --accent: linear-gradient(135deg, #e11d48, #f43f5e);
+    }
+    html[data-theme="oled"] {
+      --bg-shell: #000000;
+      --border: rgba(148, 163, 184, 0.28);
+      --panel: rgba(255, 255, 255, 0.04);
+      --panel-hover: rgba(255, 255, 255, 0.085);
+      --panel-border: rgba(255, 255, 255, 0.1);
+      --accent: linear-gradient(135deg, #0284c7, #0ea5e9);
+    }
+    html, body {
+      width: 100%; height: 100%;
+      background: transparent; overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: var(--text); user-select: none;
+    }
+    body { padding: 16px; }
+    .shell {
+      width: 100%; height: 100%;
+      display: flex; flex-direction: column;
+      border-radius: var(--radius-shell);
+      background: var(--bg-shell);
+      border: 1px solid var(--border);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.36), 0 1px 3px rgba(0, 0, 0, 0.24);
+      overflow: hidden;
+    }
+    .head {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--panel-border);
+      -webkit-app-region: drag;
+      flex-shrink: 0;
+    }
+    .head-left { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+    .head-title { font-size: 14.5px; font-weight: 700; color: var(--text-strong); }
+    .dev-badge {
+      font-size: 10.5px; font-weight: 700; letter-spacing: 0.3px;
+      padding: 2px 7px; border-radius: 999px;
+      background: var(--info-bg); border: 1px solid var(--info-border); color: var(--info-txt);
+    }
+    .status-pill {
+      font-size: 11px; font-weight: 600;
+      padding: 3px 9px; border-radius: 999px;
+      border: 1px solid var(--panel-border); background: var(--panel);
+    }
+    .status-pill.ok { background: var(--ok-bg); border-color: var(--ok-border); color: var(--ok-txt); }
+    .status-pill.warn { background: var(--warn-bg); border-color: var(--warn-border); color: var(--warn-txt); }
+    .status-pill.bad { background: var(--bad-bg); border-color: var(--bad-border); color: var(--bad-txt); }
+
+    .head-acts { display: flex; align-items: center; gap: 6px; -webkit-app-region: no-drag; flex-shrink: 0; }
+    .h-btn, .h-sel {
+      padding: 5px 10px; border-radius: var(--radius-btn);
+      border: 1px solid var(--panel-border); background: var(--panel);
+      color: var(--text); font-family: inherit; font-size: 12px; font-weight: 600;
+      cursor: pointer; outline: none; white-space: nowrap;
+    }
+    .h-sel option { background: #111626; color: #e2e8f0; }
+    html[data-theme="windows"] .h-sel option { background: #ffffff; color: #1f2937; }
+    .h-btn:hover, .h-sel:hover { background: var(--panel-hover); }
+    .h-btn:disabled { opacity: 0.55; cursor: wait; }
+    .x-btn {
+      width: 28px; height: 28px; padding: 0;
+      display: flex; align-items: center; justify-content: center; font-size: 15px;
+    }
+    .x-btn.is-close:hover { background: rgba(239, 68, 68, 0.24); color: #fecaca; border-color: rgba(248, 113, 113, 0.5); }
+    .x-btn.is-pinned { background: rgba(99, 102, 241, 0.26); border-color: rgba(129, 140, 248, 0.62); color: #c7d2fe; }
+    html[data-theme="windows"] .x-btn.is-pinned { background: #e5effa; border-color: #0067c0; color: #005099; }
+
+    .body {
+      flex: 1; min-height: 0; overflow-y: auto;
+      padding: 14px 16px;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .body::-webkit-scrollbar { width: 6px; }
+    .body::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 6px; }
+
+    .meta-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      font-size: 11.5px; color: var(--muted);
+    }
+
+    .hero {
+      padding: 14px 16px; border-radius: var(--radius-card);
+      border: 1px solid var(--border);
+      background: var(--panel);
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .hero-top {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .hero-name { font-size: 14px; font-weight: 700; color: var(--text-strong); }
+    .hero-slug { font-size: 11.5px; color: var(--muted); font-family: Consolas, monospace; user-select: text; }
+    .metrics {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px;
+    }
+    .m-box {
+      padding: 9px 11px; border-radius: 9px;
+      border: 1px solid var(--panel-border);
+      background: rgba(0, 0, 0, 0.14);
+      display: flex; flex-direction: column; gap: 3px;
+    }
+    html[data-theme="windows"] .m-box { background: #f8fafc; }
+    .m-lbl { font-size: 10.8px; color: var(--muted); }
+    .m-val { font-size: 16px; font-weight: 700; color: var(--text-strong); font-family: Consolas, monospace; }
+    .m-sub { font-size: 10.8px; font-weight: 600; color: var(--muted); }
+    .m-sub.up { color: var(--bad-txt); }
+    .m-sub.down { color: var(--ok-txt); }
+    .m-sub.flat { color: var(--ok-txt); }
+
+    .spark-wrap {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding-top: 6px; border-top: 1px solid var(--panel-border);
+    }
+    .spark-info { font-size: 11.2px; color: var(--muted); line-height: 1.45; }
+    .spark-info b { color: var(--text); }
+    .spark-svg { width: 220px; height: 38px; flex-shrink: 0; }
+
+    .card {
+      padding: 12px 14px; border-radius: var(--radius-card);
+      border: 1px solid var(--panel-border); background: var(--panel);
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .card-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .card-title { font-size: 12.5px; font-weight: 700; color: var(--text-strong); }
+    .card-sub { font-size: 11px; color: var(--muted); }
+
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th {
+      text-align: left; font-size: 10.8px; color: var(--muted); font-weight: 600;
+      padding: 4px 6px 6px; border-bottom: 1px solid var(--panel-border);
+    }
+    th.num, td.num { text-align: right; font-family: Consolas, monospace; }
+    td { padding: 6px; border-bottom: 1px solid rgba(255, 255, 255, 0.04); vertical-align: middle; }
+    html[data-theme="windows"] td { border-bottom-color: #e2e8f0; }
+    tr:last-child td { border-bottom: none; }
+    .mod-id { font-family: Consolas, monospace; font-size: 11px; color: var(--muted); user-select: text; }
+    .mod-role { font-weight: 600; color: var(--text-strong); }
+    .tag-new {
+      display: inline-block; margin-left: 5px;
+      font-size: 9.8px; font-weight: 700; padding: 1px 6px; border-radius: 999px;
+      background: var(--info-bg); border: 1px solid var(--info-border); color: var(--info-txt);
+    }
+    .tag-cheap {
+      display: inline-block; margin-left: 5px;
+      font-size: 9.8px; font-weight: 700; padding: 1px 6px; border-radius: 999px;
+      background: var(--ok-bg); border: 1px solid var(--ok-border); color: var(--ok-txt);
+    }
+    .tag-miss {
+      display: inline-block;
+      font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 999px;
+      background: var(--bad-bg); border: 1px solid var(--bad-border); color: var(--bad-txt);
+    }
+
+    .grid-2 { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); gap: 12px; }
+
+    .ev-list { display: flex; flex-direction: column; gap: 6px; max-height: 175px; overflow-y: auto; }
+    .ev-list::-webkit-scrollbar { width: 5px; }
+    .ev-list::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 5px; }
+    .ev-item {
+      padding: 7px 9px; border-radius: 8px;
+      border: 1px solid var(--panel-border); background: rgba(0, 0, 0, 0.12);
+      font-size: 11.4px; line-height: 1.4;
+    }
+    html[data-theme="windows"] .ev-item { background: #f8fafc; }
+    .ev-item.warn { border-color: var(--warn-border); background: var(--warn-bg); }
+    .ev-item.bad { border-color: var(--bad-border); background: var(--bad-bg); }
+    .ev-item.info { border-color: var(--info-border); background: var(--info-bg); }
+    .ev-time { font-size: 10.2px; color: var(--muted); margin-bottom: 2px; font-family: Consolas, monospace; }
+
+    .card.alt-alert {
+      border-color: var(--warn-border);
+      background: linear-gradient(135deg, rgba(245, 158, 11, 0.14), rgba(16, 185, 129, 0.1));
+    }
+    .alt-pick-btn {
+      padding: 3px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--ok-border);
+      background: var(--ok-bg);
+      color: var(--ok-txt);
+      font-family: inherit;
+      font-size: 10.8px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .alt-pick-btn:hover { filter: brightness(1.15); }
+    .alt-reason { font-size: 10.4px; color: var(--muted); }
+
+    .empty { font-size: 11.8px; color: var(--muted); padding: 8px 0; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="head">
+      <div class="head-left">
+        <div class="head-title">📊 Мониторинг цен RouterAI</div>
+        <span class="dev-badge" id="modeBadge">0 ₽ · ROUTERAI</span>
+        <span id="statusPill" class="status-pill">Загрузка…</span>
+      </div>
+      <div class="head-acts">
+        <select id="thresholdSel" class="h-sel" title="Порог уведомления при росте цены">
+          <option value="10">Алерт: +10%</option>
+          <option value="15" selected>Алерт: +15%</option>
+          <option value="25">Алерт: +25%</option>
+          <option value="50">Алерт: +50%</option>
+        </select>
+        <button id="baseBtn" class="h-btn" title="Считать текущие цены новой базой для сравнения">📌 Зафиксировать базу</button>
+        <button id="refreshBtn" class="h-btn">🔄 Проверить</button>
+        <button id="pinBtn" class="h-btn x-btn" title="Закрепить поверх всех окон"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg></button>
+        <button id="minBtn" class="h-btn x-btn" title="Свернуть">−</button>
+        <button id="closeBtn" class="h-btn x-btn is-close" title="Закрыть">×</button>
+      </div>
+    </div>
+
+    <div class="body">
+      <div class="meta-row">
+        <div id="lastCheckInfo">Автопроверка каждые 30 мин (бесплатно, 0 ₽ — через каталог RouterAI)</div>
+        <div id="catalogInfo"></div>
+      </div>
+
+      <div class="hero" id="heroBox">
+        <div class="hero-top">
+          <div>
+            <div class="hero-name" id="heroName">Основная модель: DeepSeek V4.1 Flash 1017</div>
+            <div class="hero-slug" id="heroSlug">deepseek/deepseek-v4.1-flash-1017</div>
+          </div>
+          <div id="heroAvail"></div>
+        </div>
+        <div class="metrics">
+          <div class="m-box">
+            <div class="m-lbl">Вход (₽ / 1 млн)</div>
+            <div class="m-val" id="mIn">—</div>
+            <div class="m-sub" id="mInDelta">база: —</div>
+          </div>
+          <div class="m-box">
+            <div class="m-lbl">Выход (₽ / 1 млн)</div>
+            <div class="m-val" id="mOut">—</div>
+            <div class="m-sub" id="mOutDelta">база: —</div>
+          </div>
+          <div class="m-box">
+            <div class="m-lbl">Кэш входа (₽ / 1 млн)</div>
+            <div class="m-val" id="mCache">—</div>
+            <div class="m-sub" id="mCacheSub">экономия на повторах</div>
+          </div>
+          <div class="m-box">
+            <div class="m-lbl">Средний запрос (~2k / 600)</div>
+            <div class="m-val" id="mQuery">—</div>
+            <div class="m-sub" id="mQuerySub">≈ 1000 запросов: —</div>
+          </div>
+        </div>
+        <div class="spark-wrap">
+          <div class="spark-info" id="sparkInfo">График динамики выходной цены (₽ / 1M токенов) накопится автоматически по мере проверок.</div>
+          <svg id="sparkSvg" class="spark-svg" viewBox="0 0 220 38" preserveAspectRatio="none"></svg>
+        </div>
+      </div>
+
+      <div class="card" id="altsCard">
+        <div class="card-head">
+          <div class="card-title" id="altsTitle">💡 Умные аналоги на замену (RouterAI)</div>
+          <div class="card-sub" id="altsSub">Если основная модель подорожает — здесь сразу будут лучшие дешёвые замены</div>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Умный аналог</th>
+              <th class="num">Вход ₽/1M</th>
+              <th class="num">Выход ₽/1M</th>
+              <th class="num">Разница</th>
+              <th class="num">Действие</th>
+            </tr>
+          </thead>
+          <tbody id="altsTbody"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title">Отслеживаемые модели приложения</div>
+          <div class="card-sub">Все цены в ₽ за 1 млн токенов по живому каталогу routerai.ru</div>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Модель / роль</th>
+              <th class="num">Вход ₽/1M</th>
+              <th class="num">Выход ₽/1M</th>
+              <th class="num">Кэш ₽/1M</th>
+              <th class="num">Δ к базе</th>
+            </tr>
+          </thead>
+          <tbody id="trackedTbody"></tbody>
+        </table>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title">Все DeepSeek V4 / V5 в каталоге RouterAI</div>
+            <div class="card-sub" id="dsCountSub"></div>
+          </div>
+          <div style="max-height: 175px; overflow-y: auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID модели</th>
+                  <th class="num">Вход</th>
+                  <th class="num">Выход</th>
+                </tr>
+              </thead>
+              <tbody id="allDsTbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title">Журнал событий и алертов</div>
+            <div class="card-sub">Уведомления в трее при росте цены / новинках</div>
+          </div>
+          <div id="evList" class="ev-list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[m]));
+    const fmtRub = (v) => (typeof v === "number" && Number.isFinite(v)) ? `${v.toFixed(2)} ₽` : "—";
+    const fmtSmallRub = (v) => {
+      if (typeof v !== "number" || !Number.isFinite(v)) return "—";
+      if (v < 0.01) return `${v.toFixed(4)} ₽`;
+      if (v < 1) return `${v.toFixed(3)} ₽`;
+      return `${v.toFixed(2)} ₽`;
+    };
+    const fmtDate = (iso) => {
+      if (!iso) return "—";
+      try {
+        return new Date(iso).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+      } catch (_) { return String(iso); }
+    };
+    const pctDiff = (cur, base) => {
+      if (!(typeof cur === "number" && typeof base === "number" && base > 0)) return null;
+      return ((cur - base) / base) * 100;
+    };
+    const fmtDeltaHtml = (cur, base) => {
+      const p = pctDiff(cur, base);
+      if (p === null) return { txt: "база не задана", cls: "" };
+      if (Math.abs(p) < 0.25) return { txt: `0% (база ${base.toFixed(2)} ₽)`, cls: "flat" };
+      const sign = p > 0 ? "+" : "";
+      return { txt: `${sign}${p.toFixed(1)}% (база ${base.toFixed(2)} ₽)`, cls: p > 0 ? "up" : "down" };
+    };
+
+    const statusPill = document.getElementById("statusPill");
+    const thresholdSel = document.getElementById("thresholdSel");
+    const baseBtn = document.getElementById("baseBtn");
+    const refreshBtn = document.getElementById("refreshBtn");
+    const lastCheckInfo = document.getElementById("lastCheckInfo");
+    const catalogInfo = document.getElementById("catalogInfo");
+    const trackedTbody = document.getElementById("trackedTbody");
+    const allDsTbody = document.getElementById("allDsTbody");
+    const dsCountSub = document.getElementById("dsCountSub");
+    const evList = document.getElementById("evList");
+    const sparkSvg = document.getElementById("sparkSvg");
+    const sparkInfo = document.getElementById("sparkInfo");
+
+    function renderSparkline(history) {
+      const pts = (Array.isArray(history) ? history : []).filter((h) => typeof h.outRub === "number" && h.outRub > 0).slice(-48);
+      if (pts.length < 2) {
+        sparkSvg.innerHTML = `<line x1="2" y1="19" x2="218" y2="19" stroke="rgba(148,163,184,0.35)" stroke-dasharray="4 4" stroke-width="1.5"/>`;
+        sparkInfo.innerHTML = pts.length === 1
+          ? `Собран <b>1 замер</b> (${fmtRub(pts[0].outRub)} / 1M выход). График появится после 2+ проверок.`
+          : `График динамики выходной цены накопится автоматически (проверка каждые 30 мин).`;
+        return;
+      }
+      const vals = pts.map((p) => p.outRub);
+      const minV = Math.min(...vals);
+      const maxV = Math.max(...vals);
+      const span = Math.max(maxV - minV, 0.01);
+      const coords = pts.map((p, i) => {
+        const x = 4 + (i / (pts.length - 1)) * 212;
+        const y = 33 - ((p.outRub - minV) / span) * 26;
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      });
+      const last = pts[pts.length - 1].outRub;
+      const first = pts[0].outRub;
+      const stroke = last > first * 1.05 ? "#f87171" : "#34d399";
+      sparkSvg.innerHTML = `<polyline fill="none" stroke="${stroke}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="${coords.join(" ")}"/>`;
+      sparkInfo.innerHTML = `Замеров: <b>${pts.length}</b> · Мин: <b>${minV.toFixed(2)} ₽</b> · Макс: <b>${maxV.toFixed(2)} ₽</b> (выход / 1M)`;
+    }
+
+    function renderState(st) {
+      if (!st) return;
+      if (st.alertThresholdPct) thresholdSel.value = String(st.alertThresholdPct);
+
+      lastCheckInfo.textContent = st.lastCheckedAt
+        ? (st.isDevReceiver
+            ? `Последняя проверка: ${fmtDate(st.lastCheckedAt)} · Автопроверка каждые 30 мин (0 ₽)`
+            : `Последняя проверка: ${fmtDate(st.lastCheckedAt)} · Проверка бесплатно (0 ₽)`)
+        : `Ожидание первой проверки…`;
+      catalogInfo.textContent = st.catalogTotal ? `В каталоге RouterAI: ${st.catalogTotal} моделей` : "";
+
+      const primaryId = st.primaryModelId || "deepseek/deepseek-v4.1-flash-1017";
+      const cur = (st.current && st.current[primaryId]) || null;
+      const base = (st.baseline && st.baseline[primaryId]) || null;
+
+      document.getElementById("heroName").textContent = `Текущая модель: ${(cur && cur.name) || primaryId}`;
+      document.getElementById("heroSlug").textContent = primaryId;
+      const heroAvail = document.getElementById("heroAvail");
+
+      if (!cur) {
+        statusPill.className = "status-pill";
+        statusPill.textContent = st.lastError ? "Ошибка сети" : "Загрузка…";
+        heroAvail.innerHTML = st.lastError ? `<span class="tag-miss">${esc(st.lastError)}</span>` : "";
+      } else if (!cur.available) {
+        statusPill.className = "status-pill bad";
+        statusPill.textContent = "⚠ Основная модель пропала!";
+        heroAvail.innerHTML = `<span class="tag-miss">Нет в каталоге RouterAI</span>`;
+      } else {
+        const dIn = pctDiff(cur.inRub, base && base.inRub);
+        const dOut = pctDiff(cur.outRub, base && base.outRub);
+        const maxJump = Math.max(dIn || 0, dOut || 0);
+        const thr = Number(st.alertThresholdPct) || 15;
+        if (maxJump >= thr) {
+          statusPill.className = "status-pill bad";
+          statusPill.textContent = `▲ Подорожала на +${maxJump.toFixed(1)}%`;
+        } else if (maxJump >= 5) {
+          statusPill.className = "status-pill warn";
+          statusPill.textContent = `↗ Небольшой рост (+${maxJump.toFixed(1)}%)`;
+        } else {
+          statusPill.className = "status-pill ok";
+          statusPill.textContent = "✓ Цена в норме";
+        }
+        heroAvail.innerHTML = `<span class="status-pill ok">Доступна в RouterAI</span>`;
+      }
+
+      const mIn = document.getElementById("mIn");
+      const mOut = document.getElementById("mOut");
+      const mCache = document.getElementById("mCache");
+      const mQuery = document.getElementById("mQuery");
+      const mInDelta = document.getElementById("mInDelta");
+      const mOutDelta = document.getElementById("mOutDelta");
+      const mQuerySub = document.getElementById("mQuerySub");
+
+      if (cur && cur.available) {
+        mIn.textContent = fmtRub(cur.inRub);
+        mOut.textContent = fmtRub(cur.outRub);
+        mCache.textContent = fmtRub(cur.cacheRub);
+        const avgQ = (2000 * cur.inRub + 600 * cur.outRub) / 1_000_000;
+        mQuery.textContent = fmtSmallRub(avgQ);
+        mQuerySub.textContent = `≈ 1000 запросов: ${(avgQ * 1000).toFixed(1)} ₽`;
+        const di = fmtDeltaHtml(cur.inRub, base && base.inRub);
+        const do2 = fmtDeltaHtml(cur.outRub, base && base.outRub);
+        mInDelta.textContent = di.txt; mInDelta.className = `m-sub ${di.cls}`;
+        mOutDelta.textContent = do2.txt; mOutDelta.className = `m-sub ${do2.cls}`;
+      } else {
+        mIn.textContent = "—"; mOut.textContent = "—"; mCache.textContent = "—"; mQuery.textContent = "—";
+        mInDelta.textContent = "нет данных"; mInDelta.className = "m-sub";
+        mOutDelta.textContent = "нет данных"; mOutDelta.className = "m-sub";
+      }
+
+      renderSparkline(st.history);
+
+      // Умные аналоги дешевле
+      const altsCard = document.getElementById("altsCard");
+      const altsTitle = document.getElementById("altsTitle");
+      const altsSub = document.getElementById("altsSub");
+      const altsTbody = document.getElementById("altsTbody");
+      const cheaperAlts = Array.isArray(st.cheaperSmartAlternatives) ? st.cheaperSmartAlternatives : [];
+      const backupAlts = Array.isArray(st.bestSmartBackup) ? st.bestSmartBackup : [];
+      const thr2 = Number(st.alertThresholdPct) || 15;
+      const curJump = (cur && cur.available && base)
+        ? Math.max(pctDiff(cur.inRub, base.inRub) || 0, pctDiff(cur.outRub, base.outRub) || 0)
+        : 0;
+      const isAlertState = Boolean((cur && !cur.available) || curJump >= thr2);
+      const showAlts = cheaperAlts.length ? cheaperAlts : backupAlts;
+
+      if (altsCard) altsCard.classList.toggle("alt-alert", isAlertState);
+      if (altsTitle) {
+        altsTitle.textContent = isAlertState
+          ? "🚨 Рекомендуемые умные аналоги дешевле (цена выросла / сбой)"
+          : (cheaperAlts.length ? "💡 Умные аналоги дешевле прямо сейчас" : "💡 Запасные умные модели (на случай подорожания)");
+      }
+      if (altsSub) {
+        altsSub.textContent = cheaperAlts.length
+          ? `Найдено умных моделей дешевле основной: ${cheaperAlts.length}`
+          : "Сейчас DeepSeek V4.1 Flash 1017 — одна из самых выгодных; ниже ближайшие умные аналоги";
+      }
+      if (altsTbody) {
+        altsTbody.innerHTML = showAlts.map((a) => {
+          const saveHtml = (typeof a.savePct === "number")
+            ? (a.savePct > 0
+                ? `<span class="m-sub down">−${a.savePct}% дешевле</span>`
+                : `<span class="m-sub">${a.savePct === 0 ? "≈ так же" : `+${Math.abs(a.savePct)}%`}</span>`)
+            : "—";
+          return `<tr>
+            <td>
+              <div class="mod-role">${esc(a.name)}</div>
+              <div class="mod-id">${esc(a.id)} <span class="alt-reason">· ${esc(a.reason || "")}</span></div>
+            </td>
+            <td class="num">${fmtRub(a.inRub)}</td>
+            <td class="num">${fmtRub(a.outRub)}</td>
+            <td class="num">${saveHtml}</td>
+            <td class="num"><button type="button" class="alt-pick-btn" data-use-alt="routerai:${esc(a.id)}">⚡ В F8</button></td>
+          </tr>`;
+        }).join("") || `<tr><td colspan="5" class="empty">Нажмите «🔄 Проверить», чтобы подобрать умные аналоги.</td></tr>`;
+
+        altsTbody.querySelectorAll("[data-use-alt]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const targetId = btn.dataset.useAlt;
+            const res = await window.desktopAI.selectAgentModel(targetId);
+            if (res && res.ok) {
+              btn.textContent = "✓ Выбрана";
+              setTimeout(() => { btn.textContent = "⚡ В F8"; }, 2000);
+            }
+          });
+        });
+      }
+
+      // Таблица отслеживаемых моделей
+      const trackedList = Array.isArray(st.trackedList) ? st.trackedList : [];
+      trackedTbody.innerHTML = trackedList.map((item) => {
+        const c = st.current && st.current[item.id];
+        const b = st.baseline && st.baseline[item.id];
+        if (!c || !c.available) {
+          return `<tr>
+            <td><div class="mod-role">${esc(item.label)}</div><div class="mod-id">${esc(item.id)}</div></td>
+            <td colspan="4" class="num"><span class="tag-miss">Не найдена</span></td>
+          </tr>`;
+        }
+        const dOut = pctDiff(c.outRub, b && b.outRub);
+        let dTxt = "0%", dCls = "flat";
+        if (dOut === null) { dTxt = "—"; dCls = ""; }
+        else if (Math.abs(dOut) >= 0.25) { dTxt = `${dOut > 0 ? "+" : ""}${dOut.toFixed(1)}%`; dCls = dOut > 0 ? "up" : "down"; }
+        return `<tr>
+          <td><div class="mod-role">${esc(item.label)}</div><div class="mod-id">${esc(item.id)}</div></td>
+          <td class="num">${fmtRub(c.inRub)}</td>
+          <td class="num">${fmtRub(c.outRub)}</td>
+          <td class="num">${c.cacheRub != null ? fmtRub(c.cacheRub) : "—"}</td>
+          <td class="num"><span class="m-sub ${dCls}">${dTxt}</span></td>
+        </tr>`;
+      }).join("") || `<tr><td colspan="5" class="empty">Нет данных</td></tr>`;
+
+      // Все DeepSeek V4/V5
+      const allDs = Array.isArray(st.allDeepSeekModels) ? st.allDeepSeekModels : [];
+      const newSet = new Set(Array.isArray(st.newlyDiscovered) ? st.newlyDiscovered : []);
+      const primaryOut = cur && cur.available ? cur.outRub : null;
+      dsCountSub.textContent = `${allDs.length} шт.`;
+      allDsTbody.innerHTML = allDs.map((m) => {
+        const isNew = newSet.has(m.id);
+        const isCheaper = primaryOut && m.id !== primaryId && m.outRub > 0 && m.outRub < primaryOut * 0.95;
+        return `<tr>
+          <td>
+            <div class="mod-id">${esc(m.id)}${isNew ? '<span class="tag-new">NEW</span>' : ''}${isCheaper ? '<span class="tag-cheap">ДЕШЕВЛЕ</span>' : ''}</div>
+          </td>
+          <td class="num">${fmtRub(m.inRub)}</td>
+          <td class="num">${fmtRub(m.outRub)}</td>
+        </tr>`;
+      }).join("") || `<tr><td colspan="3" class="empty">Загрузка каталога…</td></tr>`;
+
+      // Журнал событий
+      const evs = Array.isArray(st.events) ? st.events.slice().reverse() : [];
+      evList.innerHTML = evs.length
+        ? evs.map((e) => `<div class="ev-item ${esc(e.level || "")}"><div class="ev-time">${esc(fmtDate(e.at))}</div><div>${esc(e.text)}</div></div>`).join("")
+        : `<div class="empty">Пока всё спокойно — заметных изменений цен не зафиксировано.</div>`;
+    }
+
+    async function load() {
+      try {
+        const st = await window.desktopAI.getPriceMonitorState();
+        renderState(st);
+        window.desktopAI.clearPriceAlert().catch(() => {});
+      } catch (err) {
+        statusPill.className = "status-pill bad";
+        statusPill.textContent = "Ошибка загрузки";
+        lastCheckInfo.textContent = (err && err.message) ? err.message : "Не удалось загрузить данные";
+      }
+    }
+
+    refreshBtn.addEventListener("click", async () => {
+      refreshBtn.disabled = true;
+      refreshBtn.textContent = "⏳ Проверка…";
+      try {
+        const st = await window.desktopAI.refreshPriceMonitor();
+        renderState(st);
+      } finally {
+        refreshBtn.disabled = false;
+        refreshBtn.textContent = "🔄 Проверить";
+      }
+    });
+
+    baseBtn.addEventListener("click", async () => {
+      const st = await window.desktopAI.resetPriceBaseline();
+      renderState(st);
+    });
+
+    thresholdSel.addEventListener("change", async () => {
+      const st = await window.desktopAI.setPriceThreshold(Number(thresholdSel.value) || 15);
+      renderState(st);
+    });
+
+    const pinBtn = document.getElementById("pinBtn");
+    if (pinBtn && window.desktopAI.togglePinCurrentWindow) {
+      const syncPin = (p) => {
+        pinBtn.classList.toggle("is-pinned", Boolean(p));
+        pinBtn.title = p ? "Закреплено поверх окон (нажмите, чтобы открепить)" : "Закрепить поверх всех окон";
+      };
+      if (window.desktopAI.getPinCurrentWindow) window.desktopAI.getPinCurrentWindow().then(syncPin).catch(() => {});
+      pinBtn.addEventListener("click", async () => { syncPin(await window.desktopAI.togglePinCurrentWindow()); });
+    }
+    document.getElementById("minBtn").addEventListener("click", () => window.desktopAI.minimizeCurrentWindow());
+    document.getElementById("closeBtn").addEventListener("click", () => window.desktopAI.closeCurrentWindow());
+    window.addEventListener("keydown", (e) => { if (e.key === "Escape") window.desktopAI.closeCurrentWindow(); });
+
+    window.desktopAI.onInitPayload((payload) => {
+      if (payload && payload.theme) document.documentElement.setAttribute("data-theme", payload.theme);
+      load();
+    });
+    window.desktopAI.onConfigUpdated((cfg) => {
+      if (cfg && cfg.theme) document.documentElement.setAttribute("data-theme", cfg.theme);
+    });
+    window.desktopAI.onPriceMonitorUpdated((st) => renderState(st));
+
+    // Сразу загружаем текущее состояние при открытии окна
+    load();
+  </script>
+</body>
+</html>

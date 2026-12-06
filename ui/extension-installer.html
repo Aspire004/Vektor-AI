@@ -1,0 +1,886 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <title></title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%;
+      background: transparent;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: #f1f5f9;
+      user-select: none;
+    }
+    body { padding: 8px; }
+
+    @keyframes auroraA {
+      0% { transform: translate3d(-16%, -12%, 0) scale(1); }
+      50% { transform: translate3d(20%, 16%, 0) scale(1.12); }
+      100% { transform: translate3d(-16%, -12%, 0) scale(1); }
+    }
+    @keyframes pulseDot {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.65); }
+      50% { box-shadow: 0 0 0 5px rgba(52, 211, 153, 0); }
+    }
+
+    .shell {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 18px;
+      background: linear-gradient(160deg, rgba(17, 20, 35, 0.97), rgba(10, 12, 23, 0.99));
+      border: 1px solid rgba(135, 165, 255, 0.34);
+      box-shadow:
+        0 14px 36px rgba(0, 0, 0, 0.62),
+        0 1px 0 rgba(255, 255, 255, 0.16) inset;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .shell::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(ellipse 64% 52% at 18% 20%, rgba(56, 189, 248, 0.2), transparent 58%),
+        radial-gradient(ellipse 64% 52% at 84% 78%, rgba(139, 92, 246, 0.22), transparent 60%);
+      pointer-events: none;
+    }
+
+    .head {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 13px 16px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      -webkit-app-region: drag;
+      flex-shrink: 0;
+    }
+    .head-left {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+    }
+    .head-ico {
+      width: 28px;
+      height: 28px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.28), rgba(99, 102, 241, 0.38));
+      border: 1px solid rgba(125, 211, 252, 0.44);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      flex-shrink: 0;
+    }
+    .head-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: #f8fafc;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .head-ver {
+      font-size: 11px;
+      font-weight: 600;
+      color: #93c5fd;
+      background: rgba(77, 107, 254, 0.18);
+      border: 1px solid rgba(96, 165, 250, 0.34);
+      padding: 2px 8px;
+      border-radius: 999px;
+      flex-shrink: 0;
+    }
+    .head-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      -webkit-app-region: no-drag;
+      flex-shrink: 0;
+    }
+    .icon-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(255, 255, 255, 0.05);
+      color: #cbd5e1;
+      font-size: 13px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.15s, color 0.15s, border-color 0.15s;
+    }
+    .icon-btn:hover { background: rgba(255, 255, 255, 0.14); color: #fff; }
+    .close-btn:hover { background: rgba(244, 63, 94, 0.28); border-color: rgba(251, 113, 133, 0.45); color: #fff; }
+
+    .body {
+      position: relative;
+      z-index: 2;
+      flex: 1;
+      min-height: 0;
+      padding: 14px 16px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      overflow-y: auto;
+      overflow-x: hidden;
+    }
+
+    /* Красивый тонкий кастомный скроллбар */
+    .body::-webkit-scrollbar {
+      width: 6px;
+    }
+    .body::-webkit-scrollbar-track {
+      background: transparent;
+      margin: 6px 0;
+    }
+    .body::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.24);
+      border-radius: 999px;
+      transition: background 0.15s;
+    }
+    .body::-webkit-scrollbar-thumb:hover {
+      background: rgba(125, 211, 252, 0.48);
+    }
+
+    .summary-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 13px;
+      border-radius: 13px;
+      background: rgba(255, 255, 255, 0.045);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      flex-shrink: 0;
+    }
+    .summary-bar.live {
+      background: rgba(16, 185, 129, 0.1);
+      border-color: rgba(52, 211, 153, 0.34);
+    }
+    .summary-left {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 12.2px;
+      font-weight: 600;
+      color: #e2e8f0;
+      min-width: 0;
+    }
+    .live-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: #64748b;
+      flex-shrink: 0;
+    }
+    .summary-bar.live .live-dot {
+      background: #34d399;
+      animation: pulseDot 2.2s infinite;
+    }
+    .reload-pill {
+      border: 1px solid rgba(125, 211, 252, 0.34);
+      background: rgba(56, 189, 248, 0.14);
+      color: #bae6fd;
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-size: 11.5px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background 0.15s, color 0.15s;
+    }
+    .reload-pill:hover { background: rgba(56, 189, 248, 0.28); color: #fff; }
+
+    .sec-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .sec-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: #94a3b8;
+    }
+    .sec-count {
+      font-size: 11px;
+      color: #64748b;
+      font-weight: 600;
+    }
+
+    .browser-cards {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .b-card {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 11px 13px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.045);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      transition: background 0.15s, border-color 0.15s, transform 0.12s;
+    }
+    .b-card:hover {
+      background: rgba(255, 255, 255, 0.075);
+      border-color: rgba(148, 163, 184, 0.28);
+    }
+    .b-card.installed {
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.09), rgba(255, 255, 255, 0.04));
+      border-color: rgba(52, 211, 153, 0.34);
+    }
+    .b-card.outdated {
+      background: linear-gradient(135deg, rgba(245, 158, 11, 0.1), rgba(255, 255, 255, 0.04));
+      border-color: rgba(251, 191, 36, 0.42);
+    }
+
+    .b-left {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      min-width: 0;
+      flex: 1;
+    }
+    .b-ico {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      overflow: hidden;
+    }
+    .b-ico img {
+      width: 24px;
+      height: 24px;
+      object-fit: contain;
+    }
+    .b-meta {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .b-name-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+    .b-name {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: #f8fafc;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .b-check {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 18px;
+      height: 18px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.22);
+      border: 1px solid rgba(52, 211, 153, 0.58);
+      color: #6ee7b7;
+      font-size: 11px;
+      font-weight: 800;
+      flex-shrink: 0;
+    }
+    .b-warn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 18px;
+      height: 18px;
+      border-radius: 999px;
+      background: rgba(245, 158, 11, 0.22);
+      border: 1px solid rgba(251, 191, 36, 0.62);
+      color: #fde68a;
+      font-size: 11px;
+      font-weight: 800;
+      flex-shrink: 0;
+    }
+    .b-sub {
+      font-size: 11.2px;
+      color: #94a3b8;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .b-sub.ok { color: #6ee7b7; }
+    .b-sub.warn { color: #fde68a; }
+
+    .b-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .act-btn {
+      border-radius: 10px;
+      padding: 7px 13px;
+      font-size: 12px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: transform 0.12s, filter 0.15s, background 0.15s, border-color 0.15s;
+      white-space: nowrap;
+    }
+    .act-btn:active { transform: scale(0.96); }
+
+    .act-install {
+      background: linear-gradient(135deg, #3b82f6, #6366f1);
+      border-color: rgba(125, 211, 252, 0.5);
+      color: #fff;
+      box-shadow: 0 5px 14px rgba(79, 70, 229, 0.34);
+    }
+    .act-install:hover { filter: brightness(1.09); }
+
+    .act-remove {
+      background: rgba(244, 63, 94, 0.14);
+      border-color: rgba(251, 113, 133, 0.42);
+      color: #fda4af;
+    }
+    .act-remove:hover {
+      background: rgba(244, 63, 94, 0.28);
+      border-color: rgba(253, 164, 175, 0.72);
+      color: #fff;
+    }
+
+    .act-del-custom {
+      width: 26px;
+      height: 26px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(255, 255, 255, 0.04);
+      color: #94a3b8;
+      font-size: 14px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .act-del-custom:hover { background: rgba(244, 63, 94, 0.24); color: #fff; }
+
+    .hint-banner {
+      display: none;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(125, 211, 252, 0.36);
+      font-size: 12px;
+      line-height: 1.45;
+      color: #e0f2fe;
+      flex-shrink: 0;
+    }
+    .hint-banner.show { display: block; }
+    .hint-banner b { color: #fff; }
+
+    .empty-state {
+      text-align: center;
+      padding: 24px 16px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.035);
+      border: 1px dashed rgba(255, 255, 255, 0.14);
+      color: #94a3b8;
+      font-size: 12.5px;
+      line-height: 1.5;
+    }
+
+    .foot {
+      position: relative;
+      z-index: 2;
+      padding: 11px 16px 13px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      flex-shrink: 0;
+    }
+    .foot-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .pick-btn {
+      flex: 1;
+      border-radius: 11px;
+      padding: 9px 13px;
+      border: 1px solid rgba(148, 163, 184, 0.26);
+      background: rgba(255, 255, 255, 0.06);
+      color: #e2e8f0;
+      font-size: 12.4px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      transition: background 0.15s, border-color 0.15s, color 0.15s;
+    }
+    .pick-btn:hover {
+      background: rgba(99, 102, 241, 0.2);
+      border-color: rgba(129, 140, 248, 0.55);
+      color: #fff;
+    }
+    .folder-btn {
+      border-radius: 11px;
+      padding: 9px 12px;
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      background: rgba(255, 255, 255, 0.05);
+      color: #cbd5e1;
+      font-size: 12.4px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+    }
+    .folder-btn:hover { background: rgba(255, 255, 255, 0.13); color: #fff; }
+
+    .toast {
+      font-size: 11.8px;
+      min-height: 16px;
+      text-align: center;
+      font-weight: 600;
+      color: #6ee7b7;
+    }
+    .toast.err { color: #fda4af; }
+
+    /* Плавное масштабирование окна без системной белой рамки Windows */
+    .rz-r {
+      position: absolute;
+      top: 14px;
+      right: 0;
+      bottom: 16px;
+      width: 6px;
+      cursor: ew-resize;
+      z-index: 20;
+    }
+    .rz-b {
+      position: absolute;
+      left: 14px;
+      right: 16px;
+      bottom: 0;
+      height: 6px;
+      cursor: ns-resize;
+      z-index: 20;
+    }
+    .rz-se {
+      position: absolute;
+      right: 2px;
+      bottom: 2px;
+      width: 16px;
+      height: 16px;
+      cursor: nwse-resize;
+      z-index: 21;
+      opacity: 0.45;
+      transition: opacity 0.15s;
+    }
+    .rz-se:hover { opacity: 0.95; }
+    .rz-se::before {
+      content: "";
+      position: absolute;
+      right: 4px;
+      bottom: 4px;
+      width: 7px;
+      height: 7px;
+      border-right: 2px solid #94a3b8;
+      border-bottom: 2px solid #94a3b8;
+      border-bottom-right-radius: 2px;
+    }
+  </style>
+  <link rel="stylesheet" href="themes-extra.css" />
+</head>
+<body>
+  <div class="shell">
+    <div class="head">
+      <div class="head-left">
+        <span class="head-ico">🧩</span>
+        <span class="head-title">Расширение для браузера</span>
+        <span class="head-ver" id="extVer">v2.28</span>
+      </div>
+      <div class="head-right">
+        <button class="icon-btn" id="refreshBtn" title="Проверить браузеры заново">↻</button>
+        <button class="icon-btn pin-btn" id="pinBtn" title="Закрепить поверх всех окон"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg></button>
+        <button class="icon-btn" id="minBtn" title="Свернуть в панель задач">&#8211;</button>
+        <button class="icon-btn close-btn" id="closeBtn" title="Закрыть (Esc)">&times;</button>
+      </div>
+    </div>
+
+    <div class="body">
+      <div class="summary-bar" id="summaryBar">
+        <div class="summary-left">
+          <span class="live-dot"></span>
+          <span id="summaryText">Поиск установленных браузеров...</span>
+        </div>
+        <button class="reload-pill" id="reloadAllBtn" style="display:none;" title="Обновить расширение во всех открытых браузерах">🔄 Обновить</button>
+      </div>
+
+      <div class="hint-banner" id="hintBanner"></div>
+
+      <div class="sec-row">
+        <span class="sec-label">Найдено на компьютере (Chromium)</span>
+        <span class="sec-count" id="browserCount"></span>
+      </div>
+
+      <div class="browser-cards" id="browserCards"></div>
+
+      <div style="font-size:11px;line-height:1.45;color:#94a3b8;padding:8px 11px;border-radius:10px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);">
+        💡 <b>Как проходит установка:</b> нажмите «Установить» — откроется только простая страница-инструкция в браузере (на 15 секунд, Проводник сам не выскочит на весь экран). После установки обновления прилетают сами.<br>
+        🗑 <b>Автоудаление:</b> в открытом браузере с версией ≥ 2.28 кнопка «Удалить» убирает расширение сама.
+      </div>
+    </div>
+
+    <div class="foot">
+      <div class="foot-row">
+        <button class="pick-btn" id="pickBrowserBtn">🔍 Найти другой браузер (проверка Chromium)</button>
+        <button class="folder-btn" id="openFolderBtn" title="Открыть папку расширения в Проводнике">📁</button>
+      </div>
+      <div class="toast" id="toast"></div>
+    </div>
+    <div class="rz-r" id="rzR"></div>
+    <div class="rz-b" id="rzB"></div>
+    <div class="rz-se" id="rzSE" title="Потяните, чтобы изменить размер окна"></div>
+  </div>
+
+<script>
+(() => {
+  const FALLBACK_BROWSER_SVG = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#93c5fd" stroke-width="1.9"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="3.6"/><line x1="12" y1="8.4" x2="20.6" y2="8.4"/><line x1="8.9" y1="13.8" x2="4.6" y2="6.4"/><line x1="15.1" y1="13.8" x2="10.8" y2="21.2"/></svg>`;
+
+  const extVerEl = document.getElementById("extVer");
+  const summaryBar = document.getElementById("summaryBar");
+  const summaryText = document.getElementById("summaryText");
+  const reloadAllBtn = document.getElementById("reloadAllBtn");
+  const hintBanner = document.getElementById("hintBanner");
+  const browserCountEl = document.getElementById("browserCount");
+  const browserCards = document.getElementById("browserCards");
+  const toastEl = document.getElementById("toast");
+
+  let toastTimer = null;
+  let installingBrowserId = "";
+  let latestBrowsers = [];
+  let lastRenderSig = "";
+
+  function showToast(msg, isError = false) {
+    toastEl.textContent = msg || "";
+    toastEl.classList.toggle("err", Boolean(isError));
+    if (toastTimer) clearTimeout(toastTimer);
+    if (msg) {
+      toastTimer = setTimeout(() => { toastEl.textContent = ""; }, 4800);
+    }
+  }
+
+  function showHint(html) {
+    if (!html) {
+      hintBanner.classList.remove("show");
+      hintBanner.innerHTML = "";
+      return;
+    }
+    hintBanner.innerHTML = html;
+    hintBanner.classList.add("show");
+  }
+
+  function renderBrowsers(browsers, extVersion, force = false) {
+    latestBrowsers = browsers || [];
+    const sig = JSON.stringify(
+      latestBrowsers.map((b) => [b.id, b.name, b.installed, b.isOutdated, b.disabled, b.installedVersion, b.connected, b.connectedVersion, Boolean(b.iconDataUrl), b.isCustom])
+    ) + "|" + String(extVersion || "");
+    if (!force && sig === lastRenderSig) return;
+    lastRenderSig = sig;
+    const installedCount = latestBrowsers.filter((b) => b.installed && !b.isOutdated && !b.disabled).length;
+    const connectedCount = latestBrowsers.filter((b) => b.connected).length;
+
+    browserCountEl.textContent = latestBrowsers.length
+      ? `${installedCount} из ${latestBrowsers.length} уст.`
+      : "";
+
+    summaryBar.classList.toggle("live", connectedCount > 0 || installedCount > 0);
+    reloadAllBtn.style.display = connectedCount > 0 ? "inline-flex" : "none";
+
+    if (connectedCount > 0) {
+      summaryText.textContent = `Автообновление активно · подключено браузеров: ${connectedCount}`;
+    } else if (installedCount > 0) {
+      summaryText.textContent = `Расширение установлено (${installedCount}) · обновится само при открытии браузера`;
+    } else {
+      summaryText.textContent = "Выберите браузер ниже и нажмите «Установить»";
+    }
+
+    // Если браузер, в который пользователь ставил расширение, уже отметился установленным — прячем подсказку
+    if (installingBrowserId) {
+      const target = latestBrowsers.find((b) => b.id === installingBrowserId);
+      if (target && target.installed) {
+        installingBrowserId = "";
+        showHint("");
+        showToast(`Расширение установлено в ${target.name} ✓`);
+      }
+    }
+
+    browserCards.innerHTML = "";
+    if (!latestBrowsers.length) {
+      browserCards.innerHTML = `<div class="empty-state">Поддерживаемые Chromium-браузеры не найдены автоматически.<br>Нажмите <b>«Найти другой браузер»</b> ниже, чтобы выбрать .exe вручную.</div>`;
+      return;
+    }
+
+    for (const b of latestBrowsers) {
+      const needsUpdate = Boolean(b.installed && (b.isOutdated || b.disabled));
+      const isCleanInstalled = Boolean(b.installed && !needsUpdate);
+      const card = document.createElement("div");
+      card.className = "b-card" + (needsUpdate ? " outdated" : (isCleanInstalled ? " installed" : ""));
+
+      const left = document.createElement("div");
+      left.className = "b-left";
+
+      const ico = document.createElement("div");
+      ico.className = "b-ico";
+      if (b.iconDataUrl) {
+        const img = document.createElement("img");
+        img.src = b.iconDataUrl;
+        img.alt = b.name;
+        ico.appendChild(img);
+      } else {
+        ico.innerHTML = FALLBACK_BROWSER_SVG;
+      }
+
+      const meta = document.createElement("div");
+      meta.className = "b-meta";
+
+      const nameRow = document.createElement("div");
+      nameRow.className = "b-name-row";
+
+      const nameEl = document.createElement("span");
+      nameEl.className = "b-name";
+      nameEl.textContent = b.name;
+      nameRow.appendChild(nameEl);
+
+      if (isCleanInstalled) {
+        const chk = document.createElement("span");
+        chk.className = "b-check";
+        chk.title = "Расширение установлено";
+        chk.textContent = "✓";
+        nameRow.appendChild(chk);
+      } else if (needsUpdate) {
+        const wrn = document.createElement("span");
+        wrn.className = "b-warn";
+        wrn.title = "Обнаружена старая или отключённая версия";
+        wrn.textContent = "!";
+        nameRow.appendChild(wrn);
+      }
+
+      const sub = document.createElement("div");
+      sub.className = "b-sub" + (needsUpdate ? " warn" : (isCleanInstalled ? " ok" : ""));
+      if (b.connected) {
+        sub.textContent = `Установлено · активно (v${b.connectedVersion || extVersion || "2.32"})`;
+      } else if (needsUpdate) {
+        sub.textContent = b.disabled
+          ? "Расширение отключено в браузере — включите или переустановите"
+          : `Старая версия (v${b.installedVersion || "?"}) — обновите в браузере`;
+      } else if (isCleanInstalled) {
+        sub.textContent = `Установлено${b.installedVersion ? " (v" + b.installedVersion + ")" : ""} · автообновление`;
+      } else {
+        sub.textContent = b.isCustom ? "Chromium (добавлен вручную)" : "Совместим · Chromium";
+      }
+
+      meta.appendChild(nameRow);
+      meta.appendChild(sub);
+      left.appendChild(ico);
+      left.appendChild(meta);
+
+      const actions = document.createElement("div");
+      actions.className = "b-actions";
+
+      const createRemoveBtn = () => {
+        const rmBtn = document.createElement("button");
+        rmBtn.className = "act-btn act-remove";
+        rmBtn.textContent = "Удалить";
+        rmBtn.title = b.connected
+          ? "Автоматически удалить расширение из открытого браузера"
+          : "Удалить расширение (если браузер закрыт или версия старая — откроется подсказка в браузере)";
+        rmBtn.addEventListener("click", async () => {
+          rmBtn.disabled = true;
+          rmBtn.textContent = "Удаляю...";
+          const res = await window.desktopAI.uninstallExtensionFromBrowser(b.id);
+          if (res && res.ok) {
+            showToast(res.message || `Удаляю из ${b.name}...`);
+            setTimeout(() => refreshInfo(true), 2000);
+            setTimeout(() => refreshInfo(true), 5000);
+            setTimeout(() => refreshInfo(true), 9000);
+          } else {
+            showToast((res && res.error) || "Не удалось удалить расширение", true);
+            rmBtn.disabled = false;
+            rmBtn.textContent = "Удалить";
+          }
+        });
+        return rmBtn;
+      };
+
+      if (isCleanInstalled) {
+        actions.appendChild(createRemoveBtn());
+      } else {
+        const instBtn = document.createElement("button");
+        instBtn.className = "act-btn act-install";
+        instBtn.textContent = needsUpdate ? "Обновить" : "Установить";
+        instBtn.addEventListener("click", async () => {
+          installingBrowserId = b.id;
+          const res = await window.desktopAI.launchExtensionInstall(b.id);
+          if (res && res.ok) {
+            showHint(
+              needsUpdate
+                ? `<b>Открыта подсказка прямо в ${b.name}!</b> Адрес <code>${res.extUrl}</code> уже скопирован — вставьте его в адресную строку (<b>Ctrl+V → Enter</b>) и нажмите <b>🔄</b> на карточке расширения.`
+                : `<b>Открыта пошаговая инструкция прямо в ${b.name}!</b> Адрес <code>${res.extUrl}</code> уже скопирован — просто следуйте 3 шагам в открывшейся вкладке.`
+            );
+            showToast(`Инструкция открыта в ${b.name} (${res.extUrl} скопирован)`);
+          } else {
+            showToast((res && res.error) || "Не удалось запустить установку", true);
+          }
+        });
+        actions.appendChild(instBtn);
+        if (needsUpdate) {
+          actions.appendChild(createRemoveBtn());
+        }
+      }
+
+      if (b.isCustom) {
+        const delCustom = document.createElement("button");
+        delCustom.className = "act-del-custom";
+        delCustom.title = "Убрать этот браузер из списка";
+        delCustom.innerHTML = "&times;";
+        delCustom.addEventListener("click", async () => {
+          await window.desktopAI.removeCustomBrowser(b.id);
+          refreshInfo();
+        });
+        actions.appendChild(delCustom);
+      }
+
+      card.appendChild(left);
+      card.appendChild(actions);
+      browserCards.appendChild(card);
+    }
+  }
+
+  async function refreshInfo(force = false) {
+    const info = await window.desktopAI.getExtensionInfo();
+    if (!info) return;
+    if (info.version) extVerEl.textContent = "v" + info.version;
+    renderBrowsers(info.browsers || [], info.version, force);
+  }
+
+  document.getElementById("pickBrowserBtn").addEventListener("click", async () => {
+    const res = await window.desktopAI.pickCustomBrowser();
+    if (!res || res.canceled) return;
+    if (res.ok) {
+      showToast(`✓ ${res.name} проверен (движок ${res.engine}) и добавлен в список!`);
+      refreshInfo();
+    } else {
+      showToast(res.error || "Этот браузер не на движке Chromium", true);
+    }
+  });
+
+  document.getElementById("openFolderBtn").addEventListener("click", async () => {
+    await window.desktopAI.openExtensionFolder();
+    showToast("Папка расширения открыта");
+  });
+
+  reloadAllBtn.addEventListener("click", async () => {
+    await window.desktopAI.forceReloadExtension();
+    showToast("Сигнал обновления отправлен в браузер!");
+  });
+
+  document.getElementById("refreshBtn").addEventListener("click", () => {
+    refreshInfo();
+    showToast("Список браузеров обновлён");
+  });
+
+  document.getElementById("minBtn").addEventListener("click", () => {
+    window.desktopAI.minimizeCurrentWindow();
+  });
+  document.getElementById("closeBtn").addEventListener("click", () => {
+    window.desktopAI.closeCurrentWindow();
+  });
+
+  window.addEventListener("error", (e) => {
+    if (window.desktopAI && window.desktopAI.reportError) {
+      window.desktopAI.reportError({
+        context: "extension-installer.html:error",
+        message: e.message || "Installer error",
+        stack: (e.error && e.error.stack) || `${e.filename || ""}:${e.lineno || 0}`
+      });
+    }
+  });
+  window.addEventListener("unhandledrejection", (e) => {
+    if (window.desktopAI && window.desktopAI.reportError) {
+      const r = e.reason;
+      window.desktopAI.reportError({
+        context: "extension-installer.html:unhandledrejection",
+        message: (r && r.message) || String(r || "Unhandled rejection"),
+        stack: (r && r.stack) || ""
+      });
+    }
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") window.desktopAI.closeCurrentWindow();
+  });
+
+  window.desktopAI.onExtensionPingUpdated((d) => {
+    refreshInfo(Boolean(d && d.forceRefresh));
+  });
+
+  // Кастомное плавное изменение размера окна (без системной белой полосы Windows)
+  function attachResize(el, mode) {
+    if (!el) return;
+    el.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      const startX = e.screenX;
+      const startY = e.screenY;
+      const startW = window.outerWidth;
+      const startH = window.outerHeight;
+      const onMove = (mv) => {
+        const nw = mode === "b" ? startW : Math.max(460, Math.min(960, startW + (mv.screenX - startX)));
+        const nh = mode === "r" ? startH : Math.max(380, Math.min(860, startH + (mv.screenY - startY)));
+        window.desktopAI.resizeCurrentWindow(nw, nh, false);
+      };
+      const onUp = () => {
+        window.removeEventListener("mousemove", onMove);
+        window.removeEventListener("mouseup", onUp);
+      };
+      window.addEventListener("mousemove", onMove);
+      window.addEventListener("mouseup", onUp);
+    });
+  }
+  attachResize(document.getElementById("rzR"), "r");
+  attachResize(document.getElementById("rzB"), "b");
+  attachResize(document.getElementById("rzSE"), "se");
+
+  refreshInfo();
+  setInterval(refreshInfo, 3500);
+})();
+</script>
+<script src="theme-sync.js"></script>
+</body>
+</html>

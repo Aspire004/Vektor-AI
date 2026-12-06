@@ -1,0 +1,1559 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <title></title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%;
+      background: transparent;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: #f1f5f9;
+      user-select: none;
+    }
+    body { padding: 8px; }
+
+    @keyframes auroraA {
+      0% { transform: translate3d(-15%, -10%, 0) scale(1); }
+      50% { transform: translate3d(18%, 14%, 0) scale(1.1); }
+      100% { transform: translate3d(-15%, -10%, 0) scale(1); }
+    }
+    @keyframes popIn {
+      from { opacity: 0; transform: scale(0.95) translateY(5px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+
+    .shell {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 18px;
+      background: linear-gradient(160deg, rgba(16, 19, 34, 0.97), rgba(10, 12, 23, 0.99));
+      border: 1px solid rgba(135, 165, 255, 0.36);
+      box-shadow:
+        0 16px 40px rgba(0, 0, 0, 0.65),
+        0 1px 0 rgba(255, 255, 255, 0.16) inset;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .shell::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(ellipse 68% 50% at 18% 18%, rgba(59, 130, 246, 0.22), transparent 58%),
+        radial-gradient(ellipse 60% 48% at 84% 25%, rgba(16, 185, 129, 0.14), transparent 55%),
+        radial-gradient(ellipse 66% 52% at 72% 84%, rgba(139, 92, 246, 0.2), transparent 58%);
+      pointer-events: none;
+    }
+
+    .head {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 13px 16px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      -webkit-app-region: drag;
+      flex-shrink: 0;
+    }
+    .head-left {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+    .head-ico {
+      width: 30px;
+      height: 30px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, rgba(59, 130, 246, 0.34), rgba(139, 92, 246, 0.38));
+      border: 1px solid rgba(147, 197, 253, 0.45);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 15px;
+    }
+    .head-title {
+      font-size: 14.5px;
+      font-weight: 800;
+      color: #f8fafc;
+    }
+    .head-sub {
+      font-size: 11px;
+      color: #93c5fd;
+      font-weight: 600;
+    }
+    .head-actions {
+      -webkit-app-region: no-drag;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .close-btn {
+      -webkit-app-region: no-drag;
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(255, 255, 255, 0.05);
+      color: #cbd5e1;
+      font-size: 16px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.14s, color 0.14s;
+    }
+    .close-btn:hover { background: rgba(244, 63, 94, 0.28); color: #fff; }
+    .min-btn:hover { background: rgba(255, 255, 255, 0.16); color: #fff; }
+
+    .tabs {
+      position: relative;
+      z-index: 2;
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 6px;
+      padding: 10px 16px 0;
+      flex-shrink: 0;
+    }
+    .cl-ver {
+      display: inline-block;
+      font-size: 10.5px;
+      font-weight: 800;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.18);
+      border: 1px solid rgba(52, 211, 153, 0.44);
+      color: #6ee7b7;
+    }
+    .cl-list {
+      margin: 4px 0 0 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 11.8px;
+      line-height: 1.44;
+      color: #cbd5e1;
+    }
+    .cl-list b { color: #f8fafc; }
+    .feat-ex {
+      margin-top: 3px;
+      font-size: 11px;
+      color: #93c5fd;
+      background: rgba(59, 130, 246, 0.1);
+      border-left: 2px solid rgba(96, 165, 250, 0.65);
+      padding: 3px 7px;
+      border-radius: 0 6px 6px 0;
+    }
+    .tab-btn {
+      border-radius: 11px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(255, 255, 255, 0.045);
+      color: #94a3b8;
+      padding: 8px 10px;
+      font-size: 12.4px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, color 0.15s;
+    }
+    .tab-btn:hover { background: rgba(255, 255, 255, 0.09); color: #e2e8f0; }
+    .tab-btn.active {
+      background: linear-gradient(135deg, rgba(59, 130, 246, 0.28), rgba(99, 102, 241, 0.26));
+      border-color: rgba(125, 211, 252, 0.56);
+      color: #fff;
+    }
+
+    .body {
+      position: relative;
+      z-index: 2;
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 13px 16px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+    .body::-webkit-scrollbar { width: 6px; }
+    .body::-webkit-scrollbar-track { background: transparent; margin: 6px 0; }
+    .body::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.24); border-radius: 999px; }
+    .body::-webkit-scrollbar-thumb:hover { background: rgba(125, 211, 252, 0.48); }
+
+    .pane { display: none; flex-direction: column; gap: 10px; }
+    .pane.active { display: flex; }
+
+    .intro-card {
+      padding: 12px 13px;
+      border-radius: 13px;
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.11), rgba(59, 130, 246, 0.1));
+      border: 1px solid rgba(52, 211, 153, 0.3);
+      font-size: 12.2px;
+      line-height: 1.48;
+      color: #e2e8f0;
+    }
+    .intro-card b { color: #fff; }
+
+    .step {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 11px 12px;
+      border-radius: 13px;
+      background: rgba(255, 255, 255, 0.042);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+    }
+    .step-num {
+      width: 24px;
+      height: 24px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #3b82f6, #6366f1);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+    .step-text {
+      flex: 1;
+      font-size: 12.2px;
+      line-height: 1.48;
+      color: #cbd5e1;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .step-text b { color: #f8fafc; }
+
+    /* Кликабельная ссылка (по клику спрашивает: скопировать или перейти) */
+    .smart-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      color: #7dd3fc;
+      background: rgba(56, 189, 248, 0.13);
+      border: 1px solid rgba(125, 211, 252, 0.34);
+      border-radius: 7px;
+      padding: 1px 7px;
+      font-size: 11.8px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      text-decoration: none;
+      vertical-align: baseline;
+      transition: background 0.14s, border-color 0.14s, color 0.14s;
+    }
+    .smart-link:hover {
+      background: rgba(56, 189, 248, 0.28);
+      border-color: rgba(186, 230, 253, 0.72);
+      color: #fff;
+    }
+
+    .key-box {
+      padding: 12px 13px;
+      border-radius: 13px;
+      background: rgba(12, 16, 30, 0.85);
+      border: 1px solid rgba(129, 140, 248, 0.36);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .key-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .key-title {
+      font-size: 12.2px;
+      font-weight: 700;
+      color: #f8fafc;
+    }
+    .bal-badge {
+      font-size: 11.2px;
+      font-weight: 700;
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.16);
+      border: 1px solid rgba(52, 211, 153, 0.4);
+      color: #6ee7b7;
+      font-variant-numeric: tabular-nums;
+    }
+    .key-row {
+      display: flex;
+      gap: 6px;
+    }
+    .key-inp {
+      flex: 1;
+      border-radius: 9px;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      background: rgba(255, 255, 255, 0.06);
+      color: #f8fafc;
+      padding: 7px 10px;
+      font-size: 12px;
+      font-family: Consolas, monospace;
+      outline: none;
+      user-select: text;
+    }
+    .key-inp:focus { border-color: rgba(125, 211, 252, 0.65); }
+    .save-btn {
+      border-radius: 9px;
+      border: 1px solid rgba(125, 211, 252, 0.5);
+      background: linear-gradient(135deg, #3b82f6, #6366f1);
+      color: #fff;
+      padding: 7px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .save-btn:hover { filter: brightness(1.09); }
+    .eye-btn {
+      border-radius: 9px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.06);
+      color: #cbd5e1;
+      padding: 0 9px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .eye-btn:hover { background: rgba(255, 255, 255, 0.14); color: #fff; }
+    .key-status {
+      font-size: 11.2px;
+      color: #94a3b8;
+      min-height: 15px;
+    }
+    .key-status.ok { color: #6ee7b7; }
+    .key-status.err { color: #fda4af; }
+
+    /* Карточки возможностей */
+    .feat-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .feat {
+      display: flex;
+      align-items: flex-start;
+      gap: 11px;
+      padding: 10px 12px;
+      border-radius: 13px;
+      background: rgba(255, 255, 255, 0.042);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+    }
+    .feat-ico {
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      background: rgba(99, 102, 241, 0.18);
+      border: 1px solid rgba(129, 140, 248, 0.34);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 15px;
+      flex-shrink: 0;
+    }
+    .feat-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .feat-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .feat-title {
+      font-size: 12.8px;
+      font-weight: 700;
+      color: #f8fafc;
+    }
+    .kbd {
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: rgba(56, 189, 248, 0.16);
+      border: 1px solid rgba(125, 211, 252, 0.36);
+      color: #bae6fd;
+      white-space: nowrap;
+    }
+    .feat-desc {
+      font-size: 11.8px;
+      line-height: 1.42;
+      color: #94a3b8;
+    }
+
+    .links-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 2px;
+    }
+
+    .autostart-bar {
+      position: relative;
+      z-index: 2;
+      margin: 0 16px 10px;
+      padding: 9px 12px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, rgba(59, 130, 246, 0.14), rgba(139, 92, 246, 0.14));
+      border: 1px solid rgba(129, 140, 248, 0.34);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    .as-left {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+      cursor: pointer;
+    }
+    .as-ico { font-size: 16px; flex-shrink: 0; }
+    .as-txt {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      min-width: 0;
+    }
+    .as-txt b { font-size: 12.2px; color: #f8fafc; }
+    .as-txt small { font-size: 11px; color: #94a3b8; line-height: 1.3; }
+    .as-switch {
+      position: relative;
+      display: inline-block;
+      width: 38px;
+      height: 22px;
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+    .as-switch input { opacity: 0; width: 0; height: 0; }
+    .as-slider {
+      position: absolute;
+      inset: 0;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      transition: background 0.18s, border-color 0.18s;
+    }
+    .as-slider::before {
+      content: "";
+      position: absolute;
+      left: 2px;
+      top: 2px;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #e2e8f0;
+      transition: transform 0.18s, background 0.18s;
+    }
+    .as-switch input:checked + .as-slider {
+      background: linear-gradient(135deg, #3b82f6, #6366f1);
+      border-color: rgba(147, 197, 253, 0.65);
+    }
+    .as-switch input:checked + .as-slider::before {
+      transform: translateX(16px);
+      background: #ffffff;
+    }
+
+    .foot {
+      position: relative;
+      z-index: 2;
+      padding: 10px 16px 12px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .chk-lbl {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.4px;
+      color: #94a3b8;
+      cursor: pointer;
+    }
+    .chk-lbl input { accent-color: #6366f1; cursor: pointer; }
+    .foot-btns {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .btn-sec {
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.06);
+      color: #e2e8f0;
+      padding: 7px 11px;
+      font-size: 12px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+    }
+    .btn-sec:hover { background: rgba(255, 255, 255, 0.14); color: #fff; }
+    .btn-prim {
+      border-radius: 10px;
+      border: 1px solid rgba(125, 211, 252, 0.52);
+      background: linear-gradient(135deg, #3b82f6, #6366f1);
+      color: #fff;
+      padding: 7px 14px;
+      font-size: 12.2px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+    }
+    .btn-prim:hover { filter: brightness(1.09); }
+
+    /* Модальный диалог при нажатии на ссылку: «Скопировать или перейти?» */
+    .link-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 50;
+      background: rgba(6, 8, 16, 0.82);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .link-overlay.open { display: flex; }
+    .link-modal {
+      width: 100%;
+      max-width: 380px;
+      border-radius: 16px;
+      padding: 16px 18px;
+      background: linear-gradient(160deg, rgba(22, 27, 48, 0.99), rgba(12, 15, 28, 0.99));
+      border: 1px solid rgba(125, 211, 252, 0.46);
+      box-shadow: 0 20px 48px rgba(0, 0, 0, 0.72);
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      animation: popIn 0.13s ease-out;
+    }
+    .lm-title { font-size: 14px; font-weight: 800; color: #fff; }
+    .lm-url {
+      padding: 7px 10px;
+      border-radius: 9px;
+      background: rgba(8, 11, 22, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      font-family: Consolas, monospace;
+      font-size: 11.5px;
+      color: #7dd3fc;
+      word-break: break-all;
+      user-select: text;
+    }
+    .lm-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr auto;
+      gap: 7px;
+    }
+    .lm-btn {
+      border-radius: 10px;
+      padding: 8px 11px;
+      font-size: 12px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.06);
+      color: #e2e8f0;
+    }
+    .lm-btn:hover { background: rgba(255, 255, 255, 0.15); color: #fff; }
+    .lm-btn.go {
+      background: linear-gradient(135deg, #3b82f6, #6366f1);
+      border-color: rgba(125, 211, 252, 0.55);
+      color: #fff;
+    }
+    .lm-btn.copy {
+      background: rgba(16, 185, 129, 0.18);
+      border-color: rgba(52, 211, 153, 0.45);
+      color: #a7f3d0;
+    }
+
+    .toast-float {
+      position: absolute;
+      left: 50%;
+      bottom: 60px;
+      transform: translateX(-50%) translateY(8px);
+      z-index: 60;
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.94);
+      color: #052e16;
+      font-size: 12px;
+      font-weight: 800;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.16s, transform 0.16s;
+    }
+    .toast-float.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* Кастомные ручки масштабирования */
+    .rz-r { position: absolute; top: 14px; right: 0; bottom: 16px; width: 6px; cursor: ew-resize; z-index: 20; }
+    .rz-b { position: absolute; left: 14px; right: 16px; bottom: 0; height: 6px; cursor: ns-resize; z-index: 20; }
+    .rz-se { position: absolute; right: 2px; bottom: 2px; width: 16px; height: 16px; cursor: nwse-resize; z-index: 21; opacity: 0.45; }
+    .rz-se:hover { opacity: 0.95; }
+    .rz-se::before {
+      content: ""; position: absolute; right: 4px; bottom: 4px; width: 7px; height: 7px;
+      border-right: 2px solid #94a3b8; border-bottom: 2px solid #94a3b8; border-bottom-right-radius: 2px;
+    }
+  </style>
+  <link rel="stylesheet" href="themes-extra.css" />
+</head>
+<body>
+  <div class="shell">
+    <div class="head">
+      <div class="head-left">
+        <span class="head-ico">📖</span>
+        <div>
+          <div class="head-title">Добро пожаловать в Vektor AI</div>
+          <div class="head-sub">ранее DeepSeek Assistant · Подключение RouterAI и обзор возможностей</div>
+        </div>
+      </div>
+      <div class="head-actions">
+        <button class="close-btn min-btn pin-btn" id="pinBtn" title="Закрепить поверх всех окон"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg></button>
+        <button class="close-btn min-btn" id="minBtn" title="Свернуть в панель задач">&#8211;</button>
+        <button class="close-btn" id="closeBtn" title="Закрыть (Esc)">&times;</button>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <button type="button" class="tab-btn active" data-tab="router">🔑 RouterAI</button>
+      <button type="button" class="tab-btn" data-tab="features">✨ Возможности</button>
+      <button type="button" class="tab-btn" data-tab="changelog">🆕 Что нового</button>
+    </div>
+
+    <div class="body">
+      <!-- ВКЛАДКА 1: ПОДКЛЮЧЕНИЕ ROUTERAI -->
+      <div class="pane active" id="pane-router">
+        <div class="intro-card privacy-card" style="background:rgba(16,185,129,0.12);border-color:rgba(52,211,153,0.42);color:#d1fae5;margin-bottom:2px;">
+          🔒 <b>Прозрачность и приватность:</b> ваши чаты с ИИ, скриншоты, буфер обмена, файлы и API-ключи хранятся <b>только локально на вашем ПК</b> и никогда не передаются разработчику. Для обновлений и диагностики (можно отключить в 1 клик в <b>⚙️ Настройках</b>) передаются только: анонимный ID установки (без имени Windows/ПК), версия Vektor AI и Windows, тема, режим GPU, подключённые браузеры расширения и обезличенные логи сбоев. Подробнее — в <b>⚙️ Настройки → Данные и удаление</b>.
+        </div>
+        <div class="intro-card">
+          <b>RouterAI</b> — российский шлюз к нейросетям (DeepSeek V4.1, Gemini и др.). Работает <b>без VPN</b>, оплата российскими картами в рублях. Платите только за реальные запросы: в среднем <b>0,01–0,03 ₽</b> за вопрос.
+        </div>
+
+        <div class="step">
+          <span class="step-num">1</span>
+          <div class="step-text">
+            <div><b>Зарегистрируйтесь на RouterAI</b></div>
+            <div>Откройте официальный сайт <button type="button" class="smart-link" data-url="https://routerai.ru" data-label="Сайт RouterAI">🌐 routerai.ru</button> и войдите в личный кабинет.</div>
+          </div>
+        </div>
+
+        <div class="step">
+          <span class="step-num">2</span>
+          <div class="step-text">
+            <div><b>Пополните баланс (Финансы)</b></div>
+            <div>Перейдите в личном кабинете в раздел <b>«Финансы»</b> (<button type="button" class="smart-link" data-url="https://routerai.ru/settings/billing" data-label="Пополнение баланса RouterAI">💰 routerai.ru/settings/billing</button>) и пополните счёт банковской картой РФ. Даже <b>50–100 ₽</b> хватит на тысячи запросов. Все траты и пополнения потом видны в трее → <b>«💰 Траты и пополнения»</b>.</div>
+          </div>
+        </div>
+
+        <div class="step">
+          <span class="step-num">3</span>
+          <div class="step-text">
+            <div><b>Создайте API-ключ</b></div>
+            <div>Откройте в меню слева раздел <b>«Ключи»</b> (<button type="button" class="smart-link" data-url="https://routerai.ru/settings/keys" data-label="API-ключи RouterAI">🔑 routerai.ru/settings/keys</button>), нажмите <b>«Создать новый ключ»</b> и скопируйте строку вида <code>sk-...</code>.</div>
+          </div>
+        </div>
+
+        <div class="key-box">
+          <div class="key-head">
+            <span class="key-title">4. Вставьте ваш API-ключ RouterAI</span>
+            <span class="bal-badge" id="balBadge">Баланс: проверка...</span>
+          </div>
+          <div class="key-row">
+            <input type="password" class="key-inp" id="keyInput" placeholder="sk-..." autocomplete="off" />
+            <button type="button" class="eye-btn" id="eyeBtn" title="Показать / скрыть ключ">👁</button>
+            <button type="button" class="save-btn" id="saveKeyBtn">Сохранить</button>
+          </div>
+          <div class="key-status" id="keyStatus">Ключ сохраняется локально на вашем компьютере.</div>
+        </div>
+
+        <!-- Ненавязчивое предложение добавить ключ Google AI (показывается только после сохранения RouterAI, если пользователь не отказался) -->
+        <div class="key-box" id="googleOfferBox" style="display:none;border-color:rgba(167,139,250,0.38);">
+          <div class="key-head">
+            <span class="key-title">✨ Дополнительно: прямой ключ Google AI Studio (по желанию)</span>
+          </div>
+          <div style="font-size:11.6px;color:#cbd5e1;line-height:1.44;">
+            Вы также можете подключить свой API-ключ Google для работы с моделями Gemini напрямую (есть бесплатный лимит, нужен VPN). Это полностью необязательно — все модели уже доступны через RouterAI.
+          </div>
+          <div id="googleOfferBtns" style="display:flex;gap:7px;flex-wrap:wrap;">
+            <button type="button" class="save-btn" id="googleOfferYesBtn" style="background:linear-gradient(135deg,#7c3aed,#6366f1);">🔑 Добавить Google API-ключ</button>
+            <button type="button" class="btn-sec" id="googleOfferNoBtn">Нет, спасибо</button>
+          </div>
+          <div id="googleKeyForm" style="display:none;flex-direction:column;gap:7px;">
+            <div style="font-size:11.3px;color:#94a3b8;">
+              Получить ключ: <button type="button" class="smart-link" data-url="https://aistudio.google.com/apikey" data-label="API-ключ Google AI Studio">✨ aistudio.google.com/apikey</button>
+            </div>
+            <div class="key-row">
+              <input type="password" class="key-inp" id="googleKeyInput" placeholder="AIza... или AQ..." autocomplete="off" />
+              <button type="button" class="save-btn" id="saveGoogleKeyBtn">Сохранить</button>
+            </div>
+            <div class="key-status" id="googleKeyStatus"></div>
+          </div>
+        </div>
+
+        <div class="step">
+          <span class="step-num">★</span>
+          <div class="step-text">
+            <div><b>Полезные ссылки</b> (нажмите — спросит, перейти или скопировать):</div>
+            <div class="links-row">
+              <button type="button" class="smart-link" data-url="https://routerai.ru" data-label="Главная RouterAI">🌐 RouterAI</button>
+              <button type="button" class="smart-link" data-url="https://routerai.ru/settings/billing" data-label="Пополнение RouterAI">💰 Пополнить баланс</button>
+              <button type="button" class="smart-link" data-url="https://routerai.ru/settings/keys" data-label="API-ключи RouterAI">🔑 API-ключи</button>
+              <button type="button" class="smart-link" data-url="https://aistudio.google.com/apikey" data-label="Бесплатный ключ Google Gemini (VPN)">✨ Google AI Studio</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ВКЛАДКА 2: ФУНКЦИИ И ВОЗМОЖНОСТИ -->
+      <div class="pane" id="pane-features">
+        <div class="intro-card">
+          <b>Vektor AI</b> (ранее DeepSeek Assistant) работает тихо в трее (стрелочка <code>^</code> у часов) и вызывается в любой момент горячими клавишами — в играх, фильмах, программах и браузере.
+        </div>
+        <div class="feat-grid">
+          <div class="feat">
+            <div class="feat-ico">🤖</div>
+            <div class="feat-body">
+              <div class="feat-head">
+                <span class="feat-title">Чат F8 и ИИ-агент ПК (Word .docx, Excel .xlsx, PowerPoint .pptx, TTS)</span>
+                <span class="kbd">F8</span>
+              </div>
+              <div class="feat-desc">При нажатии <b>F8</b> сразу открывается чистый новый чат (все старые диалоги сохранены во вкладках и боковой панели). В Настройках можно выбрать запуск <b>в компактном окне</b> или <b>всегда на весь экран</b>. Агент ПК создаёт настоящие <b>Word (.docx)</b>, <b>Excel (.xlsx с формулами)</b> и <b>PowerPoint (.pptx)</b>, файлы и код, ищет в сети, озвучивает ответы кнопкой <b>🔊 Озвучить (0 ₽)</b>, вставляет скриншот области прямо в чат и откатывает правки кнопкой <b>«↩ Отменить»</b>.</div>
+              <div class="feat-ex">Пример: «Напиши договор аренды в Word» · «Перекинь ярлыки игр с Рабочего стола в папку Игры»</div>
+            </div>
+          </div>
+
+          <div class="feat">
+            <div class="feat-ico">🎛</div>
+            <div class="feat-body">
+              <div class="feat-head">
+                <span class="feat-title">«Переключатели» + умная проверка орфографии (0 ₽)</span>
+                <span class="kbd">F8 · Переключатели</span>
+              </div>
+              <div class="feat-desc">Все режимы в одном меню возле поля ввода: <b>Агент ПК</b>, <b>Скрипты (0 ₽)</b>, <b>Проверка орфографии (0 ₽)</b> (словарь опечаток + Yandex.Speller с авто-раскладкой <code>ghbdtn → привет</code> + LanguageTool + <b>Автоматический режим</b> + опция <b>✨ Улучшить ИИ</b>) и тумблер <b>«Открывать файл при создании»</b> (по умолчанию выключен — файлы создаются тихо).</div>
+            </div>
+          </div>
+
+          <div class="feat">
+            <div class="feat-ico">⚡</div>
+            <div class="feat-body">
+              <div class="feat-head">
+                <span class="feat-title">Бесплатные локальные скрипты (15+ категорий, 0 ₽)</span>
+                <span class="kbd">0 ₽ · мгновенно</span>
+              </div>
+              <div class="feat-desc">Понимают живую речь и выполняются без траты баланса: погода, курсы валют ЦБ РФ, калькулятор, таймеры, громкость и выключение ПК, быстрое открытие сайтов и папок, цвета HEX↔RGB, транслит/Base64/UUID, счётчик дней и случайный выбор. В <b>Настройки → Скрипты</b> двойной клик по фразе сразу вставляет её в новый чат.</div>
+            </div>
+          </div>
+
+          <div class="feat">
+            <div class="feat-ico">🧠</div>
+            <div class="feat-body">
+              <div class="feat-head">
+                <span class="feat-title">Каталог моделей, свап ⇄, голосовой ввод 🎙 и XP-лимиты</span>
+                <span class="kbd">RouterAI / Google API</span>
+              </div>
+              <div class="feat-desc"><b>RouterAI</b> (без VPN, ~0,01 ₽) + <b>Google AI Studio</b> (с проверкой Бесплатно/Платно, тегами Текст/Фото/Аудио/Видео и подробной <b>XP-шкалой лимитов RPM / TPM / RPD</b> с ручной настройкой) + любые свои API. В шапке <code>F8</code> есть кнопка <b>⇄</b> для переключения на прошлую модель в 1 клик и <b>🎙 голосовой ввод</b>.</div>
+            </div>
+          </div>
+
+          <div class="feat">
+            <div class="feat-ico">🖼</div>
+            <div class="feat-body">
+              <div class="feat-head">
+                <span class="feat-title">Умный захват экрана + стикеры поверх окон (Snipaste) и пипетка (0 ₽)</span>
+                <span class="kbd">F2</span>
+              </div>
+              <div class="feat-desc">Обведите любой кусок экрана: <b>Объяснить</b>, <b>Вопрос по области</b>, <b>Перевести / В текст</b>, <b>Копировать (Ctrl+C)</b>, <b>📌 Прикрепить на экран</b> (колёсико — масштаб, Ctrl+колёсико — прозрачность, ПКМ/Esc — закрыть), <b>Перейти (ссылка / QR-код)</b> и <b>Детали кнопки</b>. Плюс пипетка HEX/RGB (клавиша <b>C</b>) и линейка пикселей.</div>
+            </div>
+          </div>
+
+          <div class="feat">
+            <div class="feat-ico">🔍</div>
+            <div class="feat-body">
+              <div class="feat-head">
+                <span class="feat-title">Орфография (0 ₽), переписывание, перевод текста и Push-to-Talk</span>
+                <span class="kbd">Alt+Q / F9</span>
+              </div>
+              <div class="feat-desc">Выделите текст в любой программе и нажмите <b>Alt+Q</b> — можно перевести, объяснить, <b>исправить ошибки (0 ₽)</b> или <b>переписать текст</b> (вежливее / короче / официально) с прямой заменой в окне. А по клавише <b>F9</b> (Push-to-Talk) можно продиктовать текст голосом прямо в активную программу или в Vektor AI.</div>
+            </div>
+          </div>
+
+          <div class="feat">
+            <div class="feat-ico">🎨</div>
+            <div class="feat-body">
+              <div class="feat-head">
+                <span class="feat-title">6 тем, меню трея, Помодоро 25/5, заметки, статистика экономии и ZIP-бэкап</span>
+                <span class="kbd">ПКМ по трею</span>
+              </div>
+              <div class="feat-desc">6 тем применяются ко всем окнам и ПКМ-меню трея; все хоткеи переназначаются. В мини-виджете есть фоновая музыка, <b>⏱ Помодоро 25/5</b> и <b>📝 быстрые заметки</b> (отключаемо в Настройках). В Настройках — <b>📈 статистика экономии (0 ₽)</b> и <b>☁️ Экспорт / Импорт ZIP</b>.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ВКЛАДКА 3: ЧТО НОВОГО -->
+      <div class="pane" id="pane-changelog">
+        <div class="step" style="border-color:rgba(16,185,129,0.52);background:rgba(16,185,129,0.11);">
+          <div class="step-text">
+            <div class="feat-head">
+              <b>✨ Vektor AI v3.1.5 — регулировка прозрачности мини-виджета и название Vektor AI на панели задач</b>
+              <span class="cl-ver">v3.1.5</span>
+            </div>
+            <ul class="cl-list">
+              <li><b>👁 Прозрачность мини-виджета (15%–100%):</b> добавлен ползунок прозрачности прямо в панели музыки мини-виджета и в Настройках («Музыка и виджет») с живым предпросмотром.</li>
+              <li><b>🏷 Название Vektor AI на панели задач:</b> всем окнам задан заголовок <code>Vektor AI</code>, установлен <code>AppUserModelId</code> и обновлён <code>productName</code> приложения.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="step" style="border-color:rgba(99,102,241,0.45);background:rgba(99,102,241,0.09);">
+          <div class="step-text">
+            <div class="feat-head">
+              <b>🔧 Vektor AI v3.1.4 — исправлен автозапуск с Windows (тихий хотфикс)</b>
+              <span class="cl-ver">v3.1.4</span>
+            </div>
+            <ul class="cl-list">
+              <li><b>🚀 Исправлен автозапуск при перезагрузке ПК:</b> устранён баг очистки старых записей реестра, который обрезал путь по пробелу в <code>DeepSeek Assistant</code> и удалял собственную запись автозапуска.</li>
+              <li><b>🛡 Снятие блокировки Windows:</b> при включении автозапуска автоматически очищается возможная блокировка в <code>StartupApproved\Run</code>.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="step" style="border-color:rgba(99,102,241,0.45);background:rgba(99,102,241,0.09);">
+          <div class="step-text">
+            <div class="feat-head">
+              <b>⚡ Vektor AI v3.1.3 — стоп-кадр F2 для видео, плавная музыка под нагрузкой и тихие авто-хотфиксы</b>
+              <span class="cl-ver">v3.1.3</span>
+            </div>
+            <ul class="cl-list">
+              <li><b>🎬 Исправлено пропадание видео в <code>F2</code>:</b> окно захвата теперь мгновенно замораживает кадр экрана (как Snipaste / Windows Ножницы) — видео на YouTube больше не исчезает, а субтитры не убегают во время выделения.</li>
+              <li><b>🎵 Музыка без рывков даже при нагрузке CPU:</b> стабильный playback-буфер, аппаратный Lookahead-планировщик, предсозданные аудиобуферы и автоматическое самовосстановление детектора звука Windows (<code>AudioMonitor</code>).</li>
+              <li><b>🚀 Нативные тихие хотфиксы (~350 КБ):</b> мелкие исправления внутри ветки теперь будут загружаться в фоне незаметно и применяться автоматически при следующем запуске без перекачки установщика (с автоматическим откатом при сбое).</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="step" style="border-color:rgba(99,102,241,0.45);background:rgba(99,102,241,0.09);">
+          <div class="step-text">
+            <div class="feat-head">
+              <b>🔧 Vektor AI v3.1.2 — фикс меню трея по ПКМ и плавного вертикального дока у правого края</b>
+              <span class="cl-ver">v3.1.2</span>
+            </div>
+            <ul class="cl-list">
+              <li><b>🖱 Исправлено меню трея по ПКМ:</b> убрана несовместимость <code>setOpacity</code> с безопасным графическим режимом Windows — меню снова открывается мгновенно, без моргания и с точным размером.</li>
+              <li><b>🧲 Исправлен вертикальный режим мини-виджета у правого края:</b> единая метрика позиции курсора с гистерезисом + Pointer Capture полностью убрали дёрганье при подведении к краю экрана.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="step" style="border-color:rgba(99,102,241,0.45);background:rgba(99,102,241,0.09);">
+          <div class="step-text">
+            <div class="feat-head">
+              <b>✨ Vektor AI v3.1.1 — перетаскиваемый тематический виджет, гибкий Помодоро, подвкладки в Настройках и трей без моргания</b>
+              <span class="cl-ver">v3.1.1</span>
+            </div>
+            <ul class="cl-list">
+              <li><b>🎛 Перетаскиваемый тематический мини-виджет:</b> плашку музыки/таймера/заметок можно перетащить в любое место экрана (позиция запоминается); цвета подстраиваются под вашу тему, а у правого края монитора плашка плавно поворачивается в вертикальный вид.</li>
+              <li><b>⏱ Выбор отрезков и свой ввод в Помодоро (0 ₽):</b> быстрые кнопки <code>5м · 10м · 15м · 25м · 45м · 60м</code> и произвольный ввод <code>мин : сек</code>.</li>
+              <li><b>📝 Авто-растущий блокнот-черновик:</b> окно заметок автоматически увеличивается по высоте и ширине в зависимости от количества текста.</li>
+              <li><b>🔧 Меню трея по ПКМ без моргания</b> и <b>📑 удобные подвкладки</b> внутри разделов Настроек для быстрой навигации без прокрутки.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="step" style="border-color:rgba(99,102,241,0.45);background:rgba(99,102,241,0.09);">
+          <div class="step-text">
+            <div class="feat-head">
+              <b>🚀 Большое обновление Vektor AI v3.1.0: Excel/PowerPoint, Snipaste-стикеры, TTS, Помодоро, Push-to-Talk и ZIP-бэкап!</b>
+              <span class="cl-ver">v3.1.0</span>
+            </div>
+            <ul class="cl-list">
+              <li><b>✍️ Проверка орфографии (0 ₽) и переписывание текста в ЛЮБОЙ программе (<code>Alt+Q</code>):</b> выделите текст в Telegram, Word, почте или браузере — нажмите <code>Alt+Q</code> → <b>«Исправить ошибки (0 ₽)»</b> или <b>«Переписать текст (ИИ)»</b> (Вежливее / Короче / Официально / Улучшить) с заменой прямо в активном окне по кнопке <b>«↩ Заменить в окне»</b>.</li>
+              <li><b>📊 Настоящие таблицы Excel (<code>.xlsx</code>) и презентации PowerPoint (<code>.pptx</code>):</b> теперь ИИ-агент создаёт готовые <code>.xlsx</code> с цветной шапкой, автошириной и живыми формулами (включая перевод русских формул <code>=СУММ(...)</code>) и 16:9 презентации <code>.pptx</code> с обложкой и слайдами.</li>
+              <li><b>🔊 Озвучка ответов ИИ (TTS, 0 ₽):</b> под каждым ответом в чате <code>F8</code> появилась кнопка <b>«🔊 Озвучить»</b> (бесплатные голоса Windows, автоматический выбор языка и разбивка длинных ответов).</li>
+              <li><b>📌 Закрепление скриншота поверх окон в <code>F2</code> (как в Snipaste):</b> выделите область по <code>F2</code> → <b>«📌 Прикрепить на экран»</b> — картинка висит поверх игр и программ; колёсико меняет масштаб, <code>Ctrl+колёсико</code> — прозрачность, а <b>ПКМ</b> или <code>Esc</code> мгновенно закрывают стикер.</li>
+              <li><b>⏱ Мини-помодоро (25/5) и 📝 быстрые заметки возле виджета музыки (0 ₽):</b> таймер фокуса со звуковым сигналом и уведомлением + автосохраняемый черновик прямо в углу экрана (можно отключить в Настройках).</li>
+              <li><b>🎙 Быстрая голосовая диктовка из любой программы (Push-to-Talk, по умолчанию <code>F9</code>):</b> нажмите хоткей, продиктуйте текст — он сразу вставится в активное окно или отправится вопросом в Vektor AI.</li>
+              <li><b>🌐 Обновлённое расширение браузера Vektor AI (v2.51):</b> вычищен устаревший код, добавлена орфография (0 ₽) и переписывание прямо в полях ввода, озвучка выделенного текста и ответов ИИ, обновлённый пульт с настройкой кнопок выделения и офлайн-менеджер сохранённых страниц с щадящей фоновой докачкой соседних страниц по одной.</li>
+              <li><b>☁️ Экспорт/Импорт резервной копии в ZIP и 📈 Статистика экономии 0 ₽-инструментов</b> в Настройках!</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="step" style="border-color:rgba(56,189,248,0.45);background:rgba(56,189,248,0.09);">
+          <div class="step-text">
+            <div class="feat-head">
+              <b>✨ Фирменная иконка Vektor AI, идеальное меню трея и мягкие тени окон</b>
+              <span class="cl-ver">v3.0.1</span>
+            </div>
+            <ul class="cl-list">
+              <li><b>🎨 Новая фирменная иконка Vektor AI:</b> обновлённый значок с буквой <b>V</b> и ИИ-искрой в трее, окнах, ярлыках и установщике.</li>
+              <li><b>📐 Полировка меню трея и теней окон:</b> убран пустой промежуток снизу под кнопкой «Выход», исправлен конфликт с меню панели задач Windows 10 и смягчены тени всех окон (без резких прямоугольных границ).</li>
+              <li><b>🎙 Удобное переключение голосового ввода и склонения:</b> при выборе RouterAI инструкция Windows автоматически сворачивается с чётким статусом активного режима, а в «Данных» вместо «ф.» теперь пишется «файл / файла / файлов».</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="step" style="border-color:rgba(129,140,248,0.48);background:rgba(99,102,241,0.12);">
+          <div class="step-text">
+            <div class="feat-head">
+              <b>🚀 Большой релиз Vektor AI (ранее DeepSeek Assistant)!</b>
+              <span class="cl-ver">v3.0.0</span>
+            </div>
+            <ul class="cl-list">
+              <li><b>✨ Новое имя — Vektor AI:</b> DeepSeek Assistant переименован в <b>Vektor AI</b> — приложение давно выросло далеко за пределы одной нейросети. Все ваши старые чаты, API-ключи, настройки и баланс перенеслись автоматически без потерь.</li>
+              <li><b>💬 Чистое окно при открытии F8 + режим запуска:</b> нажатие <code>F8</code> теперь сразу открывает новый чистый чат (как у современных ИИ), а все прошлые диалоги бережно сохраняются во вкладках/панели слева. В <b>Настройках → Основные</b> появился выбор: открывать F8 <b>в маленьком окне</b> или <b>всегда на весь экран</b>.</li>
+              <li><b>⇄ Быстрый свап на прошлую модель:</b> рядом с выбором модели в шапке <code>F8</code> появилась кнопка <b>⇄</b> — переключайтесь между двумя последними моделями в 1 клик.</li>
+              <li><b>📊 Подробные лимиты RPM / TPM / RPD в XP-шкале:</b> обновлены реальные лимиты Google AI Studio Free Tier (например, <b>RPM 5 · TPM 250K · RPD 20</b> для Flash), добавлены 3 наглядные мини-шкалы как на сайте <code>ai.dev/rate-limit</code> и кнопка <b>✏️ Лимиты</b> для ручной подстройки под ваш тариф.</li>
+              <li><b>🎨 Фирменное меню трея в стиле вашей темы:</b> ПКМ по иконке в трее теперь открывает красивое меню в выбранной вами теме оформления (вместо стандартного серого меню Windows) и больше не вызывает «крутящийся» курсор загрузки.</li>
+              <li><b>✂ Починена «Выбрать область» в F8:</b> выделенная область экрана теперь надёжно и сразу вставляется как скриншот прямо в чат.</li>
+              <li><b>📂 Файлы больше не открываются сами при создании:</b> добавлен переключатель <b>«Открывать файл при создании»</b> (по умолчанию выключен) в <code>🎛 Переключателях</code> и в Настройках.</li>
+              <li><b>🎵 Починен мини-виджет звука:</b> при нажатии паузы окошко больше не исчезает и не прячется под другие окна.</li>
+              <li><b>🧹 Чище интерфейс и полезные мелочи:</b> галочка расширения убрана из панели чата (управление осталось в Настройках и трее), «Делать самому» переименовано в <b>«Автоматический режим»</b>, а в <b>Менеджере API-ключей → Google AI Studio</b> добавлено напоминание про <b>VPN (желательно США)</b> и кликабельная ссылка для получения ключа.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="step">
+          <div class="step-text">
+            <div class="feat-head">
+              <b>🧠 Умная проверка орфографии и грамматики (0 ₽): Speller + LanguageTool + авто-раскладка</b>
+              <span class="cl-ver">v2.6.11</span>
+            </div>
+            <ul class="cl-list">
+              <li><b>🧠 В разы умнее (0 ₽):</b> проверка орфографии теперь сочетает расширенный словарь опечаток/сленга (<code>превед → привет</code>), <b>Yandex.Speller</b> с авто-исправлением раскладки клавиатуры (<code>ghbdtn → привет</code>), <b>LanguageTool</b> (грамматика, согласование, повторы) и правила запятых перед союзами (<code>потому что</code>, <code>чтобы</code>, <code>но</code>, <code>который</code>).</li>
+              <li><b>✨ Кнопка «Улучшить ИИ (~0,01 ₽)»:</b> прямо в окне «До / После» можно по желанию за 1 клик красиво дошлифовать сложную фразу через быструю ИИ-модель.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="step">
+          <div class="step-text">
+            <div class="feat-head">
+              <b>🛡️ Надёжное обновление: открывает мастер установки + кнопки после скачивания</b>
+              <span class="cl-ver">v2.6.10</span>
+            </div>
+            <ul class="cl-list">
+              <li><b>🚀 Больше никаких «исчезнувших» обновлений:</b> после скачивания окно обновления больше не закрывается в тишину — сразу открывается тёмный графический установщик DeepSeek Assistant, а в окне обновления появляются кнопки <b>«🚀 Запустить установку»</b> и <b>«📂 Показать в Загрузках»</b>.</li>
+              <li><b>🔧 Исправлен тихий режим установщика:</b> при обновлении со старых версий установщик теперь гарантированно запускает обновлённое приложение (а при любой ошибке сам открывает графическое окно мастера).</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="step">
+          <div class="step-text">
+            <div class="feat-head">
+              <b>🎛 Единая кнопка «Переключатели» и ✍️ проверка орфографии «До / После» (0 ₽)</b>
+              <span class="cl-ver">v2.6.9</span>
+            </div>
+            <ul class="cl-list">
+              <li><b>🎛 Кнопка «Переключатели» возле поля ввода F8:</b> все переключатели режимов (<b>🤖 Агент ПК</b>, <b>⚡ Скрипты 0 ₽</b> и <b>✍️ Проверка орфографии 0 ₽</b>) теперь аккуратно собраны в одном месте с индикаторами состояния — панель над полем ввода стала чище и просторнее.</li>
+              <li><b>✍️ Проверка орфографии перед отправкой (0 ₽) + «🤖 Делать самому»:</b> при включении переключателя и нажатии <code>Enter</code> открывается окно <b>«До / После»</b> с подсветкой исправлений (бесплатный Yandex.Speller + локальный офлайн-словарь, код и ссылки защищены). В ручном режиме можно внести финальные правки в поле «После», а при включении тумблера <b>«🤖 Делать самому»</b> текст исправляется прямо на глазах, кнопка «Отправить» нажимается сама, окно закрывается и запрос отправляется автоматически.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="step">
+          <div class="step-text">
+            <div class="feat-head">
+              <b>📄 Настоящие документы Word (.docx / .rtf) вместо HTML</b>
+              <span class="cl-ver">v2.6.7</span>
+            </div>
+            <ul class="cl-list">
+              <li><b>📄 Автоматическое определение Word и его аналогов на ПК:</b> программа сама определяет Microsoft Word, LibreOffice Writer, ONLYOFFICE, WPS Office, Р7-Офис, МойОфис и системную ассоциацию <code>.docx</code>.</li>
+              <li><b>✨ Встроенный генератор настоящих <code>.docx</code> и <code>.rtf</code>:</b> когда ИИ создаёт договор, реферат, отчёт, заявление или резюме, программа автоматически собирает полноценный красиво оформленный файл Word (с заголовками, жирным/курсивом, списками и таблицами) и открывает его в установленном редакторе (либо уточняет формат у пользователя через кнопки выбора) — больше никаких документов в <code>.html</code>!</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="step">
+          <div class="step-text">
+            <div class="feat-head">
+              <b>⚡ Игровая XP-шкала лимитов для Google API и любых своих ключей</b>
+              <span class="cl-ver">v2.6.6</span>
+            </div>
+            <ul class="cl-list">
+              <li><b>🎮 XP-полоска лимитов над полем ввода F8:</b> при выборе модели со своим API-ключом (Google AI Studio, OpenRouter, DeepSeek Direct, Groq, OpenAI и др.) появляется заполняемая шкала с подробными цифрами (запросы за день, %, RPM, токены и время до сброса), а при переключении на RouterAI автоматически скрывается и запоминает прогресс на ПК.</li>
+              <li><b>▾ Компактный режим рядом с балансом:</b> полоску можно свернуть в аккуратную капсулу (<code>⚡ 3% лимита</code>) рядом с балансом и развернуть обратно одним кликом.</li>
+              <li><b>🔄 Пересчёт по чатам и 🌐 запрос к сервису:</b> кнопка пересчёта по всем сохранённым чатам, кнопка запроса точного остатка у сервиса (для OpenRouter, DeepSeek Direct и провайдеров с <code>x-ratelimit-*</code> заголовками, с честным уведомлением и ссылкой на кабинет для Google) и обязательная памятка при первом запуске.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="step">
+          <div class="step-text">
+            <div class="feat-head">
+              <b>📌 Кнопки «Закрепить / Свернуть / Закрыть» во всех окнах, удобный скролл чата и умные скрипты (0 ₽)</b>
+              <span class="cl-ver">v2.6.5</span>
+            </div>
+            <ul class="cl-list">
+              <li><b>📌 Единые кнопки управления во всех 10 окнах:</b> у Настроек, Каталога моделей, Приветствия, Трат, Расширения, Обновления, Чата с разработчиком, Менеджера тестеров, Мониторинга цен и всех карточек теперь есть «Закрепить поверх окон», «Свернуть» и «Закрыть».</li>
+              <li><b>📜 Удобный бегунок прокрутки для длинного чата:</b> заметный широкий ползунок справа (в цветах активной темы) + плавающая кнопка <b>↓</b> «Вниз» при прокрутке вверх.</li>
+              <li><b>⚡ Гибкие и расширенные бесплатные скрипты (0 ₽):</b> понимают разговорную речь, вежливые фразы и синонимы («скок время», «че по погоде», «почём доллар», «засеки 5 минут») + 6 новых категорий: звук ПК и таймер выключения, быстрое открытие сайтов и веб-поиск, конвертер валют ЦБ РФ, цвета HEX ↔ RGB, транслит/регистр/Base64/UUID, счётчик дней до даты и кости d20/случайный выбор.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="step">
+          <div class="step-text">
+            <div class="feat-head">
+              <b>🎨 3 новые темы оформления, скрипты в новый чат по двойному клику и удобные вкладки мини-F8</b>
+              <span class="cl-ver">v2.6.4</span>
+            </div>
+            <ul class="cl-list">
+              <li><b>🎨 Новые темы оформления (6 тем всего):</b> в <b>Настройки → Оформление</b> добавлены <b>Изумруд</b>, <b>Рубин</b> и <b>OLED Чёрный</b> — мгновенно применяются ко всем окнам программы.</li>
+              <li><b>⚡ Быстрая вставка скриптов в новый чат:</b> в <b>Настройки → Скрипты (0 ₽)</b> двойной клик по любой примерной фразе или карточке скрипта сразу открывает <code>F8</code>, создаёт новый чат и вставляет фразу в поле ввода (1 клик по-прежнему копирует в буфер).</li>
+              <li><b>📑 Удобная навигация по чатам в мини-версии F8:</b> прокрутка вкладок колёсиком мыши в одну строку, стрелки ‹ / › и кнопка-список всех чатов <code>N ▾</code>.</li>
+              <li><b>✨ Полировка Настроек и тёмный фирменный установщик:</b> исправлены лишние переносы строк в описаниях, заменены «квадратные» иконки и внедрён полностью тёмный фирменный установщик DeepSeek Assistant.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="step">
+          <div class="step-text">
+            <div class="feat-head">
+              <b>🏷 Теги форматов моделей (Текст/Фото/Аудио/Видео), ровное меню F8 и фирменный установщик</b>
+              <span class="cl-ver">v2.6.3</span>
+            </div>
+            <ul class="cl-list">
+              <li><b>🏷 Теги и фильтры модальностей для всех моделей:</b> у каждой модели в Каталоге, в <b>Управление API → Google AI Studio</b> и в выпадающем меню <code>F8</code> теперь есть понятные маленькие теги — <b>📝 Текст</b>, <b>🖼 Фото</b>, <b>🎵 Аудио</b>, <b>🎬 Видео</b> — плюс фильтр по типу контента прямо в поиске.</li>
+              <li><b>📐 Починено выпадающее меню выбора моделей в F8:</b> меню больше не уезжает к краю окна и не обрезается снизу, аккуратно подстраивается под размер окна и плавно прокручивается.</li>
+              <li><b>🎨 Обновлённый фирменный установщик:</b> добавлен приветственный экран с боковой панелью Aurora и фирменной шапкой при полной читаемости текста.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="step">
+          <div class="step-text">
+            <div class="feat-head">
+              <b>⌨️ Переназначение горячих клавиш, проверка моделей Google (Бесплатно / Платно) и надёжное автообновление</b>
+              <span class="cl-ver">v2.6.2</span>
+            </div>
+            <ul class="cl-list">
+              <li><b>⌨️ Переназначение любых горячих клавиш в Настройках:</b> в разделе <b>Настройки → Основные → Горячие клавиши</b> можно переназначить <code>F2</code>, <code>F8</code>, <code>Alt+Q</code> и <code>F4</code> на любую комбинацию клавиш (работает на русской и английской раскладке, <code>Esc</code> отменяет запись, есть сброс по умолчанию).</li>
+              <li><b>🧪 Живой список и проверка моделей Google API (Бесплатно / Платно):</b> в <b>Управление API → Google AI Studio</b> теперь подгружается реальный список всех моделей по вашему ключу, а кнопка <b>«🧪 Проверить модели»</b> сама разделяет их на <b>🟢 Бесплатно</b>, <b>💳 Платно</b> и <b>🚫 Недоступны</b> — плюс компактные понятные сообщения об ошибках в чате вместо «простыни» текста.</li>
+              <li><b>🛡️ Железная надёжность автообновления:</b> проверка целостности скачанного установщика в «Загрузках», корректное закрытие всех процессов перед установкой и автоматический запуск обычного мастера / Проводника при любом сбое.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="step">
+          <div class="step-text">
+            <div class="feat-head">
+              <b>✨ Живой список моделей Google API и железная надёжность автообновления</b>
+              <span class="cl-ver">v2.6.1</span>
+            </div>
+            <ul class="cl-list">
+              <li><b>🎛 Выбор моделей Google AI Studio прямо в «Управление API»:</b> больше никаких 3 устаревших зашитых моделей — теперь по кнопке <b>«🔄 Обновить модели»</b> программа загружает реальный список всех моделей, доступных именно по вашему API-ключу Google (Gemini и Gemma), с поиском, галочками выбора и мгновенным переключением в <code>F8</code>.</li>
+              <li><b>🛡️ Надёжное автообновление с защитой от сбоев:</b> установщик теперь скачивается через временный <code>.part</code>-файл с проверкой целостности, дожидается закрытия всех дочерних процессов приложения, а если тихая установка не сработает — автоматически открывает обычный мастер установки (или показывает скачанный файл в папке «Загрузки»).</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="step">
+          <div class="step-text">
+            <div class="feat-head">
+              <b>⚡ Установщик Windows (мгновенный запуск!) и глубокая оптимизация скорости и ОЗУ</b>
+              <span class="cl-ver">v2.6.0</span>
+            </div>
+            <ul class="cl-list">
+              <li><b>🚀 Установщик DeepSeek Assistant (без прав администратора):</b> программа теперь ставится один раз в папку пользователя — повторный запуск и автостарт Windows работают за доли секунды (без распаковки сотен мегабайт в <code>%TEMP%</code> при каждом открытии), а будущие обновления ставятся автоматически в фоне.</li>
+              <li><b>🪶 Облегчённая сборка (−82 МБ) и экономия ОЗУ:</b> удалены 53 неиспользуемых языка Chromium, <code>LICENSES.chromium.html</code> и WebGPU-компилятор <code>dxcompiler.dll</code>; мини-виджет музыки больше не занимает память, если музыка выключена (при этом окно <code>F8</code> по-прежнему всегда готово мгновенно).</li>
+              <li><b>⚙️ Плавный интерфейс и чистый поиск в сети:</b> сохранение чатов и настроек переведено на асинхронную запись (без микрофризов), стрим длинного кода в <code>F8</code> оптимизирован через <code>requestAnimationFrame</code>, а <code>fetch_url</code> теперь вырезает боковые меню и подвалы сайтов (документация читается с первого раза).</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="step">
+          <div class="step-text">
+            <div class="feat-head">
+              <b>💻 Окошки кода в F8, интерактивные кнопки вариантов и «Копировать» (Ctrl+C) в F2</b>
+              <span class="cl-ver">v2.5.4</span>
+            </div>
+            <ul class="cl-list">
+              <li><b>🔘 Интерактивные кнопки выбора вариантов в чате F8:</b> когда ИИ уточняет задачу или предлагает варианты действий, они отображаются кликабельными кнопками с нумерацией (плюс последний пункт <b>«Другое»</b> с полем ввода для своего варианта — нажимайте в 1 клик вместо ручного перепечатывания).</li>
+              <li><b>💻 Код в чате F8 без авто-открытия Блокнота:</b> теперь при написании или изменении кода Блокнот не выскакивает сам — весь код красиво отображается в своём окошке прямо в чате с подсветкой синтаксиса, кнопкой <b>«📋 Копировать»</b> в 1 клик, кнопкой <b>«⤢ Развернуть»</b> для удобного изучения длинных файлов, а под карточкой файла сохранены кнопки <b>«📝 Открыть в Блокноте»</b>, <b>«📂 Показать в папке»</b> и <b>«↩ Отменить»</b>.</li>
+              <li><b>📋 Копирование выделенной области в F2 (+ <code>Ctrl+C</code>):</b> в меню <code>F2</code> добавлена кнопка <b>«Копировать»</b> с нативной подсказкой <code>Ctrl+C</code> — мгновенно копирует выделенный фрагмент экрана как картинку в буфер обмена (горячая клавиша <code>Ctrl+C</code> работает на русской и английской раскладке).</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="step">
+          <div class="step-text">
+            <div class="feat-head">
+              <b>🤖 Улучшенный ИИ-агент ПК (F8): папки AppData, умный запуск команд и продолжение после подтверждения</b>
+              <span class="cl-ver">v2.5.3</span>
+            </div>
+            <ul class="cl-list">
+              <li><b>📂 Мгновенное открытие и просмотр папок программ (<code>AppData</code>, <code>LocalAppData</code>, <code>%APPDATA%</code>, <code>%LOCALAPPDATA%</code>):</b> теперь ИИ-агент понимает все системные переменные Windows и открывает/просматривает папки программ (например Discord, Vencord и др.) сразу через Проводник без лишних команд и ошибок.</li>
+              <li><b>⚡ Умный запуск <code>run_command</code> (CMD + PowerShell с UTF-8):</b> команды с синтаксисом <code>cmd.exe</code> (<code>if exist</code>, <code>%LOCALAPPDATA%</code>, <code>dir /b</code>, <code>2&gt;nul</code>) больше не падают в PowerShell — агент автоматически выбирает нужную оболочку.</li>
+              <li><b>🔁 Продолжение задачи после подтверждения команды:</b> после нажатия «✓ Подтвердить и выполнить» вывод команды автоматически передаётся обратно ИИ, чтобы он мог завершить многошаговую задачу (а не останавливаться на полпути).</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="step">
+          <div class="step-text">
+            <div class="feat-head">
+              <b>Прямой чат с разработчиком и улучшенное закрытие «Вопрос по области» (F2)</b>
+              <span class="cl-ver">v2.5.0 – v2.5.2</span>
+            </div>
+            <ul class="cl-list">
+              <li><b>✅ Исправлено закрытие F2 «Вопрос по области»:</b> теперь открытое поле вопроса надёжно закрывается по нажатию <code>Esc</code>, клику в любую пустую область экрана или по кнопке <code>×</code>.</li>
+              <li><b>💬 Прямой чат с разработчиком (по желанию):</b> в меню трея (ПКМ по значку) и в <b>Настройках</b> появилась кнопка <b>«💬 Чат с разработчиком (по желанию)»</b> — если захочется предложить идею, задать вопрос или рассказать о проблеме, можно написать прямо внутри программы. Без всплывающих уведомлений Windows: при ответе рядом с пунктом меню просто появится оранжевый индикатор <b>🟠 (сообщений: N)</b>.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="step">
+          <div class="step-text">
+            <div class="feat-head">
+              <b>«Вопрос по области» в F2, голосовой ввод в F8, пипетка цвета + линейка (0 ₽) и чистый каталог моделей</b>
+              <span class="cl-ver">v2.4.0 – v2.4.2</span>
+            </div>
+            <ul class="cl-list">
+              <li><b>💬 «Вопрос по области» в F2:</b> после выделения любого фрагмента экрана можно нажать <b>«Вопрос по области»</b>, прямо в меню вписать свой конкретный вопрос и нажать Enter — ИИ посмотрит на выделенный фрагмент и ответит точно на ваш вопрос (с возможностью продолжить диалог).</li>
+              <li><b>🎙 Голосовой ввод в чате F8:</b> новая кнопка микрофона рядом со скрепкой. По умолчанию используется быстрая аудио-модель <b>Google Gemini 3.1 Flash Lite</b> через ваш RouterAI (~2 копейки за 10 секунд речи, 0% нагрузки на ПК, без VPN). При первом нажатии показываются расценки и возможность выбрать бесплатный распознаватель <b>Windows (Win+H)</b> с подробным пошаговым гайдом (переключить всегда можно в <b>Настройках</b>).</li>
+              <li><b>🎨 Пипетка цвета и линейка пикселей в F2 (0 ₽):</b> при выделении экрана показывает цвет пикселя под курсором (<code>HEX</code> и <code>RGB</code>, клавиша <b>C</b> сразу копирует HEX в буфер) и точные координаты / размеры области с диагональю в пикселях. Можно выключить в <b>Настройках → Основные</b>.</li>
+              <li><b>🧠 Умная фильтрация каталога моделей:</b> из списка чат-моделей убраны служебные не-чатовые модели (<code>decisions</code>, <code>embeddings</code>, <code>TTS</code>, <code>image-only</code>), которые возвращали пустой ответ, а при пустом ответе теперь показывается честное предупреждение вместо «Готово.».</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="step">
+          <div class="step-text">
+            <div class="feat-head">
+              <b>Исправление F2 в играх (Half-Life 1 и др.) — мгновенное меню без потери фокуса</b>
+              <span class="cl-ver">v2.3.4</span>
+            </div>
+            <ul class="cl-list">
+              <li><b>🎮 Надёжный F2 в играх:</b> снимок экрана теперь фиксируется сразу в момент нажатия <code>F2</code> без мигания окна и потери фокуса игрой, добавлен захват указателя <code>setPointerCapture</code> и защита от перехвата фокуса игрой — меню действий («Объяснить», «Перевести», «Перейти») появляется мгновенно.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="step">
+          <div class="step-text">
+            <div class="feat-head">
+              <b>Авто-запуск после обновления с окном «Что нового», проверка каждые 15 мин и быстрая погода за 0 ₽</b>
+              <span class="cl-ver">v2.3.1 – v2.3.3</span>
+            </div>
+            <ul class="cl-list">
+              <li><b>✨ Автооткрытие «Что нового» после обновления:</b> после автообновления новая версия сама запускается и сразу открывает этот список изменений, чтобы вы видели, что именно улучшилось.</li>
+              <li><b>⏱ Проверка обновлений каждые 15 минут:</b> фиксы и новые функции теперь прилетают почти сразу после выхода (плюс ручная проверка в трее и Настройках).</li>
+              <li><b>🌤 Стабильная погода за 0 ₽ (Open-Meteo):</b> скрипт погоды переведён на быстрый Open-Meteo (понимает «погода сургут», «погода в сургуте», «какая погода в москве сегодня») — мгновенно и без траты баланса.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="step">
+          <div class="step-text">
+            <div class="feat-head">
+              <b>Авто-уведомления об обновлениях, самообновление в 1 клик, авто-логи и стабильность</b>
+              <span class="cl-ver">v2.3.0</span>
+            </div>
+            <ul class="cl-list">
+              <li><b>🚀 Автообновление в 1 клик:</b> программа сама проверяет выход новых версий и показывает окно с кнопкой «Обновить автоматически» (скачивает и обновляет <code>.exe</code> с сохранением ключей, чатов и настроек).</li>
+              <li><b>📤 Авто-отправка технических логов ошибок:</b> при сбое или нажатии <b>«📋 Лог»</b> технический отчёт (без API-ключей) сразу уходит разработчику — больше не нужно пересылать файлы вручную.</li>
+              <li><b>🛡 Защита от крашей видеодрайвера (Intel HD) и заглушек файлов:</b> автоматический переход в безопасный графический режим при сбоях GPU, отказоустойчивый переводчик и защита от перезаписи файлов короткими заглушками.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="step">
+          <div class="step-text">
+            <div class="feat-head">
+              <b>Ускорение для слабых ПК, ПКМ «Вставить» и браузерный F8 без навязывания Gemini-ключа</b>
+              <span class="cl-ver">v2.2.0</span>
+            </div>
+            <ul class="cl-list">
+              <li><b>🚀 Оптимизация скорости (включая Intel Core i3 и встроенную графику):</b> убраны тяжёлые GPU-размытия и фоновые анимации во всех окнах, добавлен тихий прогрев окна <code>F8</code> в фоне (мгновенное открытие), ленивая отрисовка неактивных вкладок чата и отложенный запуск аудио-движка.</li>
+              <li><b>📋 ПКМ → «Вставить» в чате F8 и во всех полях:</b> правый клик по полю ввода в <code>F8</code> вставляет текст, скриншоты и файлы из буфера обмена точно так же, как <code>Ctrl+V</code>, плюс добавлены «Вырезать», «Копировать», «Выделить всё» и «Очистить».</li>
+              <li><b>🧩 Браузерный F8 без навязывания Google Gemini API:</b> по умолчанию сразу выбирается быстрая <b>DeepSeek V4.1 (RouterAI)</b> без VPN, окно ввода Google-ключа больше не всплывает само, а ваш ключ из Desktop-приложения автоматически синхронизируется с расширением браузера.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="step">
+          <div class="step-text">
+            <div class="feat-head">
+              <b>Окно Настроек, 3 темы оформления, выбор области скриншота, сканер файлов и 20+ скриптов за 0 ₽</b>
+              <span class="cl-ver">v2.1.0</span>
+            </div>
+            <ul class="cl-list">
+              <li><b>📷 Выбор скриншота в F8:</b> по кнопке камеры теперь можно выбрать <b>«✂ Выбрать область»</b> (чтобы выделить конкретную ошибку) или <b>«🖥 Весь экран»</b>.</li>
+              <li><b>📥 Файлы на странице (F8 в браузере):</b> кнопка <b>«📥 Файлы»</b> бесплатно сканирует сайт и выводит списком всю музыку, видео, PDF, документы и архивы с прямым скачиванием в 1 клик.</li>
+              <li><b>⚡ Скрипты (0 ₽) + справочник:</b> переключатель <b>«⚡ Скрипты»</b> рядом с «Агент ПК» и кнопка <b>«?»</b> со списком всех бесплатных команд (погода, курсы ЦБ РФ, пароли, таймеры, конвертер, процессы, поиск файлов, пинг, установка программ и др.).</li>
+              <li><b>⚙️ Настройки, 3 темы и прозрачные данные:</b> единое окно настроек (разгрузили меню трея), 3 темы (<b>Aurora Glass</b>, <b>Aurora Квадратная</b>, <b>Windows Классика</b>), просмотр всех папок и данных о пользователе и удаление программы (полное или с сохранением ZIP-бэкапа на Рабочий стол).</li>
+              <li><b>🧲 Кнопку «Вернуть»</b> при закрытии окна теперь можно свободно перетаскивать мышкой по экрану.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="step">
+          <div class="step-text">
+            <div class="feat-head">
+              <b>Доступ в интернет, локальные скрипты за 0 ₽ и установка программ</b>
+              <span class="cl-ver">v2.0.0</span>
+            </div>
+            <ul class="cl-list">
+              <li><b>🌐 Доступ в интернет без VPN:</b> ИИ-агент теперь сам ищет свежую информацию, документацию для кода и ссылки в интернете (<code>web_search</code> + чтение страниц <code>fetch_url</code>), до 6 автоматических шагов подряд.</li>
+              <li><b>⚡ Быстрые локальные скрипты (0 ₽):</b> калькулятор и проценты, дата/время, характеристики ПК, место на дисках, IP, открытие папок/программ, список файлов, создание папок и установка 25+ популярных программ выполняются мгновенно и <b>бесплатно</b>, без обращения к платному API.</li>
+              <li><b>💰 Дешевле на длинных чатах:</b> умное сжатие системного промпта и старых шагов истории, плюс старые скриншоты не отправляются повторно на каждом следующем вопросе.</li>
+              <li><b>⬇️ Скачивание и установка программ:</b> попросите «скачай и установи VLC / Telegram / Discord / Python / любую программу» — агент найдёт официальный пакет в <code>winget</code> или прямую ссылку и установит/скачает в «Загрузки» после вашего подтверждения.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="step">
+          <div class="step-text">
+            <div class="feat-head">
+              <b>Полноэкранный студийный чат, сохранение диалогов, вложения и 500+ моделей</b>
+              <span class="cl-ver">v1.9.2 – v1.9.8</span>
+            </div>
+            <ul class="cl-list">
+              <li><b>⛶ Полноэкранный режим F8 (F11 / двойной клик по шапке):</b> удобная боковая панель диалогов, центрированная лента чтения и кода с кнопкой «Копировать», плавающая капсула ввода и карточка активной модели.</li>
+              <li><b>💾 Постоянные чаты и «Перенести чат»:</b> начатые чаты сохраняются на ПК и не пропадают после перезапуска (удаляются только после подтверждения). Кнопка <b>«💾 Перенести чат»</b> сохраняет диалог в <code>Документы\DeepSeek-Chats</code> и открывает в Блокноте с вводным пояснением для другого ИИ.</li>
+              <li><b>📷 Скриншоты, скрепка 📎 и Ctrl+V:</b> камера сразу показывает миниатюру скрина над полем ввода; можно прикреплять фото и файлы с ПК, вставлять их из буфера обмена или перетаскивать мышкой.</li>
+              <li><b>🧠 Каталог 500+ ИИ и Менеджер API-ключей:</b> стандартная быстрая модель <b>DeepSeek V4.1 Flash</b> (~0,01 ₽), понятные ценовые метки, подключение Google AI Studio и любых OpenAI-совместимых ИИ (OpenRouter, OpenAI, Groq, Ollama и др.) с резервным сохранением ключей перед удалением.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="step">
+          <div class="step-text">
+            <div class="feat-head">
+              <b>Автономный ИИ-агент ПК, сворачивание окон и лог чата</b>
+              <span class="cl-ver">v1.9.1</span>
+            </div>
+            <ul class="cl-list">
+              <li><b>🤖 ИИ-агент ПК в F8:</b> создаёт файлы и полноценный код, наводит порядок в папках, переносит ярлыки (включая Общий рабочий стол), читает файлы в несколько шагов. У каждого действия есть кнопки «Открыть», «В папке» и <b>«↩ Отменить»</b>.</li>
+              <li><b>— Сворачивание окон:</b> любое Desktop-окно теперь можно свернуть в панель задач кнопкой <code>–</code> рядом с крестиком.</li>
+              <li><b>📋 Кнопка «Лог» в F8:</b> сохраняет подробный лог текущего чата в папку логов и сразу копирует его в буфер для быстрой отправки на доработку.</li>
+              <li><b>🧩 Упрощённая установка расширения:</b> больше не выскакивает Проводник на весь экран — открывается одна понятная страница с копированием пути в 1 клик.</li>
+              <li><b>Исправлена работа агента на 2-м и следующих сообщениях</b> в одном чате.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="step">
+          <div class="step-text">
+            <div class="feat-head">
+              <b>Умный F2 + живой редактор элементов сайта</b>
+              <span class="cl-ver">v1.8.3 – v1.8.8</span>
+            </div>
+            <ul class="cl-list">
+              <li><b>🎯 Детали кнопки в F2:</b> бесплатно показывает все выделенные кнопки и ссылки сайта списком с фильтром, разделяя ссылки и JS-кнопки.</li>
+              <li><b>✏️ Живое редактирование:</b> в <code>&lt;/&gt;</code> (и в браузерном <code>F8 → 🎯 Элемент</code>) можно менять текст, ссылку/файл и HTML-код прямо на сайте с честным сбросом к исходному виду.</li>
+              <li><b>🚀 Автозапуск с Windows</b> прямо при первом запуске (корректно работает для portable <code>.exe</code> даже при переносе и обновлении файла).</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="step">
+          <div class="step-text">
+            <div class="feat-head">
+              <b>Чистый дизайн без рамок Windows и история баланса</b>
+              <span class="cl-ver">v1.7.0 – v1.8.2</span>
+            </div>
+            <ul class="cl-list">
+              <li><b>Electron 39:</b> полностью убраны синие/белые системные рамки Windows 10 на всех окнах и мини-плеере.</li>
+              <li><b>💰 Траты и пополнения:</b> единая история списаний Desktop + Браузер, автофиксация пополнений RouterAI и удобный календарь выбора периода.</li>
+              <li><b>🧩 Менеджер расширений (14+ браузеров):</b> родные иконки браузеров, автообновление и автоудаление в 1 клик.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="autostart-bar">
+      <label class="as-left" for="autostartChk">
+        <span class="as-ico">🚀</span>
+        <span class="as-txt">
+          <b>Нужен автозапуск вместе с Windows?</b>
+          <small>F2, F8 и Alt+Q будут работать сразу после включения компьютера (можно поменять в трее)</small>
+        </span>
+      </label>
+      <label class="as-switch" title="Включить или выключить автозапуск с Windows">
+        <input type="checkbox" id="autostartChk" />
+        <span class="as-slider"></span>
+      </label>
+    </div>
+
+    <div class="foot">
+      <label class="chk-lbl">
+        <input type="checkbox" id="showOnStartChk" />
+        <span>Показывать при запуске</span>
+      </label>
+      <div class="foot-btns">
+        <button type="button" class="btn-sec" id="openSettingsBtn">⚙️ Настройки</button>
+        <button type="button" class="btn-sec" id="openExtBtn">🧩 Расширение</button>
+        <button type="button" class="btn-prim" id="doneBtn">Понятно, начать!</button>
+      </div>
+    </div>
+
+    <!-- Мини-окно выбора действия при клике по ссылке -->
+    <div class="link-overlay" id="linkOverlay">
+      <div class="link-modal">
+        <div class="lm-title" id="lmTitle">Что сделать со ссылкой?</div>
+        <div class="lm-url" id="lmUrl">https://routerai.ru</div>
+        <div class="lm-actions">
+          <button type="button" class="lm-btn go" id="lmGoBtn">↗ Перейти</button>
+          <button type="button" class="lm-btn copy" id="lmCopyBtn">📋 Скопировать</button>
+          <button type="button" class="lm-btn" id="lmCancelBtn">Отмена</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="toast-float" id="toastFloat">Скопировано ✓</div>
+
+    <div class="rz-r" id="rzR"></div>
+    <div class="rz-b" id="rzB"></div>
+    <div class="rz-se" id="rzSE" title="Потяните, чтобы изменить размер окна"></div>
+  </div>
+
+<script src="theme-sync.js"></script>
+<script>
+(() => {
+  const openSettingsBtn = document.getElementById("openSettingsBtn");
+  if (openSettingsBtn) openSettingsBtn.addEventListener("click", () => window.desktopAI.openSettings("general"));
+  const keyInput = document.getElementById("keyInput");
+  const eyeBtn = document.getElementById("eyeBtn");
+  const saveKeyBtn = document.getElementById("saveKeyBtn");
+  const keyStatus = document.getElementById("keyStatus");
+  const googleOfferBox = document.getElementById("googleOfferBox");
+  const googleOfferBtns = document.getElementById("googleOfferBtns");
+  const googleKeyForm = document.getElementById("googleKeyForm");
+  const googleKeyInput = document.getElementById("googleKeyInput");
+  const googleKeyStatus = document.getElementById("googleKeyStatus");
+  const balBadge = document.getElementById("balBadge");
+  const showOnStartChk = document.getElementById("showOnStartChk");
+  const autostartChk = document.getElementById("autostartChk");
+  const linkOverlay = document.getElementById("linkOverlay");
+  const lmTitle = document.getElementById("lmTitle");
+  const lmUrl = document.getElementById("lmUrl");
+  const toastFloat = document.getElementById("toastFloat");
+
+  let activeLinkUrl = "";
+  let toastTimer = null;
+  let hasGoogleKey = false;
+  let googleKeyDeclined = false;
+
+  function showToast(msg) {
+    toastFloat.textContent = msg;
+    toastFloat.classList.add("show");
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastFloat.classList.remove("show"), 2000);
+  }
+
+  function renderBalance(val) {
+    if (typeof val === "number" && isFinite(val)) {
+      balBadge.textContent = `Баланс: ${val.toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ₽`;
+    } else {
+      balBadge.textContent = "Баланс: не подключён";
+    }
+  }
+
+  // Переключение вкладок
+  function switchTab(target) {
+    document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === target));
+    document.querySelectorAll(".pane").forEach((p) => p.classList.toggle("active", p.id === `pane-${target}`));
+  }
+  document.querySelectorAll(".tab-btn").forEach((btn) => {
+    btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+  });
+  if (window.desktopAI.onOnboardingTab) {
+    window.desktopAI.onOnboardingTab((tab) => {
+      if (tab) switchTab(tab);
+    });
+  }
+
+  // Диалог при нажатии на любую ссылку: «Скопировать или перейти?»
+  function openLinkPrompt(url, label) {
+    activeLinkUrl = url;
+    lmTitle.textContent = label ? `${label} — перейти или скопировать?` : "Перейти по ссылке или скопировать?";
+    lmUrl.textContent = url;
+    linkOverlay.classList.add("open");
+  }
+  function closeLinkPrompt() {
+    linkOverlay.classList.remove("open");
+    activeLinkUrl = "";
+  }
+
+  document.querySelectorAll(".smart-link").forEach((el) => {
+    el.addEventListener("click", () => {
+      openLinkPrompt(el.dataset.url || "", el.dataset.label || "");
+    });
+  });
+
+  document.getElementById("lmGoBtn").addEventListener("click", () => {
+    if (activeLinkUrl) window.desktopAI.openExternal(activeLinkUrl);
+    closeLinkPrompt();
+  });
+  document.getElementById("lmCopyBtn").addEventListener("click", () => {
+    if (activeLinkUrl) {
+      window.desktopAI.copyText(activeLinkUrl);
+      showToast("Ссылка скопирована ✓");
+    }
+    closeLinkPrompt();
+  });
+  document.getElementById("lmCancelBtn").addEventListener("click", closeLinkPrompt);
+  linkOverlay.addEventListener("click", (e) => { if (e.target === linkOverlay) closeLinkPrompt(); });
+
+  // Работа с ключом RouterAI
+  eyeBtn.addEventListener("click", () => {
+    keyInput.type = keyInput.type === "password" ? "text" : "password";
+  });
+
+  saveKeyBtn.addEventListener("click", async () => {
+    const val = keyInput.value.trim();
+    if (!val) {
+      keyStatus.textContent = "Введите API-ключ (начинается с sk-...)";
+      keyStatus.className = "key-status err";
+      return;
+    }
+    saveKeyBtn.disabled = true;
+    keyStatus.textContent = "Сохраняю и проверяю баланс...";
+    keyStatus.className = "key-status";
+    await window.desktopAI.saveConfig({ deepseekApiKey: val });
+    const res = await window.desktopAI.getRouterBalance(true);
+    saveKeyBtn.disabled = false;
+    if (res && res.success && typeof res.balance === "number") {
+      renderBalance(res.balance);
+      keyStatus.textContent = "✓ Ключ сохранён и успешно подключён к RouterAI!";
+      keyStatus.className = "key-status ok";
+    } else {
+      keyStatus.textContent = "Ключ сохранён, но не удалось получить баланс — проверьте правильность ключа.";
+      keyStatus.className = "key-status err";
+    }
+    // Показываем однократное ненавязчивое предложение подключить Google API (только если ещё нет ключа и не отказался)
+    if (!hasGoogleKey && !googleKeyDeclined && googleOfferBox) {
+      googleOfferBox.style.display = "flex";
+    }
+  });
+
+  document.getElementById("googleOfferYesBtn").addEventListener("click", () => {
+    googleOfferBtns.style.display = "none";
+    googleKeyForm.style.display = "flex";
+    googleKeyInput.focus();
+  });
+
+  document.getElementById("googleOfferNoBtn").addEventListener("click", async () => {
+    googleKeyDeclined = true;
+    googleOfferBox.style.display = "none";
+    await window.desktopAI.saveConfig({ googleKeyDeclined: true });
+    showToast("Понял, больше предлагать не буду ✓");
+  });
+
+  document.getElementById("saveGoogleKeyBtn").addEventListener("click", async () => {
+    const val = googleKeyInput.value.trim();
+    if (!val) {
+      googleKeyStatus.textContent = "Введите API-ключ Google AI Studio";
+      googleKeyStatus.className = "key-status err";
+      return;
+    }
+    await window.desktopAI.saveConfig({ geminiApiKey: val, googleKeyDeclined: false });
+    hasGoogleKey = true;
+    googleKeyStatus.textContent = "✓ Google API-ключ сохранён! Модели Gemini доступны в списке F8.";
+    googleKeyStatus.className = "key-status ok";
+    showToast("Google API-ключ сохранён ✓");
+  });
+
+  async function finishAndClose() {
+    await window.desktopAI.saveConfig({
+      onboardingSeen: true,
+      showOnboardingOnStart: Boolean(showOnStartChk.checked)
+    });
+    window.desktopAI.closeCurrentWindow();
+  }
+
+  document.getElementById("doneBtn").addEventListener("click", finishAndClose);
+  document.getElementById("minBtn").addEventListener("click", () => window.desktopAI.minimizeCurrentWindow());
+  document.getElementById("closeBtn").addEventListener("click", finishAndClose);
+  document.getElementById("openExtBtn").addEventListener("click", () => {
+    window.desktopAI.openExtensionInstaller();
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      if (linkOverlay.classList.contains("open")) closeLinkPrompt();
+      else finishAndClose();
+    }
+  });
+
+  // Автозапуск вместе с Windows
+  if (autostartChk && window.desktopAI.getAutoStart) {
+    window.desktopAI.getAutoStart().then((st) => {
+      if (st && typeof st.enabled === "boolean") autostartChk.checked = st.enabled;
+    });
+    autostartChk.addEventListener("change", async () => {
+      const next = Boolean(autostartChk.checked);
+      await window.desktopAI.setAutoStart(next);
+      showToast(next ? "Автозапуск с Windows включён ✓" : "Автозапуск отключён");
+    });
+  }
+
+  // Инициализация настроек и баланса
+  window.desktopAI.getConfig().then((cfg) => {
+    if (cfg) {
+      if (cfg.deepseekApiKey) keyInput.value = cfg.deepseekApiKey;
+      hasGoogleKey = Boolean((cfg.geminiApiKey || "").trim());
+      googleKeyDeclined = Boolean(cfg.googleKeyDeclined);
+      showOnStartChk.checked = Boolean(cfg.showOnboardingOnStart);
+    }
+  });
+  window.desktopAI.getRouterBalance(false).then((r) => {
+    if (r && r.success) renderBalance(r.balance);
+    else renderBalance(null);
+  });
+  window.desktopAI.onBalanceUpdated((d) => {
+    if (d && typeof d.balance === "number") renderBalance(d.balance);
+  });
+
+  // Плавное масштабирование окна
+  function attachResize(el, mode) {
+    if (!el) return;
+    el.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      const startX = e.screenX;
+      const startY = e.screenY;
+      const startW = window.outerWidth;
+      const startH = window.outerHeight;
+      const onMove = (mv) => {
+        const nw = mode === "b" ? startW : Math.max(460, Math.min(900, startW + (mv.screenX - startX)));
+        const nh = mode === "r" ? startH : Math.max(420, Math.min(860, startH + (mv.screenY - startY)));
+        window.desktopAI.resizeCurrentWindow(nw, nh, false);
+      };
+      const onUp = () => {
+        window.removeEventListener("mousemove", onMove);
+        window.removeEventListener("mouseup", onUp);
+      };
+      window.addEventListener("mousemove", onMove);
+      window.addEventListener("mouseup", onUp);
+    });
+  }
+  attachResize(document.getElementById("rzR"), "r");
+  attachResize(document.getElementById("rzB"), "b");
+  attachResize(document.getElementById("rzSE"), "se");
+})();
+</script>
+</body>
+</html>

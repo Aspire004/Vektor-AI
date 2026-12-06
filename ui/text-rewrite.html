@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <title>Редактор текста — Vektor AI</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg-shell: linear-gradient(155deg, rgba(17, 22, 39, 0.98) 0%, rgba(10, 13, 24, 0.99) 100%);
+      --border: rgba(129, 140, 248, 0.42);
+      --panel: rgba(255, 255, 255, 0.05);
+      --panel-border: rgba(255, 255, 255, 0.11);
+      --text: #e2e8f0;
+      --text-strong: #ffffff;
+      --muted: #94a3b8;
+      --accent: #4f46e5;
+      --accent-soft: rgba(99, 102, 241, 0.22);
+      --accent-border: rgba(129, 140, 248, 0.56);
+      --ok-bg: rgba(16, 185, 129, 0.16);
+      --ok-border: rgba(52, 211, 153, 0.48);
+      --ok-text: #6ee7b7;
+      --radius-shell: 15px;
+      --radius-btn: 8px;
+    }
+    html[data-theme="sharp"] { --radius-shell: 3px; --radius-btn: 3px; }
+    html[data-theme="windows"] {
+      --bg-shell: linear-gradient(180deg, #f8fafc 0%, #eef2f6 100%);
+      --border: #b8c2d1;
+      --panel: #ffffff;
+      --panel-border: #cbd5e1;
+      --text: #1f2937;
+      --text-strong: #0f172a;
+      --muted: #64748b;
+      --accent: #0067c0;
+      --accent-soft: #e5effa;
+      --accent-border: #93c5fd;
+      --ok-bg: #ecfdf5;
+      --ok-border: #6ee7b7;
+      --ok-text: #047857;
+      --radius-shell: 8px;
+      --radius-btn: 5px;
+    }
+    html[data-theme="emerald"] {
+      --bg-shell: linear-gradient(155deg, rgba(7, 26, 22, 0.99), rgba(4, 14, 12, 0.995));
+      --border: rgba(52, 211, 153, 0.4);
+      --accent: #059669;
+    }
+    html[data-theme="crimson"] {
+      --bg-shell: linear-gradient(155deg, rgba(30, 11, 22, 0.99), rgba(14, 7, 14, 0.995));
+      --border: rgba(251, 113, 133, 0.4);
+      --accent: #e11d48;
+    }
+    html[data-theme="oled"] {
+      --bg-shell: #030406;
+      --border: rgba(148, 163, 184, 0.34);
+      --accent: #0284c7;
+    }
+    html, body {
+      width: 100%; height: 100%;
+      background: transparent; overflow: hidden;
+      font-family: "Segoe UI", system-ui, sans-serif;
+      color: var(--text); user-select: none;
+    }
+    body { padding: 16px; }
+    .shell {
+      width: 100%; height: 100%;
+      display: flex; flex-direction: column;
+      border-radius: var(--radius-shell);
+      background: var(--bg-shell);
+      border: 1px solid var(--border);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.36), 0 1px 3px rgba(0, 0, 0, 0.24);
+      overflow: hidden;
+    }
+    .head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 11px 14px;
+      border-bottom: 1px solid var(--panel-border);
+      -webkit-app-region: drag;
+      flex-shrink: 0;
+    }
+    .head-l { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .head-title { font-size: 13.5px; font-weight: 700; color: var(--text-strong); }
+    .badge {
+      font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 999px;
+      background: var(--ok-bg); border: 1px solid var(--ok-border); color: var(--ok-text);
+      white-space: nowrap;
+    }
+    .head-acts { display: flex; align-items: center; gap: 5px; -webkit-app-region: no-drag; }
+    .h-btn {
+      width: 26px; height: 26px; border-radius: var(--radius-btn);
+      border: 1px solid var(--panel-border); background: var(--panel);
+      color: var(--text); font-size: 14px; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+    .h-btn:hover { filter: brightness(1.15); }
+    .h-btn.close:hover { background: rgba(239, 68, 68, 0.25); color: #fecaca; }
+
+    .modes {
+      display: flex; flex-wrap: wrap; gap: 5px;
+      padding: 9px 14px 4px;
+      flex-shrink: 0;
+    }
+    .m-btn {
+      padding: 5px 9px; border-radius: var(--radius-btn);
+      border: 1px solid var(--panel-border); background: var(--panel);
+      color: var(--text); font-family: inherit; font-size: 11.4px; font-weight: 600;
+      cursor: pointer; transition: all 0.12s;
+    }
+    .m-btn:hover { filter: brightness(1.14); }
+    .m-btn.active {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: var(--text-strong);
+    }
+
+    .body {
+      flex: 1; min-height: 0;
+      padding: 8px 14px 10px;
+      display: flex; flex-direction: column; gap: 8px;
+      overflow-y: auto;
+    }
+    .lbl {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 10.8px; color: var(--muted); font-weight: 600;
+    }
+    .orig-box {
+      max-height: 76px; overflow-y: auto;
+      padding: 7px 9px; border-radius: var(--radius-btn);
+      background: rgba(0, 0, 0, 0.22); border: 1px solid var(--panel-border);
+      font-size: 12px; line-height: 1.42; color: var(--muted);
+      white-space: pre-wrap; user-select: text;
+    }
+    html[data-theme="windows"] .orig-box { background: #f1f5f9; }
+    .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+    .chip {
+      font-size: 10.5px; padding: 2px 6px; border-radius: 6px;
+      background: var(--accent-soft); border: 1px solid var(--accent-border);
+      color: var(--text-strong);
+    }
+    .out-ta {
+      flex: 1; min-height: 110px; width: 100%; resize: none;
+      padding: 9px 10px; border-radius: var(--radius-btn);
+      border: 1px solid var(--accent-border);
+      background: var(--panel); color: var(--text-strong);
+      font-family: inherit; font-size: 13px; line-height: 1.48;
+      outline: none; user-select: text;
+    }
+    .out-ta:focus { box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.26); }
+
+    .foot {
+      padding: 9px 14px 12px;
+      border-top: 1px solid var(--panel-border);
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      flex-shrink: 0;
+    }
+    .foot-btns { display: flex; gap: 7px; flex-wrap: wrap; margin-left: auto; }
+    .btn {
+      padding: 7px 12px; border-radius: var(--radius-btn);
+      border: 1px solid var(--panel-border); background: var(--panel);
+      color: var(--text); font-family: inherit; font-size: 12px; font-weight: 600;
+      cursor: pointer;
+    }
+    .btn:hover:not(:disabled) { filter: brightness(1.12); }
+    .btn:disabled { opacity: 0.55; cursor: default; }
+    .btn-prim { background: var(--accent); border-color: transparent; color: #fff; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="head">
+      <div class="head-l">
+        <span class="head-title" id="headTitle">✍️ Проверка и переписывание</span>
+        <span class="badge" id="statusBadge">Загрузка...</span>
+      </div>
+      <div class="head-acts">
+        <button type="button" class="h-btn close" id="closeBtn" title="Закрыть (Esc)">&times;</button>
+      </div>
+    </div>
+
+    <div class="modes" id="modesRow">
+      <button type="button" class="m-btn" data-mode="spell">✍️ Орфография (0 ₽)</button>
+      <button type="button" class="m-btn" data-mode="polite">🎩 Вежливее</button>
+      <button type="button" class="m-btn" data-mode="shorter">✂️ Короче</button>
+      <button type="button" class="m-btn" data-mode="formal">📝 Официально</button>
+      <button type="button" class="m-btn" data-mode="clear">✨ Улучшить</button>
+    </div>
+
+    <div class="body">
+      <div class="lbl"><span>Исходный текст</span><span id="srcInfo"></span></div>
+      <div class="orig-box" id="origBox"></div>
+      <div class="chips" id="chipsBox" style="display:none;"></div>
+      <div class="lbl"><span>Результат (можно подправить)</span><span>Enter — заменить · Esc — отмена</span></div>
+      <textarea class="out-ta" id="outTa" placeholder="Обрабатываю текст..."></textarea>
+    </div>
+
+    <div class="foot">
+      <button type="button" class="btn" id="copyBtn">📋 Копировать</button>
+      <div class="foot-btns">
+        <button type="button" class="btn" id="cancelBtn">Отмена</button>
+        <button type="button" class="btn btn-prim" id="replaceBtn">↩ Заменить в окне</button>
+      </div>
+    </div>
+  </div>
+<script>
+(() => {
+  const statusBadge = document.getElementById("statusBadge");
+  const srcInfo = document.getElementById("srcInfo");
+  const origBox = document.getElementById("origBox");
+  const chipsBox = document.getElementById("chipsBox");
+  const outTa = document.getElementById("outTa");
+  const replaceBtn = document.getElementById("replaceBtn");
+  const copyBtn = document.getElementById("copyBtn");
+  const cancelBtn = document.getElementById("cancelBtn");
+  const closeBtn = document.getElementById("closeBtn");
+  const modeBtns = Array.from(document.querySelectorAll("[data-mode]"));
+
+  let origText = "";
+  let sourceHwnd = "";
+  let activeMode = "spell";
+  let reqSeq = 0;
+
+  function applyTheme(t) {
+    document.documentElement.setAttribute("data-theme", ["aurora", "sharp", "windows", "emerald", "crimson", "oled"].includes(t) ? t : "aurora");
+  }
+
+  async function runMode(mode) {
+    activeMode = mode;
+    modeBtns.forEach((b) => b.classList.toggle("active", b.dataset.mode === mode));
+    const seq = ++reqSeq;
+    chipsBox.style.display = "none";
+    chipsBox.innerHTML = "";
+    statusBadge.textContent = mode === "spell" ? "⏳ Проверяю (0 ₽)..." : "⏳ Переписываю ИИ...";
+    srcInfo.textContent = mode === "spell" ? "0 ₽" : "~0,01 ₽";
+    outTa.value = origText;
+
+    try {
+      if (mode === "spell") {
+        const res = await window.desktopAI.spellCheckText(origText);
+        if (seq !== reqSeq) return;
+        const after = (res && res.after) || origText;
+        const changes = (res && Array.isArray(res.changes)) ? res.changes : [];
+        outTa.value = after;
+        srcInfo.textContent = (res && res.source) ? `${res.source} · 0 ₽` : "0 ₽";
+        if (changes.length > 0 || after.trim() !== origText.trim()) {
+          statusBadge.textContent = `✓ Исправлено: ${Math.max(1, changes.length)}`;
+          if (changes.length) {
+            chipsBox.innerHTML = changes.slice(0, 8).map((c) => `<span class="chip">${c.from} → <b>${c.to}</b></span>`).join("");
+            chipsBox.style.display = "flex";
+          }
+        } else {
+          statusBadge.textContent = "✓ Ошибок не найдено";
+        }
+      } else {
+        const res = await window.desktopAI.rewriteTextAi({ text: origText, style: mode });
+        if (seq !== reqSeq) return;
+        if (res && res.ok && res.after) {
+          outTa.value = res.after;
+          statusBadge.textContent = "✓ Готово";
+        } else {
+          statusBadge.textContent = "⚠️ " + ((res && res.error) || "Ошибка ИИ");
+        }
+      }
+      outTa.focus();
+    } catch (e) {
+      if (seq !== reqSeq) return;
+      statusBadge.textContent = "⚠️ Ошибка";
+    }
+  }
+
+  modeBtns.forEach((b) => b.addEventListener("click", () => runMode(b.dataset.mode)));
+
+  replaceBtn.addEventListener("click", async () => {
+    const finalTxt = outTa.value;
+    if (!finalTxt) return;
+    replaceBtn.disabled = true;
+    await window.desktopAI.pasteTextToWindow({ text: finalTxt, hwnd: sourceHwnd });
+    window.desktopAI.closeCurrentWindow();
+  });
+
+  copyBtn.addEventListener("click", () => {
+    window.desktopAI.copyText(outTa.value || "");
+    copyBtn.textContent = "✓ Скопировано";
+    setTimeout(() => { copyBtn.textContent = "📋 Копировать"; }, 1100);
+  });
+
+  cancelBtn.addEventListener("click", () => window.desktopAI.closeCurrentWindow());
+  closeBtn.addEventListener("click", () => window.desktopAI.closeCurrentWindow());
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") window.desktopAI.closeCurrentWindow();
+    else if (e.key === "Enter" && !e.shiftKey && document.activeElement === outTa) {
+      e.preventDefault();
+      replaceBtn.click();
+    }
+  });
+
+  window.desktopAI.onInitPayload((p) => {
+    if (!p) return;
+    if (p.theme) applyTheme(p.theme);
+    origText = String(p.text || "");
+    sourceHwnd = String(p.sourceHwnd || "");
+    origBox.textContent = origText;
+    if (!sourceHwnd) replaceBtn.textContent = "📋 Копировать и вставить";
+    runMode(p.initialMode || "spell");
+  });
+  if (window.desktopAI.onConfigUpdated) {
+    window.desktopAI.onConfigUpdated((d) => { if (d && d.theme) applyTheme(d.theme); });
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,848 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <title></title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%;
+      overflow: hidden;
+      background: transparent;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      user-select: none;
+    }
+    .frozen-bg {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: fill;
+      pointer-events: none;
+      z-index: 0;
+      display: none;
+    }
+    .veil {
+      position: fixed;
+      inset: 0;
+      z-index: 5;
+      background: rgba(8, 10, 18, 0.24);
+      cursor: crosshair;
+      transition: background 0.1s;
+    }
+    .veil.selecting {
+      background: transparent;
+    }
+    .veil.picking {
+      background: rgba(0, 0, 0, 0.01);
+      cursor: default;
+    }
+    .hint {
+      position: fixed;
+      z-index: 25;
+      top: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: rgba(16, 18, 28, 0.92);
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      color: #f1f5f9;
+      font-size: 12.5px;
+      pointer-events: none;
+    }
+    .hint-badge {
+      background: linear-gradient(135deg, #4D6BFE, #6366f1);
+      color: #fff;
+      font-weight: 700;
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 999px;
+    }
+    .sel-rect {
+      position: fixed;
+      z-index: 15;
+      display: none;
+      border: 2px solid rgba(96, 165, 250, 0.96);
+      border-radius: 4px;
+      background: transparent;
+      box-shadow: 0 0 0 9999px rgba(8, 10, 18, 0.36), 0 0 0 1px rgba(255,255,255,0.2) inset;
+      pointer-events: none;
+      transition: opacity 0.08s linear;
+    }
+    .size-tag {
+      position: absolute;
+      bottom: -22px;
+      right: 0;
+      background: rgba(15, 17, 28, 0.9);
+      color: #cbd5e1;
+      font-size: 10.5px;
+      padding: 2px 6px;
+      border-radius: 5px;
+      white-space: nowrap;
+    }
+    .menu {
+      position: fixed;
+      z-index: 60;
+      display: none;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 220px;
+      padding: 5px;
+      border-radius: 12px;
+      background:
+        radial-gradient(circle at 20% 20%, rgba(99, 102, 241, 0.25), transparent 58%),
+        radial-gradient(circle at 85% 80%, rgba(56, 189, 248, 0.18), transparent 58%),
+        linear-gradient(145deg, rgba(24, 26, 38, 0.96), rgba(14, 16, 25, 0.98));
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.6);
+      transition: opacity 0.08s linear;
+    }
+    @keyframes f2MenuFlash {
+      0% {
+        transform: scale(0.95);
+        border-color: rgba(125, 211, 252, 0.95);
+        box-shadow: 0 0 0 0 rgba(96, 165, 250, 0.85), 0 0 28px rgba(56, 189, 248, 0.72), 0 14px 34px rgba(0, 0, 0, 0.6);
+      }
+      22% {
+        transform: scale(1.035);
+        border-color: #ffffff;
+        box-shadow: 0 0 0 6px rgba(96, 165, 250, 0.35), 0 0 36px rgba(56, 189, 248, 0.88), 0 14px 34px rgba(0, 0, 0, 0.6);
+      }
+      45% {
+        transform: scale(1);
+        border-color: rgba(255, 255, 255, 0.22);
+        box-shadow: 0 0 0 0 rgba(96, 165, 250, 0), 0 14px 34px rgba(0, 0, 0, 0.6);
+      }
+      70% {
+        transform: scale(1.035);
+        border-color: #bae6fd;
+        box-shadow: 0 0 0 6px rgba(125, 211, 252, 0.36), 0 0 34px rgba(99, 102, 241, 0.85), 0 14px 34px rgba(0, 0, 0, 0.6);
+      }
+      100% {
+        transform: scale(1);
+        border-color: rgba(255, 255, 255, 0.18);
+        box-shadow: 0 14px 34px rgba(0, 0, 0, 0.6);
+      }
+    }
+    .menu.flash-twice {
+      animation: f2MenuFlash 0.92s ease-out 1;
+    }
+    .btn {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: transparent;
+      border: none;
+      border-radius: 7px;
+      padding: 7px 10px;
+      color: #f3f4f6;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      text-align: left;
+      white-space: nowrap;
+    }
+    .btn:hover { background: rgba(255, 255, 255, 0.12); }
+    .bal {
+      margin-left: auto;
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      color: #86efac;
+      background: rgba(34, 197, 94, 0.15);
+      border: 1px solid rgba(74, 222, 128, 0.28);
+      display: none;
+    }
+    .kbd-hint {
+      margin-left: auto;
+      padding: 1px 6px;
+      border-radius: 5px;
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 10.5px;
+      font-weight: 600;
+      color: rgba(203, 213, 225, 0.72);
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    .btn.is-copied {
+      background: rgba(34, 197, 94, 0.22);
+      color: #86efac;
+    }
+    .cr-hud {
+      position: fixed;
+      z-index: 45;
+      display: none;
+      flex-direction: column;
+      gap: 4px;
+      padding: 7px 10px;
+      border-radius: 10px;
+      background: rgba(14, 17, 29, 0.94);
+      border: 1px solid rgba(125, 160, 255, 0.36);
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.56);
+      color: #e2e8f0;
+      font-size: 11.5px;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+    .cr-color-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-family: Consolas, monospace;
+      font-weight: 700;
+      color: #ffffff;
+    }
+    .cr-swatch {
+      width: 15px;
+      height: 15px;
+      border-radius: 4px;
+      border: 1px solid rgba(255, 255, 255, 0.45);
+      flex-shrink: 0;
+    }
+    .cr-rgb {
+      font-weight: 400;
+      color: #94a3b8;
+      font-size: 10.8px;
+    }
+    .cr-ruler-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: Consolas, monospace;
+      font-size: 11px;
+      color: #bae6fd;
+    }
+    .cr-key-hint {
+      font-family: inherit;
+      font-size: 10.2px;
+      color: #94a3b8;
+    }
+    .cr-toast {
+      position: fixed;
+      top: 58px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 75;
+      display: none;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 13px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.95);
+      color: #052e16;
+      font-size: 12px;
+      font-weight: 700;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+      pointer-events: none;
+    }
+    .ask-box {
+      display: none;
+      flex-direction: column;
+      gap: 6px;
+      padding: 6px 4px 4px;
+      margin-top: 4px;
+      border-top: 1px solid rgba(255, 255, 255, 0.12);
+      width: 295px;
+    }
+    .ask-row {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .ask-inp {
+      flex: 1;
+      min-width: 0;
+      padding: 7px 9px;
+      border-radius: 8px;
+      border: 1px solid rgba(125, 160, 255, 0.45);
+      background: rgba(10, 12, 22, 0.92);
+      color: #f8fafc;
+      font-family: inherit;
+      font-size: 12.5px;
+      outline: none;
+    }
+    .ask-inp:focus {
+      border-color: #60a5fa;
+      box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.25);
+    }
+    .ask-send {
+      width: 31px;
+      height: 31px;
+      border-radius: 8px;
+      border: none;
+      background: linear-gradient(135deg, #4D6BFE, #6366f1);
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .ask-send:hover { filter: brightness(1.12); }
+    .ask-hint {
+      font-size: 10.6px;
+      color: #94a3b8;
+      padding: 0 2px;
+    }
+  </style>
+</head>
+<body>
+  <img id="frozenBg" class="frozen-bg" alt="" />
+  <div class="veil" id="veil"></div>
+  <div class="hint" id="hint">
+    <span class="hint-badge">F2</span>
+    <span id="hintMainTxt">Выделите любую область экрана</span>
+    <span style="opacity:.5">·</span>
+    <span style="opacity:.7">Esc — отмена</span>
+  </div>
+  <div class="cr-toast" id="crToast"></div>
+  <div class="cr-hud" id="crHud">
+    <div class="cr-color-row">
+      <span class="cr-swatch" id="crSwatch"></span>
+      <span id="crHex">#000000</span>
+      <span class="cr-rgb" id="crRgb">rgb(0, 0, 0)</span>
+    </div>
+    <div class="cr-ruler-row">
+      <span id="crCoords">X: 0 · Y: 0 px</span>
+      <span class="cr-key-hint" id="crKeyHint">C — копировать HEX</span>
+    </div>
+  </div>
+  <div class="sel-rect" id="selRect"><span class="size-tag" id="sizeTag"></span></div>
+
+  <div class="menu" id="menu">
+    <button class="btn" id="btnExplain">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="#4D6BFE"><path d="M23.748 4.482c-.254-.124-.364.113-.512.234-.051.039-.094.09-.137.136-.372.397-.806.657-1.373.626-.829-.046-1.537.214-2.163.848-.133-.782-.575-1.248-1.247-1.548-.352-.156-.708-.311-.955-.65-.172-.241-.219-.51-.305-.774-.055-.16-.11-.323-.293-.35-.2-.031-.278.136-.356.276-.313.572-.434 1.202-.422 1.84.027 1.436.633 2.58 1.838 3.393.137.093.172.187.129.323-.082.28-.18.552-.266.833-.055.179-.137.217-.329.14a5.526 5.526 0 01-1.736-1.18c-.857-.828-1.631-1.742-2.597-2.458a11.365 11.365 0 00-.689-.471c-.985-.957.13-1.743.388-1.836.27-.098.093-.432-.779-.428-.872.004-1.67.295-2.687.684a3.055 3.055 0 01-.465.137 9.597 9.597 0 00-2.883-.102c-1.885.21-3.39 1.102-4.497 2.623C.082 8.606-.231 10.684.152 12.85c.403 2.284 1.569 4.175 3.36 5.653 1.858 1.533 3.997 2.284 6.438 2.14 1.482-.085 3.133-.284 4.994-1.86.47.234.962.327 1.78.397.63.059 1.236-.03 1.705-.128.735-.156.684-.837.419-.961-2.155-1.004-1.682-.595-2.113-.926 1.096-1.296 2.746-2.642 3.392-7.003.05-.347.007-.565 0-.845-.004-.17.035-.237.23-.256a4.173 4.173 0 001.545-.475c1.396-.763 1.96-2.015 2.093-3.517.02-.23-.004-.467-.247-.588z"/></svg>
+      <span>Объяснить</span>
+      <span class="bal" id="bal"></span>
+    </button>
+    <button class="btn" id="btnAsk">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M9.5 9.2a2.5 2.5 0 0 1 4.8.8c0 1.5-2.3 2-2.3 3"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+      <span>Вопрос по области</span>
+    </button>
+    <div class="ask-box" id="askBox">
+      <div class="ask-row">
+        <input type="text" class="ask-inp" id="askInp" placeholder="Задайте вопрос по выделенному..." autocomplete="off" />
+        <button type="button" class="ask-send" id="askSendBtn" title="Отправить (Enter)">→</button>
+        <button type="button" class="ask-send" id="askCancelBtn" style="background:rgba(255,255,255,0.1);color:#cbd5e1;" title="Закрыть (Esc)">&times;</button>
+      </div>
+      <div class="ask-hint">Enter — спросить ИИ · Esc или клик мимо — отмена</div>
+    </div>
+    <button class="btn" id="btnTranslate">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#60cdff" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+      <span>Перевести / В текст</span>
+    </button>
+    <button class="btn" id="btnCopyRegion" title="Скопировать выделенный фрагмент в буфер обмена (Ctrl+C)">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#93c5fd" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+      <span id="copyRegionLbl">Копировать</span>
+      <span class="kbd-hint">Ctrl+C</span>
+    </button>
+    <button class="btn" id="btnPinRegion" title="Закрепить скриншот поверх всех окон (колёсико — масштаб, ПКМ / Esc — закрыть)">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="2" stroke-linecap="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
+      <span>Прикрепить на экран</span>
+    </button>
+    <button class="btn" id="btnLink">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2" stroke-linecap="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+      <span>Перейти <span style="opacity:.62;font-size:11.5px;font-weight:400;">(ссылка / QR-код)</span></span>
+    </button>
+    <button class="btn" id="btnDetails" title="Показать все кнопки и ссылки сайта под рамкой (без ИИ)">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#a78bfa" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/></svg>
+      <span>Детали кнопки</span>
+    </button>
+  </div>
+
+<script>
+(() => {
+  const frozenBg = document.getElementById("frozenBg");
+  const veil = document.getElementById("veil");
+  const hint = document.getElementById("hint");
+  const selRectEl = document.getElementById("selRect");
+  const sizeTag = document.getElementById("sizeTag");
+  const menu = document.getElementById("menu");
+  const balEl = document.getElementById("bal");
+  const crHud = document.getElementById("crHud");
+  const crSwatch = document.getElementById("crSwatch");
+  const crHexEl = document.getElementById("crHex");
+  const crRgbEl = document.getElementById("crRgb");
+  const crCoordsEl = document.getElementById("crCoords");
+  const crKeyHintEl = document.getElementById("crKeyHint");
+  const crToast = document.getElementById("crToast");
+  const hintMainTxt = document.getElementById("hintMainTxt");
+
+  let displayBounds = { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight };
+  let winBounds = { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight };
+  let agentRegionMode = false;
+  let colorRulerEnabled = true;
+  let sampleCtx = null;
+  let sampleW = 0;
+  let sampleH = 0;
+  let lastPickedHex = "";
+  let toastTimer = null;
+  let isDragging = false;
+  let menuShown = false;
+  let sx = 0, sy = 0;
+  let curRect = null;
+  let releasePt = null;
+  let croppedDataUrl = "";
+
+  function initColorSampler(dataUrl) {
+    if (!dataUrl || !colorRulerEnabled || agentRegionMode) return;
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const c = document.createElement("canvas");
+        c.width = img.naturalWidth;
+        c.height = img.naturalHeight;
+        const ctx = c.getContext("2d", { willReadFrequently: true });
+        ctx.drawImage(img, 0, 0);
+        sampleCtx = ctx;
+        sampleW = c.width;
+        sampleH = c.height;
+      } catch (_) {}
+    };
+    img.src = dataUrl;
+  }
+
+  function updateColorRulerHud(clientX, clientY) {
+    if (!colorRulerEnabled || agentRegionMode || menuShown || !crHud) return;
+    crHud.style.display = "flex";
+    const offX = (winBounds.x || 0) - (displayBounds.x || 0);
+    const offY = (winBounds.y || 0) - (displayBounds.y || 0);
+    const dispW = displayBounds.width || window.innerWidth;
+    const dispH = displayBounds.height || window.innerHeight;
+
+    if (sampleCtx && sampleW > 0 && sampleH > 0) {
+      const px = Math.max(0, Math.min(sampleW - 1, Math.round((clientX + offX) * (sampleW / dispW))));
+      const py = Math.max(0, Math.min(sampleH - 1, Math.round((clientY + offY) * (sampleH / dispH))));
+      try {
+        const d = sampleCtx.getImageData(px, py, 1, 1).data;
+        const hex = "#" + [d[0], d[1], d[2]].map((v) => v.toString(16).padStart(2, "0")).join("").toUpperCase();
+        lastPickedHex = hex;
+        crSwatch.style.background = hex;
+        crHexEl.textContent = hex;
+        crRgbEl.textContent = `rgb(${d[0]}, ${d[1]}, ${d[2]})`;
+      } catch (_) {}
+    }
+
+    if (isDragging && curRect) {
+      const w = Math.round(curRect.width);
+      const h = Math.round(curRect.height);
+      const diag = Math.round(Math.hypot(w, h));
+      crCoordsEl.textContent = `📏 ${w} × ${h} px · ↗ ${diag} px`;
+      crKeyHintEl.textContent = `(${Math.round(curRect.left)}, ${Math.round(curRect.top)})`;
+    } else {
+      crCoordsEl.textContent = `📏 X: ${Math.round(clientX)} · Y: ${Math.round(clientY)} px`;
+      crKeyHintEl.textContent = "C — копировать HEX";
+    }
+
+    const hw = crHud.offsetWidth || 215;
+    const hh = crHud.offsetHeight || 50;
+    let lx = clientX + 18;
+    let ly = clientY + 18;
+    if (lx + hw > window.innerWidth - 10) lx = Math.max(10, clientX - hw - 18);
+    if (ly + hh > window.innerHeight - 10) ly = Math.max(10, clientY - hh - 18);
+    crHud.style.left = Math.round(lx) + "px";
+    crHud.style.top = Math.round(ly) + "px";
+  }
+
+  function setBal(v) {
+    if (typeof v !== "number" || !isFinite(v)) return;
+    balEl.textContent = v.toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " ₽";
+    balEl.style.display = "inline-flex";
+  }
+
+  window.desktopAI.onInitPayload((p) => {
+    displayBounds = p.displayBounds || displayBounds;
+    winBounds = p.winBounds || displayBounds;
+    agentRegionMode = Boolean(p.agentRegionMode);
+    colorRulerEnabled = p.colorRulerEnabled !== false;
+    if (p.preShotDataUrl && frozenBg) {
+      const offX = (winBounds.x || 0) - (displayBounds.x || 0);
+      const offY = (winBounds.y || 0) - (displayBounds.y || 0);
+      frozenBg.style.left = `${-offX}px`;
+      frozenBg.style.top = `${-offY}px`;
+      frozenBg.style.width = `${displayBounds.width || window.innerWidth}px`;
+      frozenBg.style.height = `${displayBounds.height || window.innerHeight}px`;
+      frozenBg.src = p.preShotDataUrl;
+      frozenBg.style.display = "block";
+    }
+    if (agentRegionMode) {
+      hint.innerHTML = `<span class="hint-badge">✂ Область</span><span>Выделите нужный фрагмент для вставки в чат · <b>Esc</b> — отмена</span>`;
+    } else if (colorRulerEnabled && hintMainTxt) {
+      hintMainTxt.textContent = "Выделите область экрана · C — пипетка HEX";
+      if (p.preShotDataUrl) initColorSampler(p.preShotDataUrl);
+    }
+    if (typeof p.balance === "number") setBal(p.balance);
+  });
+  window.desktopAI.onBalanceUpdated((d) => { if (d && typeof d.balance === "number") setBal(d.balance); });
+
+  function updateBox(x1, y1, x2, y2) {
+    const left = Math.min(x1, x2);
+    const top = Math.min(y1, y2);
+    const width = Math.abs(x2 - x1);
+    const height = Math.abs(y2 - y1);
+    curRect = { left, top, width, height, right: left + width, bottom: top + height };
+    selRectEl.style.display = "block";
+    selRectEl.style.left = left + "px";
+    selRectEl.style.top = top + "px";
+    selRectEl.style.width = width + "px";
+    selRectEl.style.height = height + "px";
+    sizeTag.textContent = `${Math.round(width)} × ${Math.round(height)}`;
+  }
+
+  function cropFromFullShot(fullDataUrl, rect) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        // Точные координаты с учётом реального смещения окна относительно дисплея
+        const offX = (winBounds.x || 0) - (displayBounds.x || 0);
+        const offY = (winBounds.y || 0) - (displayBounds.y || 0);
+        const scaleX = img.naturalWidth / (displayBounds.width || window.innerWidth);
+        const scaleY = img.naturalHeight / (displayBounds.height || window.innerHeight);
+        const cx = Math.max(0, Math.round((rect.left + offX) * scaleX));
+        const cy = Math.max(0, Math.round((rect.top + offY) * scaleY));
+        const cw = Math.min(img.naturalWidth - cx, Math.max(1, Math.round(rect.width * scaleX)));
+        const ch = Math.min(img.naturalHeight - cy, Math.max(1, Math.round(rect.height * scaleY)));
+        const maxD = 1600;
+        let ow = cw, oh = ch;
+        if (ow > maxD || oh > maxD) {
+          const k = Math.min(maxD / ow, maxD / oh);
+          ow = Math.round(ow * k);
+          oh = Math.round(oh * k);
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = ow;
+        canvas.height = oh;
+        const ctx = canvas.getContext("2d");
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(img, cx, cy, cw, ch, 0, 0, ow, oh);
+        resolve(canvas.toDataURL("image/png"));
+      };
+      img.onerror = () => resolve("");
+      img.src = fullDataUrl;
+    });
+  }
+
+  async function detectQr(dataUrl) {
+    if (!dataUrl || typeof window.BarcodeDetector !== "function") return [];
+    try {
+      const det = new window.BarcodeDetector({ formats: ["qr_code"] });
+      const img = await new Promise((res, rej) => {
+        const i = new Image();
+        i.onload = () => res(i);
+        i.onerror = rej;
+        i.src = dataUrl;
+      });
+      const found = await det.detect(img);
+      return found.map((c) => String(c.rawValue || "").trim()).filter(Boolean);
+    } catch (_) {
+      return [];
+    }
+  }
+
+  let menuShownAt = 0;
+  let askingQuestion = false;
+  let activePointerId = null;
+  let finalizingSelection = false;
+
+  function placeMenuAtCursor(cx, cy) {
+    menu.style.display = "flex";
+    menu.style.opacity = "1";
+    menu.style.pointerEvents = "auto";
+    selRectEl.style.opacity = "1";
+    const r = menu.getBoundingClientRect();
+    const pad = 10;
+    let left = Math.max(pad, Math.min(cx + 8, window.innerWidth - r.width - pad));
+    let top = cy + 10 + r.height <= window.innerHeight - pad
+      ? cy + 10
+      : Math.max(pad, cy - r.height - 10);
+    menu.style.left = Math.round(left) + "px";
+    menu.style.top = Math.round(top) + "px";
+    menu.classList.remove("flash-twice");
+    void menu.offsetWidth;
+    menu.classList.add("flash-twice");
+    menuShownAt = Date.now();
+  }
+
+  async function finalizeDrag(relX, relY) {
+    if (!isDragging || finalizingSelection) return;
+    isDragging = false;
+    finalizingSelection = true;
+    try {
+      if (activePointerId !== null && veil.hasPointerCapture && veil.hasPointerCapture(activePointerId)) {
+        veil.releasePointerCapture(activePointerId);
+      }
+    } catch (_) {}
+    activePointerId = null;
+
+    if (!curRect || curRect.width < 12 || curRect.height < 12) {
+      finalizingSelection = false;
+      window.desktopAI.cancelCapture();
+      return;
+    }
+    releasePt = {
+      x: typeof relX === "number" ? relX : curRect.right,
+      y: typeof relY === "number" ? relY : curRect.bottom
+    };
+    sizeTag.style.display = "none";
+    if (crHud) crHud.style.display = "none";
+    veil.classList.add("picking");
+
+    const shot = await window.desktopAI.captureRegionShot();
+    if (!shot || !shot.success || !shot.dataUrl) {
+      finalizingSelection = false;
+      window.desktopAI.cancelCapture();
+      return;
+    }
+    croppedDataUrl = await cropFromFullShot(shot.dataUrl, curRect);
+    finalizingSelection = false;
+    if (!croppedDataUrl) {
+      window.desktopAI.cancelCapture();
+      return;
+    }
+    if (agentRegionMode) {
+      finish("agent_region", null);
+      return;
+    }
+    menuShown = true;
+    placeMenuAtCursor(releasePt.x, releasePt.y);
+  }
+
+  veil.addEventListener("pointerdown", (e) => {
+    if (menuShown) {
+      window.desktopAI.cancelCapture();
+      return;
+    }
+    if (e.button !== 0) {
+      window.desktopAI.cancelCapture();
+      return;
+    }
+    isDragging = true;
+    activePointerId = e.pointerId;
+    try {
+      if (veil.setPointerCapture) veil.setPointerCapture(e.pointerId);
+    } catch (_) {}
+    sx = e.clientX;
+    sy = e.clientY;
+    hint.style.display = "none";
+    veil.classList.add("selecting");
+    updateBox(sx, sy, sx, sy);
+  });
+
+  window.addEventListener("pointermove", (e) => {
+    if (isDragging) {
+      updateBox(sx, sy, e.clientX, e.clientY);
+      updateColorRulerHud(e.clientX, e.clientY);
+      return;
+    }
+    if (!menuShown) {
+      updateColorRulerHud(e.clientX, e.clientY);
+      return;
+    }
+    if (menuShown) {
+      // Пока пользователь вводит вопрос по области или в первые 700 мс — не скрываем меню при движении мыши
+      if (askingQuestion || Date.now() - menuShownAt < 700) {
+        menu.style.opacity = "1";
+        menu.style.pointerEvents = "auto";
+        selRectEl.style.opacity = "1";
+        return;
+      }
+      const r = menu.getBoundingClientRect();
+      const dx = Math.max(r.left - e.clientX, 0, e.clientX - r.right);
+      const dy = Math.max(r.top - e.clientY, 0, e.clientY - r.bottom);
+      const dist = Math.hypot(dx, dy);
+      const fadeStart = 115;
+      const dismissDist = 480;
+      if (dist <= fadeStart) {
+        menu.style.opacity = "1";
+        menu.style.pointerEvents = "auto";
+        selRectEl.style.opacity = "1";
+      } else if (dist >= dismissDist) {
+        menu.style.opacity = "0";
+        menu.style.pointerEvents = "none";
+        selRectEl.style.opacity = "0";
+      } else {
+        const op = Math.max(0, 1 - (dist - fadeStart) / (dismissDist - fadeStart));
+        menu.style.opacity = op.toFixed(3);
+        menu.style.pointerEvents = op > 0.12 ? "auto" : "none";
+        selRectEl.style.opacity = op.toFixed(3);
+      }
+    }
+  });
+
+  window.addEventListener("pointerup", (e) => {
+    if (isDragging) finalizeDrag(e.clientX, e.clientY);
+  });
+  window.addEventListener("pointercancel", () => {
+    if (isDragging && curRect && curRect.width >= 12 && curRect.height >= 12) {
+      finalizeDrag(curRect.right, curRect.bottom);
+    }
+  });
+  window.addEventListener("blur", () => {
+    // Если игра (например Half-Life 1) перехватила фокус во время выделения — всё равно показываем меню!
+    if (isDragging && curRect && curRect.width >= 12 && curRect.height >= 12) {
+      finalizeDrag(curRect.right, curRect.bottom);
+    }
+  });
+
+  function finish(actionMode, preDecodedLinks = null, question = "") {
+    const absCursor = {
+      x: displayBounds.x + (releasePt ? releasePt.x : 200),
+      y: displayBounds.y + (releasePt ? releasePt.y : 200)
+    };
+    const screenRect = curRect
+      ? {
+          x: Math.round((winBounds.x || 0) + curRect.left),
+          y: Math.round((winBounds.y || 0) + curRect.top),
+          width: Math.round(curRect.width),
+          height: Math.round(curRect.height)
+        }
+      : null;
+    window.desktopAI.sendCaptureResult({
+      actionMode,
+      croppedDataUrl,
+      preDecodedLinks,
+      question: String(question || "").trim(),
+      screenRect,
+      cursor: absCursor
+    });
+  }
+
+  const askBox = document.getElementById("askBox");
+  const askInp = document.getElementById("askInp");
+  const askSendBtn = document.getElementById("askSendBtn");
+  const askCancelBtn = document.getElementById("askCancelBtn");
+  const submitAsk = () => {
+    const q = String((askInp && askInp.value) || "").trim();
+    if (!q) {
+      if (askInp) askInp.focus();
+      return;
+    }
+    finish("ocr_ask", null, q);
+  };
+  document.getElementById("btnAsk").addEventListener("click", (e) => {
+    e.stopPropagation();
+    askingQuestion = true;
+    menu.style.opacity = "1";
+    menu.style.pointerEvents = "auto";
+    if (askBox) {
+      askBox.style.display = "flex";
+      // Подгоняем позицию меню, чтобы поле ввода не вылезало за край экрана
+      const r = menu.getBoundingClientRect();
+      const pad = 10;
+      const curL = parseFloat(menu.style.left) || r.left;
+      const curT = parseFloat(menu.style.top) || r.top;
+      if (curL + r.width > window.innerWidth - pad) {
+        menu.style.left = Math.max(pad, Math.round(window.innerWidth - r.width - pad)) + "px";
+      }
+      if (curT + r.height > window.innerHeight - pad) {
+        menu.style.top = Math.max(pad, Math.round(window.innerHeight - r.height - pad)) + "px";
+      }
+    }
+    if (askInp) {
+      askInp.focus();
+      askInp.select();
+    }
+  });
+  if (askSendBtn) askSendBtn.addEventListener("click", (e) => { e.stopPropagation(); submitAsk(); });
+  if (askCancelBtn) askCancelBtn.addEventListener("click", (e) => { e.stopPropagation(); window.desktopAI.cancelCapture(); });
+  if (askInp) {
+    askInp.addEventListener("mousedown", (e) => e.stopPropagation());
+    askInp.addEventListener("pointerdown", (e) => e.stopPropagation());
+    askInp.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        window.desktopAI.cancelCapture();
+        return;
+      }
+      if (e.key === "Enter") {
+        e.preventDefault();
+        submitAsk();
+      }
+    });
+  }
+  document.addEventListener("pointerdown", (e) => {
+    if (menuShown && !menu.contains(e.target)) {
+      window.desktopAI.cancelCapture();
+    }
+  });
+
+  const btnCopyRegion = document.getElementById("btnCopyRegion");
+  const copyRegionLbl = document.getElementById("copyRegionLbl");
+  let copyingRegion = false;
+  async function copySelectedRegionToClipboard() {
+    if (copyingRegion || !croppedDataUrl) return;
+    copyingRegion = true;
+    try {
+      const res = await window.desktopAI.copyImageDataUrl(croppedDataUrl);
+      if (res && res.ok) {
+        if (btnCopyRegion) btnCopyRegion.classList.add("is-copied");
+        if (copyRegionLbl) copyRegionLbl.textContent = "✓ Скопировано";
+        setTimeout(() => window.desktopAI.cancelCapture(), 240);
+        return;
+      }
+    } catch (_) {}
+    copyingRegion = false;
+    window.desktopAI.cancelCapture();
+  }
+  if (btnCopyRegion) {
+    btnCopyRegion.addEventListener("click", (e) => {
+      e.stopPropagation();
+      copySelectedRegionToClipboard();
+    });
+  }
+
+  const btnPinRegion = document.getElementById("btnPinRegion");
+  if (btnPinRegion) {
+    btnPinRegion.addEventListener("click", (e) => {
+      e.stopPropagation();
+      finish("pin_region", null);
+    });
+  }
+  document.getElementById("btnExplain").addEventListener("click", () => finish("ocr_explain"));
+  document.getElementById("btnTranslate").addEventListener("click", () => finish("ocr_translate"));
+  document.getElementById("btnLink").addEventListener("click", async () => {
+    const qr = await detectQr(croppedDataUrl);
+    finish("ocr_link", qr.length ? qr : null);
+  });
+  document.getElementById("btnDetails").addEventListener("click", () => finish("ocr_elements", null));
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      window.desktopAI.cancelCapture();
+      return;
+    }
+    // Ctrl+C после выделения области — мгновенно копирует картинку в буфер (работает и на RU, и на EN раскладке)
+    if (menuShown && croppedDataUrl && (e.ctrlKey || e.metaKey) && !e.altKey && (e.code === "KeyC" || String(e.key || "").toLowerCase() === "c")) {
+      const inAsk = askingQuestion && document.activeElement === askInp;
+      const hasTextSel = inAsk && askInp && askInp.selectionStart !== askInp.selectionEnd;
+      if (!hasTextSel) {
+        e.preventDefault();
+        copySelectedRegionToClipboard();
+        return;
+      }
+    }
+    if (colorRulerEnabled && !agentRegionMode && !menuShown && !e.ctrlKey && !e.metaKey && e.code === "KeyC" && lastPickedHex) {
+      e.preventDefault();
+      window.desktopAI.copyText(lastPickedHex);
+      if (crToast) {
+        crToast.innerHTML = `<span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${lastPickedHex};border:1px solid rgba(0,0,0,0.35);"></span><span>Скопирован цвет ${lastPickedHex}</span>`;
+        crToast.style.display = "inline-flex";
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => { crToast.style.display = "none"; }, 1800);
+      }
+    }
+  });
+})();
+</script>
+</body>
+</html>

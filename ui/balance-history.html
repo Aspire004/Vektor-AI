@@ -1,0 +1,1271 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <title></title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%;
+      background: transparent;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: #f1f5f9;
+      user-select: none;
+    }
+    body { padding: 8px; }
+
+    @keyframes auroraMove {
+      0% { transform: translate3d(-15%, -10%, 0) scale(1); }
+      50% { transform: translate3d(18%, 14%, 0) scale(1.1); }
+      100% { transform: translate3d(-15%, -10%, 0) scale(1); }
+    }
+
+    .shell {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 18px;
+      background: linear-gradient(160deg, rgba(16, 19, 34, 0.97), rgba(10, 12, 22, 0.99));
+      border: 1px solid rgba(135, 165, 255, 0.34);
+      box-shadow:
+        0 16px 40px rgba(0, 0, 0, 0.65),
+        0 1px 0 rgba(255, 255, 255, 0.16) inset;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .shell::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(ellipse 62% 50% at 18% 18%, rgba(52, 211, 153, 0.16), transparent 58%),
+        radial-gradient(ellipse 66% 52% at 82% 24%, rgba(77, 107, 254, 0.2), transparent 58%),
+        radial-gradient(ellipse 64% 52% at 70% 86%, rgba(139, 92, 246, 0.18), transparent 60%);
+      pointer-events: none;
+    }
+
+    .head {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 13px 16px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      -webkit-app-region: drag;
+      flex-shrink: 0;
+    }
+    .head-left {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+    .head-ico {
+      width: 28px;
+      height: 28px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.3), rgba(59, 130, 246, 0.34));
+      border: 1px solid rgba(110, 231, 183, 0.48);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 15px;
+      font-weight: 800;
+      color: #6ee7b7;
+    }
+    .head-title {
+      font-size: 14.5px;
+      font-weight: 700;
+      color: #f8fafc;
+    }
+    .head-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      -webkit-app-region: no-drag;
+    }
+    .icon-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(255, 255, 255, 0.05);
+      color: #cbd5e1;
+      font-size: 13px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.15s, color 0.15s, border-color 0.15s;
+    }
+    .icon-btn:hover { background: rgba(255, 255, 255, 0.14); color: #fff; }
+    .close-btn:hover { background: rgba(244, 63, 94, 0.28); border-color: rgba(251, 113, 133, 0.45); color: #fff; }
+
+    .top-panel {
+      position: relative;
+      z-index: 2;
+      padding: 13px 16px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+      flex-shrink: 0;
+    }
+
+    /* 3 KPI карточки общей статистики */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .kpi {
+      padding: 9px 10px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.045);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+    .kpi.kpi-bal {
+      background: linear-gradient(145deg, rgba(16, 185, 129, 0.12), rgba(59, 130, 246, 0.07));
+      border-color: rgba(52, 211, 153, 0.32);
+    }
+    .kpi.kpi-spend {
+      background: linear-gradient(145deg, rgba(244, 63, 94, 0.1), rgba(255, 255, 255, 0.03));
+      border-color: rgba(251, 113, 133, 0.28);
+    }
+    .kpi.kpi-topup {
+      background: linear-gradient(145deg, rgba(56, 189, 248, 0.1), rgba(16, 185, 129, 0.06));
+      border-color: rgba(125, 211, 252, 0.28);
+    }
+    .kpi-lbl {
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.45px;
+      color: #94a3b8;
+    }
+    .kpi-val {
+      font-size: 15.5px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      color: #f8fafc;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .kpi-bal .kpi-val { color: #6ee7b7; }
+    .kpi-spend .kpi-val { color: #fda4af; }
+    .kpi-topup .kpi-val { color: #7dd3fc; }
+    .kpi-sub {
+      font-size: 10.8px;
+      color: #94a3b8;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Полоса разбивки Desktop / Браузер */
+    .split-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .split-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: #94a3b8;
+    }
+    .split-meta b { color: #e2e8f0; font-weight: 600; }
+    .split-bar {
+      height: 5px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+      display: flex;
+    }
+    .split-desk {
+      background: linear-gradient(90deg, #6366f1, #8b5cf6);
+      height: 100%;
+      transition: width 0.25s ease;
+    }
+    .split-brow {
+      background: linear-gradient(90deg, #38bdf8, #34d399);
+      height: 100%;
+      transition: width 0.25s ease;
+    }
+
+    /* Фильтры периода, типа и сортировки */
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+    .pill {
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      background: rgba(255, 255, 255, 0.045);
+      color: #cbd5e1;
+      padding: 4px 9px;
+      font-size: 11.2px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      transition: background 0.14s, border-color 0.14s, color 0.14s;
+    }
+    .pill:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
+    .pill.active {
+      background: rgba(77, 107, 254, 0.28);
+      border-color: rgba(125, 211, 252, 0.56);
+      color: #fff;
+    }
+
+    .sort-select {
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      background: rgba(22, 26, 44, 0.92);
+      color: #e2e8f0;
+      padding: 4px 8px;
+      font-size: 11.2px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      outline: none;
+    }
+    .sort-select:hover { border-color: rgba(125, 211, 252, 0.45); }
+
+    .custom-dates {
+      display: none;
+      align-items: center;
+      gap: 8px;
+      font-size: 11.4px;
+      color: #94a3b8;
+      position: relative;
+    }
+    .custom-dates.show { display: flex; }
+    .date-trigger {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      border-radius: 9px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(15, 18, 32, 0.92);
+      color: #f1f5f9;
+      padding: 5px 10px;
+      font-size: 11.8px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      font-family: inherit;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .date-trigger:hover, .date-trigger.active {
+      border-color: rgba(125, 211, 252, 0.62);
+      background: rgba(30, 38, 66, 0.96);
+    }
+
+    /* Кастомный календарь с подсветкой даты «С» и блокировкой дат до «С» */
+    .cal-pop {
+      position: fixed;
+      z-index: 120;
+      width: 266px;
+      padding: 11px 12px 12px;
+      border-radius: 14px;
+      background: linear-gradient(160deg, #161a2e, #0d101f);
+      border: 1px solid rgba(135, 165, 255, 0.48);
+      box-shadow: 0 20px 48px rgba(0, 0, 0, 0.82);
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .cal-pop.open { display: flex; }
+    .cal-ref-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 5px 8px;
+      border-radius: 8px;
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(125, 211, 252, 0.28);
+      font-size: 11px;
+      color: #bae6fd;
+    }
+    .cal-ref-bar b { color: #fff; font-variant-numeric: tabular-nums; }
+    .cal-jump-btn {
+      border: none;
+      background: rgba(56, 189, 248, 0.2);
+      color: #e0f2fe;
+      border-radius: 6px;
+      padding: 2px 6px;
+      font-size: 10.5px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+    }
+    .cal-jump-btn:hover { background: rgba(56, 189, 248, 0.36); color: #fff; }
+    .cal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+    }
+    .cal-nav {
+      width: 26px;
+      height: 26px;
+      border-radius: 7px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.05);
+      color: #e2e8f0;
+      font-size: 14px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .cal-nav:hover { background: rgba(255, 255, 255, 0.15); color: #fff; }
+    .cal-nav:disabled { opacity: 0.25; cursor: not-allowed; }
+    .cal-month-wrap {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .cal-month-lbl {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #f8fafc;
+    }
+    .cal-year-sel {
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(15, 18, 32, 0.92);
+      color: #cbd5e1;
+      font-size: 11.5px;
+      font-weight: 700;
+      font-family: inherit;
+      padding: 2px 4px;
+      cursor: pointer;
+      outline: none;
+    }
+    .cal-wds, .cal-days {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 3px;
+    }
+    .cal-wd {
+      text-align: center;
+      font-size: 10px;
+      font-weight: 700;
+      color: #64748b;
+      padding: 2px 0;
+    }
+    .cal-day {
+      height: 28px;
+      border-radius: 7px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: #e2e8f0;
+      font-size: 11.5px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      font-family: inherit;
+      cursor: pointer;
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.12s, border-color 0.12s, color 0.12s;
+    }
+    .cal-day:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.14);
+      color: #fff;
+    }
+    .cal-day.is-other { color: #475569; }
+    .cal-day.is-in-range {
+      background: rgba(99, 102, 241, 0.22);
+      color: #e0e7ff;
+    }
+    .cal-day.is-from-mark {
+      background: rgba(56, 189, 248, 0.24);
+      border-color: rgba(125, 211, 252, 0.78);
+      color: #e0f2fe;
+      font-weight: 800;
+    }
+    .cal-day.is-from-mark::after {
+      content: "С";
+      position: absolute;
+      top: -4px;
+      right: -2px;
+      font-size: 7.5px;
+      font-weight: 800;
+      line-height: 1;
+      padding: 1px 3px;
+      border-radius: 4px;
+      background: #0284c7;
+      color: #fff;
+    }
+    .cal-day.is-selected {
+      background: linear-gradient(135deg, #3b82f6, #6366f1);
+      border-color: rgba(165, 180, 252, 0.9);
+      color: #fff;
+      font-weight: 800;
+      box-shadow: 0 3px 10px rgba(79, 70, 229, 0.45);
+    }
+    .cal-day.is-today:not(.is-selected):not(.is-from-mark) {
+      border-color: rgba(110, 231, 183, 0.55);
+      color: #6ee7b7;
+    }
+    .cal-day:disabled {
+      opacity: 0.22;
+      cursor: not-allowed;
+      text-decoration: line-through;
+    }
+
+    /* Список операций с кастомным скроллбаром */
+    .list-area {
+      position: relative;
+      z-index: 2;
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 10px 16px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .list-area::-webkit-scrollbar { width: 6px; }
+    .list-area::-webkit-scrollbar-track { background: transparent; margin: 6px 0; }
+    .list-area::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.24); border-radius: 999px; }
+    .list-area::-webkit-scrollbar-thumb:hover { background: rgba(125, 211, 252, 0.48); }
+
+    .day-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .day-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 2px 4px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: #94a3b8;
+    }
+    .day-sum {
+      font-variant-numeric: tabular-nums;
+      color: #cbd5e1;
+      text-transform: none;
+      letter-spacing: 0;
+    }
+
+    .tx-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 11px;
+      padding: 9px 12px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      transition: background 0.14s, border-color 0.14s;
+    }
+    .tx-row:hover {
+      background: rgba(255, 255, 255, 0.07);
+      border-color: rgba(148, 163, 184, 0.24);
+    }
+    .tx-row.is-topup {
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.1), rgba(255, 255, 255, 0.03));
+      border-color: rgba(52, 211, 153, 0.3);
+    }
+
+    .tx-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+      flex: 1;
+    }
+    .tx-ico {
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 800;
+      flex-shrink: 0;
+    }
+    .tx-ico.spend {
+      background: rgba(244, 63, 94, 0.16);
+      border: 1px solid rgba(251, 113, 133, 0.34);
+      color: #fda4af;
+    }
+    .tx-ico.topup {
+      background: rgba(16, 185, 129, 0.18);
+      border: 1px solid rgba(52, 211, 153, 0.42);
+      color: #6ee7b7;
+    }
+    .tx-info {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .tx-title {
+      font-size: 12.6px;
+      font-weight: 700;
+      color: #f8fafc;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .tx-detail {
+      font-size: 11.2px;
+      color: #94a3b8;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .tx-tags {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      margin-top: 2px;
+      flex-wrap: wrap;
+    }
+    .tag {
+      font-size: 10px;
+      font-weight: 600;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: #cbd5e1;
+    }
+    .tag.desk { color: #c4b5fd; border-color: rgba(167, 139, 250, 0.34); background: rgba(139, 92, 246, 0.14); }
+    .tag.brow { color: #7dd3fc; border-color: rgba(125, 211, 252, 0.34); background: rgba(56, 189, 248, 0.14); }
+    .tx-time {
+      font-size: 10.5px;
+      color: #64748b;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .tx-right {
+      text-align: right;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .tx-amt {
+      font-size: 13.5px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+    .tx-amt.spend { color: #fda4af; }
+    .tx-amt.topup { color: #6ee7b7; }
+    .tx-bal-after {
+      font-size: 10.5px;
+      color: #64748b;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .empty {
+      text-align: center;
+      padding: 36px 20px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px dashed rgba(255, 255, 255, 0.12);
+      color: #94a3b8;
+      font-size: 12.6px;
+      line-height: 1.5;
+    }
+    .empty b { color: #e2e8f0; }
+
+    .foot {
+      position: relative;
+      z-index: 2;
+      padding: 9px 16px 11px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11px;
+      color: #94a3b8;
+      flex-shrink: 0;
+    }
+    .foot-btn {
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.05);
+      color: #cbd5e1;
+      padding: 4px 9px;
+      font-size: 11px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      transition: background 0.14s, color 0.14s, border-color 0.14s;
+    }
+    .foot-btn:hover { background: rgba(255, 255, 255, 0.14); color: #fff; }
+    .foot-btn.danger:hover, .foot-btn.confirming {
+      background: rgba(244, 63, 94, 0.24);
+      border-color: rgba(251, 113, 133, 0.55);
+      color: #ffe4e6;
+    }
+
+    /* Плавное масштабирование окна без системной рамки Windows */
+    .rz-r { position: absolute; top: 14px; right: 0; bottom: 16px; width: 6px; cursor: ew-resize; z-index: 20; }
+    .rz-b { position: absolute; left: 14px; right: 16px; bottom: 0; height: 6px; cursor: ns-resize; z-index: 20; }
+    .rz-se { position: absolute; right: 2px; bottom: 2px; width: 16px; height: 16px; cursor: nwse-resize; z-index: 21; opacity: 0.45; transition: opacity 0.15s; }
+    .rz-se:hover { opacity: 0.95; }
+    .rz-se::before {
+      content: "";
+      position: absolute;
+      right: 4px;
+      bottom: 4px;
+      width: 7px;
+      height: 7px;
+      border-right: 2px solid #94a3b8;
+      border-bottom: 2px solid #94a3b8;
+      border-bottom-right-radius: 2px;
+    }
+  </style>
+  <link rel="stylesheet" href="themes-extra.css" />
+</head>
+<body>
+  <div class="shell">
+    <div class="head">
+      <div class="head-left">
+        <span class="head-ico">₽</span>
+        <span class="head-title">Траты и пополнения</span>
+      </div>
+      <div class="head-right">
+        <button class="icon-btn" id="refreshBtn" title="Обновить баланс RouterAI">↻</button>
+        <button class="icon-btn pin-btn" id="pinBtn" title="Закрепить поверх всех окон"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg></button>
+        <button class="icon-btn" id="minBtn" title="Свернуть в панель задач">&#8211;</button>
+        <button class="icon-btn close-btn" id="closeBtn" title="Закрыть (Esc)">&times;</button>
+      </div>
+    </div>
+
+    <div class="top-panel">
+      <div class="kpi-grid">
+        <div class="kpi kpi-bal">
+          <div class="kpi-lbl">Баланс сейчас</div>
+          <div class="kpi-val" id="kpiBal">—</div>
+          <div class="kpi-sub">RouterAI счёт</div>
+        </div>
+        <div class="kpi kpi-spend">
+          <div class="kpi-lbl">Потрачено</div>
+          <div class="kpi-val" id="kpiSpend">0,00 ₽</div>
+          <div class="kpi-sub" id="kpiSpendSub">0 запросов</div>
+        </div>
+        <div class="kpi kpi-topup">
+          <div class="kpi-lbl">Пополнено</div>
+          <div class="kpi-val" id="kpiTopup">0,00 ₽</div>
+          <div class="kpi-sub" id="kpiTopupSub">0 пополнений</div>
+        </div>
+      </div>
+
+      <div class="split-wrap" id="splitWrap" style="display:none;">
+        <div class="split-meta">
+          <span>Desktop: <b id="splitDeskVal">0 ₽</b></span>
+          <span>Браузер: <b id="splitBrowVal">0 ₽</b></span>
+        </div>
+        <div class="split-bar">
+          <div class="split-desk" id="splitDeskBar" style="width:50%;"></div>
+          <div class="split-brow" id="splitBrowBar" style="width:50%;"></div>
+        </div>
+      </div>
+
+      <div class="controls-row">
+        <div class="pills" id="periodPills">
+          <button class="pill" data-p="today">Сегодня</button>
+          <button class="pill" data-p="7d">7 дней</button>
+          <button class="pill active" data-p="30d">30 дней</button>
+          <button class="pill" data-p="all">Всё время</button>
+          <button class="pill" data-p="custom">Период</button>
+        </div>
+        <select class="sort-select" id="sortSelect" title="Сортировка списка">
+          <option value="newest">Сначала новые ↓</option>
+          <option value="oldest">Сначала старые ↑</option>
+          <option value="largest">Сначала крупные ₽</option>
+        </select>
+      </div>
+
+      <div class="custom-dates" id="customDates">
+        <span>С:</span>
+        <button type="button" class="date-trigger" id="dateFromBtn"><span id="dateFromText"></span><span>📅</span></button>
+        <span>По:</span>
+        <button type="button" class="date-trigger" id="dateToBtn"><span id="dateToText"></span><span>📅</span></button>
+      </div>
+
+      <div class="pills" id="typePills">
+        <button class="pill active" data-t="all">Все операции</button>
+        <button class="pill" data-t="spend">Только траты</button>
+        <button class="pill" data-t="topup">Пополнения</button>
+        <button class="pill" data-t="desktop">Desktop</button>
+        <button class="pill" data-t="browser">Браузер</button>
+      </div>
+    </div>
+
+    <div class="list-area" id="listArea"></div>
+
+    <div class="foot">
+      <span id="footSummary">Показано операций: 0</span>
+      <button class="foot-btn danger" id="clearBtn">Очистить историю</button>
+    </div>
+
+    <div class="cal-pop" id="calPop"></div>
+    <div class="rz-r" id="rzR"></div>
+    <div class="rz-b" id="rzB"></div>
+    <div class="rz-se" id="rzSE" title="Потяните, чтобы изменить размер окна"></div>
+  </div>
+
+<script>
+(() => {
+  const kpiBal = document.getElementById("kpiBal");
+  const kpiSpend = document.getElementById("kpiSpend");
+  const kpiSpendSub = document.getElementById("kpiSpendSub");
+  const kpiTopup = document.getElementById("kpiTopup");
+  const kpiTopupSub = document.getElementById("kpiTopupSub");
+  const splitWrap = document.getElementById("splitWrap");
+  const splitDeskVal = document.getElementById("splitDeskVal");
+  const splitBrowVal = document.getElementById("splitBrowVal");
+  const splitDeskBar = document.getElementById("splitDeskBar");
+  const splitBrowBar = document.getElementById("splitBrowBar");
+  const listArea = document.getElementById("listArea");
+  const footSummary = document.getElementById("footSummary");
+  const customDates = document.getElementById("customDates");
+  const dateFromBtn = document.getElementById("dateFromBtn");
+  const dateToBtn = document.getElementById("dateToBtn");
+  const dateFromText = document.getElementById("dateFromText");
+  const dateToText = document.getElementById("dateToText");
+  const calPop = document.getElementById("calPop");
+  const sortSelect = document.getElementById("sortSelect");
+  const clearBtn = document.getElementById("clearBtn");
+
+  let allEntries = [];
+  let currentBalance = null;
+  let period = "30d";
+  let typeFilter = "all";
+  let sortMode = "newest";
+  let clearConfirmTimer = null;
+  let clearConfirmArmed = false;
+
+  const MONTHS_RU = [
+    "Январь", "Февраль", "Март", "Апрель", "Май", "Июнь",
+    "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"
+  ];
+  const WDS_RU = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
+
+  function toYmd(d) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }
+  function parseYmd(s) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || ""));
+    if (!m) return new Date();
+    return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  }
+  function fmtRuDate(ymd) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ymd || ""));
+    return m ? `${m[3]}.${m[2]}.${m[1]}` : String(ymd || "");
+  }
+
+  const todayYmd = toYmd(new Date());
+  let dateFromVal = toYmd(new Date(Date.now() - 14 * 86400000));
+  let dateToVal = todayYmd;
+
+  function syncDateLabels() {
+    // Гарантируем, что дата «По» никогда не раньше даты «С»
+    if (dateToVal < dateFromVal) dateToVal = dateFromVal;
+    dateFromText.textContent = fmtRuDate(dateFromVal);
+    dateToText.textContent = fmtRuDate(dateToVal);
+  }
+  syncDateLabels();
+
+  // Состояние открытого календаря
+  let calActive = null; // "from" | "to" | null
+  let calViewYear = new Date().getFullYear();
+  let calViewMonth = new Date().getMonth();
+
+  function closeCalendar() {
+    calActive = null;
+    calPop.classList.remove("open");
+    dateFromBtn.classList.remove("active");
+    dateToBtn.classList.remove("active");
+  }
+
+  function openCalendar(which) {
+    if (calActive === which) {
+      closeCalendar();
+      return;
+    }
+    calActive = which;
+    const anchorVal = which === "from" ? dateFromVal : dateToVal;
+    const anchorDate = parseYmd(anchorVal);
+    calViewYear = anchorDate.getFullYear();
+    calViewMonth = anchorDate.getMonth();
+
+    dateFromBtn.classList.toggle("active", which === "from");
+    dateToBtn.classList.toggle("active", which === "to");
+
+    const btnRect = (which === "from" ? dateFromBtn : dateToBtn).getBoundingClientRect();
+    const popW = 266;
+    const left = Math.max(14, Math.min(btnRect.left, window.innerWidth - popW - 14));
+    const top = Math.min(btnRect.bottom + 6, window.innerHeight - 310);
+    calPop.style.left = `${Math.round(left)}px`;
+    calPop.style.top = `${Math.round(top)}px`;
+    calPop.classList.add("open");
+    renderCalendar();
+  }
+
+  function renderCalendar() {
+    if (!calActive) return;
+    const isTo = calActive === "to";
+    const selectedVal = isTo ? dateToVal : dateFromVal;
+    const fromD = parseYmd(dateFromVal);
+
+    const curYear = new Date().getFullYear();
+    const minYear = isTo ? fromD.getFullYear() : curYear - 5;
+    const maxYear = curYear + 1;
+    let yearOpts = "";
+    for (let y = minYear; y <= maxYear; y++) {
+      yearOpts += `<option value="${y}" ${y === calViewYear ? "selected" : ""}>${y}</option>`;
+    }
+
+    const canPrevMonth = !isTo || (calViewYear > fromD.getFullYear()) || (calViewYear === fromD.getFullYear() && calViewMonth > fromD.getMonth());
+
+    const firstDay = new Date(calViewYear, calViewMonth, 1);
+    const startOffset = (firstDay.getDay() + 6) % 7; // Пн = 0
+    const gridStart = new Date(calViewYear, calViewMonth, 1 - startOffset);
+
+    let daysHtml = "";
+    for (let i = 0; i < 42; i++) {
+      const cellDate = new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + i);
+      const ymd = toYmd(cellDate);
+      const isOther = cellDate.getMonth() !== calViewMonth;
+      const isDisabled = isTo && ymd < dateFromVal;
+      const isSelected = ymd === selectedVal;
+      const isFromMark = isTo && ymd === dateFromVal;
+      const isInRange = ymd > dateFromVal && ymd < dateToVal;
+      const isToday = ymd === todayYmd;
+
+      const cls = [
+        "cal-day",
+        isOther ? "is-other" : "",
+        isInRange ? "is-in-range" : "",
+        isFromMark ? "is-from-mark" : "",
+        isSelected ? "is-selected" : "",
+        isToday ? "is-today" : ""
+      ].filter(Boolean).join(" ");
+
+      const tip = isFromMark
+        ? `Дата «С»: ${fmtRuDate(dateFromVal)}`
+        : (isDisabled ? `Нельзя выбрать раньше ${fmtRuDate(dateFromVal)}` : fmtRuDate(ymd));
+
+      daysHtml += `<button type="button" class="${cls}" data-ymd="${ymd}" title="${esc(tip)}" ${isDisabled ? "disabled" : ""}>${cellDate.getDate()}</button>`;
+    }
+
+    calPop.innerHTML = `
+      ${isTo ? `
+        <div class="cal-ref-bar">
+          <span>Начало (С): <b>${esc(fmtRuDate(dateFromVal))}</b></span>
+          <button type="button" class="cal-jump-btn" id="calJumpFrom">Показать</button>
+        </div>
+      ` : ""}
+      <div class="cal-head">
+        <button type="button" class="cal-nav" id="calPrev" ${canPrevMonth ? "" : "disabled"}>‹</button>
+        <div class="cal-month-wrap">
+          <span class="cal-month-lbl">${MONTHS_RU[calViewMonth]}</span>
+          <select class="cal-year-sel" id="calYearSel">${yearOpts}</select>
+        </div>
+        <button type="button" class="cal-nav" id="calNext">›</button>
+      </div>
+      <div class="cal-wds">${WDS_RU.map((w) => `<div class="cal-wd">${w}</div>`).join("")}</div>
+      <div class="cal-days">${daysHtml}</div>
+    `;
+
+    const jumpBtn = document.getElementById("calJumpFrom");
+    if (jumpBtn) {
+      jumpBtn.addEventListener("click", () => {
+        calViewYear = fromD.getFullYear();
+        calViewMonth = fromD.getMonth();
+        renderCalendar();
+      });
+    }
+    document.getElementById("calPrev").addEventListener("click", () => {
+      calViewMonth -= 1;
+      if (calViewMonth < 0) { calViewMonth = 11; calViewYear -= 1; }
+      renderCalendar();
+    });
+    document.getElementById("calNext").addEventListener("click", () => {
+      calViewMonth += 1;
+      if (calViewMonth > 11) { calViewMonth = 0; calViewYear += 1; }
+      renderCalendar();
+    });
+    document.getElementById("calYearSel").addEventListener("change", (ev) => {
+      calViewYear = Number(ev.target.value) || calViewYear;
+      if (isTo && calViewYear === fromD.getFullYear() && calViewMonth < fromD.getMonth()) {
+        calViewMonth = fromD.getMonth();
+      }
+      renderCalendar();
+    });
+    calPop.querySelectorAll(".cal-day:not(:disabled)").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const picked = btn.dataset.ymd;
+        if (!picked) return;
+        if (calActive === "from") {
+          dateFromVal = picked;
+          if (dateToVal < dateFromVal) dateToVal = dateFromVal;
+        } else {
+          if (picked < dateFromVal) return;
+          dateToVal = picked;
+        }
+        syncDateLabels();
+        closeCalendar();
+        render();
+      });
+    });
+  }
+
+  function esc(s) {
+    const d = document.createElement("div");
+    d.textContent = String(s || "");
+    return d.innerHTML;
+  }
+
+  function fmtRub(val, withSign = false, signChar = "") {
+    if (typeof val !== "number" || !isFinite(val)) return "—";
+    const abs = Math.abs(val);
+    const frac = abs === 0 ? 2 : (abs >= 0.01 ? 2 : (abs >= 0.001 ? 3 : 4));
+    const num = abs.toLocaleString("ru-RU", { minimumFractionDigits: frac, maximumFractionDigits: frac });
+    return `${withSign ? signChar : ""}${num} ₽`;
+  }
+
+  function formatDayLabel(d) {
+    const now = new Date();
+    const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const startTarget = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    const diffDays = Math.round((startToday - startTarget) / 86400000);
+    if (diffDays === 0) return "Сегодня";
+    if (diffDays === 1) return "Вчера";
+    return d.toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" });
+  }
+
+  function formatTime(d) {
+    return d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+  }
+
+  function getDayKey(d) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }
+
+  function filterEntries() {
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    let fromTs = 0;
+    let toTs = Infinity;
+
+    if (period === "today") {
+      fromTs = startOfToday;
+    } else if (period === "7d") {
+      fromTs = Date.now() - 7 * 86400000;
+    } else if (period === "30d") {
+      fromTs = Date.now() - 30 * 86400000;
+    } else if (period === "custom") {
+      if (dateFromVal) fromTs = new Date(dateFromVal + "T00:00:00").getTime();
+      if (dateToVal) toTs = new Date(dateToVal + "T23:59:59.999").getTime();
+    }
+
+    return allEntries.filter((e) => {
+      const ts = new Date(e.timestamp).getTime();
+      if (isNaN(ts) || ts < fromTs || ts > toTs) return false;
+      if (typeFilter === "spend") return e.type !== "topup";
+      if (typeFilter === "topup") return e.type === "topup";
+      if (typeFilter === "desktop") return e.source !== "browser";
+      if (typeFilter === "browser") return e.source === "browser";
+      return true;
+    });
+  }
+
+  function render() {
+    kpiBal.textContent = typeof currentBalance === "number" ? fmtRub(currentBalance) : "—";
+
+    const filtered = filterEntries();
+    let totalSpend = 0, spendCount = 0;
+    let totalTopup = 0, topupCount = 0;
+    let deskSpend = 0, browSpend = 0;
+
+    for (const e of filtered) {
+      const amt = Number(e.amount) || 0;
+      if (e.type === "topup") {
+        totalTopup += amt;
+        topupCount += 1;
+      } else {
+        totalSpend += amt;
+        spendCount += 1;
+        if (e.source === "browser") browSpend += amt;
+        else deskSpend += amt;
+      }
+    }
+
+    kpiSpend.textContent = totalSpend > 0 ? fmtRub(totalSpend, true, "−") : "0,00 ₽";
+    const avg = spendCount > 0 ? totalSpend / spendCount : 0;
+    kpiSpendSub.textContent = spendCount > 0
+      ? `${spendCount} запр. · ср. ${fmtRub(avg)}`
+      : "нет трат за период";
+
+    kpiTopup.textContent = totalTopup > 0 ? fmtRub(totalTopup, true, "+") : "0,00 ₽";
+    kpiTopupSub.textContent = topupCount > 0 ? `${topupCount} пополн.` : "нет пополнений";
+
+    if (totalSpend > 0) {
+      splitWrap.style.display = "flex";
+      splitDeskVal.textContent = fmtRub(deskSpend);
+      splitBrowVal.textContent = fmtRub(browSpend);
+      const deskPct = Math.round((deskSpend / totalSpend) * 100);
+      splitDeskBar.style.width = `${deskPct}%`;
+      splitBrowBar.style.width = `${100 - deskPct}%`;
+    } else {
+      splitWrap.style.display = "none";
+    }
+
+    const sorted = [...filtered].sort((a, b) => {
+      const ta = new Date(a.timestamp).getTime() || 0;
+      const tb = new Date(b.timestamp).getTime() || 0;
+      if (sortMode === "oldest") return ta - tb;
+      if (sortMode === "largest") return (Number(b.amount) || 0) - (Number(a.amount) || 0) || (tb - ta);
+      return tb - ta;
+    });
+
+    footSummary.textContent = `Операций за выбранный период: ${sorted.length} (всего в базе: ${allEntries.length})`;
+
+    if (sorted.length === 0) {
+      listArea.innerHTML = `
+        <div class="empty">
+          <b>Операций за этот период пока нет.</b><br>
+          Все будущие списания из Desktop и браузера, а также пополнения баланса RouterAI будут автоматически сохраняться здесь с датой, временем и описанием запроса.
+        </div>
+      `;
+      return;
+    }
+
+    // При сортировке по дате группируем по дням; при сортировке по сумме показываем единым списком
+    if (sortMode === "largest") {
+      listArea.innerHTML = `<div class="day-group">${sorted.map(renderTxRow).join("")}</div>`;
+      return;
+    }
+
+    const groups = [];
+    const groupMap = new Map();
+    for (const e of sorted) {
+      const d = new Date(e.timestamp);
+      const key = getDayKey(d);
+      let g = groupMap.get(key);
+      if (!g) {
+        g = { key, label: formatDayLabel(d), items: [], spend: 0, topup: 0 };
+        groupMap.set(key, g);
+        groups.push(g);
+      }
+      g.items.push(e);
+      if (e.type === "topup") g.topup += Number(e.amount) || 0;
+      else g.spend += Number(e.amount) || 0;
+    }
+
+    listArea.innerHTML = groups.map((g) => {
+      const sumParts = [];
+      if (g.spend > 0) sumParts.push(fmtRub(g.spend, true, "−"));
+      if (g.topup > 0) sumParts.push(fmtRub(g.topup, true, "+"));
+      return `
+        <div class="day-group">
+          <div class="day-head">
+            <span>${esc(g.label)}</span>
+            <span class="day-sum">${esc(sumParts.join(" · "))}</span>
+          </div>
+          ${g.items.map(renderTxRow).join("")}
+        </div>
+      `;
+    }).join("");
+  }
+
+  function renderTxRow(e) {
+    const isTopup = e.type === "topup";
+    const d = new Date(e.timestamp);
+    const timeStr = sortMode === "largest"
+      ? `${d.toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit" })} ${formatTime(d)}`
+      : formatTime(d);
+    const srcCls = e.source === "browser" ? "brow" : "desk";
+    const srcLbl = e.source === "browser" ? "Браузер" : "Desktop";
+    const amtStr = fmtRub(Number(e.amount) || 0, true, isTopup ? "+" : "−");
+    const balStr = typeof e.balanceAfter === "number" ? `→ ${fmtRub(e.balanceAfter)}` : "";
+
+    return `
+      <div class="tx-row ${isTopup ? "is-topup" : ""}">
+        <div class="tx-left">
+          <div class="tx-ico ${isTopup ? "topup" : "spend"}">${isTopup ? "+" : "−"}</div>
+          <div class="tx-info">
+            <div class="tx-title">${esc(e.action || (isTopup ? "Пополнение баланса" : "Запрос к ИИ"))}</div>
+            ${e.detail ? `<div class="tx-detail" title="${esc(e.detail)}">${esc(e.detail)}</div>` : ""}
+            <div class="tx-tags">
+              <span class="tag ${srcCls}">${srcLbl}</span>
+              ${e.model ? `<span class="tag">${esc(e.model)}</span>` : ""}
+              <span class="tx-time">${esc(timeStr)}</span>
+            </div>
+          </div>
+        </div>
+        <div class="tx-right">
+          <div class="tx-amt ${isTopup ? "topup" : "spend"}">${esc(amtStr)}</div>
+          ${balStr ? `<div class="tx-bal-after">${esc(balStr)}</div>` : ""}
+        </div>
+      </div>
+    `;
+  }
+
+  async function loadData(forceBalance = false) {
+    if (forceBalance) {
+      await window.desktopAI.getRouterBalance(true);
+    }
+    const res = await window.desktopAI.getBalanceHistory();
+    if (res && res.ok) {
+      currentBalance = res.balance;
+      allEntries = Array.isArray(res.entries) ? res.entries : [];
+      render();
+    }
+  }
+
+  document.getElementById("periodPills").addEventListener("click", (ev) => {
+    const btn = ev.target.closest(".pill[data-p]");
+    if (!btn) return;
+    period = btn.dataset.p;
+    document.querySelectorAll("#periodPills .pill").forEach((b) => b.classList.toggle("active", b === btn));
+    customDates.classList.toggle("show", period === "custom");
+    if (period !== "custom") closeCalendar();
+    render();
+  });
+
+  document.getElementById("typePills").addEventListener("click", (ev) => {
+    const btn = ev.target.closest(".pill[data-t]");
+    if (!btn) return;
+    typeFilter = btn.dataset.t;
+    document.querySelectorAll("#typePills .pill").forEach((b) => b.classList.toggle("active", b === btn));
+    render();
+  });
+
+  sortSelect.addEventListener("change", () => {
+    sortMode = sortSelect.value;
+    render();
+  });
+
+  dateFromBtn.addEventListener("click", (e) => { e.stopPropagation(); openCalendar("from"); });
+  dateToBtn.addEventListener("click", (e) => { e.stopPropagation(); openCalendar("to"); });
+  calPop.addEventListener("click", (e) => e.stopPropagation());
+  document.addEventListener("click", () => closeCalendar());
+
+  document.getElementById("refreshBtn").addEventListener("click", () => loadData(true));
+  document.getElementById("minBtn").addEventListener("click", () => window.desktopAI.minimizeCurrentWindow());
+  document.getElementById("closeBtn").addEventListener("click", () => window.desktopAI.closeCurrentWindow());
+
+  clearBtn.addEventListener("click", async () => {
+    if (!clearConfirmArmed) {
+      clearConfirmArmed = true;
+      clearBtn.textContent = "Точно очистить?";
+      clearBtn.classList.add("confirming");
+      clearConfirmTimer = setTimeout(() => {
+        clearConfirmArmed = false;
+        clearBtn.textContent = "Очистить историю";
+        clearBtn.classList.remove("confirming");
+      }, 3500);
+      return;
+    }
+    clearConfirmArmed = false;
+    if (clearConfirmTimer) clearTimeout(clearConfirmTimer);
+    clearBtn.textContent = "Очистить историю";
+    clearBtn.classList.remove("confirming");
+    const res = await window.desktopAI.clearBalanceHistory();
+    if (res && res.ok) {
+      allEntries = [];
+      render();
+    }
+  });
+
+  window.desktopAI.onBalanceHistoryUpdated((d) => {
+    if (!d) return;
+    if (typeof d.balance === "number") currentBalance = d.balance;
+    if (Array.isArray(d.entries)) allEntries = d.entries;
+    render();
+  });
+
+  window.desktopAI.onBalanceUpdated((d) => {
+    if (d && typeof d.balance === "number") {
+      currentBalance = d.balance;
+      render();
+    }
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      if (calActive) closeCalendar();
+      else window.desktopAI.closeCurrentWindow();
+    }
+  });
+
+  // Кастомное плавное масштабирование окна
+  function attachResize(el, mode) {
+    if (!el) return;
+    el.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      const startX = e.screenX;
+      const startY = e.screenY;
+      const startW = window.outerWidth;
+      const startH = window.outerHeight;
+      const onMove = (mv) => {
+        const nw = mode === "b" ? startW : Math.max(420, Math.min(920, startW + (mv.screenX - startX)));
+        const nh = mode === "r" ? startH : Math.max(400, Math.min(860, startH + (mv.screenY - startY)));
+        window.desktopAI.resizeCurrentWindow(nw, nh, false);
+      };
+      const onUp = () => {
+        window.removeEventListener("mousemove", onMove);
+        window.removeEventListener("mouseup", onUp);
+      };
+      window.addEventListener("mousemove", onMove);
+      window.addEventListener("mouseup", onUp);
+    });
+  }
+  attachResize(document.getElementById("rzR"), "r");
+  attachResize(document.getElementById("rzB"), "b");
+  attachResize(document.getElementById("rzSE"), "se");
+
+  window.addEventListener("error", (e) => {
+    if (window.desktopAI && window.desktopAI.reportError) {
+      window.desktopAI.reportError({
+        context: "balance-history.html:error",
+        message: e.message || "Balance window error",
+        stack: (e.error && e.error.stack) || `${e.filename || ""}:${e.lineno || 0}`
+      });
+    }
+  });
+
+  loadData(true);
+})();
+</script>
+<script src="theme-sync.js"></script>
+</body>
+</html>

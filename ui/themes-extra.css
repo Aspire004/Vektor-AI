@@ -1,0 +1,306 @@
+/* ==================== ЕДИНЫЕ ТЕМЫ ДЛЯ ДОПОЛНИТЕЛЬНЫХ ОКОН (SHARP & WINDOWS) ==================== */
+
+/* Мягкая естественная тень без резкой обрезки по краю прозрачного окна */
+body:not(.is-toolbar) {
+  padding: 16px !important;
+}
+.shell,
+.panel,
+.chooser-shell {
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.36), 0 1px 3px rgba(0, 0, 0, 0.24) !important;
+}
+
+/* Тема 2: Aurora Квадратная — те же тёмно-синие цвета, чёткие квадратные углы */
+html[data-theme="sharp"] .shell,
+html[data-theme="sharp"] .panel,
+html[data-theme="sharp"] .card,
+html[data-theme="sharp"] .modal,
+html[data-theme="sharp"] .link-modal,
+html[data-theme="sharp"] .mgr-modal,
+html[data-theme="sharp"] .cfm-box,
+html[data-theme="sharp"] .key-box,
+html[data-theme="sharp"] .step,
+html[data-theme="sharp"] .feat,
+html[data-theme="sharp"] .intro-card,
+html[data-theme="sharp"] .model-card,
+html[data-theme="sharp"] .autostart-bar,
+html[data-theme="sharp"] .bar,
+html[data-theme="sharp"] .chooser-shell {
+  border-radius: 3px !important;
+}
+
+html[data-theme="sharp"] button,
+html[data-theme="sharp"] input,
+html[data-theme="sharp"] select,
+html[data-theme="sharp"] textarea,
+html[data-theme="sharp"] .pill,
+html[data-theme="sharp"] .tab-btn,
+html[data-theme="sharp"] .smart-link,
+html[data-theme="sharp"] .tier-pill,
+html[data-theme="sharp"] .as-slider,
+html[data-theme="sharp"] .as-slider::after {
+  border-radius: 3px !important;
+}
+
+/* Тема 3: Windows Классика — светлая Fluent-палитра с проверенным высоким контрастом */
+html[data-theme="windows"] body {
+  color: #1f2937 !important;
+}
+
+html[data-theme="windows"] .shell,
+html[data-theme="windows"] .panel,
+html[data-theme="windows"] .bar,
+html[data-theme="windows"] .chooser-shell {
+  background: linear-gradient(180deg, #f3f4f6 0%, #eaeef3 100%) !important;
+  border: 1px solid #b8c2d1 !important;
+  border-radius: 8px !important;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.14), 0 1px 3px rgba(15, 23, 42, 0.08) !important;
+  color: #1f2937 !important;
+}
+html[data-theme="windows"] .shell::before,
+html[data-theme="windows"] .shell::after {
+  display: none !important;
+}
+
+html[data-theme="windows"] .head,
+html[data-theme="windows"] .tabs,
+html[data-theme="windows"] .foot,
+html[data-theme="windows"] .toolbar,
+html[data-theme="windows"] .autostart-bar,
+html[data-theme="windows"] .mgr-head,
+html[data-theme="windows"] .mgr-foot {
+  border-color: #d5dce6 !important;
+  background: transparent !important;
+}
+
+html[data-theme="windows"] .title,
+html[data-theme="windows"] .head-title,
+html[data-theme="windows"] .key-title,
+html[data-theme="windows"] .feat-title,
+html[data-theme="windows"] .model-name,
+html[data-theme="windows"] .lm-title,
+html[data-theme="windows"] .cfm-title,
+html[data-theme="windows"] .as-txt b,
+html[data-theme="windows"] b,
+html[data-theme="windows"] strong,
+html[data-theme="windows"] h1,
+html[data-theme="windows"] h2,
+html[data-theme="windows"] h3 {
+  color: #0f172a !important;
+}
+
+html[data-theme="windows"] .sub,
+html[data-theme="windows"] .head-sub,
+html[data-theme="windows"] .feat-desc,
+html[data-theme="windows"] .key-status,
+html[data-theme="windows"] .model-id,
+html[data-theme="windows"] .model-meta,
+html[data-theme="windows"] .as-txt small,
+html[data-theme="windows"] .chk-lbl,
+html[data-theme="windows"] .cl-list,
+html[data-theme="windows"] small {
+  color: #4b5563 !important;
+}
+
+html[data-theme="windows"] .step,
+html[data-theme="windows"] .feat,
+html[data-theme="windows"] .intro-card,
+html[data-theme="windows"] .key-box,
+html[data-theme="windows"] .model-card,
+html[data-theme="windows"] .k-card,
+html[data-theme="windows"] .add-form,
+html[data-theme="windows"] .b-row,
+html[data-theme="windows"] .browser-card,
+html[data-theme="windows"] .stat-card,
+html[data-theme="windows"] .ev-row {
+  background: #ffffff !important;
+  border: 1px solid #d5dce6 !important;
+  color: #1f2937 !important;
+}
+
+html[data-theme="windows"] .info-banner,
+html[data-theme="windows"] .privacy-card {
+  background: #e8f5ee !important;
+  border: 1px solid #80c9a3 !important;
+  color: #0d5c3a !important;
+}
+
+html[data-theme="windows"] input,
+html[data-theme="windows"] textarea,
+html[data-theme="windows"] select {
+  background: #ffffff !important;
+  border: 1px solid #b8c2d1 !important;
+  color: #0f172a !important;
+}
+html[data-theme="windows"] input::placeholder,
+html[data-theme="windows"] textarea::placeholder {
+  color: #6b7280 !important;
+}
+
+html[data-theme="windows"] .btn,
+html[data-theme="windows"] .btn-sec,
+html[data-theme="windows"] .pill,
+html[data-theme="windows"] .tab-btn,
+html[data-theme="windows"] .icon-btn,
+html[data-theme="windows"] .eye-btn,
+html[data-theme="windows"] .smart-link,
+html[data-theme="windows"] .pick-btn,
+html[data-theme="windows"] .k-btn,
+html[data-theme="windows"] .preset-btn,
+html[data-theme="windows"] .lm-btn {
+  background: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #1f2937 !important;
+}
+html[data-theme="windows"] .btn:hover,
+html[data-theme="windows"] .btn-sec:hover,
+html[data-theme="windows"] .pill:hover,
+html[data-theme="windows"] .tab-btn:hover,
+html[data-theme="windows"] .icon-btn:hover,
+html[data-theme="windows"] .smart-link:hover,
+html[data-theme="windows"] .pick-btn:hover,
+html[data-theme="windows"] .k-btn:hover {
+  background: #e8eef6 !important;
+  border-color: #0067c0 !important;
+  color: #0f172a !important;
+}
+
+html[data-theme="windows"] .tab-btn.active,
+html[data-theme="windows"] .pill.active,
+html[data-theme="windows"] .btn-prim,
+html[data-theme="windows"] .save-btn,
+html[data-theme="windows"] .pick-btn.is-active,
+html[data-theme="windows"] .lm-btn.go {
+  background: #0067c0 !important;
+  border-color: #0057a3 !important;
+  color: #ffffff !important;
+}
+
+html[data-theme="windows"] .k-btn.is-del,
+html[data-theme="windows"] .cfm-btn.is-del {
+  background: #fdecec !important;
+  border-color: #e58a8a !important;
+  color: #991b1b !important;
+}
+
+html[data-theme="windows"] .mgr-modal,
+html[data-theme="windows"] .link-modal,
+html[data-theme="windows"] .cfm-box {
+  background: #f3f4f6 !important;
+  border: 1px solid #94a3b8 !important;
+  color: #1f2937 !important;
+}
+
+html[data-theme="windows"] code,
+html[data-theme="windows"] .lm-url,
+html[data-theme="windows"] .k-masked {
+  background: #e5e9f0 !important;
+  color: #004c8f !important;
+  border-color: #cbd5e1 !important;
+}
+
+/* Тема 4: Изумруд (Emerald Dark) */
+html[data-theme="emerald"] .shell,
+html[data-theme="emerald"] .panel,
+html[data-theme="emerald"] .bar,
+html[data-theme="emerald"] .chooser-shell {
+  background: linear-gradient(155deg, #081a16 0%, #040e0c 100%) !important;
+  border-color: rgba(52, 211, 153, 0.36) !important;
+}
+html[data-theme="emerald"] .tab-btn.active,
+html[data-theme="emerald"] .pill.active,
+html[data-theme="emerald"] .btn-prim,
+html[data-theme="emerald"] .save-btn,
+html[data-theme="emerald"] .pick-btn.is-active,
+html[data-theme="emerald"] .lm-btn.go {
+  background: linear-gradient(135deg, #059669, #10b981) !important;
+  border-color: rgba(52, 211, 153, 0.56) !important;
+  color: #ffffff !important;
+}
+html[data-theme="emerald"] .mgr-modal,
+html[data-theme="emerald"] .link-modal,
+html[data-theme="emerald"] .cfm-box {
+  background: #071915 !important;
+  border-color: rgba(52, 211, 153, 0.42) !important;
+}
+
+/* Тема 5: Рубин (Crimson Dark) */
+html[data-theme="crimson"] .shell,
+html[data-theme="crimson"] .panel,
+html[data-theme="crimson"] .bar,
+html[data-theme="crimson"] .chooser-shell {
+  background: linear-gradient(155deg, #1d0c16 0%, #0d0710 100%) !important;
+  border-color: rgba(251, 113, 133, 0.36) !important;
+}
+html[data-theme="crimson"] .tab-btn.active,
+html[data-theme="crimson"] .pill.active,
+html[data-theme="crimson"] .btn-prim,
+html[data-theme="crimson"] .save-btn,
+html[data-theme="crimson"] .pick-btn.is-active,
+html[data-theme="crimson"] .lm-btn.go {
+  background: linear-gradient(135deg, #e11d48, #f43f5e) !important;
+  border-color: rgba(251, 113, 133, 0.56) !important;
+  color: #ffffff !important;
+}
+html[data-theme="crimson"] .mgr-modal,
+html[data-theme="crimson"] .link-modal,
+html[data-theme="crimson"] .cfm-box {
+  background: #1b0c15 !important;
+  border-color: rgba(251, 113, 133, 0.42) !important;
+}
+
+/* Тема 6: OLED Чёрный */
+html[data-theme="oled"] .shell,
+html[data-theme="oled"] .panel,
+html[data-theme="oled"] .bar,
+html[data-theme="oled"] .chooser-shell {
+  background: #000000 !important;
+  border-color: rgba(148, 163, 184, 0.28) !important;
+}
+html[data-theme="oled"] .shell::before,
+html[data-theme="oled"] .shell::after {
+  display: none !important;
+}
+html[data-theme="oled"] .tab-btn.active,
+html[data-theme="oled"] .pill.active,
+html[data-theme="oled"] .btn-prim,
+html[data-theme="oled"] .save-btn,
+html[data-theme="oled"] .pick-btn.is-active,
+html[data-theme="oled"] .lm-btn.go {
+  background: linear-gradient(135deg, #0284c7, #0ea5e9) !important;
+  border-color: rgba(56, 189, 248, 0.52) !important;
+  color: #ffffff !important;
+}
+html[data-theme="oled"] .mgr-modal,
+html[data-theme="oled"] .link-modal,
+html[data-theme="oled"] .cfm-box {
+  background: #06080b !important;
+  border-color: rgba(148, 163, 184, 0.34) !important;
+}
+
+/* Единый стиль активной кнопки «Закрепить поверх окон» во всех доп. окнах */
+.pin-btn.is-pinned {
+  background: rgba(99, 102, 241, 0.24) !important;
+  border-color: rgba(129, 140, 248, 0.6) !important;
+  color: #c7d2fe !important;
+}
+html[data-theme="windows"] .pin-btn.is-pinned {
+  background: #e5effa !important;
+  border-color: #0067c0 !important;
+  color: #005099 !important;
+}
+html[data-theme="emerald"] .pin-btn.is-pinned {
+  background: rgba(16, 185, 129, 0.24) !important;
+  border-color: rgba(52, 211, 153, 0.6) !important;
+  color: #a7f3d0 !important;
+}
+html[data-theme="crimson"] .pin-btn.is-pinned {
+  background: rgba(244, 63, 94, 0.24) !important;
+  border-color: rgba(251, 113, 133, 0.6) !important;
+  color: #fecdd3 !important;
+}
+html[data-theme="oled"] .pin-btn.is-pinned {
+  background: rgba(56, 189, 248, 0.22) !important;
+  border-color: rgba(56, 189, 248, 0.56) !important;
+  color: #bae6fd !important;
+}

@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <title>Ambient Engine</title>
+</head>
+<body>
+<script>
+// 6 генеративных фоновых звуков (Космос / Lo-Fi / Дзен / Дождь / Камин / Океан)
+// Оптимизировано против рывков при нагрузке:
+// 1) latencyHint: "playback" (крупный стабильный аудио-буфер без треска при CPU-пиках)
+// 2) Hardware Lookahead Scheduler (ноты планируются на 0.35с вперёд по аппаратным часам AudioContext)
+// 3) Предсозданные аудиобуферы (0 аллокаций и пауз сборщика мусора во время игры)
+// 4) Непрерывный setTargetAtTime fade (без щелчков и скачков при прерывании затухания)
+(() => {
+  let ctx = null;
+  let masterGain = null;
+  let musicBus = null;
+  let delayNode = null;
+  let delayFeedback = null;
+  let delayFilter = null;
+  let delayWet = null;
+  let noiseGain = null;
+  let rainFilter = null;
+  let noiseBuffer = null;
+  let snareBuffer = null;
+  let crackleBuffers = [];
+
+  let isRunning = false;
+  let currentPreset = "space";
+  let targetVolume = 0.22;
+  let shouldPlay = false;
+
+  let timers = [];
+  let activeNodes = [];
+  let stepCounter = 0;
+  let nextNoteTime = 0;
+
+  function schedule(fn, ms) {
+    const id = setTimeout(() => {
+      const i = timers.indexOf(id);
+      if (i !== -1) timers.splice(i, 1);
+      if (isRunning) fn();
+    }, ms);
+    timers.push(id);
+  }
+
+  function scheduleInterval(fn, ms) {
+    const id = setInterval(() => {
+      if (isRunning) fn();
+    }, ms);
+    timers.push({ interval: true, id });
+  }
+
+  function clearTimers() {
+    timers.forEach((t) => {
+      if (t && typeof t === "object" && t.interval) clearInterval(t.id);
+      else clearTimeout(t);
+    });
+    timers = [];
+  }
+
+  function track(osc, gain) {
+    const entry = { osc, gain };
+    activeNodes.push(entry);
+    osc.onended = () => {
+      const i = activeNodes.indexOf(entry);
+      if (i !== -1) activeNodes.splice(i, 1);
+    };
+  }
+
+  function stopNodes() {
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    activeNodes.forEach(({ osc, gain }) => {
+      try {
+        if (gain && gain.gain) {
+          if (typeof gain.gain.cancelAndHoldAtTime === "function") gain.gain.cancelAndHoldAtTime(now);
+          else {
+            gain.gain.cancelScheduledValues(now);
+            gain.gain.setValueAtTime(Math.max(0.0001, gain.gain.value), now);
+          }
+          gain.gain.linearRampToValueAtTime(0.0001, now + 0.16);
+        }
+        osc.stop(now + 0.2);
+      } catch (_) {}
+    });
+    activeNodes = [];
+  }
+
+  function ensureGraph() {
+    if (ctx) return;
+    // latencyHint: "playback" выделяет стабильный буфер — музыка не заикается даже при высокой нагрузке на CPU
+    try {
+      ctx = new AudioContext({ latencyHint: "playback" });
+    } catch (_) {
+      ctx = new AudioContext();
+    }
+
+    masterGain = ctx.createGain();
+    masterGain.gain.value = 0.0001;
+    masterGain.connect(ctx.destination);
+
+    musicBus = ctx.createGain();
+    musicBus.gain.value = 0.95;
+
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -16;
+    comp.knee.value = 18;
+    comp.ratio.value = 4;
+    musicBus.connect(comp);
+    comp.connect(masterGain);
+
+    delayNode = ctx.createDelay(2.0);
+    delayNode.delayTime.value = 0.38;
+    delayFeedback = ctx.createGain();
+    delayFeedback.gain.value = 0.4;
+    delayFilter = ctx.createBiquadFilter();
+    delayFilter.type = "lowpass";
+    delayFilter.frequency.value = 1400;
+    delayWet = ctx.createGain();
+    delayWet.gain.value = 0.45;
+
+    musicBus.connect(delayNode);
+    delayNode.connect(delayFilter);
+    delayFilter.connect(delayFeedback);
+    delayFeedback.connect(delayNode);
+    delayFilter.connect(delayWet);
+    delayWet.connect(comp);
+
+    // Предсозданный розовый шум (4 секунды, бесшовный цикл)
+    const bufSize = ctx.sampleRate * 4;
+    noiseBuffer = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+    const data = noiseBuffer.getChannelData(0);
+    let b0=0,b1=0,b2=0,b3=0,b4=0,b5=0,b6=0;
+    for (let i = 0; i < bufSize; i++) {
+      const w = Math.random() * 2 - 1;
+      b0 = 0.99886*b0 + w*0.0555179;
+      b1 = 0.99332*b1 + w*0.0750759;
+      b2 = 0.96900*b2 + w*0.1538520;
+      b3 = 0.86650*b3 + w*0.3104856;
+      b4 = 0.55000*b4 + w*0.5329522;
+      b5 = -0.7616*b5 - w*0.0168980;
+      data[i] = (b0+b1+b2+b3+b4+b5+b6 + w*0.5362) * 0.048;
+      b6 = w * 0.115926;
+    }
+
+    // Предсозданный буфер для Lo-Fi снейра (0 аллокаций на каждый удар)
+    const snareLen = Math.floor(ctx.sampleRate * 0.11);
+    snareBuffer = ctx.createBuffer(1, snareLen, ctx.sampleRate);
+    const sd = snareBuffer.getChannelData(0);
+    for (let i = 0; i < snareLen; i++) {
+      sd[i] = (Math.random() * 2 - 1) * Math.exp(-i / (snareLen * 0.28));
+    }
+
+    // Предсозданные 4 варианта треска для камина (0 аллокаций во время работы)
+    crackleBuffers = [];
+    for (let k = 0; k < 4; k++) {
+      const len = Math.floor(ctx.sampleRate * (0.014 + k * 0.005));
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const cd = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        cd[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.22));
+      }
+      crackleBuffers.push(buf);
+    }
+
+    const noiseSrc = ctx.createBufferSource();
+    noiseSrc.buffer = noiseBuffer;
+    noiseSrc.loop = true;
+    rainFilter = ctx.createBiquadFilter();
+    rainFilter.type = "bandpass";
+    rainFilter.frequency.value = 950;
+    rainFilter.Q.value = 0.5;
+    noiseGain = ctx.createGain();
+    noiseGain.gain.value = 0;
+    noiseSrc.connect(rainFilter);
+    rainFilter.connect(noiseGain);
+    noiseGain.connect(comp);
+    noiseSrc.start();
+  }
+
+  function setAmb({ delayTime, feedback, wet, rainLevel, rainFreq = 950, rainQ = 0.5 }) {
+    const now = ctx.currentTime;
+    delayNode.delayTime.setTargetAtTime(delayTime, now, 0.15);
+    delayFeedback.gain.setTargetAtTime(feedback, now, 0.15);
+    delayWet.gain.setTargetAtTime(wet, now, 0.15);
+    rainFilter.frequency.setTargetAtTime(rainFreq, now, 0.25);
+    rainFilter.Q.setTargetAtTime(rainQ, now, 0.25);
+    noiseGain.gain.setTargetAtTime(rainLevel, now, 0.35);
+  }
+
+  // 1. Космос (Lookahead планировщик по аппаратным часам — ровный ритм при любой нагрузке!)
+  function runSpace() {
+    setAmb({ delayTime: 0.36, feedback: 0.44, wet: 0.55, rainLevel: 0.0 });
+    const bars = [
+      { bass: 55.0, arp: [220, 261.63, 329.63, 392, 493.88, 392, 329.63, 261.63] },
+      { bass: 43.65, arp: [174.61, 220, 261.63, 329.63, 392, 329.63, 261.63, 220] },
+      { bass: 73.42, arp: [293.66, 349.23, 440, 523.25, 659.25, 523.25, 440, 349.23] },
+      { bass: 82.41, arp: [164.81, 246.94, 293.66, 392, 493.88, 392, 293.66, 246.94] }
+    ];
+    nextNoteTime = ctx.currentTime + 0.06;
+
+    function scheduleStep(t) {
+      const bar = bars[Math.floor(stepCounter / 8) % bars.length];
+      const pos = stepCounter % 8;
+      if (pos === 0) {
+        const bo = ctx.createOscillator();
+        bo.type = "sawtooth";
+        bo.frequency.setValueAtTime(bar.bass, t);
+        const bf = ctx.createBiquadFilter();
+        bf.type = "lowpass";
+        bf.frequency.setValueAtTime(160, t);
+        bf.frequency.linearRampToValueAtTime(340, t + 1.4);
+        bf.frequency.linearRampToValueAtTime(170, t + 3.4);
+        const bg = ctx.createGain();
+        bg.gain.setValueAtTime(0.0001, t);
+        bg.gain.linearRampToValueAtTime(0.11, t + 0.35);
+        bg.gain.linearRampToValueAtTime(0.0001, t + 3.45);
+        bo.connect(bf); bf.connect(bg); bg.connect(musicBus);
+        bo.start(t); bo.stop(t + 3.55);
+        track(bo, bg);
+      }
+      const freq = bar.arp[pos];
+      const o1 = ctx.createOscillator(); o1.type = "triangle"; o1.frequency.setValueAtTime(freq, t);
+      const o2 = ctx.createOscillator(); o2.type = "sawtooth"; o2.frequency.setValueAtTime(freq, t); o2.detune.setValueAtTime(7, t);
+      const f = ctx.createBiquadFilter(); f.type = "lowpass";
+      f.frequency.setValueAtTime(1400, t); f.frequency.exponentialRampToValueAtTime(320, t + 0.65);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(pos === 0 || pos === 4 ? 0.068 : 0.044, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.85);
+      o1.connect(f); o2.connect(f); f.connect(g); g.connect(musicBus);
+      o1.start(t); o2.start(t); o1.stop(t + 0.9); o2.stop(t + 0.9);
+      track(o1, g); track(o2, g);
+      stepCounter += 1;
+    }
+
+    function lookahead() {
+      if (!isRunning || currentPreset !== "space") return;
+      const horizon = ctx.currentTime + 0.4;
+      if (nextNoteTime < ctx.currentTime - 0.15) nextNoteTime = ctx.currentTime + 0.05;
+      while (nextNoteTime < horizon) {
+        scheduleStep(nextNoteTime);
+        nextNoteTime += 0.42;
+      }
+    }
+    lookahead();
+    scheduleInterval(lookahead, 100);
+  }
+
+  // 2. Lo-Fi (Lookahead планировщик + предсозданный snareBuffer)
+  function runLofi() {
+    setAmb({ delayTime: 0.28, feedback: 0.22, wet: 0.28, rainLevel: 0.095, rainFreq: 950, rainQ: 0.5 });
+    const chords = [
+      [130.81, 196, 246.94, 293.66, 329.63],
+      [110, 164.81, 196, 246.94, 261.63],
+      [87.31, 174.61, 220, 261.63, 329.63],
+      [98, 196, 246.94, 293.66, 329.63]
+    ];
+    const lead = [392, 440, 493.88, 523.25, 587.33, 659.25];
+    nextNoteTime = ctx.currentTime + 0.06;
+
+    function kick(t) {
+      const o = ctx.createOscillator(); o.type = "sine";
+      o.frequency.setValueAtTime(118, t); o.frequency.exponentialRampToValueAtTime(44, t + 0.14);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.14, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
+      o.connect(g); g.connect(musicBus); o.start(t); o.stop(t + 0.3); track(o, g);
+    }
+    function snare(t) {
+      const s = ctx.createBufferSource(); s.buffer = snareBuffer;
+      const bp = ctx.createBiquadFilter(); bp.type = "bandpass"; bp.frequency.value = 1800; bp.Q.value = 0.8;
+      const g = ctx.createGain(); g.gain.setValueAtTime(0.045, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.11);
+      s.connect(bp); bp.connect(g); g.connect(musicBus); s.start(t); track(s, g);
+    }
+    function rhodes(notes, t0) {
+      const lp = ctx.createBiquadFilter(); lp.type = "lowpass";
+      lp.frequency.setValueAtTime(1250, t0); lp.frequency.exponentialRampToValueAtTime(520, t0 + 2.8);
+      lp.connect(musicBus);
+      notes.forEach((f, i) => {
+        const t = t0 + i * 0.025;
+        const o = ctx.createOscillator(); o.type = "sine"; o.frequency.setValueAtTime(f, t);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.052, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + 3.0);
+        o.connect(g); g.connect(lp); o.start(t); o.stop(t + 3.1); track(o, g);
+      });
+    }
+
+    function lookahead() {
+      if (!isRunning || currentPreset !== "lofi") return;
+      const horizon = ctx.currentTime + 0.4;
+      if (nextNoteTime < ctx.currentTime - 0.15) nextNoteTime = ctx.currentTime + 0.05;
+      while (nextNoteTime < horizon) {
+        const t = nextNoteTime;
+        const pos = stepCounter % 8;
+        if (pos === 0 || pos === 5) kick(t);
+        if (pos === 2 || pos === 6) snare(t);
+        if (pos === 0) rhodes(chords[Math.floor(stepCounter / 8) % chords.length], t);
+        if ((pos === 3 || pos === 7) && Math.random() < 0.65) {
+          const o = ctx.createOscillator(); o.type = "sine";
+          o.frequency.setValueAtTime(lead[Math.floor(Math.random()*lead.length)], t);
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.04, t + 0.025); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.1);
+          o.connect(g); g.connect(musicBus); o.start(t); o.stop(t + 1.15); track(o, g);
+        }
+        nextNoteTime += (pos % 2 === 0 ? 0.42 : 0.36);
+        stepCounter += 1;
+      }
+    }
+    lookahead();
+    scheduleInterval(lookahead, 100);
+  }
+
+  // 3. Дзен
+  function runZen() {
+    setAmb({ delayTime: 0.58, feedback: 0.52, wet: 0.65, rainLevel: 0.015 });
+    const scale = [293.66, 311.13, 392, 440, 466.16, 587.33, 622.25, 783.99, 880];
+    function drone() {
+      if (!isRunning || currentPreset !== "zen") return;
+      const now = ctx.currentTime + 0.05;
+      [73.42, 110, 220].forEach((f, i) => {
+        const o = ctx.createOscillator(); o.type = "sine"; o.frequency.setValueAtTime(f, now);
+        const g = ctx.createGain();
+        const pk = i === 0 ? 0.055 : 0.025;
+        g.gain.setValueAtTime(0.0001, now); g.gain.linearRampToValueAtTime(pk, now + 2.8);
+        g.gain.linearRampToValueAtTime(pk*0.85, now + 6.5); g.gain.linearRampToValueAtTime(0.0001, now + 9.2);
+        o.connect(g); g.connect(musicBus); o.start(now); o.stop(now + 9.4); track(o, g);
+      });
+      schedule(drone, 8200);
+    }
+    function pluck() {
+      if (!isRunning || currentPreset !== "zen") return;
+      const now = ctx.currentTime + 0.05;
+      const cnt = Math.random() < 0.35 ? 2 : 1;
+      for (let n = 0; n < cnt; n++) {
+        const t = now + n * 0.24;
+        const f = scale[Math.floor(Math.random()*scale.length)];
+        const o = ctx.createOscillator(); o.type = "triangle"; o.frequency.setValueAtTime(f, t);
+        const b = ctx.createOscillator(); b.type = "sine"; b.frequency.setValueAtTime(f * 3, t);
+        const pan = ctx.createStereoPanner(); pan.pan.setValueAtTime(Math.random()*1.4 - 0.7, t);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.072, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + 2.6);
+        const bg = ctx.createGain(); bg.gain.setValueAtTime(0.022, t); bg.gain.exponentialRampToValueAtTime(0.0001, t + 0.9);
+        o.connect(g); b.connect(bg); bg.connect(g); g.connect(pan); pan.connect(musicBus);
+        o.start(t); b.start(t); o.stop(t + 2.7); b.stop(t + 1.0);
+        track(o, g); track(b, bg);
+      }
+      schedule(pluck, 1350 + Math.random() * 2200);
+    }
+    drone();
+    schedule(pluck, 250);
+  }
+
+  // 4. Дождь за окном
+  function runRain() {
+    setAmb({ delayTime: 0.32, feedback: 0.24, wet: 0.22, rainLevel: 0.42, rainFreq: 1350, rainQ: 0.42 });
+    const now0 = ctx.currentTime + 0.03;
+    const lowSrc = ctx.createBufferSource();
+    lowSrc.buffer = noiseBuffer;
+    lowSrc.loop = true;
+    const lp = ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.value = 520;
+    const lg = ctx.createGain();
+    lg.gain.setValueAtTime(0.0001, now0);
+    lg.gain.linearRampToValueAtTime(0.32, now0 + 1.2);
+    lowSrc.connect(lp); lp.connect(lg); lg.connect(musicBus);
+    lowSrc.start(now0);
+    track(lowSrc, lg);
+
+    function drop() {
+      if (!isRunning || currentPreset !== "rain") return;
+      const now = ctx.currentTime + 0.04;
+      const o = ctx.createOscillator();
+      o.type = "sine";
+      const base = 700 + Math.random() * 900;
+      o.frequency.setValueAtTime(base, now);
+      o.frequency.exponentialRampToValueAtTime(base * 1.45, now + 0.055);
+      const pan = ctx.createStereoPanner();
+      pan.pan.setValueAtTime(Math.random() * 1.6 - 0.8, now);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(0.018 + Math.random() * 0.018, now + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.09);
+      o.connect(g); g.connect(pan); pan.connect(musicBus);
+      o.start(now); o.stop(now + 0.11);
+      track(o, g);
+      schedule(drop, 280 + Math.random() * 720);
+    }
+
+    function distantThunder() {
+      if (!isRunning || currentPreset !== "rain") return;
+      const now = ctx.currentTime + 0.05;
+      const src = ctx.createBufferSource();
+      src.buffer = noiseBuffer;
+      src.loop = true;
+      const f = ctx.createBiquadFilter();
+      f.type = "lowpass";
+      f.frequency.setValueAtTime(115, now);
+      f.frequency.linearRampToValueAtTime(68, now + 3.6);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(0.28, now + 0.9);
+      g.gain.linearRampToValueAtTime(0.14, now + 2.1);
+      g.gain.linearRampToValueAtTime(0.0001, now + 4.4);
+      src.connect(f); f.connect(g); g.connect(musicBus);
+      src.start(now); src.stop(now + 4.5);
+      track(src, g);
+      schedule(distantThunder, 11000 + Math.random() * 14000);
+    }
+
+    schedule(drop, 200);
+    schedule(distantThunder, 4500);
+  }
+
+  // 5. Уютный камин (с предсозданными crackleBuffers — 0 нагрузки и пауз GC)
+  function runFire() {
+    setAmb({ delayTime: 0.18, feedback: 0.12, wet: 0.12, rainLevel: 0.0 });
+    const now0 = ctx.currentTime + 0.03;
+    const rumble = ctx.createBufferSource();
+    rumble.buffer = noiseBuffer;
+    rumble.loop = true;
+    const lp = ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.value = 210;
+    const rg = ctx.createGain();
+    rg.gain.setValueAtTime(0.0001, now0);
+    rg.gain.linearRampToValueAtTime(0.55, now0 + 1.0);
+
+    const lfo = ctx.createOscillator();
+    lfo.type = "sine";
+    lfo.frequency.value = 0.28;
+    const lfoGain = ctx.createGain();
+    lfoGain.gain.value = 55;
+    lfo.connect(lfoGain);
+    lfoGain.connect(lp.frequency);
+
+    rumble.connect(lp); lp.connect(rg); rg.connect(musicBus);
+    rumble.start(now0);
+    lfo.start(now0);
+    track(rumble, rg);
+    track(lfo, lfoGain);
+
+    function crackle() {
+      if (!isRunning || currentPreset !== "fire") return;
+      const now = ctx.currentTime + 0.04;
+      const burstCount = Math.random() < 0.35 ? 2 : 1;
+      for (let k = 0; k < burstCount; k++) {
+        const t = now + k * (0.04 + Math.random() * 0.06);
+        const src = ctx.createBufferSource();
+        src.buffer = crackleBuffers[Math.floor(Math.random() * crackleBuffers.length)];
+        const hp = ctx.createBiquadFilter();
+        hp.type = "bandpass";
+        hp.frequency.value = 1800 + Math.random() * 2600;
+        hp.Q.value = 1.6;
+        const pan = ctx.createStereoPanner();
+        pan.pan.setValueAtTime(Math.random() * 1.4 - 0.7, t);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.07 + Math.random() * 0.1, t);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.032);
+        src.connect(hp); hp.connect(g); g.connect(pan); pan.connect(musicBus);
+        src.start(t);
+        track(src, g);
+      }
+      schedule(crackle, 150 + Math.random() * 520);
+    }
+    schedule(crackle, 140);
+  }
+
+  // 6. Океанский прибой
+  function runOcean() {
+    setAmb({ delayTime: 0.45, feedback: 0.3, wet: 0.32, rainLevel: 0.05, rainFreq: 680, rainQ: 0.4 });
+    const now0 = ctx.currentTime + 0.03;
+    const surf = ctx.createBufferSource();
+    surf.buffer = noiseBuffer;
+    surf.loop = true;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.value = 460;
+    filter.Q.value = 0.7;
+
+    const waveGain = ctx.createGain();
+    waveGain.gain.value = 0.28;
+
+    const lfo = ctx.createOscillator();
+    lfo.type = "sine";
+    lfo.frequency.value = 0.11;
+    const freqDepth = ctx.createGain();
+    freqDepth.gain.value = 320;
+    const ampDepth = ctx.createGain();
+    ampDepth.gain.value = 0.18;
+
+    lfo.connect(freqDepth);
+    freqDepth.connect(filter.frequency);
+    lfo.connect(ampDepth);
+    ampDepth.connect(waveGain.gain);
+
+    surf.connect(filter); filter.connect(waveGain); waveGain.connect(musicBus);
+    surf.start(now0);
+    lfo.start(now0);
+    track(surf, waveGain);
+    track(lfo, ampDepth);
+
+    function swell() {
+      if (!isRunning || currentPreset !== "ocean") return;
+      const now = ctx.currentTime + 0.05;
+      [110, 164.81, 220].forEach((f, i) => {
+        const o = ctx.createOscillator();
+        o.type = "sine";
+        o.frequency.setValueAtTime(f, now);
+        const g = ctx.createGain();
+        const pk = i === 0 ? 0.022 : 0.012;
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(pk, now + 3.2);
+        g.gain.linearRampToValueAtTime(0.0001, now + 8.6);
+        o.connect(g); g.connect(musicBus);
+        o.start(now); o.stop(now + 8.8);
+        track(o, g);
+      });
+      schedule(swell, 8500);
+    }
+    swell();
+  }
+
+  function startGen() {
+    if (isRunning) return;
+    ensureGraph();
+    isRunning = true;
+    stepCounter = 0;
+    if (currentPreset === "lofi") runLofi();
+    else if (currentPreset === "zen") runZen();
+    else if (currentPreset === "rain") runRain();
+    else if (currentPreset === "fire") runFire();
+    else if (currentPreset === "ocean") runOcean();
+    else runSpace();
+  }
+
+  function stopGen() {
+    isRunning = false;
+    clearTimers();
+    stopNodes();
+  }
+
+  // Абсолютно плавный непрерывный fade без щелчков и без конфликта кривых (setTargetAtTime)
+  function rampGain(playNow, vol, fadeSec) {
+    if (!ctx || !masterGain) return;
+    const now = ctx.currentTime;
+    const dur = Math.max(0.14, Number(fadeSec) || 0.8);
+    const v = Math.max(0, Math.min(1, Number(vol) || 0));
+    const target = playNow ? Math.max(0.0001, v * 0.56) : 0.0001;
+
+    try {
+      if (typeof masterGain.gain.cancelAndHoldAtTime === "function") {
+        masterGain.gain.cancelAndHoldAtTime(now);
+      } else {
+        masterGain.gain.cancelScheduledValues(now);
+        masterGain.gain.setValueAtTime(Math.max(0.0001, masterGain.gain.value), now);
+      }
+      // timeConstant = dur / 3.2 -> за время dur достигает ~96% цели максимально мягко и органично
+      masterGain.gain.setTargetAtTime(target, now, dur / 3.2);
+    } catch (_) {
+      masterGain.gain.setValueAtTime(target, now);
+    }
+  }
+
+  window.desktopAI.onAmbientCommand(async (cmd) => {
+    const presetChanged = cmd.preset && cmd.preset !== currentPreset;
+    if (presetChanged) currentPreset = cmd.preset;
+    if (typeof cmd.volume === "number") targetVolume = cmd.volume;
+
+    const nextPlay = Boolean(cmd.playing && !cmd.ducked);
+    const wasPlay = shouldPlay;
+    shouldPlay = nextPlay;
+
+    if (shouldPlay) {
+      ensureGraph();
+      if (ctx.state === "suspended") {
+        try { await ctx.resume(); } catch (_) {}
+      }
+      if (presetChanged && isRunning) stopGen();
+      startGen();
+      const fadeInSec = typeof cmd.fadeSec === "number"
+        ? cmd.fadeSec
+        : (wasPlay && !presetChanged ? 0.24 : (cmd.fastFade ? 1.3 : 2.2));
+      rampGain(true, targetVolume, fadeInSec);
+    } else {
+      const fadeOutSec = typeof cmd.fadeSec === "number"
+        ? cmd.fadeSec
+        : (cmd.fastFade ? 0.35 : 0.45);
+      if (ctx && masterGain) rampGain(false, 0, fadeOutSec);
+      if (!cmd.playing && isRunning) {
+        setTimeout(() => { if (!shouldPlay) stopGen(); }, Math.round(fadeOutSec * 1000) + 150);
+      }
+    }
+  });
+
+  window.desktopAI.notifyAmbientReady();
+})();
+</script>
+</body>
+</html>

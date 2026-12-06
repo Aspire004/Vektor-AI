@@ -1,0 +1,1838 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <title>Настройки Vektor AI</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg-shell: linear-gradient(155deg, rgba(16, 20, 36, 0.98) 0%, rgba(10, 12, 22, 0.99) 100%);
+      --border-shell: rgba(129, 140, 248, 0.36);
+      --surface: rgba(255, 255, 255, 0.045);
+      --surface-hover: rgba(255, 255, 255, 0.09);
+      --border: rgba(255, 255, 255, 0.1);
+      --text: #f1f5f9;
+      --text-strong: #ffffff;
+      --muted: #94a3b8;
+      --accent: #4f46e5;
+      --accent-soft: rgba(99, 102, 241, 0.22);
+      --accent-border: rgba(129, 140, 248, 0.55);
+      --accent-text: #c7d2fe;
+      --code-bg: rgba(0, 0, 0, 0.36);
+      --ok-bg: rgba(16, 185, 129, 0.14);
+      --ok-border: rgba(52, 211, 153, 0.4);
+      --ok-text: #6ee7b7;
+      --danger-bg: rgba(239, 68, 68, 0.14);
+      --danger-border: rgba(248, 113, 113, 0.45);
+      --danger-text: #fecaca;
+      --radius-shell: 16px;
+      --radius-card: 11px;
+      --radius-btn: 9px;
+      --radius-pill: 999px;
+      --shadow-shell: 0 4px 12px rgba(0, 0, 0, 0.36), 0 1px 3px rgba(0, 0, 0, 0.24);
+    }
+
+    /* Тема 2: Aurora Квадратная */
+    html[data-theme="sharp"] {
+      --radius-shell: 3px;
+      --radius-card: 3px;
+      --radius-btn: 3px;
+      --radius-pill: 3px;
+    }
+
+    /* Тема 3: Windows Классика (светлая Fluent) */
+    html[data-theme="windows"] {
+      --bg-shell: linear-gradient(180deg, #f3f4f6 0%, #eef0f4 100%);
+      --border-shell: #b8c2d1;
+      --surface: #ffffff;
+      --surface-hover: #f1f5f9;
+      --border: #d5dce6;
+      --text: #1f2937;
+      --text-strong: #0f172a;
+      --muted: #5b677a;
+      --accent: #0067c0;
+      --accent-soft: rgba(0, 103, 192, 0.12);
+      --accent-border: rgba(0, 103, 192, 0.5);
+      --accent-text: #005099;
+      --code-bg: #e5e9f0;
+      --ok-bg: #e6f6ee;
+      --ok-border: #6cc99e;
+      --ok-text: #0b6e44;
+      --danger-bg: #fdecec;
+      --danger-border: #e58a8a;
+      --danger-text: #991b1b;
+      --radius-shell: 8px;
+      --radius-card: 6px;
+      --radius-btn: 5px;
+      --radius-pill: 5px;
+      --shadow-shell: 0 4px 12px rgba(15, 23, 42, 0.14), 0 1px 3px rgba(15, 23, 42, 0.08);
+    }
+
+    /* Тема 4: Изумруд (Emerald Dark) */
+    html[data-theme="emerald"] {
+      --bg-shell: linear-gradient(155deg, rgba(8, 26, 22, 0.99) 0%, rgba(4, 14, 12, 0.995) 100%);
+      --border-shell: rgba(52, 211, 153, 0.36);
+      --surface: rgba(16, 185, 129, 0.06);
+      --surface-hover: rgba(16, 185, 129, 0.13);
+      --border: rgba(52, 211, 153, 0.15);
+      --text: #e6f7f1;
+      --text-strong: #ffffff;
+      --muted: #86b5a5;
+      --accent: #059669;
+      --accent-soft: rgba(16, 185, 129, 0.22);
+      --accent-border: rgba(52, 211, 153, 0.55);
+      --accent-text: #a7f3d0;
+      --code-bg: rgba(0, 0, 0, 0.4);
+    }
+
+    /* Тема 5: Рубин (Crimson Dark) */
+    html[data-theme="crimson"] {
+      --bg-shell: linear-gradient(155deg, rgba(30, 12, 22, 0.99) 0%, rgba(14, 7, 14, 0.995) 100%);
+      --border-shell: rgba(251, 113, 133, 0.36);
+      --surface: rgba(244, 63, 94, 0.065);
+      --surface-hover: rgba(244, 63, 94, 0.13);
+      --border: rgba(251, 113, 133, 0.16);
+      --text: #fcebf0;
+      --text-strong: #ffffff;
+      --muted: #c096a6;
+      --accent: #e11d48;
+      --accent-soft: rgba(244, 63, 94, 0.22);
+      --accent-border: rgba(251, 113, 133, 0.56);
+      --accent-text: #fecdd3;
+      --code-bg: rgba(0, 0, 0, 0.42);
+    }
+
+    /* Тема 6: OLED Чёрный */
+    html[data-theme="oled"] {
+      --bg-shell: linear-gradient(180deg, #050608 0%, #000000 100%);
+      --border-shell: rgba(148, 163, 184, 0.28);
+      --surface: rgba(255, 255, 255, 0.04);
+      --surface-hover: rgba(255, 255, 255, 0.085);
+      --border: rgba(255, 255, 255, 0.1);
+      --text: #e5e7eb;
+      --text-strong: #ffffff;
+      --muted: #8b949e;
+      --accent: #0284c7;
+      --accent-soft: rgba(56, 189, 248, 0.18);
+      --accent-border: rgba(56, 189, 248, 0.52);
+      --accent-text: #bae6fd;
+      --code-bg: rgba(255, 255, 255, 0.05);
+    }
+
+    html, body {
+      width: 100%; height: 100%;
+      background: transparent;
+      overflow: hidden;
+      font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+      color: var(--text);
+      -webkit-font-smoothing: antialiased;
+    }
+    body { padding: 16px; }
+
+    .shell {
+      width: 100%; height: 100%;
+      display: flex; flex-direction: column;
+      border-radius: var(--radius-shell);
+      background: var(--bg-shell);
+      border: 1px solid var(--border-shell);
+      box-shadow: var(--shadow-shell);
+      overflow: hidden;
+      position: relative;
+    }
+
+    .head {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 10px;
+      padding: 12px 15px;
+      border-bottom: 1px solid var(--border);
+      -webkit-app-region: drag;
+      user-select: none;
+      flex-shrink: 0;
+    }
+    .head button { -webkit-app-region: no-drag; }
+    .head-left { display: flex; align-items: center; gap: 10px; }
+    .head-orb {
+      width: 30px; height: 30px;
+      border-radius: var(--radius-btn);
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      display: inline-flex; align-items: center; justify-content: center;
+      font-size: 15px;
+    }
+    .head-title { font-size: 14.5px; font-weight: 700; color: var(--text-strong); }
+    .head-sub { font-size: 11px; color: var(--muted); }
+    .head-btns { display: inline-flex; gap: 4px; }
+    .icon-btn {
+      width: 28px; height: 28px;
+      border-radius: var(--radius-btn);
+      border: none; background: transparent;
+      color: var(--muted); font-size: 16px;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+    }
+    .icon-btn:hover { background: var(--surface-hover); color: var(--text-strong); }
+    .icon-btn.is-pinned { background: var(--accent-soft); border: 1px solid var(--accent-border); color: var(--accent-text); }
+
+    .tabs {
+      display: flex; gap: 6px;
+      padding: 10px 15px 0;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .tab-btn {
+      padding: 7px 12px 9px;
+      border: none;
+      border-bottom: 2px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      font-family: inherit; font-size: 12.2px; font-weight: 600;
+      cursor: pointer;
+      transition: color 0.12s, border-color 0.12s;
+    }
+    .tab-btn:hover { color: var(--text-strong); }
+    .tab-btn.active {
+      color: var(--accent-text);
+      border-bottom-color: var(--accent);
+    }
+
+    .body {
+      flex: 1 1 auto; min-height: 0;
+      overflow-y: auto;
+      padding: 14px 15px 18px;
+    }
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 4px; }
+
+    .pane { display: none; flex-direction: column; gap: 11px; }
+    .pane.active { display: flex; }
+
+    .subtabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 6px 8px;
+      border-radius: var(--radius-card);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 5;
+      backdrop-filter: blur(8px);
+    }
+    .subtab-btn {
+      padding: 5.5px 10px;
+      border-radius: var(--radius-btn);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 11.6px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.12s, color 0.12s, border-color 0.12s;
+    }
+    .subtab-btn:hover {
+      color: var(--text-strong);
+      background: var(--surface-2);
+    }
+    .subtab-btn.active {
+      color: var(--accent-text);
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+    }
+    .sub-pane { display: none; flex-direction: column; gap: 11px; }
+    .sub-pane.active { display: flex; }
+
+    .section-title {
+      font-size: 11px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.06em; color: var(--muted);
+      margin-top: 4px;
+    }
+
+    .card {
+      padding: 11px 13px;
+      border-radius: var(--radius-card);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .row {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px;
+    }
+    .row-info { min-width: 0; flex: 1; }
+    .row-info > b { display: block; font-size: 12.8px; color: var(--text-strong); }
+    .row-info small { display: block; font-size: 11.2px; color: var(--muted); margin-top: 2px; line-height: 1.38; }
+    .row-info small b { display: inline; font-size: inherit; font-weight: 600; color: var(--text-strong); }
+
+    /* Switch */
+    .sw { position: relative; width: 38px; height: 21px; flex-shrink: 0; cursor: pointer; }
+    .sw input { display: none; }
+    .sw-track {
+      position: absolute; inset: 0;
+      border-radius: var(--radius-pill);
+      background: rgba(148, 163, 184, 0.35);
+      transition: background 0.15s;
+    }
+    .sw-track::after {
+      content: ""; position: absolute; left: 3px; top: 3px;
+      width: 15px; height: 15px; border-radius: var(--radius-pill);
+      background: #ffffff; transition: transform 0.15s;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+    }
+    .sw input:checked + .sw-track { background: var(--accent); }
+    .sw input:checked + .sw-track::after { transform: translateX(17px); }
+
+    .btn-row { display: flex; flex-wrap: wrap; gap: 7px; }
+    .btn {
+      padding: 6px 11px;
+      border-radius: var(--radius-btn);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-family: inherit; font-size: 12px; font-weight: 600;
+      cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px;
+      transition: background 0.12s, border-color 0.12s;
+    }
+    .btn:hover { background: var(--surface-hover); color: var(--text-strong); }
+    .btn.is-prim {
+      background: var(--accent); border-color: var(--accent); color: #ffffff;
+    }
+    .btn.is-prim:hover { filter: brightness(1.08); }
+    .btn.is-ok {
+      background: var(--ok-bg); border-color: var(--ok-border); color: var(--ok-text);
+    }
+    .btn.is-danger {
+      background: var(--danger-bg); border-color: var(--danger-border); color: var(--danger-text);
+    }
+    .btn.is-danger:hover { filter: brightness(1.08); }
+
+    .seg-row { display: inline-flex; gap: 5px; flex-wrap: wrap; }
+    .seg-btn {
+      padding: 4px 10px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      font-family: inherit; font-size: 11.5px; font-weight: 600;
+      cursor: pointer;
+    }
+    .seg-btn.active {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: var(--accent-text);
+    }
+
+    /* Переназначение горячих клавиш */
+    .hk-box { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .hk-btn {
+      min-width: 118px;
+      padding: 6px 11px;
+      border-radius: var(--radius-btn);
+      border: 1px solid var(--border);
+      background: var(--code-bg);
+      color: var(--text-strong);
+      font-family: Consolas, monospace;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: center;
+      transition: border-color 0.14s, background 0.14s, box-shadow 0.14s;
+    }
+    .hk-btn:hover { border-color: var(--accent-border); background: var(--surface-hover); }
+    .hk-btn.recording {
+      min-width: 205px;
+      border-color: #f59e0b;
+      background: rgba(245, 158, 11, 0.16);
+      color: #fcd34d;
+      font-family: inherit;
+      font-size: 11.4px;
+      box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.25);
+    }
+    html[data-theme="windows"] .hk-btn.recording { color: #92400e; background: #fef3c7; }
+    .hk-clr {
+      width: 26px; height: 26px; padding: 0;
+      display: inline-flex; align-items: center; justify-content: center;
+      font-size: 13px;
+    }
+    .hk-msg {
+      font-size: 11.5px; line-height: 1.4;
+      padding: 6px 9px; border-radius: var(--radius-btn);
+      display: none;
+    }
+    .hk-msg.show { display: block; }
+    .hk-msg.err { background: var(--danger-bg); border: 1px solid var(--danger-border); color: var(--danger-text); }
+    .hk-msg.ok { background: var(--ok-bg); border: 1px solid var(--ok-border); color: var(--ok-text); }
+
+    input[type="range"] { accent-color: var(--accent); cursor: pointer; }
+
+    /* Темы оформления */
+    .themes-grid {
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px;
+    }
+    .theme-card {
+      padding: 11px;
+      border-radius: var(--radius-card);
+      border: 2px solid var(--border);
+      background: var(--surface);
+      cursor: pointer;
+      text-align: left;
+      font-family: inherit;
+      color: var(--text);
+      display: flex; flex-direction: column; gap: 8px;
+      transition: border-color 0.15s, transform 0.14s;
+    }
+    .theme-card:hover { transform: translateY(-1px); border-color: var(--accent-border); }
+    .theme-card.active { border-color: var(--accent); background: var(--accent-soft); }
+    .theme-preview {
+      height: 76px; padding: 8px;
+      display: flex; flex-direction: column; justify-content: space-between;
+      border: 1px solid rgba(148, 163, 184, 0.3);
+    }
+    .tp-aurora {
+      border-radius: 12px;
+      background: linear-gradient(145deg, #161b33, #0b0e1a);
+    }
+    .tp-sharp {
+      border-radius: 2px;
+      background: linear-gradient(145deg, #161b33, #0b0e1a);
+    }
+    .tp-windows {
+      border-radius: 6px;
+      background: linear-gradient(180deg, #f3f4f6, #ffffff);
+      border-color: #cbd5e1;
+    }
+    .tp-emerald {
+      border-radius: 12px;
+      background: linear-gradient(145deg, #09241e, #040f0c);
+      border-color: rgba(52, 211, 153, 0.35);
+    }
+    .tp-crimson {
+      border-radius: 12px;
+      background: linear-gradient(145deg, #270e1b, #0e0710);
+      border-color: rgba(251, 113, 133, 0.36);
+    }
+    .tp-oled {
+      border-radius: 10px;
+      background: #000000;
+      border-color: rgba(148, 163, 184, 0.3);
+    }
+    .tp-bar { height: 10px; width: 65%; border-radius: 99px; background: rgba(99, 102, 241, 0.65); }
+    .tp-sharp .tp-bar { border-radius: 1px; }
+    .tp-windows .tp-bar { border-radius: 3px; background: #0067c0; }
+    .tp-emerald .tp-bar { background: rgba(16, 185, 129, 0.78); }
+    .tp-crimson .tp-bar { background: rgba(244, 63, 94, 0.78); }
+    .tp-oled .tp-bar { background: rgba(56, 189, 248, 0.78); }
+    .tp-lines { display: flex; gap: 6px; }
+    .tp-pill { height: 16px; flex: 1; border-radius: 8px; background: rgba(255, 255, 255, 0.12); }
+    .tp-sharp .tp-pill { border-radius: 2px; }
+    .tp-windows .tp-pill { border-radius: 4px; background: #e2e8f0; border: 1px solid #cbd5e1; }
+    .tp-emerald .tp-pill { background: rgba(52, 211, 153, 0.16); }
+    .tp-crimson .tp-pill { background: rgba(251, 113, 133, 0.16); }
+    .tp-oled .tp-pill { background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.1); }
+    .theme-card b { font-size: 12.8px; color: var(--text-strong); }
+    .theme-card small { font-size: 11px; color: var(--muted); line-height: 1.35; }
+
+    /* Справочник скриптов */
+    .search-inp {
+      width: 100%; padding: 8px 11px;
+      border-radius: var(--radius-btn);
+      border: 1px solid var(--border);
+      background: var(--code-bg);
+      color: var(--text-strong);
+      font-family: inherit; font-size: 12.5px; outline: none;
+    }
+    .search-inp:focus { border-color: var(--accent); }
+    .script-item {
+      padding: 10px 12px;
+      border-radius: var(--radius-card);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      display: flex; flex-direction: column; gap: 6px;
+      cursor: pointer;
+      transition: border-color 0.14s, background 0.14s;
+    }
+    .script-item:hover {
+      border-color: var(--accent-border);
+      background: var(--surface-hover);
+    }
+    .script-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .script-head b { font-size: 12.8px; color: var(--text-strong); }
+    .script-badge {
+      padding: 1px 7px; border-radius: var(--radius-pill);
+      background: var(--ok-bg); border: 1px solid var(--ok-border);
+      color: var(--ok-text); font-size: 10px; font-weight: 700;
+    }
+    .script-desc { font-size: 11.5px; color: var(--muted); line-height: 1.4; }
+    .phrase-list { display: flex; flex-wrap: wrap; gap: 5px; }
+    .phrase-chip {
+      padding: 3px 8px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--accent-border);
+      background: var(--accent-soft);
+      color: var(--accent-text);
+      font-family: inherit; font-size: 11px; font-weight: 600;
+      cursor: pointer;
+    }
+    .phrase-chip:hover { filter: brightness(1.12); }
+
+    /* Данные и папки */
+    .privacy-banner {
+      padding: 10px 12px;
+      border-radius: var(--radius-card);
+      background: var(--ok-bg);
+      border: 1px solid var(--ok-border);
+      color: var(--ok-text);
+      font-size: 11.8px; line-height: 1.45;
+    }
+    .path-row {
+      padding: 9px 11px;
+      border-radius: var(--radius-card);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      display: flex; flex-direction: column; gap: 5px;
+    }
+    .path-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .path-top b { font-size: 12.2px; color: var(--text-strong); }
+    .path-stat { font-size: 10.8px; color: var(--muted); white-space: nowrap; }
+    .path-code {
+      font-family: Consolas, monospace; font-size: 10.8px;
+      padding: 4px 7px; border-radius: var(--radius-btn);
+      background: var(--code-bg); color: var(--accent-text);
+      word-break: break-all; user-select: text;
+    }
+    .data-dump {
+      padding: 11px 12px;
+      border-radius: var(--radius-card);
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      font-size: 11.5px; line-height: 1.5;
+      color: var(--text);
+      display: none; flex-direction: column; gap: 7px;
+      user-select: text;
+    }
+    .data-kv { display: flex; justify-content: space-between; gap: 10px; border-bottom: 1px dashed var(--border); padding-bottom: 4px; }
+    .data-kv span { color: var(--muted); }
+    .data-kv b { color: var(--text-strong); text-align: right; word-break: break-all; }
+
+    /* Модалка подтверждения удаления */
+    .modal-ov {
+      position: absolute; inset: 0; z-index: 40;
+      background: rgba(5, 8, 18, 0.84);
+      display: none; align-items: center; justify-content: center; padding: 18px;
+    }
+    .modal-box {
+      width: 100%; max-width: 410px;
+      padding: 16px; border-radius: var(--radius-card);
+      background: var(--bg-shell);
+      border: 1px solid var(--danger-border);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .modal-title { font-size: 14.5px; font-weight: 700; color: var(--text-strong); }
+    .modal-desc { font-size: 12px; color: var(--muted); line-height: 1.48; }
+    .modal-btns { display: flex; flex-direction: column; gap: 7px; margin-top: 4px; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="head">
+      <div class="head-left">
+        <span class="head-orb">⚙️</span>
+        <div>
+          <div class="head-title">Настройки Vektor AI</div>
+          <div class="head-sub" id="verSub">Все данные хранятся только локально на вашем ПК</div>
+        </div>
+      </div>
+      <div class="head-btns">
+        <button type="button" class="icon-btn" id="pinBtn" title="Закрепить поверх всех окон"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg></button>
+        <button type="button" class="icon-btn" id="minBtn" title="Свернуть">&#8211;</button>
+        <button type="button" class="icon-btn" id="closeBtn" title="Закрыть (Esc)">&times;</button>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <button type="button" class="tab-btn active" data-tab="general">⚙️ Основные</button>
+      <button type="button" class="tab-btn" data-tab="themes">🎨 Оформление</button>
+      <button type="button" class="tab-btn" data-tab="scripts">⚡ Скрипты (0 ₽)</button>
+      <button type="button" class="tab-btn" data-tab="data">🗂 Данные и удаление</button>
+    </div>
+
+    <div class="body">
+      <!-- ВКЛАДКА 1: ОСНОВНЫЕ -->
+      <div class="pane active" id="pane-general">
+        <div class="subtabs" data-subtabs-group="general">
+          <button type="button" class="subtab-btn active" data-sub="gen-sys">🖥 Система</button>
+          <button type="button" class="subtab-btn" data-sub="gen-voice">🎙 Голос</button>
+          <button type="button" class="subtab-btn" data-sub="gen-hk">⌨️ Клавиши</button>
+          <button type="button" class="subtab-btn" data-sub="gen-music">🎵 Музыка и виджет</button>
+          <button type="button" class="subtab-btn" data-sub="gen-stats">📊 Экономия и разделы</button>
+        </div>
+
+        <div class="sub-pane active" id="sub-gen-sys">
+        <div class="section-title">Система и поведение</div>
+        <div class="card">
+          <div class="row">
+            <div class="row-info">
+              <b>🚀 Запускать вместе с Windows</b>
+              <small>Горячие клавиши F2, F8 и Alt+Q будут доступны сразу после включения ПК</small>
+            </div>
+            <label class="sw"><input type="checkbox" id="optAutostart" /><span class="sw-track"></span></label>
+          </div>
+          <div class="row">
+            <div class="row-info">
+              <b>🤖 ИИ-агент ПК (файлы, код, интернет, программы)</b>
+              <small>Разрешить чату F8 работать с файлами, искать в сети и предлагать установку программ</small>
+            </div>
+            <label class="sw"><input type="checkbox" id="optPcAgent" /><span class="sw-track"></span></label>
+          </div>
+          <div class="row">
+            <div class="row-info">
+              <b>⚡ Бесплатные локальные скрипты (0 ₽)</b>
+              <small>Простые запросы (калькулятор, погода, курсы, таймер, папки, система) выполняются мгновенно без траты баланса</small>
+            </div>
+            <label class="sw"><input type="checkbox" id="optScripts" /><span class="sw-track"></span></label>
+          </div>
+          <div class="row">
+            <div class="row-info">
+              <b>✍️ Проверка орфографии перед отправкой в F8 (0 ₽)</b>
+              <small>Перед отправкой сообщения показывает окно «До / После» с исправлениями и возможностью финальной правки</small>
+            </div>
+            <label class="sw"><input type="checkbox" id="optSpellCheck" /><span class="sw-track"></span></label>
+          </div>
+          <div class="row">
+            <div class="row-info">
+              <b>📂 Открывать файл при создании</b>
+              <small>По умолчанию выключено — созданные документы, файлы и папки не открываются сами (открыть можно кнопкой в чате)</small>
+            </div>
+            <label class="sw"><input type="checkbox" id="optAutoOpenFiles" /><span class="sw-track"></span></label>
+          </div>
+          <div class="row">
+            <div class="row-info">
+              <b>🖥 Режим открытия окна чата F8</b>
+              <small>Открывать окно F8 всегда на весь экран или в компактном маленьком окне</small>
+            </div>
+            <div class="seg-row" id="f8StartModes">
+              <button type="button" class="seg-btn" data-f8fs="0">🗗 Маленькое окно</button>
+              <button type="button" class="seg-btn" data-f8fs="1">⛶ Всегда на весь экран</button>
+            </div>
+          </div>
+          <div class="row">
+            <div class="row-info">
+              <b>👋 Показывать приветственное окно при запуске</b>
+              <small>Удобно включить, если хотите снова увидеть инструкцию при старте</small>
+            </div>
+            <label class="sw"><input type="checkbox" id="optShowOnb" /><span class="sw-track"></span></label>
+          </div>
+          <div class="row">
+            <div class="row-info">
+              <b>🛡 Безопасный графический режим (откл. GPU-ускорение)</b>
+              <small>Рекомендуется для слабых ПК (Intel Core i3 / встроенная графика Intel HD) при вылетах или долгой загрузке окон. Применяется после перезапуска. <button type="button" id="btnGpuRestartNow" style="display:none;margin-left:6px;padding:2px 8px;border-radius:6px;border:1px solid var(--accent-border);background:var(--accent-bg);color:var(--accent-text);font-size:11px;font-weight:600;cursor:pointer;">🔄 Перезапустить сейчас</button></small>
+            </div>
+            <label class="sw"><input type="checkbox" id="optDisableGpu" /><span class="sw-track"></span></label>
+          </div>
+          <div class="row">
+            <div class="row-info">
+              <b>🎨 Пипетка цвета и линейка пикселей в F2 (0 ₽)</b>
+              <small>При нажатии F2 показывает HEX/RGB цвет пикселя под курсором (клавиша <b>C</b> копирует цвет) и размеры области в пикселях</small>
+            </div>
+            <label class="sw"><input type="checkbox" id="optF2ColorRuler" /><span class="sw-track"></span></label>
+          </div>
+          <div class="row">
+            <div class="row-info">
+              <b>📤 Отправлять обезличенную диагностику и логи ошибок разработчику</b>
+              <small>Передаётся только: анонимный ID установки (без имени Windows/ПК), версия Vektor AI и Windows, тема, режим GPU, список браузеров расширения и стек ошибок (все API-ключи вырезаются). Если выключить — ничего не отправляется.</small>
+            </div>
+            <label class="sw"><input type="checkbox" id="optAutoLogs" /><span class="sw-track"></span></label>
+          </div>
+        </div>
+        </div>
+
+        <div class="sub-pane" id="sub-gen-voice">
+        <div class="section-title">Голосовой ввод в F8 (кнопка микрофона 🎙)</div>
+        <div class="card">
+          <div class="row">
+            <div class="row-info">
+              <b>🎙 Способ распознавания речи</b>
+              <small><b>RouterAI</b> работает сразу без настройки (~2 коп. за 10с через Gemini 3.1 Flash Lite, 0% нагрузки на ПК). <b>Windows (Win+H)</b> — бесплатно, но требует включения в параметрах Windows.</small>
+            </div>
+            <div class="seg-row" id="voiceModes">
+              <button type="button" class="seg-btn" data-vmode="routerai">🤖 RouterAI (~2 коп.)</button>
+              <button type="button" class="seg-btn" data-vmode="windows">⊞ Windows (0 ₽)</button>
+            </div>
+          </div>
+          <div id="voiceModeStatus" style="padding:7px 10px;border-radius:var(--radius-btn);background:var(--ok-bg);border:1px solid var(--ok-border);color:var(--ok-text);font-size:11.6px;font-weight:600;line-height:1.4;">✓ Активен: RouterAI (~2 коп. за 10с) — работает сразу без настройки Windows</div>
+          <div style="border-top:1px solid var(--border);padding-top:9px;font-size:11.6px;line-height:1.48;color:var(--muted);">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              <b style="color:var(--text-strong);">Подробный гайд: как включить бесплатный распознаватель Windows (Win+H)</b>
+              <button type="button" class="btn" id="btnToggleWinVoiceGuide" style="padding:4px 9px;font-size:11px;">Показать инструкцию ▾</button>
+            </div>
+            <div id="winVoiceGuideBox" style="display:none;margin-top:8px;">
+              <ol style="margin-left:18px;display:flex;flex-direction:column;gap:6px;">
+                <li>Откройте <b>Параметры Windows → Конфиденциальность → Речь</b> и включите тумблер <b>«Распознавание речи в сети»</b>.
+                  <button type="button" class="btn" data-win-set="ms-settings:privacy-speech" style="padding:2px 8px;font-size:11px;margin-left:4px;">⚙️ Открыть «Речь»</button>
+                </li>
+                <li>Откройте <b>Конфиденциальность → Микрофон</b> и убедитесь, что включены «Доступ к микрофону» и «Разрешить классическим приложениям доступ к микрофону».
+                  <button type="button" class="btn" data-win-set="ms-settings:privacy-microphone" style="padding:2px 8px;font-size:11px;margin-left:4px;">🎙 Открыть «Микрофон»</button>
+                </li>
+                <li>Проверьте, что в <b>Время и язык → Язык</b> установлен <b>Русский</b> языковой пакет (в Windows 10/11 голосовой ввод работает для выбранной раскладки клавиатуры — переключите раскладку на RU перед диктовкой).
+                  <button type="button" class="btn" data-win-set="ms-settings:regionlanguage" style="padding:2px 8px;font-size:11px;margin-left:4px;">🌐 Открыть «Язык»</button>
+                </li>
+                <li>Нажмите на кнопку 🎙 в чате <code>F8</code> (или сами нажмите <code>Win + H</code>): появится системная панель диктовки Windows и начнёт печатать прямо в поле ввода. Если Windows пишет «Голосовой ввод недоступен» (часто в урезанных сборках Windows), просто переключите способ выше обратно на <b>🤖 RouterAI (~2 коп.)</b>.</li>
+              </ol>
+            </div>
+          </div>
+        </div>
+        </div>
+
+        <div class="sub-pane" id="sub-gen-hk">
+        <div class="section-title">Горячие клавиши</div>
+        <div class="card">
+          <div class="row">
+            <div class="row-info">
+              <b>🖼 Захват области экрана</b>
+              <small>Скриншот области, OCR, перевод, «Вопрос по области», пипетка</small>
+            </div>
+            <div class="hk-box">
+              <button type="button" class="hk-btn" data-hk="capture">F2</button>
+            </div>
+          </div>
+          <div class="row">
+            <div class="row-info">
+              <b>✨ Открыть ИИ-чат и Агент ПК</b>
+              <small>Быстрый вызов окна чата поверх всех программ</small>
+            </div>
+            <div class="hk-box">
+              <button type="button" class="hk-btn" data-hk="agent">F8</button>
+            </div>
+          </div>
+          <div class="row">
+            <div class="row-info">
+              <b>🔍 Меню для выделенного текста (основная)</b>
+              <small>Объяснение, перевод и поиск картинок для выделенного текста</small>
+            </div>
+            <div class="hk-box">
+              <button type="button" class="hk-btn" data-hk="textPrimary">Alt+Q</button>
+            </div>
+          </div>
+          <div class="row">
+            <div class="row-info">
+              <b>🔍 Меню для текста (запасная клавиша)</b>
+              <small>Дублирующая комбинация для текста (можно очистить кнопкой ×)</small>
+            </div>
+            <div class="hk-box">
+              <button type="button" class="hk-btn" data-hk="textSecondary">F4</button>
+              <button type="button" class="btn hk-clr" id="btnClearTextSecondary" title="Убрать запасную клавишу">×</button>
+            </div>
+          </div>
+          <div class="row">
+            <div class="row-info">
+              <b>🎙 Быстрая голосовая диктовка (Push-to-Talk)</b>
+              <small>Нажмите из любой программы → продиктуйте → текст вставится прямо в активное окно или сразу в Vektor AI</small>
+            </div>
+            <div class="hk-box">
+              <button type="button" class="hk-btn" data-hk="ptt">F9</button>
+            </div>
+          </div>
+          <div class="hk-msg" id="hkMsg"></div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:4px;border-top:1px solid var(--border);">
+            <span style="font-size:11.2px;color:var(--muted);">Нажмите на клавишу, затем любую комбинацию · <b>Esc</b> — отменить переназначение</span>
+            <button type="button" class="btn" id="btnResetHotkeys" style="padding:4px 10px;font-size:11.4px;">↺ Сбросить по умолчанию</button>
+          </div>
+        </div>
+        </div>
+
+        <div class="sub-pane" id="sub-gen-music">
+        <div class="section-title">Фоновая музыка</div>
+        <div class="card">
+          <div class="row">
+            <div class="row-info">
+              <b>🎵 Фоновая музыка в тишине</b>
+              <small>Мягкая музыка, которая автоматически затихает при видео, играх или звонках</small>
+            </div>
+            <label class="sw"><input type="checkbox" id="optAmbOn" /><span class="sw-track"></span></label>
+          </div>
+          <div class="row" style="align-items:flex-start;flex-direction:column;gap:8px;">
+            <div class="row-info"><b>🎧 Звуки и мелодии</b><small>Быстрый выбор фона — также доступен списком в мини-виджете в углу экрана</small></div>
+            <div class="seg-row" id="ambPresets" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;width:100%;">
+              <button type="button" class="seg-btn" data-preset="space">🌌 Космос</button>
+              <button type="button" class="seg-btn" data-preset="lofi">🎹 Lo-Fi</button>
+              <button type="button" class="seg-btn" data-preset="zen">🎐 Дзен</button>
+              <button type="button" class="seg-btn" data-preset="rain">⛈ Дождь</button>
+              <button type="button" class="seg-btn" data-preset="fire">🔥 Камин</button>
+              <button type="button" class="seg-btn" data-preset="ocean">🌊 Океан</button>
+            </div>
+          </div>
+          <div class="row">
+            <div class="row-info"><b>🔊 Громкость</b></div>
+            <div style="display:flex;align-items:center;gap:8px;width:210px;">
+              <input type="range" id="optAmbVol" min="4" max="100" value="22" style="flex:1;" />
+              <span id="optAmbVolVal" style="font-size:11.5px;width:36px;text-align:right;color:var(--muted);">22%</span>
+            </div>
+          </div>
+          <div class="row">
+            <div class="row-info"><b>🔇 Автоматически тише при звуке в Windows</b></div>
+            <label class="sw"><input type="checkbox" id="optAmbDuck" /><span class="sw-track"></span></label>
+          </div>
+          <div class="row">
+            <div class="row-info"><b>🎛 Мини-кнопка музыки в углу экрана</b></div>
+            <label class="sw"><input type="checkbox" id="optAmbWidget" /><span class="sw-track"></span></label>
+          </div>
+          <div class="row">
+            <div class="row-info">
+              <b>👁 Прозрачность мини-виджета в покое</b>
+              <small>Насколько прозрачной будет плавающая кнопка музыки/таймера/заметок (при наведении всегда 100%)</small>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;width:210px;">
+              <input type="range" id="optDockOp" min="15" max="100" value="64" style="flex:1;" />
+              <span id="optDockOpVal" style="font-size:11.5px;width:36px;text-align:right;color:var(--muted);">64%</span>
+            </div>
+          </div>
+          <div class="row">
+            <div class="row-info">
+              <b>⏱ Мини-помодоро (25/5) и заметки в мини-виджете (0 ₽)</b>
+              <small>Таймер фокуса 25/5 и быстрый черновик рядом с кнопкой музыки в углу экрана (можно отключить)</small>
+            </div>
+            <label class="sw"><input type="checkbox" id="optPomodoroNotes" /><span class="sw-track"></span></label>
+          </div>
+        </div>
+        </div>
+
+        <div class="sub-pane" id="sub-gen-stats">
+        <div class="section-title">Статистика экономии (0 ₽-инструменты)</div>
+        <div class="card">
+          <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;">
+            <div style="padding:8px 10px;border-radius:var(--radius-btn);background:var(--code-bg);border:1px solid var(--border);">
+              <div style="font-size:10.5px;color:var(--muted);">⚡ Скрипты (0 ₽)</div>
+              <div style="font-size:16px;font-weight:800;color:var(--ok-text);margin-top:2px;" id="savScriptsVal">0</div>
+              <div style="font-size:10.3px;color:var(--muted);" id="savScriptsSub">за месяц: 0</div>
+            </div>
+            <div style="padding:8px 10px;border-radius:var(--radius-btn);background:var(--code-bg);border:1px solid var(--border);">
+              <div style="font-size:10.5px;color:var(--muted);">✍️ Орфография (0 ₽)</div>
+              <div style="font-size:16px;font-weight:800;color:var(--accent-text);margin-top:2px;" id="savSpellVal">0</div>
+              <div style="font-size:10.3px;color:var(--muted);" id="savSpellSub">за месяц: 0</div>
+            </div>
+            <div style="padding:8px 10px;border-radius:var(--radius-btn);background:var(--ok-bg);border:1px solid var(--ok-border);">
+              <div style="font-size:10.5px;color:var(--ok-text);">💰 Сэкономлено</div>
+              <div style="font-size:16px;font-weight:800;color:var(--ok-text);margin-top:2px;" id="savRubVal">~0,00 ₽</div>
+              <div style="font-size:10.3px;color:var(--ok-text);opacity:0.85;" id="savRubSub">за месяц: ~0,00 ₽</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-title">Разделы и управление</div>
+        <div class="card">
+          <div class="btn-row">
+            <button type="button" class="btn" id="btnModels">🧠 Все модели и API-ключи</button>
+            <button type="button" class="btn" id="btnExt">🧩 Расширение браузера</button>
+            <button type="button" class="btn" id="btnBalance">💰 Траты и пополнения</button>
+            <button type="button" class="btn" id="btnPriceMonitor">📊 Мониторинг цен RouterAI</button>
+            <button type="button" class="btn" id="btnGuide">💡 Инструкция и гайд</button>
+            <button type="button" class="btn" id="btnNews">🆕 Что нового</button>
+            <button type="button" class="btn" id="btnLogs">📂 Папка с логами</button>
+            <button type="button" class="btn" id="btnCheckUpd">🚀 Проверить обновления</button>
+            <button type="button" class="btn" id="btnDevChat" style="display:none;">💬 Чат с разработчиком (по желанию)</button>
+            <button type="button" class="btn" id="btnTesterMgr" style="display:none;">👥 Менеджер тестеров и чат</button>
+            <button type="button" class="btn" id="btnRestart">🔄 Перезапустить</button>
+          </div>
+        </div>
+        </div>
+      </div>
+
+      <!-- ВКЛАДКА 2: ОФОРМЛЕНИЕ (ТЕМЫ) -->
+      <div class="pane" id="pane-themes">
+        <div class="card">
+          <div class="row-info">
+            <b>Выберите тему оформления</b>
+            <small>Тема применяется мгновенно ко всем открытым окнам программы и сохраняется автоматически.</small>
+          </div>
+          <div class="themes-grid" id="themesGrid">
+            <button type="button" class="theme-card" data-theme-pick="aurora">
+              <div class="theme-preview tp-aurora">
+                <div class="tp-bar"></div>
+                <div class="tp-lines"><div class="tp-pill"></div><div class="tp-pill"></div></div>
+              </div>
+              <b>Aurora Glass</b>
+              <small>Фирменная тёмная тема с мягким свечением и скруглёнными окнами (стандартная)</small>
+            </button>
+            <button type="button" class="theme-card" data-theme-pick="sharp">
+              <div class="theme-preview tp-sharp">
+                <div class="tp-bar"></div>
+                <div class="tp-lines"><div class="tp-pill"></div><div class="tp-pill"></div></div>
+              </div>
+              <b>Aurora Квадратная</b>
+              <small>Те же тёмно-синие цвета, но чёткие квадратные окна, карточки и геометричные кнопки</small>
+            </button>
+            <button type="button" class="theme-card" data-theme-pick="windows">
+              <div class="theme-preview tp-windows">
+                <div class="tp-bar"></div>
+                <div class="tp-lines"><div class="tp-pill"></div><div class="tp-pill"></div></div>
+              </div>
+              <b>Windows Классика</b>
+              <small>Светлая системная палитра в стиле Windows 11/10 с высоким контрастом и синим акцентом</small>
+            </button>
+            <button type="button" class="theme-card" data-theme-pick="emerald">
+              <div class="theme-preview tp-emerald">
+                <div class="tp-bar"></div>
+                <div class="tp-lines"><div class="tp-pill"></div><div class="tp-pill"></div></div>
+              </div>
+              <b>Изумруд</b>
+              <small>Глубокий тёмно-изумрудный фон с мятными акцентами — мягкий и спокойный для глаз ночью</small>
+            </button>
+            <button type="button" class="theme-card" data-theme-pick="crimson">
+              <div class="theme-preview tp-crimson">
+                <div class="tp-bar"></div>
+                <div class="tp-lines"><div class="tp-pill"></div><div class="tp-pill"></div></div>
+              </div>
+              <b>Рубин</b>
+              <small>Тёмный винно-графитовый стиль с рубиново-розовым свечением и выразительными акцентами</small>
+            </button>
+            <button type="button" class="theme-card" data-theme-pick="oled">
+              <div class="theme-preview tp-oled">
+                <div class="tp-bar"></div>
+                <div class="tp-lines"><div class="tp-pill"></div><div class="tp-pill"></div></div>
+              </div>
+              <b>OLED Чёрный</b>
+              <small>Абсолютный чёрный фон без лишней подсветки с чистым голубым акцентом и максимальным контрастом</small>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ВКЛАДКА 3: СПРАВОЧНИК БЕСПЛАТНЫХ СКРИПТОВ (0 ₽) -->
+      <div class="pane" id="pane-scripts">
+        <div class="privacy-banner">
+          ⚡ <b>Как это работает:</b> когда в F8 включён переключатель <b>«⚡ Скрипты»</b>, простые запросы выполняются локально на вашем компьютере — <b>мгновенно и абсолютно бесплатно (0 ₽)</b>. <b>1 клик</b> по фразе — скопировать в буфер · <b>2 клика</b> по фразе или скрипту — сразу вставить в новый чат F8.
+        </div>
+        <div class="privacy-banner" style="background:var(--accent-soft);border-color:var(--accent-border);color:var(--accent-text);">
+          🆕 <b>Обновлено в v2.6.5:</b> скрипты стали понимать живую разговорную речь и синонимы («скок время», «че по погоде», «почём доллар», «засеки 5 минут») и получили <b>6 новых категорий</b> — управление звуком и питанием ПК, быстрое открытие сайтов/поиска, конвертер валют ЦБ РФ, цвета HEX ↔ RGB, транслит/Base64/UUID и счётчик дней.
+        </div>
+        <div class="subtabs" id="scriptsCatTabs">
+          <button type="button" class="subtab-btn active" data-scat="all">⚡ Все</button>
+          <button type="button" class="subtab-btn" data-scat="web">🌐 Интернет и курсы</button>
+          <button type="button" class="subtab-btn" data-scat="pc">🖥 ПК, папки и звук</button>
+          <button type="button" class="subtab-btn" data-scat="time">⏱ Время и расчёты</button>
+          <button type="button" class="subtab-btn" data-scat="util">✍️ Текст и утилиты</button>
+        </div>
+        <input type="text" class="search-inp" id="scriptsSearch" placeholder="Поиск по скриптам (погода, валюта, звук, сайты, цвета, транслит, таймер, программы...)" />
+        <div id="scriptsList" style="display:flex;flex-direction:column;gap:8px;"></div>
+      </div>
+
+      <!-- ВКЛАДКА 4: ДАННЫЕ, ПАПКИ И УДАЛЕНИЕ -->
+      <div class="pane" id="pane-data">
+        <div class="subtabs" data-subtabs-group="data">
+          <button type="button" class="subtab-btn active" data-sub="data-backup">☁️ Бэкап и папки</button>
+          <button type="button" class="subtab-btn" data-sub="data-view">👁 Просмотр данных</button>
+          <button type="button" class="subtab-btn" data-sub="data-remove">🗑 Удаление</button>
+        </div>
+
+        <div class="sub-pane active" id="sub-data-backup">
+        <div class="privacy-banner">
+          🔒 <b>Полная прозрачность данных:</b><br>
+          <b>• Никогда не собирается разработчиком:</b> ваши чаты с ИИ, выделенный текст, скриншоты, буфер обмена, локальные файлы, API-ключи, имя пользователя Windows и имя компьютера (всё хранится локально на вашем ПК и уходит напрямую в выбранную вами нейросеть).<br>
+          <b>• Передаётся разработчику (можно отключить в 1 клик в «Основные → Диагностика»):</b> анонимный ID установки (<code>user_xxxxxxxx</code>), номер версии Vektor AI, версия Windows, тема оформления, флаг «Без GPU», названия браузеров с расширением и обезличенные логи ошибок (без ключей и переписок).<br>
+          <b>• Только по вашему желанию:</b> сообщения и файлы, которые вы сами отправляете в окне «Чат с разработчиком», а также анонимная проверка новых версий на GitHub Releases.
+        </div>
+
+        <div class="section-title">Резервная копия (Экспорт / Импорт ZIP)</div>
+        <div class="card">
+          <div class="row-info">
+            <b>☁️ Перенос настроек, чатов и заметок в 1 клик</b>
+            <small>Сохраните все чаты F8, темы, горячие клавиши, заметки и историю в один ZIP-архив для переноса на другой ПК или после переустановки Windows.</small>
+          </div>
+          <label style="display:flex;align-items:center;gap:8px;font-size:11.6px;color:var(--muted);cursor:pointer;">
+            <input type="checkbox" id="chkBackupIncludeKeys" style="accent-color:var(--accent);" />
+            <span>Включить API-ключи в архив (по умолчанию выключено для безопасности)</span>
+          </label>
+          <div class="btn-row">
+            <button type="button" class="btn is-prim" id="btnExportBackupZip">📦 Экспортировать в ZIP</button>
+            <button type="button" class="btn is-ok" id="btnImportBackupZip">📥 Восстановить из ZIP</button>
+          </div>
+          <div id="backupZipStatus" style="font-size:11.5px;color:var(--ok-text);display:none;"></div>
+        </div>
+
+        <div class="section-title">Созданные папки программы на этом ПК</div>
+        <div id="foldersList" style="display:flex;flex-direction:column;gap:7px;"></div>
+        </div>
+
+        <div class="sub-pane" id="sub-data-view">
+        <div class="section-title">Прозрачный просмотр данных о пользователе</div>
+        <div class="card">
+          <div class="btn-row">
+            <button type="button" class="btn is-prim" id="btnShowUserData">👁 Показать все данные о пользователе</button>
+            <button type="button" class="btn" id="btnRefreshData">↻ Обновить</button>
+          </div>
+          <div class="data-dump" id="userDataDump"></div>
+        </div>
+        </div>
+
+        <div class="sub-pane" id="sub-data-remove">
+        <div class="section-title">Удаление программы</div>
+        <div class="card" style="border-color: var(--danger-border);">
+          <div class="row-info">
+            <b>🗑 Удалить Vektor AI с компьютера</b>
+            <small>Вы можете полностью стереть программу и все её следы (включая автозапуск и папки данных) либо сначала автоматически сохранить ваши чаты, настройки и историю в ZIP-архив на Рабочем столе.</small>
+          </div>
+          <div class="btn-row">
+            <button type="button" class="btn is-ok" id="btnUninstArchive">📦 Сохранить данные в ZIP на Рабочий стол и удалить</button>
+            <button type="button" class="btn is-danger" id="btnUninstWipe">🔥 Удалить всё без следа</button>
+          </div>
+        </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-ov" id="uninstModal">
+      <div class="modal-box">
+        <div class="modal-title" id="umTitle">Подтвердите удаление</div>
+        <div class="modal-desc" id="umDesc"></div>
+        <div class="modal-btns">
+          <button type="button" class="btn is-danger" id="umConfirm" style="justify-content:center;">Подтвердить удаление</button>
+          <button type="button" class="btn" id="umCancel" style="justify-content:center;">Отмена</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+(() => {
+  const SCRIPTS_CATALOG = [
+    {
+      title: "🧮 Калькулятор, проценты и корни",
+      desc: "Считает выражения, степени, корни, проценты («+20% к 1000», «сколько % 30 от 150») и словесные команды («умножь 45 на 12»).",
+      phrases: ["256 * 48", "15% от 4800", "+20% к 1000", "корень из 144", "умножь 45 на 12"]
+    },
+    {
+      title: "⏰ Время, календарь, дни до даты и таймеры",
+      desc: "Показывает время, день недели любой даты, считает дни до Нового года/лета/даты и ставит таймеры с уведомлением Windows.",
+      phrases: ["сколько времени", "сколько дней до нового года", "какой день недели 31.12.2026", "засеки 5 минут", "через 10 мин напомни выключить чайник"]
+    },
+    {
+      title: "🔑 Генератор паролей и UUID",
+      desc: "Создаёт криптостойкий пароль нужной длины или UUID v4 и сразу копирует результат в буфер обмена.",
+      phrases: ["придумай пароль", "пароль 20 символов", "случайный пароль 16", "сгенерируй uuid"]
+    },
+    {
+      title: "🌤 Погода, 💱 Курсы и конвертер валют ЦБ РФ",
+      desc: "Живая погода в любом городе (понимает «че по погоде», «сколько градусов»), свежие курсы USD/EUR/CNY и мгновенная конвертация валют.",
+      phrases: ["погода Москва", "сколько градусов в Питере", "почём доллар", "100 долларов в рублях", "5000 руб в евро"]
+    },
+    {
+      title: "🔊 Управление звуком и 🔌 питание ПК",
+      desc: "Быстро делает тише/громче, выключает звук (Mute) или ставит безопасный таймер выключения ПК с мгновенной отменой.",
+      phrases: ["сделай потише", "сделай погромче", "выключи звук", "выключи пк через 30 минут", "отмени выключение пк"]
+    },
+    {
+      title: "🌐 Быстрое открытие сайтов и поиск в браузере",
+      desc: "Мгновенно открывает популярные сайты (YouTube, ВК, Telegram, GitHub, Ozon, WB, Переводчик) или запускает поиск в Google/Яндексе/YouTube.",
+      phrases: ["открой ютуб", "открой переводчик", "погугли: рецепт блинов", "найди на ютубе: lofi beats"]
+    },
+    {
+      title: "🎨 Цвета HEX ↔ RGB и случайный цвет",
+      desc: "Конвертирует цвета между HEX и RGB или генерирует случайный цвет с автоматическим копированием в буфер.",
+      phrases: ["#4f46e5 в rgb", "rgb(255, 85, 0) в hex", "случайный цвет"]
+    },
+    {
+      title: "🔤 Текст: транслит, регистр, Base64 и статистика",
+      desc: "Переводит текст в КАПС/строчные, делает транслит, кодирует/декодирует Base64 и считает символы/слова (с копированием в буфер).",
+      phrases: ["транслит: привет мир", "в капс: важный текст", "base64: hello world", "сколько символов в: привет мир"]
+    },
+    {
+      title: "🔄 Конвертер единиц и систем счисления",
+      desc: "Переводит км/мили, см/дюймы, м/футы, кг/фунты, л/галлоны, км/ч↔м/с, °C/°F/K, биты/байты/ГБ и двоичную/hex/oct системы.",
+      phrases: ["100 км в мили", "25 C в F", "2048 мб в гб", "180 см в дюймы", "255 в двоичную", "0xff в десятичную"]
+    },
+    {
+      title: "💻 Характеристики ПК, диски и топ процессов",
+      desc: "Показывает процессор, свободную ОЗУ, свободное место на дисках и топ-8 программ, нагружающих память.",
+      phrases: ["характеристики пк", "скок места на диске", "что грузит пк", "топ процессов"]
+    },
+    {
+      title: "📡 Проверка интернета, пинг и IP-адрес",
+      desc: "Проверяет доступность сети с задержкой в мс, показывает локальный или внешний IP (с копированием в буфер).",
+      phrases: ["проверь интернет", "есть инет?", "пинг", "мой ip", "мой внешний ip"]
+    },
+    {
+      title: "📂 Папки, файлы, поиск и буфер обмена",
+      desc: "Открывает папки Windows, показывает файлы, создаёт папки/файлы, ищет файлы и считает статистику буфера обмена.",
+      phrases: ["открой рабочий стол", "что лежит в загрузках", "сделай папку Проект", "создай файл заметки", "найди файл отчёт", "сколько слов в буфере", "очисти буфер"]
+    },
+    {
+      title: "⊞ Быстрые команды и программы Windows",
+      desc: "Открывает Блокнот, Калькулятор, Paint, PowerShell, Диспетчер задач, Корзину, Панель управления, сворачивает окна или блокирует экран.",
+      phrases: ["открой блокнот", "открой диспетчер задач", "открой paint", "открой терминал", "сверни все окна", "заблокируй экран"]
+    },
+    {
+      title: "⬇️ Быстрая установка 25+ популярных программ",
+      desc: "Мгновенно находит официальный пакет в Microsoft winget и показывает кнопку установки с подтверждением (VLC, Telegram, Discord, Python, VS Code, Steam, 7-Zip, OBS и др.).",
+      phrases: ["установи VLC", "поставь Telegram", "скачай Discord", "установи 7zip", "установи Python"]
+    },
+    {
+      title: "🎲 Монетка, кости (d20/2d6), числа и случайный выбор",
+      desc: "Подбрасывает монетку, кидает любые кости (d6, d20, 2d6), выбирает случайное число или случайный вариант из вашего списка.",
+      phrases: ["монетка", "кинь d20", "брось 2d6", "рандом от 1 до 100", "выбери из: пицца, суши, бургер"]
+    }
+  ];
+
+  function esc(s) {
+    const d = document.createElement("div");
+    d.textContent = String(s || "");
+    return d.innerHTML;
+  }
+
+  function applyTheme(t) {
+    const valid = ["aurora", "sharp", "windows", "emerald", "crimson", "oled"].includes(t) ? t : "aurora";
+    document.documentElement.setAttribute("data-theme", valid);
+    document.querySelectorAll("[data-theme-pick]").forEach((el) => {
+      el.classList.toggle("active", el.dataset.themePick === valid);
+    });
+  }
+
+  function switchTab(tabName) {
+    const name = ["general", "themes", "scripts", "data"].includes(tabName) ? tabName : "general";
+    document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
+    document.querySelectorAll(".pane").forEach((p) => p.classList.toggle("active", p.id === `pane-${name}`));
+    if (name === "data") loadDataOverview();
+  }
+
+  document.querySelectorAll(".tab-btn").forEach((b) => {
+    b.addEventListener("click", () => switchTab(b.dataset.tab));
+  });
+
+  // Подвкладки внутри основных вкладок
+  document.querySelectorAll("[data-subtabs-group]").forEach((bar) => {
+    const btns = Array.from(bar.querySelectorAll("[data-sub]"));
+    const pane = bar.closest(".pane");
+    btns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const subId = btn.dataset.sub;
+        btns.forEach((x) => x.classList.toggle("active", x === btn));
+        if (pane) {
+          pane.querySelectorAll(".sub-pane").forEach((sp) => {
+            sp.classList.toggle("active", sp.id === `sub-${subId}`);
+          });
+        }
+        const bodyEl = document.querySelector(".body");
+        if (bodyEl) bodyEl.scrollTop = 0;
+      });
+    });
+  });
+
+  const pinBtn = document.getElementById("pinBtn");
+  if (pinBtn && window.desktopAI.togglePinCurrentWindow) {
+    const syncPin = (p) => {
+      pinBtn.classList.toggle("is-pinned", Boolean(p));
+      pinBtn.title = p ? "Закреплено поверх окон (нажмите, чтобы открепить)" : "Закрепить поверх всех окон";
+    };
+    if (window.desktopAI.getPinCurrentWindow) window.desktopAI.getPinCurrentWindow().then(syncPin).catch(() => {});
+    pinBtn.addEventListener("click", async () => { syncPin(await window.desktopAI.togglePinCurrentWindow()); });
+  }
+  document.getElementById("minBtn").addEventListener("click", () => window.desktopAI.minimizeCurrentWindow());
+  document.getElementById("closeBtn").addEventListener("click", () => window.desktopAI.closeCurrentWindow());
+
+  // Справочник скриптов + категории-подвкладки
+  const scriptsSearch = document.getElementById("scriptsSearch");
+  const scriptsList = document.getElementById("scriptsList");
+  let activeScriptCat = "all";
+
+  function detectScriptCategory(it) {
+    const t = `${it.title || ""} ${it.desc || ""}`.toLowerCase();
+    if (/погод|валют|сайт|поиск|википед|ютуб|ip|скорост|интернет/.test(t)) return "web";
+    if (/звук|громкост|питан|папк|программ|процесс|диск|озу|процессор|установ|winget|корзин|экран/.test(t)) return "pc";
+    if (/врем|дат|таймер|калькулятор|конверт|дней|процент|курс|единиц|матем/.test(t)) return "time";
+    return "util";
+  }
+
+  document.querySelectorAll("#scriptsCatTabs [data-scat]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      activeScriptCat = btn.dataset.scat || "all";
+      document.querySelectorAll("#scriptsCatTabs [data-scat]").forEach((b) => b.classList.toggle("active", b === btn));
+      renderScripts();
+    });
+  });
+
+  function renderScripts() {
+    const q = (scriptsSearch.value || "").trim().toLowerCase();
+    const filtered = SCRIPTS_CATALOG.filter((it) => {
+      if (activeScriptCat !== "all" && detectScriptCategory(it) !== activeScriptCat) return false;
+      if (!q) return true;
+      return it.title.toLowerCase().includes(q)
+        || it.desc.toLowerCase().includes(q)
+        || it.phrases.some((p) => p.toLowerCase().includes(q));
+    });
+    scriptsList.innerHTML = filtered.map((it) => `
+      <div class="script-item" data-first-ph="${esc(it.phrases[0] || "")}" title="Двойной клик — вставить пример в новый чат F8">
+        <div class="script-head">
+          <b>${esc(it.title)}</b>
+          <span class="script-badge">0 ₽</span>
+        </div>
+        <div class="script-desc">${esc(it.desc)}</div>
+        <div class="phrase-list">
+          ${it.phrases.map((p) => `<button type="button" class="phrase-chip" data-ph="${esc(p)}" title="1 клик — скопировать · 2 клика — вставить в новый чат F8">«${esc(p)}»</button>`).join("")}
+        </div>
+      </div>
+    `).join("") || `<div style="text-align:center;padding:18px;color:var(--muted);font-size:12px;">Ничего не найдено</div>`;
+
+    scriptsList.querySelectorAll("[data-ph]").forEach((btn) => {
+      let clickTimer = null;
+      const origLabel = btn.textContent;
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        clearTimeout(clickTimer);
+        clickTimer = setTimeout(() => {
+          const ph = btn.dataset.ph;
+          window.desktopAI.copyText(ph);
+          btn.textContent = "✓ Скопировано";
+          setTimeout(() => { btn.textContent = origLabel; }, 1100);
+        }, 210);
+      });
+      btn.addEventListener("dblclick", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        clearTimeout(clickTimer);
+        const ph = btn.dataset.ph;
+        if (window.desktopAI && window.desktopAI.insertScriptToNewChat) {
+          window.desktopAI.insertScriptToNewChat(ph);
+        }
+        btn.textContent = "✨ В новом чате";
+        setTimeout(() => { btn.textContent = origLabel; }, 1300);
+      });
+    });
+
+    scriptsList.querySelectorAll(".script-item").forEach((card) => {
+      card.addEventListener("dblclick", (e) => {
+        if (e.target.closest("[data-ph]")) return;
+        e.preventDefault();
+        const ph = card.dataset.firstPh;
+        if (!ph) return;
+        if (window.desktopAI && window.desktopAI.insertScriptToNewChat) {
+          window.desktopAI.insertScriptToNewChat(ph);
+        }
+        const badge = card.querySelector(".script-badge");
+        if (badge) {
+          const prev = badge.textContent;
+          badge.textContent = "✨ В новом чате";
+          setTimeout(() => { badge.textContent = prev; }, 1300);
+        }
+      });
+    });
+  }
+  scriptsSearch.addEventListener("input", renderScripts);
+  renderScripts();
+
+  // Данные и папки
+  let cachedOverview = null;
+  const foldersList = document.getElementById("foldersList");
+  const userDataDump = document.getElementById("userDataDump");
+  let dumpVisible = false;
+
+  function pluralFiles(n) {
+    const num = Math.abs(Number(n) || 0);
+    const mod100 = num % 100;
+    const mod10 = num % 10;
+    if (mod100 >= 11 && mod100 <= 14) return `${num} файлов`;
+    if (mod10 === 1) return `${num} файл`;
+    if (mod10 >= 2 && mod10 <= 4) return `${num} файла`;
+    return `${num} файлов`;
+  }
+
+  async function loadDataOverview() {
+    if (!window.desktopAI.getUserDataOverview) return;
+    const ov = await window.desktopAI.getUserDataOverview();
+    cachedOverview = ov;
+    if (!ov) return;
+    document.getElementById("verSub").textContent = `Версия v${ov.appVersion} · Все данные хранятся локально на вашем ПК`;
+
+    foldersList.innerHTML = (ov.folders || []).map((f, idx) => `
+      <div class="path-row">
+        <div class="path-top">
+          <b>${f.exists ? "📁" : "⚪"} ${esc(f.label)}</b>
+          <span class="path-stat">${f.exists ? `Создана · ${pluralFiles(f.files)} · ${esc(f.sizeText)}` : "Ещё не создавалась"}</span>
+        </div>
+        <div class="path-code">${esc(f.path)}</div>
+        <div class="btn-row">
+          ${f.exists ? `<button type="button" class="btn" data-open-p="${idx}">📂 Открыть папку</button>` : ""}
+          <button type="button" class="btn" data-copy-p="${idx}">📋 Копировать путь</button>
+        </div>
+      </div>
+    `).join("");
+
+    foldersList.querySelectorAll("[data-open-p]").forEach((b) => {
+      b.addEventListener("click", () => {
+        const item = ov.folders[Number(b.dataset.openP)];
+        if (item) window.desktopAI.openDataPath(item.path);
+      });
+    });
+    foldersList.querySelectorAll("[data-copy-p]").forEach((b) => {
+      b.addEventListener("click", () => {
+        const item = ov.folders[Number(b.dataset.copyP)];
+        if (!item) return;
+        window.desktopAI.copyText(item.path);
+        const prev = b.textContent;
+        b.textContent = "✓ Скопировано";
+        setTimeout(() => { b.textContent = prev; }, 1100);
+      });
+    });
+
+    if (dumpVisible) renderUserDataDump();
+  }
+
+  function renderUserDataDump() {
+    if (!cachedOverview || !cachedOverview.userData) return;
+    const u = cachedOverview.userData;
+    const chatsHtml = u.savedChats && u.savedChats.length
+      ? u.savedChats.map((c, i) => `<div>${i + 1}. <b>${esc(c.title)}</b> (${c.messagesCount} сообщ.)</div>`).join("")
+      : `<div style="color:var(--muted)">Сохранённых чатов пока нет</div>`;
+    const customHtml = u.customProviders && u.customProviders.length
+      ? u.customProviders.map((c) => `${esc(c.name)} (${esc(c.model)})`).join(", ")
+      : "нет";
+    const expHtml = u.exportedFiles && u.exportedFiles.length
+      ? u.exportedFiles.slice(0, 10).map((f) => `<code>${esc(f)}</code>`).join(", ") + (u.exportedFilesCount > 10 ? ` и ещё ${u.exportedFilesCount - 10}` : "")
+      : "нет";
+
+    userDataDump.innerHTML = `
+      <div class="data-kv"><span>Путь запускаемого .exe:</span><b>${esc(cachedOverview.exePath)}</b></div>
+      <div class="data-kv"><span>Автозапуск Windows:</span><b>${cachedOverview.autostartEnabled ? "Включён (реестр HKCU)" : "Выключен"}</b></div>
+      <div class="data-kv"><span>Выбранная модель:</span><b>${esc(u.agentModel)}</b></div>
+      <div class="data-kv"><span>Тема оформления:</span><b>${esc(u.theme)}</b></div>
+      <div class="data-kv"><span>Ключ RouterAI:</span><b>${esc(u.routerKeyMasked)}</b></div>
+      <div class="data-kv"><span>Ключ Google AI:</span><b>${esc(u.googleKeyMasked)}</b></div>
+      <div class="data-kv"><span>Свои ИИ-провайдеры:</span><b>${customHtml}</b></div>
+      <div class="data-kv"><span>Резервных копий ключей:</span><b>${u.savedKeyBackupsCount}</b></div>
+      <div class="data-kv"><span>Записей истории баланса:</span><b>${u.balanceEventsCount}</b></div>
+      <div class="data-kv"><span>Сохранённых чатов F8 (${u.savedChatsCount}):</span><b></b></div>
+      <div style="padding-left:6px;">${chatsHtml}</div>
+      <div class="data-kv"><span>Экспортировано в Блокнот (${u.exportedFilesCount}):</span><b></b></div>
+      <div style="padding-left:6px;word-break:break-all;">${expHtml}</div>
+    `;
+  }
+
+  document.getElementById("btnShowUserData").addEventListener("click", async () => {
+    if (!cachedOverview) await loadDataOverview();
+    dumpVisible = !dumpVisible;
+    userDataDump.style.display = dumpVisible ? "flex" : "none";
+    document.getElementById("btnShowUserData").textContent = dumpVisible
+      ? "🙈 Скрыть данные о пользователе"
+      : "👁 Показать все данные о пользователе";
+    if (dumpVisible) renderUserDataDump();
+  });
+  document.getElementById("btnRefreshData").addEventListener("click", loadDataOverview);
+
+  // Удаление программы
+  const uninstModal = document.getElementById("uninstModal");
+  const umTitle = document.getElementById("umTitle");
+  const umDesc = document.getElementById("umDesc");
+  const umConfirm = document.getElementById("umConfirm");
+  let pendingUninstMode = null;
+
+  function openUninstConfirm(mode) {
+    pendingUninstMode = mode;
+    if (mode === "archive") {
+      umTitle.textContent = "Сохранить данные в ZIP и удалить программу?";
+      umDesc.textContent = "На Рабочем столе будет создан архив DeepSeek-Assistant-Backup-*.zip со всеми вашими чатами, настройками и историей баланса. Затем программа отключит автозапуск, удалит все служебные папки и сам .exe файл.";
+      umConfirm.className = "btn is-ok";
+      umConfirm.textContent = "📦 Да, создать архив на Рабочем столе и удалить";
+    } else {
+      umTitle.textContent = "Удалить всё без следа?";
+      umDesc.textContent = "Будут безвозвратно удалены: все чаты, настройки, API-ключи, логи, история баланса, папка Документы\\DeepSeek-Chats, запись автозапуска Windows и сам .exe файл.";
+      umConfirm.className = "btn is-danger";
+      umConfirm.textContent = "🔥 Да, удалить всё навсегда";
+    }
+    uninstModal.style.display = "flex";
+  }
+
+  document.getElementById("btnUninstArchive").addEventListener("click", () => openUninstConfirm("archive"));
+  document.getElementById("btnUninstWipe").addEventListener("click", () => openUninstConfirm("wipe"));
+  document.getElementById("umCancel").addEventListener("click", () => { uninstModal.style.display = "none"; pendingUninstMode = null; });
+  umConfirm.addEventListener("click", async () => {
+    if (!pendingUninstMode) return;
+    umConfirm.disabled = true;
+    umConfirm.textContent = "⏳ Выполняю удаление...";
+    const res = await window.desktopAI.uninstallApp(pendingUninstMode);
+    if (!res || !res.ok) {
+      umConfirm.disabled = false;
+      umConfirm.textContent = "Ошибка: " + ((res && res.error) || "не удалось удалить");
+    }
+  });
+
+  // Инициализация значений настроек
+  const optAutostart = document.getElementById("optAutostart");
+  const optPcAgent = document.getElementById("optPcAgent");
+  const optScripts = document.getElementById("optScripts");
+  const optSpellCheck = document.getElementById("optSpellCheck");
+  const optAutoOpenFiles = document.getElementById("optAutoOpenFiles");
+  const optShowOnb = document.getElementById("optShowOnb");
+  const optDisableGpu = document.getElementById("optDisableGpu");
+  const optF2ColorRuler = document.getElementById("optF2ColorRuler");
+  const optAutoLogs = document.getElementById("optAutoLogs");
+  const btnGpuRestartNow = document.getElementById("btnGpuRestartNow");
+  const btnCheckUpd = document.getElementById("btnCheckUpd");
+  const btnToggleWinVoiceGuide = document.getElementById("btnToggleWinVoiceGuide");
+  const winVoiceGuideBox = document.getElementById("winVoiceGuideBox");
+  const btnDevChat = document.getElementById("btnDevChat");
+  const btnTesterMgr = document.getElementById("btnTesterMgr");
+  const optAmbOn = document.getElementById("optAmbOn");
+  const optAmbVol = document.getElementById("optAmbVol");
+  const optAmbVolVal = document.getElementById("optAmbVolVal");
+  const optAmbDuck = document.getElementById("optAmbDuck");
+  const optAmbWidget = document.getElementById("optAmbWidget");
+  const optPomodoroNotes = document.getElementById("optPomodoroNotes");
+  const savScriptsVal = document.getElementById("savScriptsVal");
+  const savScriptsSub = document.getElementById("savScriptsSub");
+  const savSpellVal = document.getElementById("savSpellVal");
+  const savSpellSub = document.getElementById("savSpellSub");
+  const savRubVal = document.getElementById("savRubVal");
+  const savRubSub = document.getElementById("savRubSub");
+  const chkBackupIncludeKeys = document.getElementById("chkBackupIncludeKeys");
+  const btnExportBackupZip = document.getElementById("btnExportBackupZip");
+  const btnImportBackupZip = document.getElementById("btnImportBackupZip");
+  const backupZipStatus = document.getElementById("backupZipStatus");
+
+  function renderSavingsUi(s) {
+    if (!s) return;
+    if (savScriptsVal) savScriptsVal.textContent = String(s.scriptsTotal || 0);
+    if (savScriptsSub) savScriptsSub.textContent = `за месяц: ${s.scriptsMonth || 0}`;
+    if (savSpellVal) savSpellVal.textContent = String(s.spellTotal || 0);
+    if (savSpellSub) savSpellSub.textContent = `за месяц: ${s.spellMonth || 0}`;
+    const fmt = (v) => "~" + Number(v || 0).toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " ₽";
+    if (savRubVal) savRubVal.textContent = fmt(s.allSavedRub);
+    if (savRubSub) savRubSub.textContent = `за месяц: ${fmt(s.monthSavedRub)}`;
+  }
+
+  async function init() {
+    const [cfg, autoSt, amb] = await Promise.all([
+      window.desktopAI.getConfig(),
+      window.desktopAI.getAutoStart(),
+      window.desktopAI.getAmbientState()
+    ]);
+    if (cfg) {
+      applyTheme(cfg.theme || "aurora");
+      optPcAgent.checked = cfg.pcAgentEnabled !== false;
+      optScripts.checked = cfg.localScriptsEnabled !== false;
+      if (optSpellCheck) optSpellCheck.checked = Boolean(cfg.spellCheckEnabled);
+      if (optAutoOpenFiles) optAutoOpenFiles.checked = Boolean(cfg.autoOpenCreatedFiles);
+      if (optPomodoroNotes) optPomodoroNotes.checked = cfg.showPomodoroNotes !== false;
+      const fsMode = cfg.f8StartFullscreen ? "1" : "0";
+      document.querySelectorAll("[data-f8fs]").forEach((b) => b.classList.toggle("active", b.dataset.f8fs === fsMode));
+      optShowOnb.checked = Boolean(cfg.showOnboardingOnStart);
+      if (optDisableGpu) optDisableGpu.checked = Boolean(cfg.disableHardwareAcceleration);
+      if (optF2ColorRuler) optF2ColorRuler.checked = cfg.f2ColorRulerEnabled !== false;
+      if (optAutoLogs) optAutoLogs.checked = cfg.autoSendErrorLogs !== false;
+      const vMode = cfg.voiceInputMode === "windows" ? "windows" : "routerai";
+      syncVoiceModeUi(vMode, false);
+      if (cfg.hotkeys && typeof cfg.hotkeys === "object") {
+        currentHotkeys = { ...currentHotkeys, ...cfg.hotkeys };
+      }
+      renderHotkeysUi();
+    }
+    if (autoSt) optAutostart.checked = Boolean(autoSt.enabled);
+    if (window.desktopAI.getTelemetryMeta) {
+      try {
+        const meta = await window.desktopAI.getTelemetryMeta();
+        if (meta && meta.isDevReceiver) {
+          if (btnTesterMgr) {
+            btnTesterMgr.style.display = "inline-flex";
+            if (meta.devUnreadCountTotal > 0) {
+              btnTesterMgr.innerHTML = `👥 Менеджер тестеров и чат <span style="color:#fb923c;font-weight:700;margin-left:5px;">(сообщений: ${meta.devUnreadCountTotal})</span>`;
+            }
+          }
+        } else {
+          if (btnDevChat) {
+            btnDevChat.style.display = "inline-flex";
+            if (meta && meta.testerUnreadCount > 0) {
+              btnDevChat.innerHTML = `💬 Чат с разработчиком <span style="color:#fb923c;font-weight:700;margin-left:5px;">(сообщений: ${meta.testerUnreadCount})</span>`;
+            }
+          }
+        }
+      } catch (_) {}
+    }
+    if (amb) {
+      optAmbOn.checked = Boolean(amb.enabled);
+      optAmbDuck.checked = amb.autoDuck !== false;
+      optAmbWidget.checked = amb.showWidget !== false;
+      const pct = Math.round((amb.volume || 0.22) * 100);
+      optAmbVol.value = String(pct);
+      optAmbVolVal.textContent = pct + "%";
+      document.querySelectorAll("[data-preset]").forEach((b) => b.classList.toggle("active", b.dataset.preset === amb.preset));
+    }
+    const optDockOp = document.getElementById("optDockOp");
+    const optDockOpVal = document.getElementById("optDockOpVal");
+    if (optDockOp && optDockOpVal) {
+      const opPct = Math.round(((cfg && typeof cfg.dockOpacity === "number") ? cfg.dockOpacity : 0.64) * 100);
+      optDockOp.value = String(opPct);
+      optDockOpVal.textContent = opPct + "%";
+    }
+    loadDataOverview();
+    if (window.desktopAI.getSavingsStats) {
+      window.desktopAI.getSavingsStats().then(renderSavingsUi).catch(() => {});
+    }
+  }
+
+  optAutostart.addEventListener("change", () => window.desktopAI.setAutoStart(optAutostart.checked));
+  optPcAgent.addEventListener("change", () => window.desktopAI.saveConfig({ pcAgentEnabled: optPcAgent.checked }));
+  optScripts.addEventListener("change", () => window.desktopAI.saveConfig({ localScriptsEnabled: optScripts.checked }));
+  if (optSpellCheck) optSpellCheck.addEventListener("change", () => window.desktopAI.saveConfig({ spellCheckEnabled: optSpellCheck.checked }));
+  if (optAutoOpenFiles) optAutoOpenFiles.addEventListener("change", () => window.desktopAI.saveConfig({ autoOpenCreatedFiles: optAutoOpenFiles.checked }));
+  document.querySelectorAll("[data-f8fs]").forEach((b) => {
+    b.addEventListener("click", () => {
+      const fs = b.dataset.f8fs === "1";
+      document.querySelectorAll("[data-f8fs]").forEach((x) => x.classList.toggle("active", x === b));
+      window.desktopAI.saveConfig({ f8StartFullscreen: fs });
+    });
+  });
+  optShowOnb.addEventListener("change", () => window.desktopAI.saveConfig({ showOnboardingOnStart: optShowOnb.checked }));
+  if (optDisableGpu) {
+    optDisableGpu.addEventListener("change", () => {
+      window.desktopAI.saveConfig({ disableHardwareAcceleration: optDisableGpu.checked });
+      if (btnGpuRestartNow) btnGpuRestartNow.style.display = "inline-block";
+    });
+  }
+  if (btnGpuRestartNow) {
+    btnGpuRestartNow.addEventListener("click", () => window.desktopAI.restartApp());
+  }
+  if (optF2ColorRuler) {
+    optF2ColorRuler.addEventListener("change", () => window.desktopAI.saveConfig({ f2ColorRulerEnabled: optF2ColorRuler.checked }));
+  }
+  if (optAutoLogs) {
+    optAutoLogs.addEventListener("change", () => window.desktopAI.saveConfig({ autoSendErrorLogs: optAutoLogs.checked }));
+  }
+  const voiceModeStatus = document.getElementById("voiceModeStatus");
+  function syncVoiceModeUi(mode, toggleGuide = true) {
+    const m = mode === "windows" ? "windows" : "routerai";
+    document.querySelectorAll("[data-vmode]").forEach((x) => {
+      const isAct = x.dataset.vmode === m;
+      x.classList.toggle("active", isAct);
+      if (x.dataset.vmode === "routerai") x.textContent = (isAct ? "✓ " : "") + "🤖 RouterAI (~2 коп.)";
+      else x.textContent = (isAct ? "✓ " : "") + "⊞ Windows (0 ₽)";
+    });
+    if (voiceModeStatus) {
+      if (m === "windows") {
+        voiceModeStatus.style.background = "var(--accent-soft)";
+        voiceModeStatus.style.borderColor = "var(--accent-border)";
+        voiceModeStatus.style.color = "var(--accent-text)";
+        voiceModeStatus.textContent = "✓ Выбран способ: ⊞ Windows (0 ₽, Win+H) — убедитесь, что распознавание речи включено по инструкции ниже";
+      } else {
+        voiceModeStatus.style.background = "var(--ok-bg)";
+        voiceModeStatus.style.borderColor = "var(--ok-border)";
+        voiceModeStatus.style.color = "var(--ok-text)";
+        voiceModeStatus.textContent = "✓ Выбран способ: 🤖 RouterAI (~2 коп. за 10с) — работает сразу, настройка Windows не требуется";
+      }
+    }
+    if (toggleGuide && winVoiceGuideBox) {
+      const showGuide = m === "windows";
+      winVoiceGuideBox.style.display = showGuide ? "block" : "none";
+      if (btnToggleWinVoiceGuide) {
+        btnToggleWinVoiceGuide.textContent = showGuide ? "Скрыть инструкцию ▴" : "Показать инструкцию ▾";
+      }
+    }
+  }
+
+  document.querySelectorAll("[data-vmode]").forEach((b) => {
+    b.addEventListener("click", () => {
+      const m = b.dataset.vmode === "windows" ? "windows" : "routerai";
+      syncVoiceModeUi(m, true);
+      window.desktopAI.saveConfig({ voiceInputMode: m, voiceIntroSeen: true });
+    });
+  });
+  if (btnToggleWinVoiceGuide && winVoiceGuideBox) {
+    btnToggleWinVoiceGuide.addEventListener("click", () => {
+      const open = winVoiceGuideBox.style.display !== "none";
+      winVoiceGuideBox.style.display = open ? "none" : "block";
+      btnToggleWinVoiceGuide.textContent = open ? "Показать инструкцию ▾" : "Скрыть инструкцию ▴";
+    });
+  }
+  document.querySelectorAll("[data-win-set]").forEach((b) => {
+    b.addEventListener("click", () => window.desktopAI.openExternal(b.dataset.winSet));
+  });
+  if (btnDevChat && window.desktopAI.openDevChat) {
+    btnDevChat.addEventListener("click", () => window.desktopAI.openDevChat());
+  }
+  if (btnTesterMgr && window.desktopAI.openTesterManager) {
+    btnTesterMgr.addEventListener("click", () => window.desktopAI.openTesterManager());
+  }
+  if (btnCheckUpd && window.desktopAI.checkForUpdates) {
+    btnCheckUpd.addEventListener("click", async () => {
+      const orig = btnCheckUpd.textContent;
+      btnCheckUpd.disabled = true;
+      btnCheckUpd.textContent = "⏳ Проверяю...";
+      try {
+        const res = await window.desktopAI.checkForUpdates(true);
+        if (res && res.hasUpdate) {
+          btnCheckUpd.textContent = `🚀 Найдена v${res.update.version}`;
+        } else if (res && res.ok) {
+          btnCheckUpd.textContent = `✓ Актуальная (v${res.currentVersion || ""})`;
+        } else {
+          btnCheckUpd.textContent = "⚠️ Ошибка проверки";
+        }
+      } finally {
+        setTimeout(() => {
+          btnCheckUpd.disabled = false;
+          btnCheckUpd.textContent = orig;
+        }, 2800);
+      }
+    });
+  }
+
+  optAmbOn.addEventListener("change", () => window.desktopAI.setAmbientState({ enabled: optAmbOn.checked }));
+  optAmbDuck.addEventListener("change", () => window.desktopAI.setAmbientState({ autoDuck: optAmbDuck.checked }));
+  optAmbWidget.addEventListener("change", () => window.desktopAI.setAmbientState({ showWidget: optAmbWidget.checked }));
+  if (optPomodoroNotes) {
+    optPomodoroNotes.addEventListener("change", () => window.desktopAI.saveConfig({ showPomodoroNotes: optPomodoroNotes.checked }));
+  }
+  if (btnExportBackupZip) {
+    btnExportBackupZip.addEventListener("click", async () => {
+      const orig = btnExportBackupZip.textContent;
+      btnExportBackupZip.disabled = true;
+      btnExportBackupZip.textContent = "⏳ Создаю ZIP...";
+      if (backupZipStatus) backupZipStatus.style.display = "none";
+      try {
+        const res = await window.desktopAI.exportBackupZip(Boolean(chkBackupIncludeKeys && chkBackupIncludeKeys.checked));
+        if (res && res.ok && backupZipStatus) {
+          backupZipStatus.style.color = "var(--ok-text)";
+          backupZipStatus.textContent = `✓ Архив сохранён (${res.filesCount} файлов${res.includesKeys ? ", с API-ключами" : ", без API-ключей"}): ${res.filePath}`;
+          backupZipStatus.style.display = "block";
+        } else if (res && !res.canceled && backupZipStatus) {
+          backupZipStatus.style.color = "var(--danger-text)";
+          backupZipStatus.textContent = "⚠️ " + (res.error || "Ошибка экспорта");
+          backupZipStatus.style.display = "block";
+        }
+      } finally {
+        btnExportBackupZip.disabled = false;
+        btnExportBackupZip.textContent = orig;
+      }
+    });
+  }
+  if (btnImportBackupZip) {
+    btnImportBackupZip.addEventListener("click", async () => {
+      const orig = btnImportBackupZip.textContent;
+      btnImportBackupZip.disabled = true;
+      btnImportBackupZip.textContent = "⏳ Восстанавливаю...";
+      if (backupZipStatus) backupZipStatus.style.display = "none";
+      try {
+        const res = await window.desktopAI.importBackupZip();
+        if (res && res.ok && backupZipStatus) {
+          backupZipStatus.style.color = "var(--ok-text)";
+          backupZipStatus.textContent = `✓ Восстановлено: ${(res.restored || []).join(", ")}. Настройки и чаты обновлены!`;
+          backupZipStatus.style.display = "block";
+          init();
+        } else if (res && !res.canceled && backupZipStatus) {
+          backupZipStatus.style.color = "var(--danger-text)";
+          backupZipStatus.textContent = "⚠️ " + (res.error || "Ошибка восстановления");
+          backupZipStatus.style.display = "block";
+        }
+      } finally {
+        btnImportBackupZip.disabled = false;
+        btnImportBackupZip.textContent = orig;
+      }
+    });
+  }
+  if (window.desktopAI.onSavingsUpdated) {
+    window.desktopAI.onSavingsUpdated(renderSavingsUi);
+  }
+  optAmbVol.addEventListener("input", () => {
+    const v = Number(optAmbVol.value);
+    optAmbVolVal.textContent = v + "%";
+    window.desktopAI.setAmbientState({ volume: v / 100 });
+  });
+  const optDockOpEl = document.getElementById("optDockOp");
+  const optDockOpValEl = document.getElementById("optDockOpVal");
+  if (optDockOpEl && optDockOpValEl) {
+    optDockOpEl.addEventListener("input", () => {
+      const v = Math.max(15, Math.min(100, Number(optDockOpEl.value) || 64));
+      optDockOpValEl.textContent = v + "%";
+      window.desktopAI.saveConfig({ dockOpacity: v / 100 });
+    });
+  }
+  document.querySelectorAll("[data-preset]").forEach((b) => {
+    b.addEventListener("click", () => {
+      document.querySelectorAll("[data-preset]").forEach((x) => x.classList.toggle("active", x === b));
+      window.desktopAI.setAmbientState({ preset: b.dataset.preset, enabled: true });
+      optAmbOn.checked = true;
+    });
+  });
+
+  document.querySelectorAll("[data-theme-pick]").forEach((card) => {
+    card.addEventListener("click", () => {
+      const nextTheme = card.dataset.themePick;
+      applyTheme(nextTheme);
+      window.desktopAI.saveConfig({ theme: nextTheme });
+    });
+  });
+
+  document.getElementById("btnModels").addEventListener("click", () => window.desktopAI.openModelsCatalog());
+  document.getElementById("btnExt").addEventListener("click", () => window.desktopAI.openExtensionInstaller());
+  document.getElementById("btnBalance").addEventListener("click", () => window.desktopAI.openBalanceHistory());
+  document.getElementById("btnPriceMonitor").addEventListener("click", () => window.desktopAI.openPriceMonitor());
+  document.getElementById("btnGuide").addEventListener("click", () => window.desktopAI.openOnboarding("features"));
+  document.getElementById("btnNews").addEventListener("click", () => window.desktopAI.openOnboarding("changelog"));
+  document.getElementById("btnLogs").addEventListener("click", () => window.desktopAI.openLogsFolder());
+  document.getElementById("btnRestart").addEventListener("click", () => window.desktopAI.restartApp());
+
+  if (window.desktopAI.onSettingsTab) {
+    window.desktopAI.onSettingsTab((tab) => switchTab(tab));
+  }
+  if (window.desktopAI.onConfigUpdated) {
+    window.desktopAI.onConfigUpdated((d) => {
+      if (!d) return;
+      if (d.theme) applyTheme(d.theme);
+      if (typeof d.pcAgentEnabled === "boolean") optPcAgent.checked = d.pcAgentEnabled;
+      if (typeof d.localScriptsEnabled === "boolean") optScripts.checked = d.localScriptsEnabled;
+      if (typeof d.spellCheckEnabled === "boolean" && optSpellCheck) optSpellCheck.checked = d.spellCheckEnabled;
+      if (typeof d.autoOpenCreatedFiles === "boolean" && optAutoOpenFiles) optAutoOpenFiles.checked = d.autoOpenCreatedFiles;
+      if (typeof d.showPomodoroNotes === "boolean" && optPomodoroNotes) optPomodoroNotes.checked = d.showPomodoroNotes;
+      if (typeof d.f8StartFullscreen === "boolean") {
+        const fsMode = d.f8StartFullscreen ? "1" : "0";
+        document.querySelectorAll("[data-f8fs]").forEach((b) => b.classList.toggle("active", b.dataset.f8fs === fsMode));
+      }
+    });
+  }
+
+  // ==================== ПЕРЕНАЗНАЧЕНИЕ ГОРЯЧИХ КЛАВИШ ====================
+  let currentHotkeys = { capture: "F2", agent: "F8", textPrimary: "Alt+Q", textSecondary: "F4", ptt: "F9" };
+  let recordingHotkeyKey = null;
+  const hkMsgEl = document.getElementById("hkMsg");
+  let hkMsgTimer = null;
+
+  function showHkMsg(text, isErr = false) {
+    if (!hkMsgEl) return;
+    hkMsgEl.textContent = text;
+    hkMsgEl.className = `hk-msg show ${isErr ? "err" : "ok"}`;
+    if (hkMsgTimer) clearTimeout(hkMsgTimer);
+    hkMsgTimer = setTimeout(() => { hkMsgEl.className = "hk-msg"; }, 3600);
+  }
+
+  function fmtHotkeyLabel(acc) {
+    if (!acc) return "Не назначена";
+    return String(acc).replace(/CommandOrControl/g, "Ctrl").replace(/Super/g, "Win");
+  }
+
+  function renderHotkeysUi() {
+    document.querySelectorAll("[data-hk]").forEach((btn) => {
+      const k = btn.dataset.hk;
+      const isRec = recordingHotkeyKey === k;
+      btn.classList.toggle("recording", isRec);
+      btn.textContent = isRec ? "Нажмите клавиши… (Esc — отмена)" : fmtHotkeyLabel(currentHotkeys[k]);
+    });
+  }
+
+  function cancelHotkeyRecord(silent = false) {
+    if (!recordingHotkeyKey) return;
+    recordingHotkeyKey = null;
+    renderHotkeysUi();
+    if (window.desktopAI.pauseHotkeys) window.desktopAI.pauseHotkeys(false);
+    if (!silent) showHkMsg("Переназначение отменено (Esc).", false);
+  }
+
+  function codeToElectronKey(e) {
+    const c = e.code || "";
+    if (/^F([1-9]|1[0-9]|2[0-4])$/.test(c)) return c;
+    if (/^Key([A-Z])$/.test(c)) return c.slice(3);
+    if (/^Digit([0-9])$/.test(c)) return c.slice(5);
+    if (/^Numpad([0-9])$/.test(c)) return `num${c.slice(6)}`;
+    const map = {
+      Space: "Space", Tab: "Tab", Enter: "Enter", Backspace: "Backspace",
+      Insert: "Insert", Delete: "Delete", Home: "Home", End: "End",
+      PageUp: "PageUp", PageDown: "PageDown",
+      ArrowUp: "Up", ArrowDown: "Down", ArrowLeft: "Left", ArrowRight: "Right",
+      Minus: "-", Equal: "=", BracketLeft: "[", BracketRight: "]", Backslash: "\\",
+      Semicolon: ";", Quote: "'", Backquote: "`", Comma: ",", Period: ".", Slash: "/",
+      PrintScreen: "PrintScreen", Pause: "Pause",
+      NumpadAdd: "numadd", NumpadSubtract: "numsub", NumpadMultiply: "nummult", NumpadDivide: "numdiv", NumpadDecimal: "numdec"
+    };
+    return map[c] || "";
+  }
+
+  document.querySelectorAll("[data-hk]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const k = btn.dataset.hk;
+      if (recordingHotkeyKey === k) {
+        cancelHotkeyRecord(true);
+        return;
+      }
+      recordingHotkeyKey = k;
+      renderHotkeysUi();
+      if (window.desktopAI.pauseHotkeys) await window.desktopAI.pauseHotkeys(true);
+    });
+  });
+
+  const btnClearSec = document.getElementById("btnClearTextSecondary");
+  if (btnClearSec) {
+    btnClearSec.addEventListener("click", async () => {
+      cancelHotkeyRecord(true);
+      const res = await window.desktopAI.saveHotkeys({ ...currentHotkeys, textSecondary: "" });
+      if (res && res.hotkeys) currentHotkeys = res.hotkeys;
+      renderHotkeysUi();
+      if (res && res.ok) showHkMsg("Запасная клавиша отключена.", false);
+    });
+  }
+
+  const btnResetHk = document.getElementById("btnResetHotkeys");
+  if (btnResetHk) {
+    btnResetHk.addEventListener("click", async () => {
+      cancelHotkeyRecord(true);
+      const res = await window.desktopAI.resetHotkeys();
+      if (res && res.hotkeys) currentHotkeys = res.hotkeys;
+      renderHotkeysUi();
+      showHkMsg("Горячие клавиши сброшены: F2, F8, Alt+Q, F4 ✓", false);
+    });
+  }
+
+  window.addEventListener("keydown", async (e) => {
+    if (recordingHotkeyKey) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === "Escape" || e.code === "Escape") {
+        cancelHotkeyRecord(false);
+        return;
+      }
+      // Если нажата только клавиша-модификатор — показываем превью и ждём основную клавишу
+      if (["Control", "Alt", "Shift", "Meta"].includes(e.key) || /^(Control|Alt|Shift|Meta)(Left|Right)$/.test(e.code || "")) {
+        const mods = [];
+        if (e.ctrlKey) mods.push("Ctrl");
+        if (e.altKey) mods.push("Alt");
+        if (e.shiftKey) mods.push("Shift");
+        if (e.metaKey) mods.push("Win");
+        const activeBtn = document.querySelector(`[data-hk="${recordingHotkeyKey}"]`);
+        if (activeBtn && mods.length) activeBtn.textContent = `${mods.join("+")}+… (Esc — отмена)`;
+        return;
+      }
+      const mainKey = codeToElectronKey(e);
+      if (!mainKey) {
+        showHkMsg("Эта клавиша не поддерживается — попробуйте другую (или Esc для отмены).", true);
+        return;
+      }
+      const parts = [];
+      if (e.ctrlKey) parts.push("CommandOrControl");
+      if (e.altKey) parts.push("Alt");
+      if (e.shiftKey) parts.push("Shift");
+      if (e.metaKey) parts.push("Super");
+      parts.push(mainKey);
+      const acc = parts.join("+");
+      const targetKey = recordingHotkeyKey;
+      recordingHotkeyKey = null;
+      const res = await window.desktopAI.saveHotkeys({ ...currentHotkeys, [targetKey]: acc });
+      if (res && res.hotkeys) currentHotkeys = res.hotkeys;
+      renderHotkeysUi();
+      if (res && res.ok) {
+        showHkMsg(`Сохранено: ${fmtHotkeyLabel(acc)} ✓`, false);
+      } else {
+        showHkMsg((res && res.error) || "Не удалось назначить эту комбинацию.", true);
+      }
+      return;
+    }
+
+    if (e.key === "Escape") {
+      if (uninstModal.style.display !== "none") uninstModal.style.display = "none";
+      else window.desktopAI.closeCurrentWindow();
+    }
+  }, true);
+
+  window.addEventListener("blur", () => {
+    if (recordingHotkeyKey) cancelHotkeyRecord(true);
+  });
+
+  init();
+})();
+</script>
+</body>
+</html>
