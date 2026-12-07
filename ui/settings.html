@@ -951,7 +951,10 @@
           <div id="backupZipStatus" style="font-size:11.5px;color:var(--ok-text);display:none;"></div>
         </div>
 
-        <div class="section-title">Созданные папки программы на этом ПК</div>
+        <div class="section-title" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <span>Созданные папки программы на этом ПК</span>
+          <span id="totalDiskBadge" style="font-size:11px;font-weight:600;text-transform:none;letter-spacing:0;color:var(--ok-text);background:var(--ok-bg);border:1px solid var(--ok-border);padding:2px 8px;border-radius:999px;display:none;"></span>
+        </div>
         <div id="foldersList" style="display:flex;flex-direction:column;gap:7px;"></div>
         </div>
 
@@ -1242,6 +1245,13 @@
     cachedOverview = ov;
     if (!ov) return;
     document.getElementById("verSub").textContent = `Версия v${ov.appVersion} · Все данные хранятся локально на вашем ПК`;
+
+    const totalDiskBadge = document.getElementById("totalDiskBadge");
+    if (totalDiskBadge && ov.diskUsage && ov.diskUsage.totalText) {
+      totalDiskBadge.textContent = `Общий вес со всеми файлами: ${ov.diskUsage.totalText} (программа: ${ov.diskUsage.appText} · данные: ${ov.diskUsage.dataText})`;
+      totalDiskBadge.title = `Папка программы: ${ov.diskUsage.appDir || ""}`;
+      totalDiskBadge.style.display = "inline-flex";
+    }
 
     foldersList.innerHTML = (ov.folders || []).map((f, idx) => `
       <div class="path-row">

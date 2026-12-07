@@ -9,7 +9,9 @@ const version = String(pkg.version || "2.6.3").trim();
 const fileVer = /^\d+\.\d+\.\d+$/.test(version) ? `${version}.0` : "2.6.3.0";
 
 const unpackedDir = path.join(appDir, "dist", "win-unpacked");
-const outSetupExe = path.join(appDir, "dist", "DeepSeek-Assistant-Setup.exe");
+const outSetupExe = path.join(appDir, "dist", "Vektor-AI-Setup.exe");
+const legacySetupExe = path.join(appDir, "dist", "DeepSeek-Assistant-Setup.exe");
+try { if (fs.existsSync(legacySetupExe)) fs.unlinkSync(legacySetupExe); } catch (_) {}
 const srcCs = path.join(appDir, "installer", "DeepSeekSetup.cs");
 const iconIco = path.join(appDir, "assets", "icon.ico");
 const iconPng = path.join(appDir, "assets", "icon.png");

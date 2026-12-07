@@ -29,14 +29,18 @@
       <button type="button" class="tab-all-btn" id="tabAllBtn" title="Список всех чатов" style="display:none;">▾</button>
       <button type="button" class="tab-add" id="tabAddBtn" title="Новый чат">+</button>
       <div class="fs-sidebar-foot">
-        <button type="button" class="fs-model-card" id="fsActiveModelCard" title="Нажмите, чтобы выбрать другую ИИ-модель">
-          <div class="fs-model-card-top">
-            <span class="model-dot router" id="fsModelDot"></span>
-            <span class="fs-model-card-kicker">Активная модель</span>
-          </div>
-          <div class="fs-model-card-name" id="fsModelName">DeepSeek V4.1 Flash</div>
-          <div class="fs-model-card-id" id="fsModelId">deepseek/deepseek-v4.1-flash-1017 · RouterAI</div>
-        </button>
+        <div class="fs-model-wrap" id="fsModelWrap">
+          <div class="fs-quick-pop" id="fsQuickPop" style="display:none;"></div>
+          <button type="button" class="fs-model-card" id="fsActiveModelCard" title="Нажмите, чтобы открыть быстрый доступ моделей">
+            <div class="fs-model-card-top">
+              <span class="model-dot router" id="fsModelDot"></span>
+              <span class="fs-model-card-kicker">Активная модель</span>
+              <span class="fs-model-card-caret" id="fsModelCaret">▾</span>
+            </div>
+            <div class="fs-model-card-name" id="fsModelName">DeepSeek V4.1 Flash 1017</div>
+            <div class="fs-model-card-id" id="fsModelId">deepseek/deepseek-v4.1-flash-1017 · RouterAI</div>
+          </button>
+        </div>
         <button type="button" class="fs-foot-btn" id="fsTransferBtn">
           <span>💾</span><span class="fs-foot-txt">Сохранить / перенести чат</span>
         </button>
@@ -265,7 +269,7 @@
 
   const DEFAULT_MODEL_ID = "routerai:deepseek/deepseek-v4.1-flash-1017";
   const TOP_ROUTER_MODELS = [
-    { id: "routerai:deepseek/deepseek-v4.1-flash-1017", label: "DeepSeek V4.1 Flash", price: "~0,01 ₽", tier: "cheap", tierLabel: "Дешёво", isDefault: true, dot: "router", modalities: ["text", "image"] },
+    { id: "routerai:deepseek/deepseek-v4.1-flash-1017", label: "DeepSeek V4.1 Flash 1017", price: "~0,02 ₽", tier: "cheap", tierLabel: "Дешёво", isDefault: true, dot: "router", modalities: ["text", "image"] },
     { id: "routerai:google/gemini-2.5-flash", label: "Gemini 2.5 Flash", price: "~0,21 ₽", tier: "medium", tierLabel: "Средняя цена", dot: "router", modalities: ["text", "image", "audio", "video"] },
     { id: "routerai:deepseek/deepseek-r1-0528", label: "DeepSeek R1", price: "~0,22 ₽", tier: "medium", tierLabel: "Средняя цена", dot: "router", modalities: ["text"] },
     { id: "routerai:anthropic/claude-sonnet-5.5", label: "Claude Sonnet 5.5", price: "~0,96 ₽", tier: "expensive", tierLabel: "Дорого", dot: "router", modalities: ["text", "image"] },
@@ -429,7 +433,7 @@
     currentBalance = val;
 
     if (!balancePillEl || !balanceValEl) return;
-    balanceValEl.textContent = fmtBal(val);
+    balanceValEl.textContent = "Баланс: " + fmtBal(val);
     balancePillEl.style.display = "inline-flex";
     balancePillEl.classList.toggle("is-low", val < 10);
 
@@ -618,7 +622,7 @@
     const metaLbl = linesCount > 1 ? `<span class="code-block-meta">${linesCount} стр.</span>` : "";
     const collapsible = !opts.streaming && linesCount > 12;
     const startCollapsed = collapsible && opts.startCollapsed !== false;
-    const cls = `code-block-wrap${collapsible ? " is-collapsible" : ""}${startCollapsed ? " is-collapsed" : ""}`;
+    const cls = `code-block-wrap${opts.streaming ? " is-streaming" : ""}${collapsible ? " is-collapsible" : ""}${startCollapsed ? " is-collapsed" : ""}`;
     const expandBtn = collapsible
       ? `<button type="button" class="code-expand-btn" data-lines="${linesCount}">${startCollapsed ? "⤢ Развернуть" : "⤡ Свернуть"}</button>`
       : "";
@@ -633,7 +637,19 @@
   }
 
   function formatMd(raw, streaming) {
-    const rawLines = String(raw || "").trim().split(/\r?\n/);
+    // Если модель выплюнула сырой многострочный <svg>...</svg> без ``` — оборачиваем в сворачиваемый код-блок
+    let prepared = String(raw || "").trim();
+    if (prepared.includes("<svg")) {
+      const parts = prepared.split(/(```[\s\S]*?```)/g);
+      prepared = parts.map((seg, idx) => {
+        if (idx % 2 === 1) return seg;
+        return seg.replace(/<svg\b[^>]*>[\s\S]*?(?:<\/svg>|$)/gi, (svgBlock) => {
+          if (svgBlock.split(/\r?\n/).length <= 4 && svgBlock.length < 300) return svgBlock;
+          return `\n\`\`\`svg\n${svgBlock.trim()}\n\`\`\`\n`;
+        });
+      }).join("");
+    }
+    const rawLines = prepared.split(/\r?\n/);
     let html = "", inCode = false, codeLang = "", codeBuf = [], list = null;
     const closeList = () => { if (list) { html += `</${list}>`; list = null; } };
     const flushCode = (isOpenAtEnd = false) => {
@@ -742,29 +758,149 @@
     return { text: tFull ? tFull[1].trim() : "", tr };
   }
 
+  const TR_ENGINE_META = {
+    google: { btn: "Google", badge: "Google" },
+    yandex: { btn: "Яндекс", badge: "Яндекс" },
+    ai: { btn: "ИИ-перевод", badge: "ИИ-перевод" }
+  };
+  const TR_ENGINE_ORDER = ["google", "yandex", "ai"];
+
+  function mountTranslationVariantsWidget({ containerEl, sourceText, initialAi = "", onUpdate = null }) {
+    const cache = { google: null, yandex: null, ai: initialAi ? String(initialAi).trim() : null };
+    const langs = { google: "auto", yandex: "auto", ai: "ai" };
+    let activeEngine = "google";
+    let loadingEngine = "";
+
+    containerEl.innerHTML = `
+      <div class="tr-variants-bar">
+        <span class="tr-variants-lbl">Варианты перевода:</span>
+        <div class="tr-variants-btns" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+      </div>
+      <div class="tr-variants-body"></div>
+    `;
+    const btnsWrap = containerEl.querySelector(".tr-variants-btns");
+    const bodyOut = containerEl.querySelector(".tr-variants-body");
+
+    function renderBar() {
+      const others = TR_ENGINE_ORDER.filter((k) => k !== activeEngine);
+      btnsWrap.innerHTML = others.map((k) => {
+        const cached = Boolean(cache[k]);
+        const busy = loadingEngine === k;
+        return `<button type="button" class="tr-var-btn${cached ? " is-cached" : ""}" data-eng="${k}" ${loadingEngine ? "disabled" : ""} title="${cached ? "Уже загружено (переключение мгновенно, 0 ₽)" : (k === "ai" ? "Перевести с помощью ИИ" : "Перевести бесплатно (0 ₽)")}">${busy ? "⏳ " : (cached ? "✓ " : "")}${TR_ENGINE_META[k].btn}</button>`;
+      }).join("");
+      btnsWrap.querySelectorAll("[data-eng]").forEach((btn) => {
+        btn.addEventListener("click", () => selectEngine(btn.dataset.eng));
+      });
+    }
+
+    async function selectEngine(eng) {
+      if (!TR_ENGINE_META[eng] || loadingEngine) return;
+      if (cache[eng]) {
+        activeEngine = eng;
+        bodyOut.innerHTML = esc(cache[eng]).replace(/\n/g, "<br>");
+        renderBar();
+        if (onUpdate) onUpdate({ engine: eng, text: cache[eng], detectedLang: langs[eng] || "auto" });
+        return;
+      }
+      loadingEngine = eng;
+      renderBar();
+      bodyOut.innerHTML = `<div class="loading-row"><div class="spinner"></div><span>Перевожу (${TR_ENGINE_META[eng].badge})...</span></div>`;
+      try {
+        const res = await window.desktopAI.translate(sourceText, eng);
+        if (res && res.success && res.translation) {
+          cache[eng] = res.translation;
+          langs[eng] = res.detectedLang || "auto";
+          activeEngine = eng;
+          bodyOut.innerHTML = esc(res.translation).replace(/\n/g, "<br>");
+          if (onUpdate) onUpdate({ engine: eng, text: res.translation, detectedLang: langs[eng] });
+        } else {
+          const errMsg = (res && res.error) || "Ошибка перевода";
+          if (cache[activeEngine]) {
+            bodyOut.innerHTML = `${esc(cache[activeEngine]).replace(/\n/g, "<br>")}<div class="error-text" style="margin-top:6px;font-size:11.5px;">${esc(errMsg)}</div>`;
+          } else {
+            bodyOut.innerHTML = `<div class="error-text">${esc(errMsg)}</div>`;
+          }
+        }
+      } catch (e) {
+        bodyOut.innerHTML = `<div class="error-text">${esc((e && e.message) || "Ошибка перевода")}</div>`;
+      } finally {
+        loadingEngine = "";
+        renderBar();
+      }
+    }
+
+    renderBar();
+    selectEngine("google");
+    return {
+      getCurrentText: () => cache[activeEngine] || "",
+      getActiveEngine: () => activeEngine
+    };
+  }
+
   function renderOcrTranslate(el, raw, streaming) {
     const p = parseOcrBlocks(raw);
-    if (!p) { el.innerHTML = formatMd(raw, streaming); return; }
-    const blocks = [];
-    if (p.text) blocks.push({ label: "Текст", val: p.text, tr: false });
-    if (p.tr && p.tr.toLowerCase() !== p.text.toLowerCase()) blocks.push({ label: "Перевод", val: p.tr, tr: true });
-    if (!blocks.length) { el.innerHTML = formatMd(raw, streaming); return; }
-    el.innerHTML = blocks.map((b, i) => `
-      <div class="ocr-block ${b.tr ? "is-translation" : ""}">
-        <div class="ocr-head">
-          <span class="ocr-label">${b.label}</span>
-          ${!streaming ? `<button class="ocr-chip-btn" data-cp="${i}">${COPY_SVG}<span>Копировать</span></button>` : ""}
+    const srcText = p ? p.text : (!streaming && !/не найден/i.test(String(raw || "")) ? String(raw || "").trim() : "");
+    if (!srcText) {
+      if (streaming) {
+        el.innerHTML = `<div class="loading-row"><div class="spinner"></div><span>Распознаю текст со скриншота...</span></div>`;
+      } else {
+        el.innerHTML = formatMd(raw, false);
+      }
+      return;
+    }
+
+    if (streaming) {
+      el.innerHTML = `
+        <div class="ocr-block">
+          <div class="ocr-head"><span class="ocr-label">Текст</span></div>
+          <div>${esc(srcText).replace(/\n/g, "<br>")}<span class="stream-cursor"></span></div>
         </div>
-        <div>${esc(b.val).replace(/\n/g, "<br>")}${streaming && i === blocks.length - 1 ? '<span class="stream-cursor"></span>' : ""}</div>
+      `;
+      return;
+    }
+
+    let currentTranslation = "";
+    el.innerHTML = `
+      <div class="ocr-block">
+        <div class="ocr-head">
+          <span class="ocr-label">Текст</span>
+          <button class="ocr-chip-btn" id="ocrCopySrcBtn">${COPY_SVG}<span>Копировать</span></button>
+        </div>
+        <div>${esc(srcText).replace(/\n/g, "<br>")}</div>
       </div>
-    `).join("");
-    el.querySelectorAll("[data-cp]").forEach((btn) => {
+      <div class="ocr-block is-translation">
+        <div class="ocr-head">
+          <span class="ocr-label" id="ocrTrLabel">Перевод · Google</span>
+          <button class="ocr-chip-btn" id="ocrCopyTrBtn">${COPY_SVG}<span>Копировать</span></button>
+        </div>
+        <div id="ocrTrMount"></div>
+      </div>
+    `;
+
+    const bindCp = (btn, getter) => {
+      if (!btn) return;
       btn.addEventListener("click", () => {
-        window.desktopAI.copyText(blocks[Number(btn.dataset.cp)].val);
+        const v = getter();
+        if (!v) return;
+        window.desktopAI.copyText(v);
         btn.classList.add("is-copied");
         btn.textContent = "✓ Скопировано";
         setTimeout(() => { btn.classList.remove("is-copied"); btn.innerHTML = `${COPY_SVG}<span>Копировать</span>`; }, 1100);
       });
+    };
+    bindCp(el.querySelector("#ocrCopySrcBtn"), () => srcText);
+    bindCp(el.querySelector("#ocrCopyTrBtn"), () => currentTranslation);
+
+    const trLabelEl = el.querySelector("#ocrTrLabel");
+    const trMount = el.querySelector("#ocrTrMount");
+    mountTranslationVariantsWidget({
+      containerEl: trMount,
+      sourceText: srcText,
+      initialAi: (p && p.tr && p.tr.toLowerCase() !== srcText.toLowerCase()) ? p.tr : "",
+      onUpdate: ({ engine, text }) => {
+        currentTranslation = text || "";
+        if (trLabelEl) trLabelEl.textContent = `Перевод · ${TR_ENGINE_META[engine].badge}`;
+      }
     });
   }
 
@@ -810,18 +946,20 @@
 
   // ==================== РЕЖИМ 1: ПЕРЕВОД ====================
   async function initTranslate(p) {
-    badgeEl.innerHTML = `<span class="badge-label">Перевод</span>`;
+    badgeEl.innerHTML = `<span class="badge-label">Перевод · Google</span>`;
     let translated = "";
     addStandardWindowButtons(() => window.desktopAI.copyText(translated));
-    bodyArea.innerHTML = `<div class="loading-row"><div class="spinner"></div><span>Перевожу...</span></div>`;
-    const res = await window.desktopAI.translate(p.text || "");
-    if (res && res.success) {
-      translated = res.translation;
-      badgeEl.innerHTML = `<span class="badge-label">Перевод (${esc((res.detectedLang || "auto").toUpperCase())} → RU)</span>`;
-      bodyArea.innerHTML = `<div class="msg-bubble">${esc(translated).replace(/\n/g, "<br>")}</div>`;
-    } else {
-      bodyArea.innerHTML = `<div class="error-text">${esc((res && res.error) || "Ошибка перевода")}</div>`;
-    }
+    bodyArea.innerHTML = `<div class="msg-bubble" id="trCardMount"></div>`;
+    const mount = document.getElementById("trCardMount");
+    mountTranslationVariantsWidget({
+      containerEl: mount,
+      sourceText: p.text || "",
+      onUpdate: ({ engine, text, detectedLang }) => {
+        translated = text || "";
+        const langPart = engine === "ai" ? "ИИ-перевод" : `${TR_ENGINE_META[engine].badge} · ${(detectedLang || "auto").toUpperCase()} → RU`;
+        badgeEl.innerHTML = `<span class="badge-label">Перевод (${esc(langPart)})</span>`;
+      }
+    });
   }
 
   // ==================== РЕЖИМ 2: ГАЛЕРЕЯ КАРТИНОК ====================
@@ -941,7 +1079,7 @@
       explain: `DeepSeek · ${shortS}`,
       ocr_explain: "DeepSeek · Объяснение с экрана",
       ocr_ask: "DeepSeek · Вопрос по области",
-      ocr_translate: "DeepSeek · Текст и перевод",
+      ocr_translate: "Vektor AI · Текст и перевод",
       ocr_link: "Ссылка / QR-код",
       ocr_elements: "Детали кнопок на сайте"
     };
@@ -1164,7 +1302,7 @@
     if (isExplain) {
       sendTurn({ text: `Объясни значение или суть: "${p.text}"` }, null, `Объяснить «${shortS}»`);
     } else if (mode === "ocr_translate") {
-      sendTurn({ text: "Распознай весь текст на изображении и переведи на русский в формате [TEXT]...[/TEXT] и [TRANSLATION]...[/TRANSLATION].", imageDataUrl: p.croppedDataUrl }, null, "Текст и перевод (F2)");
+      sendTurn({ text: "Распознай весь текст на изображении строго в формате [TEXT]...[/TEXT] без перевода.", imageDataUrl: p.croppedDataUrl }, null, "Текст и перевод (F2)");
     } else if (mode === "ocr_explain") {
       sendTurn({ text: "Объясни простыми словами, что показано или написано на этом фрагменте экрана.", imageDataUrl: p.croppedDataUrl }, null, "Объяснение с экрана (F2)");
     } else if (mode === "ocr_ask") {
@@ -1477,6 +1615,12 @@
 
     let activeModel = (p.config && p.config.agentModel) || DEFAULT_MODEL_ID;
     let previousModel = (p.config && p.config.previousAgentModel) || "";
+    let favoriteModels = Array.isArray(p.config && p.config.favoriteModels) ? p.config.favoriteModels.slice() : [DEFAULT_MODEL_ID];
+    let fsQuickPopOpen = false;
+    let favLimitHint = "";
+    let favLimitHintTimer = null;
+    const fsQuickPop = document.getElementById("fsQuickPop");
+    const fsModelWrap = document.getElementById("fsModelWrap");
     let hasGoogleKey = Boolean(p.config && (p.config.hasGoogleKey || (p.config.geminiApiKey || "").trim()));
     const mapGoogleMenuModels = (arr) => (Array.isArray(arr) ? arr : []).map((m) => ({
       id: m.id,
@@ -1517,7 +1661,26 @@
         toggleFullscreenMode();
       });
     }
-    if (fsActiveModelCard) fsActiveModelCard.addEventListener("click", () => window.desktopAI.openModelsCatalog());
+    if (fsActiveModelCard) {
+      fsActiveModelCard.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        fsQuickPopOpen = !fsQuickPopOpen;
+        if (fsQuickPopOpen) {
+          renderFsQuickAccess();
+          if (fsQuickPop) fsQuickPop.style.display = "flex";
+        } else if (fsQuickPop) {
+          fsQuickPop.style.display = "none";
+        }
+        fsActiveModelCard.classList.toggle("is-open", fsQuickPopOpen);
+      });
+    }
+    document.addEventListener("click", (ev) => {
+      if (fsQuickPopOpen && fsModelWrap && !fsModelWrap.contains(ev.target)) {
+        fsQuickPopOpen = false;
+        if (fsQuickPop) fsQuickPop.style.display = "none";
+        if (fsActiveModelCard) fsActiveModelCard.classList.remove("is-open");
+      }
+    });
     if (fsModelsBtn) fsModelsBtn.addEventListener("click", () => window.desktopAI.openModelsCatalog());
     if (fsSettingsBtn) fsSettingsBtn.addEventListener("click", () => window.desktopAI.openSettings("general"));
     if (fsHelpBtn) fsHelpBtn.addEventListener("click", () => window.desktopAI.openOnboarding("features"));
@@ -2415,8 +2578,121 @@
       if (fsModelId) fsModelId.textContent = `${found.rawId} · ${brand.providerLabel}`;
       document.querySelectorAll(".hero-icon").forEach((el) => { el.innerHTML = brand.svg; });
       renderMenu();
+      renderFsQuickAccess();
       refreshApiLimitsBar(nextId);
       if (save) window.desktopAI.saveConfig({ agentModel: nextId });
+    }
+
+    function isFavCardModel(id) {
+      return favoriteModels.includes(String(id || "").trim());
+    }
+
+    function cardStarTooltip(id) {
+      return isFavCardModel(id)
+        ? `В быстром доступе (${favoriteModels.length}/5) · нажмите, чтобы убрать`
+        : "Добавить в быстрый доступ";
+    }
+
+    function resolveMenuItemById(id) {
+      const hitTop = TOP_ROUTER_MODELS.find((m) => m.id === id);
+      if (hitTop) return hitTop;
+      const hitG = googleModels.find((m) => m.id === id);
+      if (hitG) return hitG;
+      const info = prettyModelLabel(id);
+      const isCustom = String(id || "").startsWith("custom:");
+      const isRouter = String(id || "").startsWith("routerai:");
+      return {
+        id,
+        label: info.fullLabel || info.label,
+        price: isCustom ? "Свой API" : (isRouter ? "RouterAI" : "Google API"),
+        tier: isCustom ? "custom" : (isRouter ? "cheap" : "google"),
+        tierLabel: isCustom ? "Свой ИИ" : (isRouter ? "RouterAI" : "Google"),
+        modalities: ["text"],
+        dot: info.dot || "router"
+      };
+    }
+
+    async function handleCardStarToggle(modelId, ev) {
+      if (ev) { ev.stopPropagation(); ev.preventDefault(); }
+      if (!modelId || !window.desktopAI.toggleFavoriteModel) return;
+      const res = await window.desktopAI.toggleFavoriteModel(modelId);
+      if (res && Array.isArray(res.favoriteModels)) {
+        favoriteModels = res.favoriteModels;
+      }
+      if (res && res.limitReached) {
+        favLimitHint = `В быстром доступе максимум ${res.max || 5} моделей — сначала снимите ★ с другой`;
+        clearTimeout(favLimitHintTimer);
+        favLimitHintTimer = setTimeout(() => {
+          favLimitHint = "";
+          renderMenu();
+          renderFsQuickAccess();
+        }, 3000);
+      } else {
+        favLimitHint = "";
+      }
+      renderMenu();
+      renderFsQuickAccess();
+    }
+
+    function renderFsQuickAccess() {
+      if (!fsQuickPop) return;
+      const visibleFavs = favoriteModels.filter((id) => hasGoogleKey || String(id).startsWith("routerai:") || String(id).startsWith("custom:"));
+      let html = `
+        <div class="fs-qp-head">
+          <span>★ Быстрый доступ</span>
+          <span class="fs-qp-cnt">${visibleFavs.length}/5</span>
+        </div>
+      `;
+      if (favLimitHint) {
+        html += `<div class="fs-qp-warn">${esc(favLimitHint)}</div>`;
+      }
+      if (visibleFavs.length) {
+        html += `<div class="fs-qp-list">` + visibleFavs.map((id) => {
+          const info = prettyModelLabel(id);
+          const sel = id === activeModel;
+          return `
+            <div class="fs-qp-item ${sel ? "selected" : ""}" role="button" tabindex="0" data-fs-mid="${esc(id)}">
+              <span class="model-dot ${esc(info.dot || "router")}"></span>
+              <span class="fs-qp-info">
+                <b class="fs-qp-name">${esc(info.fullLabel || info.label)}</b>
+                <small class="fs-qp-sub">${esc(info.rawId)}</small>
+              </span>
+              <button type="button" class="menu-star-btn is-fav" data-fs-star="${esc(id)}" title="${esc(cardStarTooltip(id))}">★</button>
+            </div>
+          `;
+        }).join("") + `</div>`;
+      } else {
+        html += `<div class="fs-qp-empty">Пока нет моделей быстрого доступа.<br/>Поставьте ☆ рядом с нужными моделями в списке.</div>`;
+      }
+      html += `
+        <div class="fs-qp-foot">
+          <button type="button" class="fs-qp-all-btn" id="fsQpOpenCatalogBtn">📦 Все модели и звёздочки...</button>
+        </div>
+      `;
+      fsQuickPop.innerHTML = html;
+
+      fsQuickPop.querySelectorAll("[data-fs-mid]").forEach((row) => {
+        row.addEventListener("click", (ev) => {
+          if (ev.target && ev.target.closest && ev.target.closest("[data-fs-star]")) return;
+          applyModel(row.dataset.fsMid, true);
+          fsQuickPopOpen = false;
+          fsQuickPop.style.display = "none";
+          if (fsActiveModelCard) fsActiveModelCard.classList.remove("is-open");
+        });
+      });
+      fsQuickPop.querySelectorAll("[data-fs-star]").forEach((btn) => {
+        btn.addEventListener("click", (ev) => handleCardStarToggle(btn.dataset.fsStar, ev));
+      });
+      const catBtn = fsQuickPop.querySelector("#fsQpOpenCatalogBtn");
+      if (catBtn) {
+        catBtn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          fsQuickPopOpen = false;
+          fsQuickPop.style.display = "none";
+          if (fsActiveModelCard) fsActiveModelCard.classList.remove("is-open");
+          window.desktopAI.openModelsCatalog();
+        });
+      }
     }
 
     function renderMenu() {
@@ -2424,29 +2700,48 @@
       const renderRow = (it) => {
         const mods = (Array.isArray(it.modalities) && it.modalities.length) ? it.modalities : ["text"];
         const tagsHtml = `<span class="mod-tags-mini">${mods.map((k) => modLabels[k] ? `<span class="mod-tag-mini">${modLabels[k]}</span>` : "").join("")}</span>`;
+        const fav = isFavCardModel(it.id);
         return `
-        <button class="menu-item ${it.id === activeModel ? "selected" : ""}" data-mid="${esc(it.id)}">
+        <div class="menu-item ${it.id === activeModel ? "selected" : ""}" role="button" tabindex="0" data-mid="${esc(it.id)}">
           <span class="model-dot ${it.dot}"></span>
           <span class="menu-item-body">
             <span class="menu-item-top">
               <b>${esc(it.label)}</b>
               <span class="m-tier-pill t-${esc(it.tier)}">${esc(it.tierLabel)}</span>
             </span>
-            <span class="menu-item-meta">${esc(it.price)} / запрос${it.isDefault ? " · стандартная" : ""}</span>
+            <span class="menu-item-meta">${esc(it.price)}${it.price && it.price.includes("₽") ? " / запрос" : ""}${it.isDefault ? " · стандартная" : ""}</span>
             ${tagsHtml}
           </span>
-        </button>
+          <button type="button" class="menu-star-btn ${fav ? "is-fav" : ""}" data-star-mid="${esc(it.id)}" title="${esc(cardStarTooltip(it.id))}">${fav ? "★" : "☆"}</button>
+        </div>
       `;
       };
 
-      let html = `<div class="menu-group">Популярные модели (RouterAI · без VPN)</div>`;
-      html += TOP_ROUTER_MODELS.map(renderRow).join("");
+      const visibleFavIds = favoriteModels.filter((id) => hasGoogleKey || String(id).startsWith("routerai:") || String(id).startsWith("custom:"));
+      const favSet = new Set(visibleFavIds);
+
+      let html = `<div class="menu-group menu-group-fav"><span>★ Быстрый доступ</span><span class="menu-fav-cnt">${visibleFavIds.length}/5</span></div>`;
+      if (favLimitHint) {
+        html += `<div class="menu-fav-warn">${esc(favLimitHint)}</div>`;
+      }
+      if (visibleFavIds.length) {
+        html += visibleFavIds.map((id) => renderRow(resolveMenuItemById(id))).join("");
+      } else {
+        html += `<div class="menu-fav-empty">Нажмите ☆ рядом с моделью ниже, чтобы закрепить до 5 моделей</div>`;
+      }
+
+      const restRouter = TOP_ROUTER_MODELS.filter((m) => !favSet.has(m.id));
+      if (restRouter.length) {
+        html += `<div class="menu-group">Остальные популярные (RouterAI · без VPN)</div>`;
+        html += restRouter.map(renderRow).join("");
+      }
 
       if (hasGoogleKey) {
+        const restGoogle = googleModels.filter((m) => !favSet.has(m.id));
         html += `<div class="menu-group">Google AI Studio (свой ключ · VPN)</div>`;
-        if (googleModels.length) {
-          html += googleModels.slice(0, 10).map(renderRow).join("");
-        } else {
+        if (restGoogle.length) {
+          html += restGoogle.slice(0, 10).map(renderRow).join("");
+        } else if (!googleModels.length) {
           html += `<button type="button" class="menu-action-btn is-google" id="menuRefreshGoogleBtn" style="margin:3px 6px 6px;width:calc(100% - 12px);">🔄 Загрузить доступные модели Google</button>`;
         }
       }
@@ -2473,7 +2768,11 @@
       }
 
       mMenu.innerHTML = html;
-      mMenu.querySelectorAll("[data-mid]").forEach((b) => b.addEventListener("click", () => {
+      mMenu.querySelectorAll("[data-star-mid]").forEach((btn) => btn.addEventListener("click", (ev) => {
+        handleCardStarToggle(btn.dataset.starMid, ev);
+      }));
+      mMenu.querySelectorAll("[data-mid]").forEach((b) => b.addEventListener("click", (ev) => {
+        if (ev.target && ev.target.closest && ev.target.closest("[data-star-mid]")) return;
         applyModel(b.dataset.mid, true);
         mMenu.style.display = "none";
       }));
@@ -2589,6 +2888,7 @@
         }
         if (typeof d.voiceIntroSeen === "boolean") voiceIntroSeen = d.voiceIntroSeen;
         if (Array.isArray(d.customProviders)) customProviders = d.customProviders;
+        if (Array.isArray(d.favoriteModels)) favoriteModels = d.favoriteModels.slice();
         if (d.agentModel && d.agentModel !== activeModel) {
           applyModel(d.agentModel, false);
         } else {
@@ -3632,6 +3932,61 @@
       let liveFilePreview = null;
 
       if (parsePcTags) {
+        // 0. Защита от утечки внутреннего XML-формата DeepSeek (<｜DSML｜ calls> / <｜｜DSML｜｜ invoke ...>):
+        //    конвертируем валидные вызовы в настоящие действия ПК и полностью вырезаем сырой XML из чата!
+        const dsmlKnownActions = new Set([
+          "list_dir", "read_file", "mkdir", "append_file", "rename_move", "open_file",
+          "show_in_folder", "delete_to_trash", "run_command", "web_search", "fetch_url",
+          "search_program", "install_program", "download_file", "write_file", "PC_FILE", "pc_file"
+        ]);
+        const parseDsmlBlock = (block) => {
+          const invRe = /<[｜|]+DSML[｜|]+\s*invoke\s+name\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/[｜|]+DSML[｜|]+\s*invoke>/gi;
+          let im;
+          while ((im = invRe.exec(block)) !== null) {
+            const fnName = String(im[1] || "").trim();
+            const invBody = String(im[2] || "");
+            if (!dsmlKnownActions.has(fnName)) continue;
+            const params = {};
+            const paramRe = /<[｜|]+DSML[｜|]+\s*parameter\s+name\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/[｜|]+DSML[｜|]+\s*parameter>/gi;
+            let pm;
+            while ((pm = paramRe.exec(invBody)) !== null) {
+              params[String(pm[1]).trim()] = String(pm[2] || "");
+            }
+            if (fnName === "PC_FILE" || fnName === "pc_file" || fnName === "write_file") {
+              let content = params.content || params.body || params.text || "";
+              if (!content) {
+                // DeepSeek иногда ломает тег <parameter> перед телом файла (например, вставляет сырой <svg>...</svg>)
+                const stripped = invBody
+                  .replace(/<[｜|]+DSML[｜|]+\s*parameter\s+name\s*=\s*["'](?:path|open)["'][^>]*>[\s\S]*?<\/[｜|]+DSML[｜|]+\s*parameter>/gi, "")
+                  .replace(/<\/?[｜|]+DSML[｜|]+[^>]*>/gi, "")
+                  .trim();
+                content = stripped;
+              }
+              if (params.path && content) {
+                actions.push({
+                  type: "write_file",
+                  path: String(params.path).trim(),
+                  content: content.replace(/^\r?\n/, ""),
+                  open: /^(?:true|1)$/i.test(String(params.open || "").trim())
+                });
+              }
+            } else {
+              actions.push({ type: fnName, ...params });
+            }
+          }
+          return "";
+        };
+        text = text.replace(/<[｜|]+DSML[｜|]+\s*calls[^>]*>[\s\S]*?<\/[｜|]+DSML[｜|]+\s*calls>/gi, parseDsmlBlock);
+        text = text.replace(/<[｜|]+DSML[｜|]+\s*invoke\b[\s\S]*?<\/[｜|]+DSML[｜|]+\s*invoke>/gi, parseDsmlBlock);
+        // Незавершённый DSML-блок во время стрима (или оборванный по лимиту токенов)
+        const openDsmlIdx = text.search(/<[｜|]+DSML[｜|]+/i);
+        if (openDsmlIdx !== -1) {
+          if (isStreaming && !pendingInfo) pendingInfo = "⚙️ Выполняю действие...";
+          text = text.slice(0, openDsmlIdx);
+        }
+        // Вычищаем любые одиночные остаточные DSML-теги
+        text = text.replace(/<\/?[｜|]+DSML[｜|]+[^>]*>/gi, "");
+
         // 1. Парсим все завершённые теги [PC_FILE path="..." open="false"]...[/PC_FILE]
         text = text.replace(/\[PC_FILE([^\]]*)\]([\s\S]*?)\[\/PC_FILE\]/gi, (_m, attrStr, body) => {
           const pathMatch = String(attrStr || "").match(/path\s*=\s*["']([^"']+)["']/i);
@@ -3694,6 +4049,10 @@
           if (!pendingInfo) pendingInfo = "⚙️ Подготавливаю действия на ПК...";
           text = text.slice(0, openActIdx);
         }
+      } else {
+        // Даже если Агент ПК выключен — вырезаем случайные сырые DSML-теги DeepSeek
+        text = text.replace(/<[｜|]+DSML[｜|]+\s*calls[^>]*>[\s\S]*?<\/[｜|]+DSML[｜|]+\s*calls>/gi, "");
+        text = text.replace(/<\/?[｜|]+DSML[｜|]+[^>]*>/gi, "");
       }
 
       // 5. Парсим завершённые блоки [CHOICES]...[/CHOICES] (работает всегда — и с Агентом ПК, и без него)

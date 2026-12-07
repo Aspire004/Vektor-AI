@@ -63,28 +63,46 @@
     .btn:hover { background: rgba(255, 255, 255, 0.1); }
     .btn svg { flex-shrink: 0; }
     .btn-explain:hover { background: rgba(77, 107, 254, 0.2); }
-    .bal {
-      margin-left: auto;
-      padding: 1px 6px;
-      border-radius: 999px;
-      font-size: 11px;
+    .bal-bar {
+      position: relative;
+      z-index: 1;
+      display: none;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px 6px;
+      margin-bottom: 2px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 11.5px;
       font-weight: 600;
       font-variant-numeric: tabular-nums;
       color: #86efac;
-      background: rgba(34, 197, 94, 0.15);
-      border: 1px solid rgba(74, 222, 128, 0.28);
-      display: none;
+      user-select: none;
     }
-    .bal.low { color: #fca5a5; background: rgba(239, 68, 68, 0.16); border-color: rgba(248, 113, 113, 0.32); }
+    .bal-bar.low { color: #fca5a5; }
+    .bal-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #4ade80;
+      box-shadow: 0 0 6px rgba(74, 222, 128, 0.65);
+      flex-shrink: 0;
+    }
+    .bal-bar.low .bal-dot {
+      background: #f87171;
+      box-shadow: 0 0 6px rgba(248, 113, 113, 0.65);
+    }
   </style>
   <link rel="stylesheet" href="themes-extra.css" />
 </head>
 <body class="is-toolbar">
   <div class="menu" id="menu">
+    <div class="bal-bar" id="balBar" title="Текущий баланс RouterAI">
+      <span class="bal-dot"></span>
+      <span id="bal"></span>
+    </div>
     <button class="btn btn-explain" id="btnExplain">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="#4D6BFE"><path d="M23.748 4.482c-.254-.124-.364.113-.512.234-.051.039-.094.09-.137.136-.372.397-.806.657-1.373.626-.829-.046-1.537.214-2.163.848-.133-.782-.575-1.248-1.247-1.548-.352-.156-.708-.311-.955-.65-.172-.241-.219-.51-.305-.774-.055-.16-.11-.323-.293-.35-.2-.031-.278.136-.356.276-.313.572-.434 1.202-.422 1.84.027 1.436.633 2.58 1.838 3.393.137.093.172.187.129.323-.082.28-.18.552-.266.833-.055.179-.137.217-.329.14a5.526 5.526 0 01-1.736-1.18c-.857-.828-1.631-1.742-2.597-2.458a11.365 11.365 0 00-.689-.471c-.985-.957.13-1.743.388-1.836.27-.098.093-.432-.779-.428-.872.004-1.67.295-2.687.684a3.055 3.055 0 01-.465.137 9.597 9.597 0 00-2.883-.102c-1.885.21-3.39 1.102-4.497 2.623C.082 8.606-.231 10.684.152 12.85c.403 2.284 1.569 4.175 3.36 5.653 1.858 1.533 3.997 2.284 6.438 2.14 1.482-.085 3.133-.284 4.994-1.86.47.234.962.327 1.78.397.63.059 1.236-.03 1.705-.128.735-.156.684-.837.419-.961-2.155-1.004-1.682-.595-2.113-.926 1.096-1.296 2.746-2.642 3.392-7.003.05-.347.007-.565 0-.845-.004-.17.035-.237.23-.256a4.173 4.173 0 001.545-.475c1.396-.763 1.96-2.015 2.093-3.517.02-.23-.004-.467-.247-.588z"/></svg>
       <span>Объяснить</span>
-      <span class="bal" id="bal"></span>
     </button>
     <button class="btn" id="btnTranslate">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#60cdff" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
@@ -114,13 +132,14 @@
 <script>
 (() => {
   let payload = { text: "", originCursor: null };
+  const balBar = document.getElementById("balBar");
   const balEl = document.getElementById("bal");
 
   function setBal(v) {
     if (typeof v !== "number" || !isFinite(v)) return;
-    balEl.textContent = v.toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " ₽";
-    balEl.style.display = "inline-flex";
-    balEl.classList.toggle("low", v < 10);
+    balEl.textContent = "Баланс: " + v.toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " ₽";
+    balBar.style.display = "flex";
+    balBar.classList.toggle("low", v < 10);
   }
 
   window.desktopAI.onInitPayload((p) => {

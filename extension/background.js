@@ -1,6 +1,6 @@
 // Контекстное меню по правому клику (ПКМ), авто-обновление и офлайн-сохранение страниц
 importScripts("saved-db.js");
-const EXT_BUILD_ID = "2.51-173e4a652a";
+const EXT_BUILD_ID = "2.53-462e06f9db";
 const DESKTOP_BRIDGE_URL = "http://127.0.0.1:38472/extension-status";
 const DESKTOP_LISTEN_URL = "http://127.0.0.1:38472/extension-listen";
 const DESKTOP_LOG_URL = "http://127.0.0.1:38472/log-error";
@@ -251,7 +251,7 @@ const EXPLAIN_SYSTEM_PROMPT =
   "Ты эрудированный, дружелюбный и лаконичный ИИ-помощник. Объясняй на русском языке простыми и понятными словами суть, определение или контекст выделенного фрагмента (слова, фразы, термина, сокращения или концепции), а также чётко и по делу отвечай на уточняющие вопросы пользователя. Не пиши шаблонных приветствий и лишней воды, сразу переходи к сути. Если уместно, приводи краткий пример.";
 
 const OCR_TRANSLATE_SYSTEM_PROMPT =
-  "Ты точный OCR-распознаватель и переводчик текста с изображений и скриншотов (субтитров, заголовков, интерфейсов, надписей). Распознай ВЕСЬ текст с изображения максимально точно, сохраняя структуру строк, и переведи его на естественный русский язык. На первый запрос с изображением выведи ответ СТРОГО в формате с тегами без лишних комментариев до и после:\n[TEXT]\n<исходный распознанный текст как на картинке>\n[/TEXT]\n[TRANSLATION]\n<перевод на русский язык; если исходный текст уже полностью на русском, оставь этот блок пустым>\n[/TRANSLATION]\nЕсли текста на фрагменте нет — напиши просто: Текст на выделенной области не найден. На последующие уточняющие вопросы пользователя отвечай обычным текстом кратко и по делу.";
+  "Ты точный OCR-распознаватель текста с изображений и скриншотов (субтитров, заголовков, интерфейсов, надписей). Распознай ВЕСЬ текст с изображения максимально точно, сохраняя структуру строк и оригинальный язык. НЕ переводи текст — перевод выполнится отдельно. На первый запрос с изображением выведи ответ СТРОГО в формате:\n[TEXT]\n<исходный распознанный текст как на картинке>\n[/TEXT]\nЕсли текста на фрагменте нет — напиши просто: Текст на выделенной области не найден. На последующие уточняющие вопросы пользователя отвечай обычным текстом кратко и по делу.";
 
 const OCR_EXPLAIN_SYSTEM_PROMPT =
   "Ты эрудированный, дружелюбный и лаконичный ИИ-помощник. Пользователь выделил фрагмент экрана (текст, термин, сообщение об ошибке, фрагмент интерфейса, мем, формулу или объект). Понятно и по делу объясни на русском языке суть, значение и контекст того, что изображено на выделенном фрагменте. Если там иностранный текст — коротко передай его смысл и объясни. Не пиши шаблонных вступлений вроде «На изображении показано:», сразу переходи к сути. Если уместно, приведи краткий пример. В самой последней строке ответа добавь короткий поисковый запрос (2–5 слов) для поиска картинок по этому объекту строго в формате: [IMG_QUERY: запрос]";
@@ -1174,13 +1174,16 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     return true;
   }
 
-  // 4. Перевод текста (Google Translate API)
+  // 4. Скриптованный перевод текста с выбором движка: google (0 ₽ по умолчанию) | yandex (0 ₽) | ai (ИИ-перевод)
   if (request.action === "translate") {
     const text = request.text;
     if (!text || !text.trim()) {
       sendResponse({ error: "Empty text" });
       return true;
     }
+    const provider = ["google", "yandex", "ai"].includes(String(request.provider || "").toLowerCase())
+      ? String(request.provider).toLowerCase()
+      : "google";
 
     let processedText = text.trim();
     let fileExt = "";
@@ -1203,57 +1206,103 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       };
       const finish = (translatedText, detectedLang = "auto") => {
         const out = fileExt ? translatedText.trimEnd() + fileExt : translatedText;
-        sendResponse({ success: true, translation: out, detectedLang });
+        sendResponse({ success: true, translation: out, detectedLang, provider });
       };
 
-      // 1. Google Translate GTX (POST)
-      try {
-        const res = await fetch("https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=ru&dt=t", {
-          method: "POST",
-          headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
-          body: "q=" + encodeURIComponent(processedText)
-        });
-        if (res.ok) {
-          const data = safeJson(await res.text());
-          if (Array.isArray(data) && Array.isArray(data[0])) {
-            const tr = data[0].map((seg) => (Array.isArray(seg) ? seg[0] : "")).join("").trim();
-            if (tr) return finish(tr, (typeof data[2] === "string" && data[2]) || "auto");
-          }
-        }
-      } catch (_) {}
-
-      // 2. Резерв: Google clients5
-      try {
-        const res = await fetch("https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=auto&tl=ru", {
-          method: "POST",
-          headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
-          body: "q=" + encodeURIComponent(processedText)
-        });
-        if (res.ok) {
-          const data = safeJson(await res.text());
-          if (Array.isArray(data) && data.length) {
-            const tr = Array.isArray(data[0])
-              ? data.map((row) => (Array.isArray(row) ? row[0] : String(row || ""))).join("").trim()
-              : data.join("").trim();
-            const lang = Array.isArray(data[0]) && typeof data[0][1] === "string" ? data[0][1] : "auto";
-            if (tr) return finish(tr, lang);
-          }
-        }
-      } catch (_) {}
-
-      // 3. Резерв: MyMemory
-      try {
-        if (processedText.length <= 490) {
-          const res = await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(processedText)}&langpair=en|ru`);
+      if (provider === "google") {
+        // 1. Google Translate GTX (POST — 0 ₽)
+        try {
+          const res = await fetch("https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=ru&dt=t", {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
+            body: "q=" + encodeURIComponent(processedText)
+          });
           if (res.ok) {
             const data = safeJson(await res.text());
-            const tr = data && data.responseData && String(data.responseData.translatedText || "").trim();
-            if (tr && !/MYMEMORY WARNING|INVALID LANGUAGE/i.test(tr)) return finish(tr, "en");
+            if (Array.isArray(data) && Array.isArray(data[0])) {
+              const tr = data[0].map((seg) => (Array.isArray(seg) ? seg[0] : "")).join("").trim();
+              if (tr) return finish(tr, (typeof data[2] === "string" && data[2]) || "auto");
+            }
           }
-        }
-      } catch (_) {}
+        } catch (_) {}
 
-      sendResponse({ error: "Сервис перевода временно недоступен. Попробуйте ещё раз." });
+        // 2. Резерв: Google clients5 (0 ₽)
+        try {
+          const res = await fetch("https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=auto&tl=ru", {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
+            body: "q=" + encodeURIComponent(processedText)
+          });
+          if (res.ok) {
+            const data = safeJson(await res.text());
+            if (Array.isArray(data) && data.length) {
+              const tr = Array.isArray(data[0])
+                ? data.map((row) => (Array.isArray(row) ? row[0] : String(row || ""))).join("").trim()
+                : data.join("").trim();
+              const lang = Array.isArray(data[0]) && typeof data[0][1] === "string" ? data[0][1] : "auto";
+              if (tr) return finish(tr, lang);
+            }
+          }
+        } catch (_) {}
+
+        sendResponse({ error: "Google Переводчик временно недоступен. Попробуйте Яндекс или ИИ-перевод." });
+        return;
+      }
+
+      if (provider === "yandex") {
+        try {
+          const res = await fetch("https://translate.yandex.net/api/v1/tr.json/translate?srv=browser_video_translation&lang=ru", {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
+            body: "text=" + encodeURIComponent(processedText.slice(0, 8000))
+          });
+          if (res.ok) {
+            const data = safeJson(await res.text());
+            if (data && Array.isArray(data.text) && data.text.length) {
+              const tr = data.text.join("\n").trim();
+              const lp = String(data.lang || "");
+              const lang = lp.includes("-") ? lp.split("-")[0] : "auto";
+              if (tr) return finish(tr, lang);
+            }
+          }
+        } catch (_) {}
+        sendResponse({ error: "Яндекс Переводчик временно недоступен. Попробуйте Google или ИИ-перевод." });
+        return;
+      }
+
+      // provider === "ai" (ИИ-перевод через RouterAI)
+      try {
+        const stored = await chrome.storage.local.get(["deepseekApiKey", "deepseekApiUrl", "deepseekModel"]);
+        const apiKey = (stored.deepseekApiKey && stored.deepseekApiKey.trim()) || DEFAULT_DEEPSEEK_KEY;
+        const apiUrl = (stored.deepseekApiUrl && stored.deepseekApiUrl.trim()) || DEFAULT_DEEPSEEK_URL;
+        const modelId = (stored.deepseekModel && stored.deepseekModel.trim()) || DEFAULT_DEEPSEEK_MODEL;
+        if (!apiKey) {
+          sendResponse({ error: "Для ИИ-перевода укажите API-ключ в Vektor AI (Google и Яндекс работают за 0 ₽)." });
+          return;
+        }
+        const res = await fetch(apiUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Authorization": `Bearer ${apiKey}` },
+          body: JSON.stringify({
+            model: modelId,
+            messages: [
+              { role: "system", content: "Переведи текст пользователя на естественный, грамотный русский язык, сохраняя смысл, стиль и переносы строк. Выведи ТОЛЬКО перевод, без пояснений и кавычек." },
+              { role: "user", content: processedText.slice(0, 4500) }
+            ],
+            temperature: 0.25,
+            max_tokens: 1800,
+            reasoning: { enabled: false }
+          })
+        });
+        if (res.ok) {
+          const data = safeJson(await res.text());
+          const content = data && data.choices && data.choices[0] && data.choices[0].message && String(data.choices[0].message.content || "").trim();
+          if (content) return finish(content, "ai");
+        }
+        sendResponse({ error: `ИИ-перевод вернул ошибку (HTTP ${res.status}).` });
+      } catch (_) {
+        sendResponse({ error: "Не удалось выполнить ИИ-перевод. Проверьте соединение или ключ." });
+      }
     })();
 
     return true;

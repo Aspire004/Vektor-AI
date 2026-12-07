@@ -1,6 +1,6 @@
 {
   "name": "deepseek-desktop-assistant",
-  "version": "3.2.0",
+  "version": "3.3.0",
   "description": "Vektor AI — ИИ-ассистент для Windows: F2 захват и стикеры, Alt+Q орфография и переписывание, F8-чат с Excel/PowerPoint и TTS, Push-to-Talk и фоновая музыка",
   "main": "bootstrap.js",
   "scripts": {

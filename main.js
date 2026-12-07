@@ -64,7 +64,7 @@ const EXPLAIN_SYSTEM_PROMPT =
   "Ты эрудированный, дружелюбный и лаконичный ИИ-помощник. Объясняй на русском языке простыми и понятными словами суть, определение или контекст выделенного фрагмента (слова, фразы, термина, сокращения или концепции), а также чётко и по делу отвечай на уточняющие вопросы пользователя. Не пиши шаблонных приветствий и лишней воды, сразу переходи к сути. Если уместно, приводи краткий пример.";
 
 const OCR_TRANSLATE_SYSTEM_PROMPT =
-  "Ты точный OCR-распознаватель и переводчик текста с изображений и скриншотов (субтитров, заголовков, интерфейсов, надписей). Распознай ВЕСЬ текст с изображения максимально точно, сохраняя структуру строк, и переведи его на естественный русский язык. На первый запрос с изображением выведи ответ СТРОГО в формате с тегами без лишних комментариев до и после:\n[TEXT]\n<исходный распознанный текст как на картинке>\n[/TEXT]\n[TRANSLATION]\n<перевод на русский язык; если исходный текст уже полностью на русском, оставь этот блок пустым>\n[/TRANSLATION]\nЕсли текста на фрагменте нет — напиши просто: Текст на выделенной области не найден. На последующие уточняющие вопросы пользователя отвечай обычным текстом кратко и по делу.";
+  "Ты точный OCR-распознаватель текста с изображений и скриншотов (субтитров, заголовков, интерфейсов, надписей). Распознай ВЕСЬ текст с изображения максимально точно, сохраняя структуру строк и оригинальный язык. НЕ переводи текст — перевод выполнится отдельно. На первый запрос с изображением выведи ответ СТРОГО в формате:\n[TEXT]\n<исходный распознанный текст как на картинке>\n[/TEXT]\nЕсли текста на фрагменте нет — напиши просто: Текст на выделенной области не найден. На последующие уточняющие вопросы пользователя отвечай обычным текстом кратко и по делу.";
 
 const OCR_EXPLAIN_SYSTEM_PROMPT =
   "Ты эрудированный, дружелюбный и лаконичный ИИ-помощник. Пользователь выделил фрагмент экрана компьютера (текст, термин, сообщение об ошибке, фрагмент игры или программы, мем, формулу или объект). Понятно и по делу объясни на русском языке суть, значение и контекст того, что изображено на выделенном фрагменте. Не пиши шаблонных вступлений вроде «На изображении показано:», сразу переходи к сути. В самой последней строке ответа добавь короткий поисковый запрос (2–5 слов) для поиска картинок по этому объекту строго в формате: [IMG_QUERY: запрос]";
@@ -1174,6 +1174,8 @@ function buildPcAgentSystemPrompt() {
   - Когда пользователь просит таблицу, смету, бюджет, график расходов, прайс-лист в Excel — создавай настоящий файл **\`.xlsx\`** через \`[PC_FILE path="Desktop/Смета.xlsx" open="false"]...[/PC_FILE]\`: внутри пиши Markdown-таблицу (\`| Статья | Кол-во | Цена | Сумма |\`) с настоящими формулами Excel (\`=B2*C2\`, \`=SUM(D2:D6)\`, \`=AVERAGE(...)\`) — программа САМА соберёт валидный \`.xlsx\` с цветной шапкой, формулами, границами и автошириной столбцов!
   - Когда пользователь просит презентацию PowerPoint — создавай настоящий файл **\`.pptx\`** через \`[PC_FILE path="Desktop/Презентация.pptx" open="false"]...[/PC_FILE]\`: разделяй слайды строкой \`---\`, на каждом слайде заголовок \`# Заголовок\` и буллиты \`- пункт\` — программа САМА соберёт валидную презентацию 16:9 с обложкой и оформлением!
 ${docRule}
+- СТРОГО ЗАПРЕЩЕНО использовать XML-теги вида <｜DSML｜...>, <invoke> или <parameter> — для файлов и действий используй ТОЛЬКО [PC_FILE ...]...[/PC_FILE] и [PC_ACTIONS]...[/PC_ACTIONS].
+- ГЕНЕРАЦИЯ ИЗОБРАЖЕНИЙ/ФОТО: у тебя нет инструмента генерации растровых фото/картинок/скриншотов. Если пользователь просит «нарисуй фото / картинку / изображение», коротко и честно ответь за 1–2 предложения, что ты текстовая модель и не генерируешь растровые картинки (и НЕ вываливай простыню сырого SVG-кода в чат, пока пользователь явно не попросит SVG/вектор).
 - На обычные вопросы без ПК/Интернета отвечай простым текстом без тегов.`;
 }
 
@@ -1234,8 +1236,41 @@ let appConfig = {
   voiceInputMode: "routerai",
   voiceIntroSeen: false,
   theme: "aurora",
-  googleKeyDeclined: false
+  googleKeyDeclined: false,
+  favoriteModels: [`routerai:${DEFAULT_DEEPSEEK_MODEL}`]
 };
+
+const MAX_FAVORITE_MODELS = 5;
+
+function normalizeFavoriteModelId(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return "";
+  if (s.startsWith("routerai:") || s.startsWith("custom:") || s.startsWith("gemini-") || s.startsWith("models/")) {
+    return s;
+  }
+  if (s.includes("/")) return `routerai:${s}`;
+  return s;
+}
+
+function sanitizeFavoriteModels(list) {
+  const seen = new Set();
+  const out = [];
+  for (const raw of (Array.isArray(list) ? list : [])) {
+    const norm = normalizeFavoriteModelId(raw);
+    if (!norm || seen.has(norm)) continue;
+    seen.add(norm);
+    out.push(norm);
+    if (out.length >= MAX_FAVORITE_MODELS) break;
+  }
+  return out;
+}
+
+function getFavoriteModelsList() {
+  if (!Array.isArray(appConfig.favoriteModels)) {
+    appConfig.favoriteModels = [`routerai:${DEFAULT_DEEPSEEK_MODEL}`];
+  }
+  return sanitizeFavoriteModels(appConfig.favoriteModels);
+}
 
 function loadConfig() {
   configPath = path.join(app.getPath("userData"), "config.json");
@@ -1249,7 +1284,10 @@ function loadConfig() {
         hotkeys: { ...DEFAULT_HOTKEYS, ...((parsed.hotkeys && typeof parsed.hotkeys === "object") ? parsed.hotkeys : {}) },
         customBrowsers: Array.isArray(parsed.customBrowsers) ? parsed.customBrowsers : [],
         customProviders: Array.isArray(parsed.customProviders) ? parsed.customProviders : [],
-        savedKeyBackups: Array.isArray(parsed.savedKeyBackups) ? parsed.savedKeyBackups : []
+        savedKeyBackups: Array.isArray(parsed.savedKeyBackups) ? parsed.savedKeyBackups : [],
+        favoriteModels: Array.isArray(parsed.favoriteModels)
+          ? sanitizeFavoriteModels(parsed.favoriteModels)
+          : [`routerai:${DEFAULT_DEEPSEEK_MODEL}`]
       };
       // Автосброс не-чат моделей (decisions/tts/transcribe/embeddings), если пользователь случайно выбрал их ранее
       if (typeof appConfig.agentModel === "string" && /decisions?\b|embedding|whisper|transcribe|\btts\b|speechify/i.test(appConfig.agentModel)) {
@@ -2733,8 +2771,48 @@ const DEV_PRICE_TRACKED_MODELS = [
 ];
 
 function getPrimaryMonitoredModelId() {
+  const ag = String((appConfig && appConfig.agentModel) || "").trim();
+  if (ag.startsWith("routerai:")) {
+    const slug = ag.slice("routerai:".length).trim();
+    if (slug) return slug;
+  }
   const m = String((appConfig && appConfig.deepseekModel) || "").trim();
   return m || DEFAULT_DEEPSEEK_MODEL;
+}
+
+function syncPriceMonitorOnModelChange() {
+  try {
+    const st = loadDevPriceMonitorState();
+    const nextPrimary = getPrimaryMonitoredModelId();
+    if (st.primaryModelId !== nextPrimary) {
+      st.primaryModelId = nextPrimary;
+      // Если новой модели ещё нет в current, но она уже есть в списке альтернатив или всех DeepSeek — сразу подставим цену для мгновенного UI
+      if (!st.current) st.current = {};
+      if (!st.current[nextPrimary]) {
+        const pool = [
+          ...(Array.isArray(st.cheaperSmartAlternatives) ? st.cheaperSmartAlternatives : []),
+          ...(Array.isArray(st.bestSmartBackup) ? st.bestSmartBackup : []),
+          ...(Array.isArray(st.allDeepSeekModels) ? st.allDeepSeekModels : [])
+        ];
+        const hit = pool.find((x) => x && x.id === nextPrimary);
+        if (hit && typeof hit.inRub === "number" && typeof hit.outRub === "number") {
+          st.current[nextPrimary] = {
+            available: true,
+            name: hit.name || nextPrimary,
+            inRub: hit.inRub,
+            outRub: hit.outRub,
+            cacheRub: typeof hit.cacheRub === "number" ? hit.cacheRub : null,
+            tags: Array.isArray(hit.tags) ? hit.tags : []
+          };
+        }
+      }
+      saveDevPriceMonitorState(st);
+      notifyPriceMonitorWindow();
+      if (priceMonitorWin && !priceMonitorWin.isDestroyed()) {
+        checkRouterAiPrices({ manual: false }).catch(() => {});
+      }
+    }
+  } catch (_) {}
 }
 
 function getTrackedPriceModels() {
@@ -2806,6 +2884,7 @@ function getDevPricePayload() {
     ...st,
     primaryModelId: primaryId,
     trackedList: getTrackedPriceModels(),
+    favoriteModels: getFavoriteModelsList(),
     isDevReceiver: IS_DEV_LOG_RECEIVER
   };
 }
@@ -2819,6 +2898,36 @@ function notifyPriceMonitorWindow() {
 function toRubPerMillion(raw) {
   const n = Number(raw);
   return (Number.isFinite(n) && n >= 0) ? Math.round(n * 1_000_000 * 10000) / 10000 : null;
+}
+
+function extractRouterModelCapabilityTags(m) {
+  const tags = [];
+  const add = (t) => { if (t && !tags.includes(t)) tags.push(t); };
+  const id = String((m && m.id) || "").toLowerCase();
+  const name = String((m && m.name) || "").toLowerCase();
+  const arch = (m && m.architecture) || {};
+  const inMods = Array.isArray(arch.input_modalities) ? arch.input_modalities.map((x) => String(x).toLowerCase()) : [];
+  const modStr = String(arch.modality || "").toLowerCase();
+  const params = Array.isArray(m && m.supported_parameters) ? m.supported_parameters.map((x) => String(x).toLowerCase()) : [];
+  const ctx = Number(m && m.context_length) || 0;
+
+  if (inMods.includes("image") || /\bimage\b|vision|\bvl\b/.test(modStr + " " + id)) add("👁 Зрение");
+  if (inMods.includes("audio") || /\baudio\b/.test(modStr)) add("🎙 Аудио");
+  if (inMods.includes("video") || /\bvideo\b/.test(modStr)) add("🎬 Видео");
+  if (params.includes("tools") || params.includes("tool_choice")) add("🛠 Агент / ПК");
+  if (params.includes("reasoning") || params.includes("include_reasoning") || /\br1\b|qwq|o3|o4|reason|think/.test(id + " " + name)) {
+    add("🧠 Рассуждения");
+  }
+  if (/coder|codestral|devstral|deepseek-v[345]|deepseek-chat|qwen-?3|qwen-?2\.5|claude-(sonnet|opus|4|5)|gpt-(4\.1|4o|5)|glm-[45]|kimi-k2/.test(id)) {
+    add("💻 Код");
+  }
+  if (/flash|mini|haiku|fast|lite/.test(id)) add("⚡ Быстрая");
+  if (ctx >= 1_000_000) add("📄 1M контекст");
+  else if (ctx >= 200_000) add(`📄 ${Math.round(ctx / 1000)}K контекст`);
+  else if (ctx >= 120_000) add("📄 128K контекст");
+
+  if (!tags.length) add("💬 Текст и чат");
+  return tags.slice(0, 5);
 }
 
 function findSmartCheaperAlternatives(list, primaryId, primaryPricing) {
@@ -2868,10 +2977,12 @@ function findSmartCheaperAlternatives(list, primaryId, primaryPricing) {
       name: String(m.name || m.id).replace(/^[A-Za-z0-9.\s-]+:\s*/, "").trim() || m.id,
       inRub,
       outRub,
+      cacheRub: toRubPerMillion(m.pricing && m.pricing.input_cache_read),
       avgRub,
       savePct,
       smartScore: quality.score,
       reason: quality.reason,
+      tags: extractRouterModelCapabilityTags(m),
       contextLength: ctx
     });
   }
@@ -2913,6 +3024,20 @@ async function checkRouterAiPrices({ manual = false } = {}) {
     st.lastCheckedAt = nowIso;
     st.lastError = "";
     st.catalogTotal = list.length;
+    st.catalogChatTotal = list.filter((m) => {
+      if (!m || !m.id) return false;
+      const id = String(m.id);
+      const pr = m.pricing || {};
+      const pOut = Number(pr.completion) || 0;
+      const arch = m.architecture || {};
+      const outMods = Array.isArray(arch.output_modalities) ? arch.output_modalities.map((x) => String(x).toLowerCase()) : [];
+      const modStr = String(arch.modality || "").toLowerCase();
+      if (outMods.length > 0 && !outMods.includes("text")) return false;
+      if (modStr && modStr.includes("->") && !modStr.split("->")[1].includes("text")) return false;
+      if (pOut <= 0 && !/:free\b/i.test(id)) return false;
+      if (/decisions?\b|embedding|whisper|tts|moderation|transcribe|speechify|-image-/i.test(id)) return false;
+      return true;
+    }).length;
 
     const nextCurrent = {};
     for (const item of trackedModels) {
@@ -2926,7 +3051,8 @@ async function checkRouterAiPrices({ manual = false } = {}) {
           name: m.name || item.id,
           inRub: toRubPerMillion(pr.prompt),
           outRub: toRubPerMillion(pr.completion),
-          cacheRub: toRubPerMillion(pr.input_cache_read)
+          cacheRub: toRubPerMillion(pr.input_cache_read),
+          tags: extractRouterModelCapabilityTags(m)
         };
       }
     }
@@ -3451,9 +3577,9 @@ async function downloadAndInstallAppUpdate() {
       try {
         fs.mkdirSync(downloadsDir, { recursive: true });
         fs.accessSync(downloadsDir, fs.constants.W_OK);
-        tempExe = path.join(downloadsDir, `DeepSeek-Assistant-Setup-v${latestAvailableUpdate.version}.exe`);
+        tempExe = path.join(downloadsDir, `Vektor-AI-Setup-v${latestAvailableUpdate.version}.exe`);
       } catch (_) {
-        tempExe = path.join(os.tmpdir(), `DeepSeek-Assistant-Setup-v${latestAvailableUpdate.version}.exe`);
+        tempExe = path.join(os.tmpdir(), `Vektor-AI-Setup-v${latestAvailableUpdate.version}.exe`);
       }
     } else {
       tempExe = path.join(targetDir, `DeepSeek-Assistant-v${latestAvailableUpdate.version}.new.exe`);
@@ -3538,7 +3664,7 @@ async function downloadAndInstallAppUpdate() {
       const dlDir = path.dirname(tempExe);
       const curBase = path.basename(tempExe).toLowerCase();
       for (const f of fs.readdirSync(dlDir)) {
-        if (/^DeepSeek-Assistant-Setup.*\.exe$/i.test(f) && f.toLowerCase() !== curBase) {
+        if (/^(?:Vektor-AI|DeepSeek-Assistant)-Setup.*\.exe$/i.test(f) && f.toLowerCase() !== curBase) {
           try { fs.unlinkSync(path.join(dlDir, f)); } catch (_) {}
         }
       }
@@ -4767,6 +4893,13 @@ function compactMessagesForLlm(messages = []) {
     if (!m) return m;
     const isOld = idx < recentCutoff;
     let text = String(m.text || "");
+    // Вычищаем случайные сырые DSML-теги DeepSeek из истории, чтобы модель не повторяла их в следующих ответах
+    if (m.role === "assistant" && /<[｜|]+DSML[｜|]+/i.test(text)) {
+      text = text
+        .replace(/<[｜|]+DSML[｜|]+\s*calls[^>]*>[\s\S]*?<\/[｜|]+DSML[｜|]+\s*calls>/gi, "(ранее выполнено действие)")
+        .replace(/<\/?[｜|]+DSML[｜|]+[^>]*>/gi, "")
+        .trim();
+    }
     // Вычищаем старые/сжатые заглушки [PC_FILE]/* код записан */[/PC_FILE] из истории чата, чтобы модель никогда их не копировала!
     if (m.role === "assistant" && /\[PC_FILE/i.test(text)) {
       text = text.replace(/\[PC_FILE([^\]]*)\]([\s\S]*?)\[\/PC_FILE\]/gi, (_mm, attrs, body) => {
@@ -5003,15 +5136,15 @@ function handlePostInstallSetupMove() {
     }
 
     // Остаток обновления со старой portable-версии (DeepSeek-Assistant.exe / *.new.exe) — переносим всегда.
-    // Для тестеров также переносим DeepSeek-Assistant-Setup*.exe (например, если запускали с рабочего стола).
+    // Для тестеров также переносим Vektor-AI-Setup*.exe / DeepSeek-Assistant-Setup*.exe (например, если запускали с рабочего стола).
     const isLegacyPortableUpgrade = /^deepseek-assistant(\.exe|-v[\d.]+\.new\.exe)$/i.test(baseName);
-    const isTesterSetupOnDesktop = !IS_DEV_LOG_RECEIVER && /^deepseek-assistant-setup.*\.exe$/i.test(baseName);
+    const isTesterSetupOnDesktop = !IS_DEV_LOG_RECEIVER && /^(?:vektor-ai|deepseek-assistant)-setup.*\.exe$/i.test(baseName);
     if (!isLegacyPortableUpgrade && !isTesterSetupOnDesktop) {
       return;
     }
 
     fs.mkdirSync(downloadsDir, { recursive: true });
-    const destPath = path.join(downloadsDir, `DeepSeek-Assistant-Setup-v${app.getVersion()}.exe`);
+    const destPath = path.join(downloadsDir, `Vektor-AI-Setup-v${app.getVersion()}.exe`);
 
     let attempts = 0;
     const tryMove = () => {
@@ -5027,11 +5160,11 @@ function handlePostInstallSetupMove() {
           fs.copyFileSync(srcPath, destPath);
           fs.unlinkSync(srcPath);
         }
-        // Удаляем более старые установщики DeepSeek-Assistant-Setup*.exe в «Загрузках»
+        // Удаляем более старые установщики Vektor-AI-Setup*.exe / DeepSeek-Assistant-Setup*.exe в «Загрузках»
         try {
           for (const f of fs.readdirSync(downloadsDir)) {
             const full = path.join(downloadsDir, f);
-            if (/^DeepSeek-Assistant-Setup.*\.exe$/i.test(f) && path.resolve(full).toLowerCase() !== path.resolve(destPath).toLowerCase()) {
+            if (/^(?:Vektor-AI|DeepSeek-Assistant)-Setup.*\.exe$/i.test(f) && path.resolve(full).toLowerCase() !== path.resolve(destPath).toLowerCase()) {
               try { fs.unlinkSync(full); } catch (_) {}
             }
           }
@@ -5524,7 +5657,7 @@ function closeToolbarWindow() {
 function openFloatingToolbar({ mode, text, cursor, sourceHwnd = "" }) {
   closeToolbarWindow();
   const w = 268;
-  const h = 286;
+  const h = 318;
   const bounds = clampBoundsToDisplay(cursor.x + 6, cursor.y + 10, w, h, cursor);
 
   toolbarWin = new BrowserWindow({
@@ -6021,8 +6154,8 @@ function openAgentWindow(prewarmOnly = false, opts = {}) {
       const wa = screen.getDisplayNearestPoint(cursor).workArea;
       try {
         const b = agentWin.getBounds();
-        const w = b.width || 460;
-        const h = b.height || Math.min(560, wa.height - 40);
+        const w = b.width || Math.min(560, wa.width - 32);
+        const h = b.height || Math.min(600, wa.height - 40);
         agentWin.setBounds({
           x: Math.round(wa.x + wa.width - w - 22),
           y: Math.round(wa.y + wa.height - h - 22),
@@ -6058,15 +6191,15 @@ function openAgentWindow(prewarmOnly = false, opts = {}) {
   const cursor = screen.getCursorScreenPoint();
   const disp = screen.getDisplayNearestPoint(cursor);
   const wa = disp.workArea;
-  const w = 460;
-  const h = Math.min(560, wa.height - 40);
+  const w = Math.min(560, wa.width - 32);
+  const h = Math.min(600, wa.height - 40);
 
   agentWin = new BrowserWindow({
     x: wa.x + wa.width - w - 22,
     y: wa.y + wa.height - h - 22,
     width: w,
     height: h,
-    minWidth: 356,
+    minWidth: 480,
     minHeight: 376,
     title: "Vektor AI",
     frame: false,
@@ -6133,6 +6266,7 @@ function openAgentWindow(prewarmOnly = false, opts = {}) {
           voiceInputMode: appConfig.voiceInputMode || "routerai",
           voiceIntroSeen: Boolean(appConfig.voiceIntroSeen),
           theme: appConfig.theme || "aurora",
+          favoriteModels: getFavoriteModelsList(),
           customProviders: (appConfig.customProviders || []).map((c) => ({ id: c.id, name: c.name, model: c.model, apiUrl: c.apiUrl }))
         }
       });
@@ -7471,6 +7605,7 @@ function setupIpc() {
           spellCheckEnabled: Boolean(appConfig.spellCheckEnabled),
           spellCheckAuto: Boolean(appConfig.spellCheckAuto),
           theme: appConfig.theme || "aurora",
+          favoriteModels: getFavoriteModelsList(),
           customProviders: (appConfig.customProviders || []).map((c) => ({ id: c.id, name: c.name, model: c.model, apiUrl: c.apiUrl }))
         });
         broadcastToAllWindows("savings-updated", getSavingsSnapshot());
@@ -7568,7 +7703,9 @@ function setupIpc() {
       if (typeof patch.googleKeyDeclined === "boolean") appConfig.googleKeyDeclined = patch.googleKeyDeclined;
       if (typeof patch.apiLimitsNoticeSeen === "boolean") appConfig.apiLimitsNoticeSeen = patch.apiLimitsNoticeSeen;
       if (typeof patch.apiLimitsMinimized === "boolean") appConfig.apiLimitsMinimized = patch.apiLimitsMinimized;
+      if (Array.isArray(patch.favoriteModels)) appConfig.favoriteModels = sanitizeFavoriteModels(patch.favoriteModels);
       saveConfig();
+      if (typeof patch.agentModel === "string") syncPriceMonitorOnModelChange();
       broadcastToAllWindows("config-updated", {
         agentModel: appConfig.agentModel || DEFAULT_GEMINI_MODEL,
         previousAgentModel: appConfig.previousAgentModel || "",
@@ -7588,6 +7725,7 @@ function setupIpc() {
         voiceInputMode: appConfig.voiceInputMode || "routerai",
         voiceIntroSeen: Boolean(appConfig.voiceIntroSeen),
         theme: appConfig.theme || "aurora",
+        favoriteModels: getFavoriteModelsList(),
         customProviders: (appConfig.customProviders || []).map((c) => ({ id: c.id, name: c.name, model: c.model, apiUrl: c.apiUrl }))
       });
       updateTrayMenu();
@@ -7880,14 +8018,41 @@ function setupIpc() {
     }
     appConfig.agentModel = nextM;
     saveConfig();
+    syncPriceMonitorOnModelChange();
     broadcastToAllWindows("config-updated", {
       agentModel: appConfig.agentModel,
       previousAgentModel: appConfig.previousAgentModel || "",
       hasGoogleKey: Boolean((appConfig.geminiApiKey || "").trim()),
       googleModels: getEnabledGoogleModelsForUi(),
-      pcAgentEnabled: appConfig.pcAgentEnabled !== false
+      pcAgentEnabled: appConfig.pcAgentEnabled !== false,
+      favoriteModels: getFavoriteModelsList()
     });
     return { ok: true, agentModel: appConfig.agentModel, previousAgentModel: appConfig.previousAgentModel || "" };
+  });
+
+  ipcMain.handle("toggle-favorite-model", (_ev, { modelId } = {}) => {
+    const norm = normalizeFavoriteModelId(modelId);
+    if (!norm) return { ok: false, favoriteModels: getFavoriteModelsList() };
+    const cur = getFavoriteModelsList();
+    const idx = cur.indexOf(norm);
+    let action = "";
+    if (idx >= 0) {
+      cur.splice(idx, 1);
+      action = "removed";
+    } else {
+      if (cur.length >= MAX_FAVORITE_MODELS) {
+        return { ok: false, limitReached: true, max: MAX_FAVORITE_MODELS, favoriteModels: cur };
+      }
+      cur.push(norm);
+      action = "added";
+    }
+    appConfig.favoriteModels = cur;
+    saveConfig();
+    broadcastToAllWindows("config-updated", {
+      favoriteModels: cur
+    });
+    notifyPriceMonitorWindow();
+    return { ok: true, action, max: MAX_FAVORITE_MODELS, favoriteModels: cur };
   });
 
   ipcMain.on("open-external", (_ev, { url }) => {
@@ -9333,10 +9498,13 @@ public class WinHDict {
     }
   });
 
-  // Отказоустойчивый перевод текста (Google GTX POST -> Google Clients5 -> MyMemory -> резерв DeepSeek)
-  ipcMain.handle("translate", async (_ev, { text }) => {
+  // Скриптованный перевод текста с выбором движка: google (0 ₽ по умолчанию) | yandex (0 ₽) | ai (ИИ-перевод)
+  ipcMain.handle("translate", async (_ev, { text, provider = "google" } = {}) => {
     const raw = String(text || "").trim();
     if (!raw) return { error: "Пустой текст" };
+    const mode = ["google", "yandex", "ai"].includes(String(provider || "").toLowerCase())
+      ? String(provider).toLowerCase()
+      : "google";
 
     const safeJson = (txt) => {
       const s = String(txt || "").trim();
@@ -9357,99 +9525,113 @@ public class WinHDict {
       "Accept": "application/json, text/plain, */*"
     };
 
-    // 1. Google Translate GTX (POST — без лимита длины URL)
-    try {
-      const res = await fetchWithTimeout(
-        "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=ru&dt=t",
-        {
-          method: "POST",
-          headers: { ...uaHeaders, "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
-          body: "q=" + encodeURIComponent(raw)
-        }
-      );
-      if (res.ok) {
-        const data = safeJson(await res.text());
-        if (Array.isArray(data) && Array.isArray(data[0])) {
-          const translation = data[0].map((s) => (Array.isArray(s) ? s[0] : "")).join("").trim();
-          const detectedLang = (typeof data[2] === "string" && data[2]) || "auto";
-          if (translation) return { success: true, translation, detectedLang };
-        }
-      }
-    } catch (_) {}
-
-    // 2. Резерв: Google clients5 (быстрый эндпоинт Chrome-словаря)
-    try {
-      const res = await fetchWithTimeout(
-        "https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=auto&tl=ru",
-        {
-          method: "POST",
-          headers: { ...uaHeaders, "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
-          body: "q=" + encodeURIComponent(raw)
-        }
-      );
-      if (res.ok) {
-        const data = safeJson(await res.text());
-        if (Array.isArray(data) && data.length) {
-          let translation = "";
-          let detectedLang = "auto";
-          if (Array.isArray(data[0])) {
-            translation = data.map((row) => (Array.isArray(row) ? row[0] : String(row || ""))).join("").trim();
-            if (typeof data[0][1] === "string") detectedLang = data[0][1];
-          } else if (typeof data[0] === "string") {
-            translation = data.join("").trim();
+    if (mode === "google") {
+      // 1. Google Translate GTX (POST — 0 ₽, без лимита длины URL)
+      try {
+        const res = await fetchWithTimeout(
+          "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=ru&dt=t",
+          {
+            method: "POST",
+            headers: { ...uaHeaders, "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
+            body: "q=" + encodeURIComponent(raw)
           }
-          if (translation) return { success: true, translation, detectedLang };
+        );
+        if (res.ok) {
+          const data = safeJson(await res.text());
+          if (Array.isArray(data) && Array.isArray(data[0])) {
+            const translation = data[0].map((s) => (Array.isArray(s) ? s[0] : "")).join("").trim();
+            const detectedLang = (typeof data[2] === "string" && data[2]) || "auto";
+            if (translation) return { success: true, translation, detectedLang, provider: "google" };
+          }
         }
-      }
-    } catch (_) {}
+      } catch (_) {}
 
-    // 3. Резерв: MyMemory (независимый бесплатный переводчик, если Google заблокировал IP/HTML)
-    try {
-      if (raw.length <= 490) {
-        const hasCyr = /[а-яА-ЯёЁ]/.test(raw);
-        const hasLat = /[a-zA-Z]/.test(raw);
-        if (hasLat || !hasCyr) {
-          const mmUrl = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(raw)}&langpair=en|ru`;
-          const res = await fetchWithTimeout(mmUrl, { headers: uaHeaders });
-          if (res.ok) {
-            const data = safeJson(await res.text());
-            const tr = data && data.responseData && String(data.responseData.translatedText || "").trim();
-            if (tr && !/MYMEMORY WARNING|INVALID LANGUAGE/i.test(tr)) {
-              return { success: true, translation: tr, detectedLang: "en" };
+      // 2. Резерв Google clients5 (0 ₽)
+      try {
+        const res = await fetchWithTimeout(
+          "https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=auto&tl=ru",
+          {
+            method: "POST",
+            headers: { ...uaHeaders, "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
+            body: "q=" + encodeURIComponent(raw)
+          }
+        );
+        if (res.ok) {
+          const data = safeJson(await res.text());
+          if (Array.isArray(data) && data.length) {
+            let translation = "";
+            let detectedLang = "auto";
+            if (Array.isArray(data[0])) {
+              translation = data.map((row) => (Array.isArray(row) ? row[0] : String(row || ""))).join("").trim();
+              if (typeof data[0][1] === "string") detectedLang = data[0][1];
+            } else if (typeof data[0] === "string") {
+              translation = data.join("").trim();
             }
+            if (translation) return { success: true, translation, detectedLang, provider: "google" };
           }
         }
-      }
-    } catch (_) {}
+      } catch (_) {}
 
-    // 4. Финальный резерв: быстрый перевод через RouterAI, если у пользователя задан API-ключ
+      return { error: "Google Переводчик временно недоступен. Попробуйте Яндекс или ИИ-перевод." };
+    }
+
+    if (mode === "yandex") {
+      try {
+        const res = await fetchWithTimeout(
+          "https://translate.yandex.net/api/v1/tr.json/translate?srv=browser_video_translation&lang=ru",
+          {
+            method: "POST",
+            headers: { ...uaHeaders, "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
+            body: "text=" + encodeURIComponent(raw.slice(0, 8000))
+          },
+          8000
+        );
+        if (res.ok) {
+          const data = safeJson(await res.text());
+          if (data && Array.isArray(data.text) && data.text.length) {
+            const translation = data.text.join("\n").trim();
+            const langPair = String(data.lang || "");
+            const detectedLang = langPair.includes("-") ? langPair.split("-")[0] : "auto";
+            if (translation) return { success: true, translation, detectedLang, provider: "yandex" };
+          }
+        }
+      } catch (_) {}
+      return { error: "Яндекс Переводчик временно недоступен. Попробуйте Google или ИИ-перевод." };
+    }
+
+    // mode === "ai" (ИИ-перевод через RouterAI)
     try {
       const apiKey = (appConfig.deepseekApiKey && appConfig.deepseekApiKey.trim()) || DEFAULT_DEEPSEEK_KEY;
       const apiUrl = (appConfig.deepseekApiUrl && appConfig.deepseekApiUrl.trim()) || DEFAULT_DEEPSEEK_URL;
-      if (apiKey) {
-        const res = await fetchWithTimeout(apiUrl, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "Authorization": `Bearer ${apiKey}` },
-          body: JSON.stringify({
-            model: DEFAULT_DEEPSEEK_MODEL,
-            messages: [
-              { role: "system", content: "Переведи текст пользователя на естественный русский язык. Выведи ТОЛЬКО перевод, без пояснений и кавычек." },
-              { role: "user", content: raw.slice(0, 3500) }
-            ],
-            temperature: 0.2,
-            max_tokens: 1500,
-            reasoning: { enabled: false }
-          })
-        }, 12000);
-        if (res.ok) {
-          const data = safeJson(await res.text());
-          const content = data && data.choices && data.choices[0] && data.choices[0].message && String(data.choices[0].message.content || "").trim();
-          if (content) return { success: true, translation: content, detectedLang: "auto" };
+      const modelId = (appConfig.deepseekModel && appConfig.deepseekModel.trim()) || DEFAULT_DEEPSEEK_MODEL;
+      if (!apiKey) {
+        return { error: "Для ИИ-перевода укажите API-ключ в Настройках (Google и Яндекс работают бесплатно за 0 ₽)." };
+      }
+      const res = await fetchWithTimeout(apiUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${apiKey}` },
+        body: JSON.stringify({
+          model: modelId,
+          messages: [
+            { role: "system", content: "Переведи текст пользователя на естественный, грамотный русский язык, сохраняя смысл, стиль и переносы строк. Выведи ТОЛЬКО перевод, без пояснений и кавычек." },
+            { role: "user", content: raw.slice(0, 4500) }
+          ],
+          temperature: 0.25,
+          max_tokens: 1800,
+          reasoning: { enabled: false }
+        })
+      }, 15000);
+      if (res.ok) {
+        const data = safeJson(await res.text());
+        const content = data && data.choices && data.choices[0] && data.choices[0].message && String(data.choices[0].message.content || "").trim();
+        if (content) {
+          return { success: true, translation: content, detectedLang: "ai", provider: "ai" };
         }
       }
-    } catch (_) {}
-
-    return { error: "Сервис перевода временно недоступен. Попробуйте ещё раз через пару секунд." };
+      return { error: `ИИ-перевод вернул ошибку (HTTP ${res.status}).` };
+    } catch (_) {
+      return { error: "Не удалось выполнить ИИ-перевод. Проверьте соединение или ключ." };
+    }
   });
 
   // Поиск картинок Bing + Wikimedia Commons
@@ -11719,6 +11901,10 @@ function getUserDataOverview() {
   const chatsFile = getAgentChatsFilePath();
   const balFile = path.join(localBase, "balance-history.json");
 
+  const realExe = getRealExePath();
+  const appInstallDir = app.isPackaged ? path.dirname(realExe) : app.getAppPath();
+  const appDirStats = getDirStatsSafe(appInstallDir);
+
   const folderEntries = [
     { key: "config", label: "Настройки и API-ключи (config.json)", path: userDataDir, ...getDirStatsSafe(userDataDir) },
     { key: "local", label: "Чаты, история баланса и служебные данные", path: localBase, ...getDirStatsSafe(localBase) },
@@ -11726,6 +11912,40 @@ function getUserDataOverview() {
     { key: "ext", label: "Встроенное расширение браузера", path: extDir, ...getDirStatsSafe(extDir) },
     { key: "exports", label: "Сохранённые переписки для Блокнота", path: chatsExportDir, ...getDirStatsSafe(chatsExportDir) }
   ];
+
+  // Считаем суммарный вес без двойного учёта вложенных папок (например, logs и browser-extension лежат внутри localBase)
+  const sumUniqueRoots = (entries) => {
+    const existing = entries
+      .filter((e) => e && e.exists && e.path)
+      .map((e) => ({ norm: path.resolve(e.path).toLowerCase().replace(/[\\/]+$/, ""), bytes: Number(e.bytes) || 0, files: Number(e.files) || 0 }));
+    let bytes = 0;
+    let files = 0;
+    for (let i = 0; i < existing.length; i++) {
+      const cur = existing[i];
+      const isDuplicateOrNested = existing.some((other, j) => {
+        if (i === j) return false;
+        if (cur.norm === other.norm) return j < i;
+        return cur.norm.startsWith(other.norm + path.sep);
+      });
+      if (!isDuplicateOrNested) {
+        bytes += cur.bytes;
+        files += cur.files;
+      }
+    }
+    return { bytes, files };
+  };
+  const dataTotals = sumUniqueRoots(folderEntries);
+  const allTotals = sumUniqueRoots([{ path: appInstallDir, ...appDirStats }, ...folderEntries]);
+  const diskUsage = {
+    appDir: appInstallDir,
+    appBytes: appDirStats.bytes || 0,
+    appText: formatBytesHuman(appDirStats.bytes || 0),
+    dataBytes: dataTotals.bytes,
+    dataText: formatBytesHuman(dataTotals.bytes),
+    totalBytes: allTotals.bytes,
+    totalFiles: allTotals.files,
+    totalText: formatBytesHuman(allTotals.bytes)
+  };
 
   const savedChats = loadSavedAgentChats();
   const chatSummaries = (savedChats.tabs || []).map((t) => ({
@@ -11759,6 +11979,7 @@ function getUserDataOverview() {
     appVersion: app.getVersion(),
     exePath: process.env.PORTABLE_EXECUTABLE_FILE || process.execPath,
     autostartEnabled: getAutoStartEnabled(),
+    diskUsage,
     folders: folderEntries,
     userData: {
       theme: appConfig.theme || "aurora",
@@ -12258,8 +12479,17 @@ function enableGpuSafeModeAndNotify(reasonText) {
   } catch (_) {}
 }
 
+function isExternalProcessTermination(details) {
+  if (!details) return false;
+  const reason = String(details.reason || "");
+  if (reason === "clean-exit" || reason === "killed") return true;
+  const code = Number(details.exitCode);
+  // -1 (taskkill /F при обновлении установщиком), 0x40010004 (завершение при выключении Windows), 0xC000013A
+  return code === -1 || code === 1073807364 || code === -1073741510;
+}
+
 app.on("render-process-gone", (_ev, wc, details) => {
-  if (!isQuitting && details && details.reason && details.reason !== "clean-exit") {
+  if (!isQuitting && details && details.reason && !isExternalProcessTermination(details)) {
     rendererCrashCount += 1;
     writeErrorLog({
       source: "desktop",
@@ -12284,7 +12514,7 @@ app.on("render-process-gone", (_ev, wc, details) => {
 });
 
 app.on("child-process-gone", (_ev, details) => {
-  if (!isQuitting && details && details.reason && details.reason !== "clean-exit" && details.reason !== "killed") {
+  if (!isQuitting && details && details.reason && !isExternalProcessTermination(details)) {
     writeErrorLog({
       source: "desktop",
       context: "child-process-gone",

@@ -80,7 +80,7 @@
       if (typeof val !== "number" || !isFinite(val)) return;
 
       const formatted = formatRouterBalance(val);
-      valEl.textContent = formatted;
+      valEl.textContent = `Баланс: ${formatted}`;
       pillEl.style.display = "inline-flex";
       pillEl.classList.toggle("is-low", val < 10);
 
@@ -2005,12 +2005,17 @@
       toolbar.className = "edge-quick-toolbar";
 
       const parts = [];
+      parts.push(`
+        <div class="edge-qt-bal-bar" style="display:none;" title="Текущий баланс RouterAI">
+          <span class="edge-qt-bal-dot"></span>
+          <span class="edge-qt-bal-txt"></span>
+        </div>
+      `);
       if (cfg.explain !== false) {
         parts.push(`
           <button class="edge-qt-action-btn edge-qt-explain-btn" title="Объяснить значение через Vektor AI">
             ${DEEPSEEK_SVG}
             <span class="edge-btn-text">Объяснить</span>
-            <span class="edge-qt-balance-pill" style="display:none;"></span>
           </button>
         `);
       }
@@ -2099,24 +2104,23 @@
 
       const currentToolbar = toolbar;
       const explainBtn = toolbar.querySelector(".edge-qt-explain-btn");
-      const balancePill = toolbar.querySelector(".edge-qt-balance-pill");
+      const balBar = toolbar.querySelector(".edge-qt-bal-bar");
+      const balTxt = balBar ? balBar.querySelector(".edge-qt-bal-txt") : null;
+      const applyBalance = (val) => {
+        if (!balBar || !balTxt || toolbar !== currentToolbar) return;
+        if (typeof val !== "number" || !isFinite(val)) return;
+        const formatted = formatRouterBalance(val);
+        balTxt.textContent = `Баланс: ${formatted}`;
+        balBar.style.display = "flex";
+        balBar.title = `Баланс RouterAI: ${formatted}`;
+        balBar.classList.toggle("is-low", val < 10);
+        if (toolbar.isConnected) {
+          placePopupSmart(toolbar, rect, { isFixed: false, gap: 6, pad: 10 });
+        }
+      };
+      if (cachedRouterBalance !== null) applyBalance(cachedRouterBalance);
+      getRouterBalanceAsync((val) => applyBalance(val));
       if (explainBtn) {
-        const applyBalance = (val) => {
-          if (!balancePill || toolbar !== currentToolbar) return;
-          if (typeof val !== "number" || !isFinite(val)) return;
-          const formatted = formatRouterBalance(val);
-          balancePill.textContent = formatted;
-          balancePill.style.display = "inline-flex";
-          balancePill.title = `Баланс RouterAI: ${formatted}`;
-          explainBtn.title = `Объяснить значение через Vektor AI · Баланс RouterAI: ${formatted}`;
-          balancePill.classList.toggle("is-low", val < 10);
-          if (toolbar.isConnected) {
-            placePopupSmart(toolbar, rect, { isFixed: false, gap: 6, pad: 10 });
-          }
-        };
-        if (cachedRouterBalance !== null) applyBalance(cachedRouterBalance);
-        getRouterBalanceAsync((val) => applyBalance(val));
-
         explainBtn.addEventListener("click", (ev) => {
           ev.stopPropagation();
           fetchAndShowExplanation(selectedText, rect);
@@ -2426,52 +2430,160 @@
     });
   }
 
+  const EXT_TR_META = {
+    google: { btn: "Google", badge: "Google" },
+    yandex: { btn: "Яндекс", badge: "Яндекс" },
+    ai: { btn: "ИИ-перевод", badge: "ИИ-перевод" }
+  };
+  const EXT_TR_ORDER = ["google", "yandex", "ai"];
+
+  function mountExtTranslationVariants({ containerEl, sourceText, initialGoogle = "", initialGoogleLang = "auto", initialAi = "", onUpdate = null }) {
+    const cache = {
+      google: initialGoogle ? String(initialGoogle).trim() : null,
+      yandex: null,
+      ai: initialAi ? String(initialAi).trim() : null
+    };
+    const langs = { google: initialGoogleLang || "auto", yandex: "auto", ai: "ai" };
+    let activeEngine = "google";
+    let loadingEngine = "";
+
+    containerEl.innerHTML = `
+      <div class="edge-tr-variants-bar">
+        <span class="edge-tr-variants-lbl">Варианты перевода:</span>
+        <div class="edge-tr-variants-btns"></div>
+      </div>
+      <div class="edge-tr-variants-body"></div>
+    `;
+    const btnsWrap = containerEl.querySelector(".edge-tr-variants-btns");
+    const bodyOut = containerEl.querySelector(".edge-tr-variants-body");
+
+    function renderBar() {
+      const others = EXT_TR_ORDER.filter((k) => k !== activeEngine);
+      btnsWrap.innerHTML = others.map((k) => {
+        const cached = Boolean(cache[k]);
+        const busy = loadingEngine === k;
+        return `<button type="button" class="edge-tr-var-btn${cached ? " is-cached" : ""}" data-eng="${k}" ${loadingEngine ? "disabled" : ""} title="${cached ? "Уже загружено (переключение мгновенно, 0 ₽)" : (k === "ai" ? "Перевести с помощью ИИ" : "Перевести бесплатно (0 ₽)")}">${busy ? "⏳ " : (cached ? "✓ " : "")}${EXT_TR_META[k].btn}</button>`;
+      }).join("");
+      btnsWrap.querySelectorAll("[data-eng]").forEach((btn) => {
+        btn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          selectEngine(btn.dataset.eng);
+        });
+      });
+    }
+
+    function selectEngine(eng) {
+      if (!EXT_TR_META[eng] || loadingEngine) return;
+      if (cache[eng]) {
+        activeEngine = eng;
+        bodyOut.innerHTML = escapeHtml(cache[eng]).replace(/\n/g, "<br>");
+        renderBar();
+        if (onUpdate) onUpdate({ engine: eng, text: cache[eng], detectedLang: langs[eng] || "auto" });
+        return;
+      }
+      if (!isExtensionContextValid()) {
+        bodyOut.innerHTML = `<div class="error-text">Обновите вкладку для работы расширения.</div>`;
+        return;
+      }
+      loadingEngine = eng;
+      renderBar();
+      bodyOut.innerHTML = `<div class="edge-chat-muted">Перевожу (${EXT_TR_META[eng].badge})...</div>`;
+      chrome.runtime.sendMessage({ action: "translate", text: sourceText, provider: eng }, (res) => {
+        loadingEngine = "";
+        if (res && res.success && res.translation) {
+          cache[eng] = res.translation;
+          langs[eng] = res.detectedLang || "auto";
+          activeEngine = eng;
+          bodyOut.innerHTML = escapeHtml(res.translation).replace(/\n/g, "<br>");
+          if (onUpdate) onUpdate({ engine: eng, text: res.translation, detectedLang: langs[eng] });
+        } else {
+          const errMsg = (res && res.error) || "Ошибка перевода";
+          if (cache[activeEngine]) {
+            bodyOut.innerHTML = `${escapeHtml(cache[activeEngine]).replace(/\n/g, "<br>")}<div class="error-text" style="margin-top:6px;font-size:11.5px;">${escapeHtml(errMsg)}</div>`;
+          } else {
+            bodyOut.innerHTML = `<div class="error-text">${escapeHtml(errMsg)}</div>`;
+          }
+        }
+        renderBar();
+      });
+    }
+
+    renderBar();
+    selectEngine("google");
+    return {
+      getCurrentText: () => cache[activeEngine] || "",
+      getActiveEngine: () => activeEngine
+    };
+  }
+
   function renderOcrTranslateBlocks(bubbleEl, rawText, isStreaming) {
     const parsed = parseOcrTextAndTranslation(rawText);
-    if (!parsed) {
-      bubbleEl.innerHTML = formatMarkdown(rawText, isStreaming);
-      return false;
-    }
+    const originalText = parsed ? parsed.originalText : (!isStreaming && !/не найден/i.test(String(rawText || "")) ? String(rawText || "").trim() : "");
+    const aiPreTranslated = parsed ? parsed.translatedText : "";
 
-    const { originalText, translatedText } = parsed;
-    const sameText =
-      originalText &&
-      translatedText &&
-      originalText.toLowerCase().replace(/\s+/g, " ") === translatedText.toLowerCase().replace(/\s+/g, " ");
-
-    const blocks = [];
-    if (originalText) {
-      blocks.push({ label: "Текст", text: originalText, kind: "source" });
-    }
-    if (translatedText && !sameText) {
-      blocks.push({ label: "Перевод", text: translatedText, kind: "translation" });
-    }
-
-    if (blocks.length === 0) {
+    if (!originalText) {
       bubbleEl.innerHTML = isStreaming
         ? `<div class="edge-chat-muted">Распознаю текст<span class="edge-stream-cursor"></span></div>`
         : formatMarkdown(rawText, false);
       return true;
     }
 
-    bubbleEl.innerHTML = blocks
-      .map((b, idx) => `
-        <div class="edge-ocr-result-block ${b.kind === "translation" ? "is-translation" : ""}">
-          <div class="edge-ocr-result-head">
-            <span class="edge-ocr-result-label">${b.label}</span>
-            ${!isStreaming ? `<button type="button" class="edge-ocr-copy-chip" data-copy-idx="${idx}">${COPY_ICON_SVG}<span>Копировать</span></button>` : ""}
-          </div>
-          <div class="edge-ocr-result-text">${escapeHtml(b.text).replace(/\n/g, "<br>")}${isStreaming && idx === blocks.length - 1 ? '<span class="edge-stream-cursor"></span>' : ""}</div>
+    if (isStreaming) {
+      bubbleEl.innerHTML = `
+        <div class="edge-ocr-result-block">
+          <div class="edge-ocr-result-head"><span class="edge-ocr-result-label">Текст</span></div>
+          <div class="edge-ocr-result-text">${escapeHtml(originalText).replace(/\n/g, "<br>")}<span class="edge-stream-cursor"></span></div>
         </div>
-      `)
-      .join("");
+      `;
+      return true;
+    }
 
-    if (!isStreaming) {
-      bubbleEl.querySelectorAll(".edge-ocr-copy-chip").forEach((btn) => {
-        const idx = Number(btn.dataset.copyIdx);
-        if (blocks[idx]) bindSmallCopyBtn(btn, blocks[idx].text);
+    let currentTranslation = "";
+    bubbleEl.innerHTML = `
+      <div class="edge-ocr-result-block">
+        <div class="edge-ocr-result-head">
+          <span class="edge-ocr-result-label">Текст</span>
+          <button type="button" class="edge-ocr-copy-chip js-ocr-cp-src">${COPY_ICON_SVG}<span>Копировать</span></button>
+        </div>
+        <div class="edge-ocr-result-text">${escapeHtml(originalText).replace(/\n/g, "<br>")}</div>
+      </div>
+      <div class="edge-ocr-result-block is-translation">
+        <div class="edge-ocr-result-head">
+          <span class="edge-ocr-result-label js-ocr-tr-lbl">Перевод · Google</span>
+          <button type="button" class="edge-ocr-copy-chip js-ocr-cp-tr">${COPY_ICON_SVG}<span>Копировать</span></button>
+        </div>
+        <div class="edge-ocr-result-text js-ocr-tr-mount"></div>
+      </div>
+    `;
+
+    const srcBtn = bubbleEl.querySelector(".js-ocr-cp-src");
+    const trBtn = bubbleEl.querySelector(".js-ocr-cp-tr");
+    const trLbl = bubbleEl.querySelector(".js-ocr-tr-lbl");
+    const trMount = bubbleEl.querySelector(".js-ocr-tr-mount");
+    if (srcBtn) bindSmallCopyBtn(srcBtn, originalText);
+    if (trBtn) {
+      trBtn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        if (!currentTranslation) return;
+        navigator.clipboard.writeText(currentTranslation);
+        trBtn.classList.add("is-copied");
+        trBtn.innerHTML = `<span>✓ Скопировано</span>`;
+        setTimeout(() => {
+          trBtn.classList.remove("is-copied");
+          trBtn.innerHTML = `${COPY_ICON_SVG}<span>Копировать</span>`;
+        }, 1100);
       });
     }
+
+    mountExtTranslationVariants({
+      containerEl: trMount,
+      sourceText: originalText,
+      initialAi: (aiPreTranslated && aiPreTranslated.toLowerCase() !== originalText.toLowerCase()) ? aiPreTranslated : "",
+      onUpdate: ({ engine, text }) => {
+        currentTranslation = text || "";
+        if (trLbl) trLbl.textContent = `Перевод · ${EXT_TR_META[engine].badge}`;
+      }
+    });
     return true;
   }
 
@@ -2597,10 +2709,13 @@
     const menu = document.createElement("div");
     menu.className = "edge-quick-toolbar edge-ocr-action-menu";
     menu.innerHTML = `
+      <div class="edge-qt-bal-bar" style="display:none;" title="Текущий баланс RouterAI">
+        <span class="edge-qt-bal-dot"></span>
+        <span class="edge-qt-bal-txt"></span>
+      </div>
       <button class="edge-qt-action-btn edge-qt-explain-btn edge-f2-explain-btn" title="Объяснить выделенный фрагмент в чате DeepSeek">
         ${DEEPSEEK_SVG}
         <span class="edge-btn-text">Объяснить</span>
-        <span class="edge-qt-balance-pill" style="display:none;"></span>
       </button>
       <button class="edge-qt-action-btn edge-qt-translate-btn edge-f2-translate-btn" title="Распознать текст и перевести с копированием">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -2642,14 +2757,15 @@
     toolbar = menu;
     const currentMenu = menu;
 
-    const balancePill = menu.querySelector(".edge-qt-balance-pill");
+    const balBar = menu.querySelector(".edge-qt-bal-bar");
+    const balTxt = balBar ? balBar.querySelector(".edge-qt-bal-txt") : null;
     const applyBalance = (val) => {
-      if (!balancePill || toolbar !== currentMenu) return;
+      if (!balBar || !balTxt || toolbar !== currentMenu) return;
       if (typeof val !== "number" || !isFinite(val)) return;
       const formatted = formatRouterBalance(val);
-      balancePill.textContent = formatted;
-      balancePill.style.display = "inline-flex";
-      balancePill.classList.toggle("is-low", val < 10);
+      balTxt.textContent = `Баланс: ${formatted}`;
+      balBar.style.display = "flex";
+      balBar.classList.toggle("is-low", val < 10);
       if (menu.isConnected) {
         placePopupSmart(menu, cursorAnchor, { isFixed: inFullscreen, gap: 10, pad: 10 });
       }
@@ -2733,13 +2849,13 @@
         showFooter: true
       },
       ocr_translate: {
-        title: "DeepSeek · Текст и перевод",
+        title: "Vektor AI · Текст и перевод",
         badgeTitle: "Распознавание и перевод выделенной области (F2)",
         chips: [
           { label: "Объясни смысл", prompt: "Объясни смысл этого текста подробнее и с контекстом" },
           { label: "Переведи дословно", prompt: "Сделай более буквальный перевод с разбором ключевых слов" }
         ],
-        prompt: "Распознай весь текст на этом изображении и переведи его на русский язык в формате [TEXT]...[/TEXT] и [TRANSLATION]...[/TRANSLATION].",
+        prompt: "Распознай весь текст на этом изображении строго в формате [TEXT]...[/TEXT] без перевода.",
         showFooter: true
       },
       ocr_link: {
@@ -4640,7 +4756,7 @@
       if (typeof val !== "number" || !isFinite(val)) return;
 
       const formatted = formatRouterBalance(val);
-      balanceValEl.textContent = formatted;
+      balanceValEl.textContent = `Баланс: ${formatted}`;
       balancePillEl.style.display = "inline-flex";
       balancePillEl.classList.toggle("is-low", val < 10);
 
@@ -6746,54 +6862,61 @@
       window.location.reload();
       return;
     }
-    chrome.runtime.sendMessage({ action: "translate", text: text }, (response) => {
+    chrome.runtime.sendMessage({ action: "translate", text: text, provider: "google" }, (response) => {
       removeToolbarOnly();
       enforceCardLimit();
 
       const cardEl = document.createElement("div");
       cardEl.className = "edge-quick-translate-card";
+      let currentText = (response && response.success && response.translation) ? response.translation : "";
 
-      if (response && response.success) {
-        cardEl.innerHTML = `
-          <div class="edge-qt-header" title="Перетащите, чтобы переместить карточку">
-            <span class="edge-qt-badge">RU (${(response.detectedLang || "auto").toUpperCase()} → RU)</span>
-            <div class="edge-qt-header-actions">
-              <button class="edge-qt-icon-btn edge-qt-tts-result-btn" title="Озвучить перевод (0 ₽)">🔊</button>
-              <button class="edge-qt-icon-btn edge-qt-copy-result-btn" title="Копировать перевод">
-                ${COPY_ICON_SVG}
-              </button>
-              <button class="edge-qt-icon-btn edge-qt-pin-btn" title="Закрепить поверх прокрутки">
-                ${PIN_ICON_SVG}
-              </button>
-              <button class="edge-qt-close" title="Закрыть">&times;</button>
-            </div>
+      cardEl.innerHTML = `
+        <div class="edge-qt-header" title="Перетащите, чтобы переместить карточку">
+          <span class="edge-qt-badge">Google (${((response && response.detectedLang) || "auto").toUpperCase()} → RU)</span>
+          <div class="edge-qt-header-actions">
+            <button class="edge-qt-icon-btn edge-qt-tts-result-btn" title="Озвучить перевод (0 ₽)">🔊</button>
+            <button class="edge-qt-icon-btn edge-qt-copy-result-btn" title="Копировать перевод">
+              ${COPY_ICON_SVG}
+            </button>
+            <button class="edge-qt-icon-btn edge-qt-pin-btn" title="Закрепить поверх прокрутки">
+              ${PIN_ICON_SVG}
+            </button>
+            <button class="edge-qt-close" title="Закрыть">&times;</button>
           </div>
-          <div class="edge-qt-body">${escapeHtml(response.translation)}</div>
-        `;
+        </div>
+        <div class="edge-qt-body js-qt-tr-mount"></div>
+      `;
 
-        const ttsResultBtn = cardEl.querySelector(".edge-qt-tts-result-btn");
-        ttsResultBtn.addEventListener("click", () => {
-          toggleVektorTts(response.translation, ttsResultBtn, "⏹");
-        });
-        const copyResultBtn = cardEl.querySelector(".edge-qt-copy-result-btn");
-        copyResultBtn.addEventListener("click", () => {
-          navigator.clipboard.writeText(response.translation);
-          copyResultBtn.innerHTML = `✓`;
-          setTimeout(() => {
-            copyResultBtn.innerHTML = COPY_ICON_SVG;
-          }, 1000);
-        });
-      } else {
-        cardEl.innerHTML = `
-          <div class="edge-qt-header" title="Перетащите, чтобы переместить карточку">
-            <span class="edge-qt-badge error">Ошибка</span>
-            <div class="edge-qt-header-actions">
-              <button class="edge-qt-close" title="Закрыть">&times;</button>
-            </div>
-          </div>
-          <div class="edge-qt-body error-text">Не удалось получить перевод</div>
-        `;
-      }
+      const badgeSpan = cardEl.querySelector(".edge-qt-badge");
+      const mountEl = cardEl.querySelector(".js-qt-tr-mount");
+      mountExtTranslationVariants({
+        containerEl: mountEl,
+        sourceText: text,
+        initialGoogle: currentText,
+        initialGoogleLang: (response && response.detectedLang) || "auto",
+        onUpdate: ({ engine, text: trTxt, detectedLang }) => {
+          currentText = trTxt || "";
+          if (badgeSpan) {
+            badgeSpan.textContent = engine === "ai"
+              ? "ИИ-перевод"
+              : `${EXT_TR_META[engine].badge} (${(detectedLang || "auto").toUpperCase()} → RU)`;
+          }
+        }
+      });
+
+      const ttsResultBtn = cardEl.querySelector(".edge-qt-tts-result-btn");
+      ttsResultBtn.addEventListener("click", () => {
+        if (currentText) toggleVektorTts(currentText, ttsResultBtn, "⏹");
+      });
+      const copyResultBtn = cardEl.querySelector(".edge-qt-copy-result-btn");
+      copyResultBtn.addEventListener("click", () => {
+        if (!currentText) return;
+        navigator.clipboard.writeText(currentText);
+        copyResultBtn.innerHTML = `✓`;
+        setTimeout(() => {
+          copyResultBtn.innerHTML = COPY_ICON_SVG;
+        }, 1000);
+      });
 
       const cardCtx = {
         el: cardEl,

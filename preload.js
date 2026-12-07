@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld("desktopAI", {
   uninstallApp: (mode) => ipcRenderer.invoke("uninstall-app", { mode }),
   getModelsCatalog: (force = false) => ipcRenderer.invoke("get-models-catalog", { force }),
   selectAgentModel: (modelId) => ipcRenderer.invoke("select-agent-model", { modelId }),
+  toggleFavoriteModel: (modelId) => ipcRenderer.invoke("toggle-favorite-model", { modelId }),
   getApiKeysState: () => ipcRenderer.invoke("api-keys-get"),
   saveBuiltinApiKey: (payload) => ipcRenderer.invoke("api-keys-save-builtin", payload),
   deleteBuiltinApiKey: (payload) => ipcRenderer.invoke("api-keys-delete-builtin", payload),
@@ -43,7 +44,7 @@ contextBridge.exposeInMainWorld("desktopAI", {
   exportApiKeyBackupFile: (payload) => ipcRenderer.invoke("api-keys-export-file", payload),
 
   // Перевод и поиск картинок
-  translate: (text) => ipcRenderer.invoke("translate", { text }),
+  translate: (text, provider = "google") => ipcRenderer.invoke("translate", { text, provider }),
   searchImages: (query, first = 1, count = 24) => ipcRenderer.invoke("search-images", { query, first, count }),
 
   // Стриминг DeepSeek (Объяснить / F2) и F8 Агент ПК

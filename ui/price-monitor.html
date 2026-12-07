@@ -253,6 +253,82 @@
     }
     .alt-pick-btn:hover { filter: brightness(1.15); }
     .alt-reason { font-size: 10.4px; color: var(--muted); }
+    .cap-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-top: 4px;
+    }
+    .cap-tag {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--text);
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      white-space: nowrap;
+    }
+    html[data-theme="windows"] .cap-tag {
+      background: #f1f5f9;
+      border-color: #cbd5e1;
+      color: #334155;
+    }
+    .mod-row-head {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .star-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 22px;
+      padding: 0;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: transform 0.12s, color 0.12s, background 0.12s, border-color 0.12s;
+    }
+    .star-btn:hover {
+      background: rgba(251, 191, 36, 0.14);
+      border-color: rgba(251, 191, 36, 0.35);
+      color: #fbbf24;
+      transform: scale(1.08);
+    }
+    .star-btn.is-fav {
+      color: #fbbf24;
+      background: rgba(251, 191, 36, 0.12);
+      border-color: rgba(251, 191, 36, 0.3);
+      text-shadow: 0 0 8px rgba(251, 191, 36, 0.45);
+    }
+    .pm-toast {
+      position: fixed;
+      left: 50%;
+      bottom: 18px;
+      transform: translateX(-50%) translateY(12px);
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.96);
+      border: 1px solid rgba(251, 191, 36, 0.45);
+      color: #fde68a;
+      font-size: 11.8px;
+      font-weight: 600;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.16s, transform 0.16s;
+      z-index: 999;
+    }
+    .pm-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
     .empty { font-size: 11.8px; color: var(--muted); padding: 8px 0; }
   </style>
@@ -289,8 +365,12 @@
       <div class="hero" id="heroBox">
         <div class="hero-top">
           <div>
-            <div class="hero-name" id="heroName">Основная модель: DeepSeek V4.1 Flash 1017</div>
+            <div class="mod-row-head">
+              <button type="button" class="star-btn" id="heroStarBtn" title="Добавить в быстрый доступ">☆</button>
+              <div class="hero-name" id="heroName">Основная модель: DeepSeek V4.1 Flash 1017</div>
+            </div>
             <div class="hero-slug" id="heroSlug">deepseek/deepseek-v4.1-flash-1017</div>
+            <div class="cap-tags" id="heroTags" style="display:none;"></div>
           </div>
           <div id="heroAvail"></div>
         </div>
@@ -390,6 +470,7 @@
       </div>
     </div>
   </div>
+  <div class="pm-toast" id="pmToast"></div>
 
   <script>
     const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[m]));
@@ -430,6 +511,75 @@
     const evList = document.getElementById("evList");
     const sparkSvg = document.getElementById("sparkSvg");
     const sparkInfo = document.getElementById("sparkInfo");
+    const heroStarBtn = document.getElementById("heroStarBtn");
+    const heroTagsEl = document.getElementById("heroTags");
+    const pmToast = document.getElementById("pmToast");
+
+    let favoriteModels = ["routerai:deepseek/deepseek-v4.1-flash-1017"];
+    let lastState = null;
+    let pmToastTimer = null;
+
+    function showPmToast(msg) {
+      if (!pmToast) return;
+      pmToast.textContent = msg;
+      pmToast.classList.add("show");
+      clearTimeout(pmToastTimer);
+      pmToastTimer = setTimeout(() => pmToast.classList.remove("show"), 2600);
+    }
+
+    function toFullRouterId(slug) {
+      const s = String(slug || "").trim();
+      if (!s) return "";
+      return s.startsWith("routerai:") ? s : `routerai:${s}`;
+    }
+
+    function isFav(slugOrId) {
+      return favoriteModels.includes(toFullRouterId(slugOrId));
+    }
+
+    function starTooltip(slugOrId) {
+      return isFav(slugOrId)
+        ? `В быстром доступе (${favoriteModels.length}/5) · нажмите, чтобы убрать`
+        : "Добавить в быстрый доступ";
+    }
+
+    function renderStarBtnHtml(slugOrId) {
+      const fullId = toFullRouterId(slugOrId);
+      const fav = isFav(fullId);
+      return `<button type="button" class="star-btn ${fav ? "is-fav" : ""}" data-star-id="${esc(fullId)}" title="${esc(starTooltip(fullId))}">${fav ? "★" : "☆"}</button>`;
+    }
+
+    function renderCapTagsHtml(tags) {
+      const list = Array.isArray(tags) ? tags.filter(Boolean) : [];
+      if (!list.length) return "";
+      return `<div class="cap-tags">${list.map((t) => `<span class="cap-tag">${esc(t)}</span>`).join("")}</div>`;
+    }
+
+    async function handleStarToggle(fullId) {
+      if (!fullId || !window.desktopAI.toggleFavoriteModel) return;
+      const res = await window.desktopAI.toggleFavoriteModel(fullId);
+      if (res && Array.isArray(res.favoriteModels)) {
+        favoriteModels = res.favoriteModels;
+      }
+      if (res && res.limitReached) {
+        showPmToast(`В быстром доступе максимум ${res.max || 5} моделей — снимите звёздочку с другой`);
+      } else if (res && res.ok) {
+        showPmToast(res.action === "added"
+          ? `Добавлено в быстрый доступ (${favoriteModels.length}/5) ★`
+          : `Убрано из быстрого доступа (${favoriteModels.length}/5)`);
+      }
+      if (lastState) renderState(lastState);
+    }
+
+    function bindStarButtons(rootEl) {
+      if (!rootEl) return;
+      rootEl.querySelectorAll("[data-star-id]").forEach((btn) => {
+        btn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          handleStarToggle(btn.dataset.starId);
+        });
+      });
+    }
 
     function renderSparkline(history) {
       const pts = (Array.isArray(history) ? history : []).filter((h) => typeof h.outRub === "number" && h.outRub > 0).slice(-48);
@@ -458,6 +608,8 @@
 
     function renderState(st) {
       if (!st) return;
+      lastState = st;
+      if (Array.isArray(st.favoriteModels)) favoriteModels = st.favoriteModels;
       if (st.alertThresholdPct) thresholdSel.value = String(st.alertThresholdPct);
 
       lastCheckInfo.textContent = st.lastCheckedAt
@@ -465,7 +617,11 @@
             ? `Последняя проверка: ${fmtDate(st.lastCheckedAt)} · Автопроверка каждые 30 мин (0 ₽)`
             : `Последняя проверка: ${fmtDate(st.lastCheckedAt)} · Проверка бесплатно (0 ₽)`)
         : `Ожидание первой проверки…`;
-      catalogInfo.textContent = st.catalogTotal ? `В каталоге RouterAI: ${st.catalogTotal} моделей` : "";
+      catalogInfo.textContent = st.catalogTotal
+        ? (st.catalogChatTotal
+            ? `В каталоге RouterAI: ${st.catalogTotal} моделей (для чата: ${st.catalogChatTotal} · остальные — TTS/аудио/эмбеддинги, не для чата)`
+            : `В каталоге RouterAI: ${st.catalogTotal} моделей (часть — TTS/аудио/эмбеддинги, не подходят для чата)`)
+        : "";
 
       const primaryId = st.primaryModelId || "deepseek/deepseek-v4.1-flash-1017";
       const cur = (st.current && st.current[primaryId]) || null;
@@ -473,6 +629,19 @@
 
       document.getElementById("heroName").textContent = `Текущая модель: ${(cur && cur.name) || primaryId}`;
       document.getElementById("heroSlug").textContent = primaryId;
+      if (heroStarBtn) {
+        const fullPrim = toFullRouterId(primaryId);
+        const fav = isFav(fullPrim);
+        heroStarBtn.dataset.starId = fullPrim;
+        heroStarBtn.textContent = fav ? "★" : "☆";
+        heroStarBtn.classList.toggle("is-fav", fav);
+        heroStarBtn.title = starTooltip(fullPrim);
+      }
+      if (heroTagsEl) {
+        const hTags = (cur && Array.isArray(cur.tags) && cur.tags.length) ? cur.tags : [];
+        heroTagsEl.innerHTML = hTags.map((t) => `<span class="cap-tag">${esc(t)}</span>`).join("");
+        heroTagsEl.style.display = hTags.length ? "flex" : "none";
+      }
       const heroAvail = document.getElementById("heroAvail");
 
       if (!cur) {
@@ -562,8 +731,12 @@
             : "—";
           return `<tr>
             <td>
-              <div class="mod-role">${esc(a.name)}</div>
+              <div class="mod-row-head">
+                ${renderStarBtnHtml(a.id)}
+                <div class="mod-role">${esc(a.name)}</div>
+              </div>
               <div class="mod-id">${esc(a.id)} <span class="alt-reason">· ${esc(a.reason || "")}</span></div>
+              ${renderCapTagsHtml(a.tags)}
             </td>
             <td class="num">${fmtRub(a.inRub)}</td>
             <td class="num">${fmtRub(a.outRub)}</td>
@@ -572,13 +745,15 @@
           </tr>`;
         }).join("") || `<tr><td colspan="5" class="empty">Нажмите «🔄 Проверить», чтобы подобрать умные аналоги.</td></tr>`;
 
+        bindStarButtons(altsTbody);
         altsTbody.querySelectorAll("[data-use-alt]").forEach((btn) => {
           btn.addEventListener("click", async () => {
             const targetId = btn.dataset.useAlt;
+            btn.disabled = true;
             const res = await window.desktopAI.selectAgentModel(targetId);
+            btn.disabled = false;
             if (res && res.ok) {
-              btn.textContent = "✓ Выбрана";
-              setTimeout(() => { btn.textContent = "⚡ В F8"; }, 2000);
+              showPmToast("Модель активирована в F8 ✓");
             }
           });
         });
@@ -591,7 +766,10 @@
         const b = st.baseline && st.baseline[item.id];
         if (!c || !c.available) {
           return `<tr>
-            <td><div class="mod-role">${esc(item.label)}</div><div class="mod-id">${esc(item.id)}</div></td>
+            <td>
+              <div class="mod-row-head">${renderStarBtnHtml(item.id)}<div class="mod-role">${esc(item.label)}</div></div>
+              <div class="mod-id">${esc(item.id)}</div>
+            </td>
             <td colspan="4" class="num"><span class="tag-miss">Не найдена</span></td>
           </tr>`;
         }
@@ -600,13 +778,17 @@
         if (dOut === null) { dTxt = "—"; dCls = ""; }
         else if (Math.abs(dOut) >= 0.25) { dTxt = `${dOut > 0 ? "+" : ""}${dOut.toFixed(1)}%`; dCls = dOut > 0 ? "up" : "down"; }
         return `<tr>
-          <td><div class="mod-role">${esc(item.label)}</div><div class="mod-id">${esc(item.id)}</div></td>
+          <td>
+            <div class="mod-row-head">${renderStarBtnHtml(item.id)}<div class="mod-role">${esc(item.label)}</div></div>
+            <div class="mod-id">${esc(item.id)}</div>
+          </td>
           <td class="num">${fmtRub(c.inRub)}</td>
           <td class="num">${fmtRub(c.outRub)}</td>
           <td class="num">${c.cacheRub != null ? fmtRub(c.cacheRub) : "—"}</td>
           <td class="num"><span class="m-sub ${dCls}">${dTxt}</span></td>
         </tr>`;
       }).join("") || `<tr><td colspan="5" class="empty">Нет данных</td></tr>`;
+      bindStarButtons(trackedTbody);
 
       // Все DeepSeek V4/V5
       const allDs = Array.isArray(st.allDeepSeekModels) ? st.allDeepSeekModels : [];
@@ -618,12 +800,16 @@
         const isCheaper = primaryOut && m.id !== primaryId && m.outRub > 0 && m.outRub < primaryOut * 0.95;
         return `<tr>
           <td>
-            <div class="mod-id">${esc(m.id)}${isNew ? '<span class="tag-new">NEW</span>' : ''}${isCheaper ? '<span class="tag-cheap">ДЕШЕВЛЕ</span>' : ''}</div>
+            <div class="mod-row-head">
+              ${renderStarBtnHtml(m.id)}
+              <div class="mod-id">${esc(m.id)}${isNew ? '<span class="tag-new">NEW</span>' : ''}${isCheaper ? '<span class="tag-cheap">ДЕШЕВЛЕ</span>' : ''}</div>
+            </div>
           </td>
           <td class="num">${fmtRub(m.inRub)}</td>
           <td class="num">${fmtRub(m.outRub)}</td>
         </tr>`;
       }).join("") || `<tr><td colspan="3" class="empty">Загрузка каталога…</td></tr>`;
+      bindStarButtons(allDsTbody);
 
       // Журнал событий
       const evs = Array.isArray(st.events) ? st.events.slice().reverse() : [];
@@ -679,12 +865,22 @@
     document.getElementById("closeBtn").addEventListener("click", () => window.desktopAI.closeCurrentWindow());
     window.addEventListener("keydown", (e) => { if (e.key === "Escape") window.desktopAI.closeCurrentWindow(); });
 
+    if (heroStarBtn) {
+      heroStarBtn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        if (heroStarBtn.dataset.starId) handleStarToggle(heroStarBtn.dataset.starId);
+      });
+    }
     window.desktopAI.onInitPayload((payload) => {
       if (payload && payload.theme) document.documentElement.setAttribute("data-theme", payload.theme);
       load();
     });
     window.desktopAI.onConfigUpdated((cfg) => {
       if (cfg && cfg.theme) document.documentElement.setAttribute("data-theme", cfg.theme);
+      if (cfg && Array.isArray(cfg.favoriteModels)) {
+        favoriteModels = cfg.favoriteModels;
+        if (lastState) renderState(lastState);
+      }
     });
     window.desktopAI.onPriceMonitorUpdated((st) => renderState(st));
 

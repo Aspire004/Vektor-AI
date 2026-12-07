@@ -169,6 +169,55 @@
     }
     .pick-btn:hover { background: rgba(59, 130, 246, 0.34); border-color: rgba(125, 211, 252, 0.6); }
     .m-card.selected .pick-btn { background: linear-gradient(135deg, #10b981, #059669); border-color: rgba(110, 231, 183, 0.6); color: #fff; }
+    .flt-btn.flt-fav {
+      border-color: rgba(251, 191, 36, 0.34);
+      color: #fde68a;
+    }
+    .flt-btn.flt-fav.active {
+      background: rgba(245, 158, 11, 0.25);
+      border-color: rgba(251, 191, 36, 0.72);
+      color: #fef3c7;
+    }
+    .m-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .m-star-btn {
+      width: 30px;
+      height: 30px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.04);
+      color: #94a3b8;
+      font-size: 16px;
+      line-height: 1;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: transform 0.12s, color 0.12s, background 0.12s, border-color 0.12s;
+    }
+    .m-star-btn:hover {
+      color: #fbbf24;
+      background: rgba(251, 191, 36, 0.14);
+      border-color: rgba(251, 191, 36, 0.45);
+      transform: scale(1.06);
+    }
+    .m-star-btn.is-fav {
+      color: #fbbf24;
+      background: rgba(251, 191, 36, 0.16);
+      border-color: rgba(251, 191, 36, 0.5);
+      text-shadow: 0 0 8px rgba(251, 191, 36, 0.45);
+    }
+    .m-star-btn.is-sm {
+      width: 24px;
+      height: 24px;
+      font-size: 14px;
+      border-radius: 6px;
+    }
 
     .foot {
       padding: 9px 15px 11px;
@@ -606,6 +655,7 @@
       <input type="text" class="search-inp" id="searchInp" placeholder="🔎 Поиск модели (например: deepseek, claude, gemini, gpt, qwen)..." />
       <div class="filters" id="filters">
         <button class="flt-btn active" data-tier="all">Все</button>
+        <button class="flt-btn flt-fav" data-tier="favorites" id="fltFav" title="Показать модели быстрого доступа (до 5 штук)">★ Быстрый доступ <span id="favCntBadge">(1/5)</span></button>
         <button class="flt-btn" data-tier="cheap">Дешёво</button>
         <button class="flt-btn" data-tier="medium">Средняя цена</button>
         <button class="flt-btn" data-tier="expensive">Дорого</button>
@@ -721,6 +771,7 @@
   const footCount = document.getElementById("footCount");
   const fltGoogle = document.getElementById("fltGoogle");
   const fltCustom = document.getElementById("fltCustom");
+  const favCntBadge = document.getElementById("favCntBadge");
   const kmBadge = document.getElementById("kmBadge");
   const kmOverlay = document.getElementById("kmOverlay");
   const kmBuiltins = document.getElementById("kmBuiltins");
@@ -740,6 +791,7 @@
   let googleModels = [];
   let customProviders = [];
   let activeModel = "routerai:deepseek/deepseek-v4.1-flash-1017";
+  let favoriteModels = ["routerai:deepseek/deepseek-v4.1-flash-1017"];
   let hasGoogleKey = false;
   let activeTier = "all";
   let activeModality = "all"; // "all" | "text" | "image" | "audio" | "video"
@@ -828,7 +880,36 @@
     cfmOverlay.classList.add("open");
   }
 
+  function isFavModel(id) {
+    return favoriteModels.includes(String(id || "").trim());
+  }
+
+  function starTitle(id) {
+    return isFavModel(id)
+      ? `В быстром доступе (${favoriteModels.length}/5) · нажмите, чтобы убрать`
+      : "Добавить в быстрый доступ";
+  }
+
+  async function toggleStarModel(modelId) {
+    if (!modelId || !window.desktopAI.toggleFavoriteModel) return;
+    const res = await window.desktopAI.toggleFavoriteModel(modelId);
+    if (res && Array.isArray(res.favoriteModels)) {
+      favoriteModels = res.favoriteModels;
+    }
+    if (res && res.limitReached) {
+      showToast(`В быстром доступе максимум ${res.max || 5} моделей — сначала уберите одну`);
+    } else if (res && res.ok) {
+      showToast(res.action === "added"
+        ? `Добавлено в быстрый доступ (${favoriteModels.length}/5) ★`
+        : `Убрано из быстрого доступа (${favoriteModels.length}/5)`);
+    }
+    syncFiltersUi();
+    renderModels();
+    renderKeyManager();
+  }
+
   function syncFiltersUi() {
+    if (favCntBadge) favCntBadge.textContent = `(${favoriteModels.length}/5)`;
     fltGoogle.style.display = hasGoogleKey ? "inline-flex" : "none";
     fltCustom.style.display = customProviders.length > 0 ? "inline-flex" : "none";
     if (!hasGoogleKey && activeTier === "google") activeTier = "all";
@@ -860,7 +941,11 @@
       ...routerItems
     ];
     const filtered = all.filter((m) => {
-      if (activeTier !== "all" && m.tier !== activeTier) return false;
+      if (activeTier === "favorites") {
+        if (!isFavModel(m.id)) return false;
+      } else if (activeTier !== "all" && m.tier !== activeTier) {
+        return false;
+      }
       const mods = (Array.isArray(m.modalities) && m.modalities.length) ? m.modalities : ["text"];
       if (activeModality !== "all" && !mods.includes(activeModality)) return false;
       if (q && !m.name.toLowerCase().includes(q) && !m.rawId.toLowerCase().includes(q)) return false;
@@ -898,6 +983,7 @@
     const slice = filtered.slice(0, 150);
     modelsList.innerHTML = slice.map((m) => {
       const sel = m.id === activeModel;
+      const fav = isFavModel(m.id);
       return `
         <div class="m-card ${sel ? "selected" : ""}">
           <div class="m-info">
@@ -913,10 +999,20 @@
             </div>
             ${renderModTagsHtml(m.modalities)}
           </div>
-          <button class="pick-btn" data-pick="${esc(m.id)}">${sel ? "✓ Выбрана" : "Выбрать"}</button>
+          <div class="m-actions">
+            <button type="button" class="m-star-btn ${fav ? "is-fav" : ""}" data-star="${esc(m.id)}" title="${esc(starTitle(m.id))}">${fav ? "★" : "☆"}</button>
+            <button class="pick-btn" data-pick="${esc(m.id)}">${sel ? "✓ Выбрана" : "Выбрать"}</button>
+          </div>
         </div>
       `;
     }).join("") + (filtered.length > 150 ? `<div class="empty">Показаны первые 150 моделей — уточните поиск сверху.</div>` : "");
+
+    modelsList.querySelectorAll("[data-star]").forEach((btn) => {
+      btn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        toggleStarModel(btn.dataset.star);
+      });
+    });
 
     modelsList.querySelectorAll("[data-pick]").forEach((btn) => {
       btn.addEventListener("click", async () => {
@@ -1078,6 +1174,7 @@
                 ${filteredG.length ? filteredG.map((m) => {
                   const checked = gEnabledSet.has(m.id);
                   const isAct = activeModel === m.id;
+                  const fav = isFavModel(m.id);
                   return `
                     <div class="gm-row ${checked ? "is-on" : ""}">
                       <label class="gm-chk-wrap">
@@ -1088,6 +1185,7 @@
                           ${renderModTagsHtml(m.modalities)}
                         </span>
                       </label>
+                      <button type="button" class="m-star-btn is-sm ${fav ? "is-fav" : ""}" data-gm-star="${esc(m.id)}" title="${esc(starTitle(m.id))}">${fav ? "★" : "☆"}</button>
                       <button class="s-btn ${isAct ? "ok" : ""}" data-gm-use="${esc(m.id)}" title="Сразу выбрать эту модель для F8">${isAct ? "✓ В F8" : "Выбрать"}</button>
                     </div>
                   `;
@@ -1140,6 +1238,10 @@
       `;
     }).join("");
 
+    kmBuiltins.querySelectorAll("[data-gm-star]").forEach((btn) => btn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      toggleStarModel(btn.dataset.gmStar);
+    }));
     kmBuiltins.querySelectorAll("[data-open-ext]").forEach((el) => el.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -1538,10 +1640,12 @@
 
   async function load(force = false) {
     subCount.textContent = "Загрузка каталога RouterAI...";
-    const [res, kSt] = await Promise.all([
+    const [res, kSt, cfg] = await Promise.all([
       window.desktopAI.getModelsCatalog(force),
-      window.desktopAI.getApiKeysState()
+      window.desktopAI.getApiKeysState(),
+      window.desktopAI.getConfig ? window.desktopAI.getConfig().catch(() => null) : Promise.resolve(null)
     ]);
+    if (cfg && Array.isArray(cfg.favoriteModels)) favoriteModels = cfg.favoriteModels;
     if (kSt && kSt.ok) keysState = kSt;
     if (res) {
       routerItems = Array.isArray(res.items) ? res.items : [];
@@ -1620,6 +1724,7 @@
   window.desktopAI.onConfigUpdated(async (d) => {
     if (!d) return;
     if (d.agentModel) activeModel = d.agentModel;
+    if (Array.isArray(d.favoriteModels)) favoriteModels = d.favoriteModels;
     if (typeof d.hasGoogleKey === "boolean") hasGoogleKey = d.hasGoogleKey;
     if (Array.isArray(d.googleModels)) googleModels = d.googleModels;
     if (Array.isArray(d.customProviders)) customProviders = d.customProviders;
