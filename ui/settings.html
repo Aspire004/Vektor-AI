@@ -431,6 +431,60 @@
     .tp-crimson .tp-pill { background: rgba(251, 113, 133, 0.16); }
     .tp-oled .tp-pill { background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.1); }
     .theme-card b { font-size: 12.8px; color: var(--text-strong); }
+    .style-cards-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 9px;
+      margin-top: 4px;
+    }
+    .style-card {
+      padding: 11px 10px;
+      border-radius: var(--radius-card);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 6px;
+      cursor: pointer;
+      font-family: inherit;
+      color: var(--text);
+      transition: border-color 0.14s, background 0.14s, transform 0.14s;
+    }
+    .style-card:hover { background: var(--surface-hover); transform: translateY(-1px); }
+    .style-card.active {
+      border-color: var(--accent-border);
+      background: var(--accent-bg);
+      box-shadow: 0 0 0 1px var(--accent-border) inset;
+    }
+    .style-card-ico {
+      width: 48px;
+      height: 48px;
+      border-radius: 12px;
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .style-card b { font-size: 12.2px; color: var(--text-strong); }
+    .style-card small { font-size: 10.6px; color: var(--muted); line-height: 1.3; }
+    .tb-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      font-size: 11.8px;
+      color: var(--text);
+      cursor: pointer;
+      user-select: none;
+      transition: border-color 0.12s, background 0.12s;
+    }
+    .tb-chip:hover { background: var(--surface-hover); border-color: var(--accent-border); }
     .theme-card small { font-size: 11px; color: var(--muted); line-height: 1.35; }
 
     /* Справочник скриптов */
@@ -552,10 +606,11 @@
     </div>
 
     <div class="tabs">
-      <button type="button" class="tab-btn active" data-tab="general">⚙️ Основные</button>
-      <button type="button" class="tab-btn" data-tab="themes">🎨 Оформление</button>
-      <button type="button" class="tab-btn" data-tab="scripts">⚡ Скрипты (0 ₽)</button>
-      <button type="button" class="tab-btn" data-tab="data">🗂 Данные и удаление</button>
+      <button type="button" class="tab-btn active" data-tab="general" style="white-space:nowrap;">⚙️ Основные</button>
+      <button type="button" class="tab-btn" data-tab="popup-menu" style="white-space:nowrap;">🖱 Выделение</button>
+      <button type="button" class="tab-btn" data-tab="themes" style="white-space:nowrap;">🎨 Темы</button>
+      <button type="button" class="tab-btn" data-tab="scripts" style="white-space:nowrap;">⚡ Скрипты (0 ₽)</button>
+      <button type="button" class="tab-btn" data-tab="data" style="white-space:nowrap;">🗂 Данные</button>
     </div>
 
     <div class="body">
@@ -641,7 +696,7 @@
           <div class="row">
             <div class="row-info">
               <b>📤 Отправлять обезличенную диагностику и логи ошибок разработчику</b>
-              <small>Передаётся только: анонимный ID установки (без имени Windows/ПК), версия Vektor AI и Windows, тема, режим GPU, список браузеров расширения и стек ошибок (все API-ключи вырезаются). Если выключить — ничего не отправляется.</small>
+              <small>Передаётся только: анонимный ID установки (без имени Windows/ПК), версия Vektor AI и Windows, тема, режим GPU и стек ошибок (все API-ключи вырезаются). Если выключить — ничего не отправляется.</small>
             </div>
             <label class="sw"><input type="checkbox" id="optAutoLogs" /><span class="sw-track"></span></label>
           </div>
@@ -824,7 +879,6 @@
         <div class="card">
           <div class="btn-row">
             <button type="button" class="btn" id="btnModels">🧠 Все модели и API-ключи</button>
-            <button type="button" class="btn" id="btnExt">🧩 Расширение браузера</button>
             <button type="button" class="btn" id="btnBalance">💰 Траты и пополнения</button>
             <button type="button" class="btn" id="btnPriceMonitor">📊 Мониторинг цен RouterAI</button>
             <button type="button" class="btn" id="btnGuide">💡 Инструкция и гайд</button>
@@ -836,6 +890,110 @@
             <button type="button" class="btn" id="btnRestart">🔄 Перезапустить</button>
           </div>
         </div>
+        </div>
+      </div>
+
+      <!-- ВКЛАДКА 1.5: ВСПЛЫВАЮЩЕЕ МЕНЮ ТЕКСТА -->
+      <div class="pane" id="pane-popup-menu">
+        <div class="section-title">Режим работы в браузерах и системе</div>
+        <div class="card">
+          <div class="row">
+            <div class="row-info">
+              <b>🖱 Авто-показ при выделении текста в браузерах</b>
+              <small>Работает нативно без расширения в Chrome, Edge, Яндекс, Firefox, Opera, Brave, Vivaldi и др. В остальных программах меню открывается по хоткею <b>Alt+Q</b>. Выключите, чтобы и в браузерах работало только по хоткею.</small>
+            </div>
+            <label class="sw"><input type="checkbox" id="optBrowserAutoSel" /><span class="sw-track"></span></label>
+          </div>
+        </div>
+
+        <div class="section-title" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <span>Вид отображения всплывающего меню</span>
+          <button type="button" class="btn is-prim" id="btnPreviewToolbar" style="padding:4px 10px;font-size:11.2px;text-transform:none;letter-spacing:0;">🧪 Проверить меню прямо сейчас</button>
+        </div>
+        <div class="card">
+          <div class="style-cards-grid" id="tbStyleCards">
+            <button type="button" class="style-card" data-tb-style="list">
+              <div class="style-card-ico">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#60a5fa" stroke-width="2" stroke-linecap="round"><rect x="4" y="3" width="16" height="18" rx="3"/><line x1="8" y1="8" x2="16" y2="8"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="8" y1="16" x2="13" y2="16"/></svg>
+              </div>
+              <b>Классический список</b>
+              <small>Привычное вертикальное меню с подписями и балансом</small>
+            </button>
+            <button type="button" class="style-card" data-tb-style="radial">
+              <div class="style-card-ico">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#c084fc" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.6"/><line x1="12" y1="3" x2="12" y2="8.4"/><line x1="12" y1="15.6" x2="12" y2="21"/><line x1="3" y1="12" x2="8.4" y2="12"/><line x1="15.6" y1="12" x2="21" y2="12"/><line x1="5.6" y1="5.6" x2="9.4" y2="9.4"/><line x1="14.6" y1="14.6" x2="18.4" y2="18.4"/><line x1="18.4" y1="5.6" x2="14.6" y2="9.4"/><line x1="9.4" y1="14.6" x2="5.6" y2="18.4"/></svg>
+              </div>
+              <b>Колесо GTA V</b>
+              <small>Круговое меню по центру курсора — выбор быстрым движением</small>
+            </button>
+            <button type="button" class="style-card" data-tb-style="compact">
+              <div class="style-card-ico">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2" stroke-linecap="round"><rect x="2" y="7" width="20" height="10" rx="5"/><circle cx="7" cy="12" r="1.4" fill="#34d399"/><circle cx="12" cy="12" r="1.4" fill="#34d399"/><circle cx="17" cy="12" r="1.4" fill="#34d399"/></svg>
+              </div>
+              <b>Компактная панель</b>
+              <small>Тонкая полоса иконок в 1 ряд — не перекрывает текст</small>
+            </button>
+          </div>
+        </div>
+
+        <div class="section-title">Поведение, прозрачность и автозакрытие</div>
+        <div class="card">
+          <div class="row">
+            <div class="row-info">
+              <b>👻 Затухание при отведении мыши</b>
+              <small>Окошко плавно становится прозрачнее, когда вы уводите курсор в сторону</small>
+            </div>
+            <label class="sw"><input type="checkbox" id="optTbFade" /><span class="sw-track"></span></label>
+          </div>
+          <div class="row">
+            <div class="row-info">
+              <b>💨 Автозакрытие при сильном отведении мыши</b>
+              <small>Если увести курсор далеко — меню закроется само, даже без клика в пустом месте</small>
+            </div>
+            <label class="sw"><input type="checkbox" id="optTbAutoClose" /><span class="sw-track"></span></label>
+          </div>
+          <div class="row">
+            <div class="row-info">
+              <b>📏 Дистанция автозакрытия</b>
+              <small>На каком расстоянии от края меню (в пикселях) оно закроется автоматически</small>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;min-width:170px;">
+              <input type="range" id="optTbCloseDist" min="140" max="450" step="10" value="260" style="flex:1;accent-color:var(--accent);" />
+              <span id="optTbCloseDistVal" style="font-size:11.5px;width:48px;text-align:right;color:var(--muted);">260 px</span>
+            </div>
+          </div>
+          <div class="row">
+            <div class="row-info">
+              <b>💡 Умные авто-подсказки (0 ₽)</b>
+              <small>Мгновенно конвертирует выделенные валюты ($49, €15, 5000 ₽), цвета (#HEX/RGB), время (EST/UTC) и единицы (ft/°F/miles/lbs)</small>
+            </div>
+            <label class="sw"><input type="checkbox" id="optTbSmartHints" /><span class="sw-track"></span></label>
+          </div>
+          <div class="row">
+            <div class="row-info">
+              <b>💰 Показывать баланс RouterAI в меню</b>
+              <small>Отображает ваш текущий баланс вверху списка, в центре колеса GTA V или в компактной панели</small>
+            </div>
+            <label class="sw"><input type="checkbox" id="optTbShowBal" /><span class="sw-track"></span></label>
+          </div>
+        </div>
+
+        <div class="section-title" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <span>Отображаемые кнопки меню</span>
+          <button type="button" class="btn" id="btnTbResetBtns" style="padding:3px 9px;font-size:11px;text-transform:none;letter-spacing:0;">↺ Включить все</button>
+        </div>
+        <div class="card">
+          <div id="tbButtonsGrid" style="display:flex;flex-wrap:wrap;gap:7px;">
+            <label class="tb-chip"><input type="checkbox" data-tb-opt="explain" checked /><span>🐳 Объяснить</span></label>
+            <label class="tb-chip"><input type="checkbox" data-tb-opt="translate" checked /><span>🌐 Перевести</span></label>
+            <label class="tb-chip"><input type="checkbox" data-tb-opt="spell" checked /><span>✍️ Исправить ошибки (0 ₽)</span></label>
+            <label class="tb-chip"><input type="checkbox" data-tb-opt="rewrite" checked /><span>✨ Переписать текст (ИИ)</span></label>
+            <label class="tb-chip"><input type="checkbox" data-tb-opt="tts" checked /><span>🔊 Озвучить (0 ₽)</span></label>
+            <label class="tb-chip"><input type="checkbox" data-tb-opt="images" checked /><span>🖼 Показать изображения</span></label>
+            <label class="tb-chip"><input type="checkbox" data-tb-opt="copy" checked /><span>📋 Копировать</span></label>
+            <label class="tb-chip"><input type="checkbox" data-tb-opt="yandex" checked /><span>🔎 Поиск в Яндексе</span></label>
+          </div>
+          <small style="font-size:11.2px;color:var(--muted);line-height:1.4;">В режиме «Колесо GTA V» все включённые кнопки автоматически делят круг на ровные сектора. Клик по центру круга или в любом пустом месте экрана закрывает меню.</small>
         </div>
       </div>
 
@@ -930,7 +1088,7 @@
         <div class="privacy-banner">
           🔒 <b>Полная прозрачность данных:</b><br>
           <b>• Никогда не собирается разработчиком:</b> ваши чаты с ИИ, выделенный текст, скриншоты, буфер обмена, локальные файлы, API-ключи, имя пользователя Windows и имя компьютера (всё хранится локально на вашем ПК и уходит напрямую в выбранную вами нейросеть).<br>
-          <b>• Передаётся разработчику (можно отключить в 1 клик в «Основные → Диагностика»):</b> анонимный ID установки (<code>user_xxxxxxxx</code>), номер версии Vektor AI, версия Windows, тема оформления, флаг «Без GPU», названия браузеров с расширением и обезличенные логи ошибок (без ключей и переписок).<br>
+          <b>• Передаётся разработчику (можно отключить в 1 клик в «Основные → Диагностика»):</b> анонимный ID установки (<code>user_xxxxxxxx</code>), номер версии Vektor AI, версия Windows, тема оформления, флаг «Без GPU» и обезличенные логи ошибок (без ключей и переписок).<br>
           <b>• Только по вашему желанию:</b> сообщения и файлы, которые вы сами отправляете в окне «Чат с разработчиком», а также анонимная проверка новых версий на GitHub Releases.
         </div>
 
@@ -1092,7 +1250,7 @@
   }
 
   function switchTab(tabName) {
-    const name = ["general", "themes", "scripts", "data"].includes(tabName) ? tabName : "general";
+    const name = ["general", "popup-menu", "themes", "scripts", "data"].includes(tabName) ? tabName : "general";
     document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
     document.querySelectorAll(".pane").forEach((p) => p.classList.toggle("active", p.id === `pane-${name}`));
     if (name === "data") loadDataOverview();
@@ -1426,6 +1584,27 @@
       document.querySelectorAll("[data-f8fs]").forEach((b) => b.classList.toggle("active", b.dataset.f8fs === fsMode));
       optShowOnb.checked = Boolean(cfg.showOnboardingOnStart);
       if (optDisableGpu) optDisableGpu.checked = Boolean(cfg.disableHardwareAcceleration);
+      const optBrowserAutoSel = document.getElementById("optBrowserAutoSel");
+      if (optBrowserAutoSel) optBrowserAutoSel.checked = cfg.browserAutoSelectMenu !== false;
+      const tbStyle = ["list", "radial", "compact"].includes(cfg.toolbarStyle) ? cfg.toolbarStyle : "list";
+      document.querySelectorAll("[data-tb-style]").forEach((c) => c.classList.toggle("active", c.dataset.tbStyle === tbStyle));
+      const optTbFade = document.getElementById("optTbFade");
+      if (optTbFade) optTbFade.checked = cfg.toolbarFadeEnabled !== false;
+      const optTbAutoClose = document.getElementById("optTbAutoClose");
+      if (optTbAutoClose) optTbAutoClose.checked = cfg.toolbarAutoCloseFar !== false;
+      const optTbCloseDist = document.getElementById("optTbCloseDist");
+      const optTbCloseDistVal = document.getElementById("optTbCloseDistVal");
+      const distVal = (typeof cfg.toolbarCloseDistance === "number" && isFinite(cfg.toolbarCloseDistance)) ? cfg.toolbarCloseDistance : 260;
+      if (optTbCloseDist) optTbCloseDist.value = String(distVal);
+      if (optTbCloseDistVal) optTbCloseDistVal.textContent = `${distVal} px`;
+      const optTbSmartHints = document.getElementById("optTbSmartHints");
+      if (optTbSmartHints) optTbSmartHints.checked = cfg.toolbarShowSmartHints !== false;
+      const optTbShowBal = document.getElementById("optTbShowBal");
+      if (optTbShowBal) optTbShowBal.checked = cfg.toolbarShowBalance !== false;
+      const tbCfg = (cfg.toolbarButtons && typeof cfg.toolbarButtons === "object") ? cfg.toolbarButtons : {};
+      document.querySelectorAll("[data-tb-opt]").forEach((cb) => {
+        cb.checked = tbCfg[cb.dataset.tbOpt] !== false;
+      });
       if (optF2ColorRuler) optF2ColorRuler.checked = cfg.f2ColorRulerEnabled !== false;
       if (optAutoLogs) optAutoLogs.checked = cfg.autoSendErrorLogs !== false;
       const vMode = cfg.voiceInputMode === "windows" ? "windows" : "routerai";
@@ -1503,6 +1682,66 @@
   if (optF2ColorRuler) {
     optF2ColorRuler.addEventListener("change", () => window.desktopAI.saveConfig({ f2ColorRulerEnabled: optF2ColorRuler.checked }));
   }
+  const optBrowserAutoSelEl = document.getElementById("optBrowserAutoSel");
+  if (optBrowserAutoSelEl) {
+    optBrowserAutoSelEl.addEventListener("change", () => {
+      window.desktopAI.saveConfig({ browserAutoSelectMenu: optBrowserAutoSelEl.checked });
+    });
+  }
+  document.querySelectorAll("[data-tb-style]").forEach((card) => {
+    card.addEventListener("click", () => {
+      const st = card.dataset.tbStyle;
+      document.querySelectorAll("[data-tb-style]").forEach((x) => x.classList.toggle("active", x === card));
+      window.desktopAI.saveConfig({ toolbarStyle: st });
+    });
+  });
+  const optTbFadeEl = document.getElementById("optTbFade");
+  if (optTbFadeEl) optTbFadeEl.addEventListener("change", () => window.desktopAI.saveConfig({ toolbarFadeEnabled: optTbFadeEl.checked }));
+  const optTbAutoCloseEl = document.getElementById("optTbAutoClose");
+  if (optTbAutoCloseEl) optTbAutoCloseEl.addEventListener("change", () => window.desktopAI.saveConfig({ toolbarAutoCloseFar: optTbAutoCloseEl.checked }));
+  const optTbCloseDistEl = document.getElementById("optTbCloseDist");
+  const optTbCloseDistValEl = document.getElementById("optTbCloseDistVal");
+  if (optTbCloseDistEl) {
+    optTbCloseDistEl.addEventListener("input", () => {
+      if (optTbCloseDistValEl) optTbCloseDistValEl.textContent = `${optTbCloseDistEl.value} px`;
+    });
+    optTbCloseDistEl.addEventListener("change", () => {
+      window.desktopAI.saveConfig({ toolbarCloseDistance: Number(optTbCloseDistEl.value) || 260 });
+    });
+  }
+  const optTbSmartHintsEl = document.getElementById("optTbSmartHints");
+  if (optTbSmartHintsEl) optTbSmartHintsEl.addEventListener("change", () => window.desktopAI.saveConfig({ toolbarShowSmartHints: optTbSmartHintsEl.checked }));
+  const optTbShowBalEl = document.getElementById("optTbShowBal");
+  if (optTbShowBalEl) optTbShowBalEl.addEventListener("change", () => window.desktopAI.saveConfig({ toolbarShowBalance: optTbShowBalEl.checked }));
+  const btnPreviewToolbar = document.getElementById("btnPreviewToolbar");
+  if (btnPreviewToolbar && window.desktopAI.previewToolbar) {
+    btnPreviewToolbar.addEventListener("click", () => window.desktopAI.previewToolbar("$49"));
+  }
+  const btnTbResetBtns = document.getElementById("btnTbResetBtns");
+  if (btnTbResetBtns) {
+    btnTbResetBtns.addEventListener("click", () => {
+      const nextMap = {};
+      document.querySelectorAll("[data-tb-opt]").forEach((cb) => {
+        cb.checked = true;
+        nextMap[cb.dataset.tbOpt] = true;
+      });
+      window.desktopAI.saveConfig({ toolbarButtons: nextMap });
+    });
+  }
+  document.querySelectorAll("[data-tb-opt]").forEach((cb) => {
+    cb.addEventListener("change", () => {
+      const nextMap = {};
+      document.querySelectorAll("[data-tb-opt]").forEach((x) => {
+        nextMap[x.dataset.tbOpt] = Boolean(x.checked);
+      });
+      // Не даём случайно выключить вообще все кнопки
+      if (!Object.values(nextMap).some(Boolean)) {
+        cb.checked = true;
+        nextMap[cb.dataset.tbOpt] = true;
+      }
+      window.desktopAI.saveConfig({ toolbarButtons: nextMap });
+    });
+  });
   if (optAutoLogs) {
     optAutoLogs.addEventListener("change", () => window.desktopAI.saveConfig({ autoSendErrorLogs: optAutoLogs.checked }));
   }
@@ -1670,7 +1909,6 @@
   });
 
   document.getElementById("btnModels").addEventListener("click", () => window.desktopAI.openModelsCatalog());
-  document.getElementById("btnExt").addEventListener("click", () => window.desktopAI.openExtensionInstaller());
   document.getElementById("btnBalance").addEventListener("click", () => window.desktopAI.openBalanceHistory());
   document.getElementById("btnPriceMonitor").addEventListener("click", () => window.desktopAI.openPriceMonitor());
   document.getElementById("btnGuide").addEventListener("click", () => window.desktopAI.openOnboarding("features"));

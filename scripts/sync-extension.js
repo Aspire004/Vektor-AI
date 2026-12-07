@@ -3,7 +3,7 @@ const path = require("path");
 const crypto = require("crypto");
 
 const rootDir = path.resolve(__dirname, "..");
-const srcDir = path.resolve(__dirname, "..", "extension");
+const srcDir = path.resolve(rootDir, "..", "edge-translate-extension");
 const dstDir = path.join(rootDir, "bundled-extension");
 
 if (!fs.existsSync(path.join(srcDir, "manifest.json"))) {

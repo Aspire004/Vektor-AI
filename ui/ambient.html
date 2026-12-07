@@ -565,7 +565,37 @@
     }
   }
 
+  let lastSpokenText = "";
+  function handleTtsSpeak(rawText) {
+    const clean = String(rawText || "").replace(/\s+/g, " ").trim();
+    if (!clean || !("speechSynthesis" in window)) return;
+    try {
+      const wasSpeakingSame = window.speechSynthesis.speaking && lastSpokenText === clean;
+      window.speechSynthesis.cancel();
+      if (wasSpeakingSame) {
+        lastSpokenText = "";
+        return;
+      }
+      lastSpokenText = clean;
+      const utt = new SpeechSynthesisUtterance(clean);
+      const isRu = /[а-яёА-ЯЁ]/.test(clean);
+      utt.lang = isRu ? "ru-RU" : "en-US";
+      utt.rate = 1.04;
+      const voices = window.speechSynthesis.getVoices() || [];
+      const prefix = isRu ? "ru" : "en";
+      const match = voices.find((v) => v && v.lang && v.lang.toLowerCase().startsWith(prefix));
+      if (match) utt.voice = match;
+      utt.onend = () => { if (lastSpokenText === clean) lastSpokenText = ""; };
+      utt.onerror = () => { if (lastSpokenText === clean) lastSpokenText = ""; };
+      window.speechSynthesis.speak(utt);
+    } catch (_) {}
+  }
+
   window.desktopAI.onAmbientCommand(async (cmd) => {
+    if (cmd && cmd.type === "tts") {
+      handleTtsSpeak(cmd.text);
+      return;
+    }
     const presetChanged = cmd.preset && cmd.preset !== currentPreset;
     if (presetChanged) currentPreset = cmd.preset;
     if (typeof cmd.volume === "number") targetVolume = cmd.volume;

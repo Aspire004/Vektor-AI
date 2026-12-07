@@ -371,10 +371,6 @@
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2" stroke-linecap="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
       <span>Перейти <span style="opacity:.62;font-size:11.5px;font-weight:400;">(ссылка / QR-код)</span></span>
     </button>
-    <button class="btn" id="btnDetails" title="Показать все кнопки и ссылки сайта под рамкой (без ИИ)">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#a78bfa" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/></svg>
-      <span>Детали кнопки</span>
-    </button>
   </div>
 
 <script>
@@ -836,7 +832,6 @@
     const qr = await detectQr(croppedDataUrl);
     finish("ocr_link", qr.length ? qr : null);
   });
-  document.getElementById("btnDetails").addEventListener("click", () => finish("ocr_elements", null));
 
   window.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {

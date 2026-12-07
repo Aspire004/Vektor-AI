@@ -811,7 +811,23 @@
 
       <!-- ВКЛАДКА 3: ЧТО НОВОГО -->
       <div class="pane" id="pane-changelog">
-        <div class="step" style="border-color:rgba(16,185,129,0.55);background:rgba(16,185,129,0.12);">
+        <div class="step" style="border-color:rgba(16,185,129,0.58);background:rgba(16,185,129,0.13);">
+          <div class="step-text">
+            <div class="feat-head">
+              <b>🔥 Vektor AI v4.0.0 — Единый Desktop без расширений браузера + авто-меню и умные подсказки!</b>
+              <span class="cl-ver">v4.0.0</span>
+            </div>
+            <ul class="cl-list">
+              <li><b>🖱 Всплывающее меню при выделении текста в браузерах (без расширения!):</b> выделите текст мышкой в Chrome, Edge, Яндекс, Firefox, Opera, Brave и др. — меню откроется само, без настройки расширений и не трогая ваш буфер обмена. В остальных программах по-прежнему работает по хоткею <b>Alt+Q</b>; при желании авто-показ в браузерах отключается одним тумблером в <code>Настройки → Основные</code>.</li>
+              <li><b>💡 Умные авто-подсказки (0 ₽) в меню текста:</b> при выделении валют (<code>$49</code>, <code>100 EUR</code>, <code>5000 ₽</code>), цветов (<code>#4D6BFE</code>, <code>rgb(...)</code>, <code>hsl(...)</code>), часовых поясов (<code>3:00 PM EST</code>, <code>18:00 UTC</code>) или имперских единиц (<code>6 ft</code>, <code>72°F</code>, <code>10 miles</code>, <code>5 lbs</code>) сразу появляется результат по клику в буфер.</li>
+              <li><b>🔊 Озвучка текста (0 ₽) прямо из меню выделения:</b> кнопка «Озвучить (0 ₽)» зачитывает выделенный текст в фоне на русском или английском.</li>
+              <li><b>🎛 Отдельная вкладка «Меню текста» и 3 вида отображения (включая Колесо GTA V!):</b> выбирайте классический список, круговое колесо выбора по центру курсора как в GTA V или компактную полосу иконок; настраивайте отдельные кнопки, плавное затухание при отведении мыши и автозакрытие без кликов.</li>
+              <li><b>⚡ Единый быстрый F8:</b> убран диалог выбора «Браузер / Desktop» и встроенное расширение — теперь <b>F8</b> мгновенно открывает единый мощный чат Vektor AI с первого нажатия, а локальный порт моста больше не открывается.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="step" style="border-color:rgba(99,102,241,0.45);background:rgba(99,102,241,0.09);">
           <div class="step-text">
             <div class="feat-head">
               <b>🚀 Vektor AI v3.3.0 — Быстрый доступ моделей, 3-движковый переводчик и умный Мониторинг цен</b>
@@ -1350,7 +1366,6 @@
       </label>
       <div class="foot-btns">
         <button type="button" class="btn-sec" id="openSettingsBtn">⚙️ Настройки</button>
-        <button type="button" class="btn-sec" id="openExtBtn">🧩 Расширение</button>
         <button type="button" class="btn-prim" id="doneBtn">Понятно, начать!</button>
       </div>
     </div>
@@ -1533,9 +1548,6 @@
   document.getElementById("doneBtn").addEventListener("click", finishAndClose);
   document.getElementById("minBtn").addEventListener("click", () => window.desktopAI.minimizeCurrentWindow());
   document.getElementById("closeBtn").addEventListener("click", finishAndClose);
-  document.getElementById("openExtBtn").addEventListener("click", () => {
-    window.desktopAI.openExtensionInstaller();
-  });
 
   window.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {

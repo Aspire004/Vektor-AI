@@ -7,36 +7,45 @@
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
       width: 100%; height: 100%;
-      background: transparent;
       overflow: hidden;
+      background: transparent;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
       user-select: none;
+      transition: opacity 0.14s ease-out;
     }
-    body { padding: 10px; }
-    @keyframes tbDrift {
-      0%   { transform: translate3d(-15%, -15%, 0) scale(1); }
-      50%  { transform: translate3d(22%, 18%, 0) scale(1.12); }
-      100% { transform: translate3d(-15%, -15%, 0) scale(1); }
+    @keyframes tbAppearPulse {
+      0% { transform: scale(0.95); filter: brightness(1.0); }
+      35% { transform: scale(1.015); filter: brightness(1.18); }
+      100% { transform: scale(1); filter: brightness(1.0); }
     }
+    .tb-pulse {
+      animation: tbAppearPulse 0.42s cubic-bezier(0.22, 1, 0.36, 1) 1;
+    }
+
+    /* ===== КЛАССИЧЕСКИЙ СПИСОК (list) ===== */
     .menu {
-      position: relative;
-      overflow: hidden;
       width: 100%;
+      height: auto;
+      padding: 6px;
+      border-radius: 12px;
+      background: linear-gradient(150deg, #1b1e2e 0%, #11131e 100%);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow:
+        0 0 0 1px rgba(255, 255, 255, 0.06) inset,
+        0 1px 0 rgba(255, 255, 255, 0.14) inset;
       display: flex;
       flex-direction: column;
       gap: 2px;
-      padding: 5px;
-      border-radius: 14px;
-      background: linear-gradient(150deg, rgba(20, 23, 38, 0.96), rgba(12, 14, 24, 0.98));
-      border: 1px solid rgba(125, 160, 255, 0.32);
-      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.36), 0 1px 0 rgba(255,255,255,0.14) inset;
+      position: relative;
+      overflow: hidden;
     }
     .menu::before {
       content: "";
       position: absolute;
       inset: 0;
+      border-radius: inherit;
       background:
-        radial-gradient(ellipse 70% 60% at 25% 25%, rgba(77, 107, 254, 0.24), transparent 64%),
+        radial-gradient(ellipse 75% 65% at 18% 18%, rgba(99, 102, 241, 0.24), transparent 64%),
         radial-gradient(ellipse 70% 60% at 80% 78%, rgba(56, 189, 248, 0.18), transparent 64%);
       pointer-events: none;
     }
@@ -60,9 +69,9 @@
       white-space: nowrap;
       transition: background 0.12s;
     }
-    .btn:hover { background: rgba(255, 255, 255, 0.1); }
+    .btn:hover { background: rgba(255, 255, 255, 0.11); }
     .btn svg { flex-shrink: 0; }
-    .btn-explain:hover { background: rgba(77, 107, 254, 0.2); }
+    .btn-explain:hover { background: rgba(77, 107, 254, 0.22); }
     .bal-bar {
       position: relative;
       z-index: 1;
@@ -91,88 +100,925 @@
       background: #f87171;
       box-shadow: 0 0 6px rgba(248, 113, 113, 0.65);
     }
+
+    /* ===== УМНАЯ ПОДСКАЗКА (общая для всех 3 стилей) ===== */
+    .smart-hint {
+      position: relative;
+      z-index: 2;
+      width: 100%;
+      display: none;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 10px;
+      margin-bottom: 3px;
+      border-radius: 9px;
+      border: 1px solid rgba(56, 189, 248, 0.36);
+      background: linear-gradient(135deg, rgba(18, 28, 46, 0.96), rgba(26, 24, 52, 0.96));
+      color: #f8fafc;
+      font-family: inherit;
+      text-align: left;
+      cursor: pointer;
+      transition: background 0.14s, border-color 0.14s;
+    }
+    .smart-hint:hover {
+      border-color: rgba(125, 211, 252, 0.68);
+      filter: brightness(1.12);
+    }
+    .smart-hint.copied {
+      background: rgba(16, 185, 129, 0.9);
+      border-color: rgba(110, 231, 183, 0.8);
+    }
+    .hint-ico { font-size: 15px; flex-shrink: 0; line-height: 1; }
+    .hint-swatch {
+      width: 16px;
+      height: 16px;
+      border-radius: 4px;
+      border: 1px solid rgba(255, 255, 255, 0.45);
+      flex-shrink: 0;
+    }
+    .hint-texts { display: flex; flex-direction: column; min-width: 0; flex: 1; gap: 1px; }
+    .hint-primary {
+      font-size: 12.4px;
+      font-weight: 700;
+      color: #ffffff;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .hint-secondary {
+      font-size: 10.4px;
+      color: #bae6fd;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* ===== КОЛЕСО GTA V (radial) ===== */
+    .radial-wrap {
+      width: 100%;
+      height: 100%;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      padding: 4px 10px 6px;
+      gap: 6px;
+    }
+    .radial-hint-slot {
+      width: 100%;
+      min-height: 52px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+    }
+    .radial-hint-slot .smart-hint {
+      margin-bottom: 0;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55);
+    }
+    .radial-stage {
+      position: relative;
+      width: 304px;
+      height: 304px;
+      flex-shrink: 0;
+    }
+    .radial-svg {
+      width: 304px;
+      height: 304px;
+      display: block;
+      overflow: visible;
+    }
+    .rw-slice {
+      cursor: pointer;
+      transition: transform 0.13s cubic-bezier(0.22, 1, 0.36, 1), filter 0.13s ease;
+      transform-origin: 152px 152px;
+    }
+    .rw-slice path.rw-arc {
+      fill: rgba(18, 21, 35, 0.92);
+      stroke: rgba(255, 255, 255, 0.15);
+      stroke-width: 1.25;
+      transition: fill 0.12s, stroke 0.12s, stroke-width 0.12s;
+    }
+    html[data-theme="windows"] .rw-slice path.rw-arc {
+      fill: rgba(255, 255, 255, 0.95);
+      stroke: rgba(15, 23, 42, 0.14);
+    }
+    .rw-slice.is-hot path.rw-arc {
+      fill: var(--seg-bg, rgba(77, 107, 254, 0.34));
+      stroke: var(--seg-col, #818cf8);
+      stroke-width: 2;
+    }
+    .rw-slice.is-hot {
+      filter: drop-shadow(0 0 10px var(--seg-glow, rgba(99, 102, 241, 0.5)));
+    }
+    .rw-icon-wrap {
+      position: absolute;
+      width: 28px;
+      height: 28px;
+      margin-left: -14px;
+      margin-top: -14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      transition: transform 0.13s ease;
+    }
+    .rw-icon-wrap.is-hot {
+      transform: scale(1.22);
+    }
+    .rw-hub {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 106px;
+      height: 106px;
+      margin-left: -53px;
+      margin-top: -53px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 30% 25%, rgba(30, 35, 58, 0.98), rgba(12, 14, 24, 0.98));
+      border: 1.5px solid rgba(255, 255, 255, 0.2);
+      box-shadow: 0 0 24px rgba(0, 0, 0, 0.65), 0 0 0 3px rgba(99, 102, 241, 0.12);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 8px;
+      gap: 3px;
+      cursor: pointer;
+      transition: border-color 0.14s, transform 0.14s;
+    }
+    html[data-theme="windows"] .rw-hub {
+      background: radial-gradient(circle at 30% 25%, #ffffff, #f1f5f9);
+      border-color: #cbd5e1;
+      color: #0f172a;
+    }
+    .rw-hub:hover { border-color: rgba(248, 113, 113, 0.65); }
+    .rw-hub-title {
+      font-size: 11.4px;
+      font-weight: 700;
+      color: #ffffff;
+      line-height: 1.2;
+      max-width: 90px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+    }
+    html[data-theme="windows"] .rw-hub-title { color: #0f172a; }
+    .rw-hub-sub {
+      font-size: 9.8px;
+      font-weight: 600;
+      color: #86efac;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .rw-hub-sub.is-low { color: #fca5a5; }
+    .rw-hub-sub.is-muted { color: #94a3b8; }
+
+    /* ===== КОМПАКТНАЯ ПАНЕЛЬ ИКОНОК (compact) ===== */
+    .compact-wrap {
+      width: 100%;
+      height: auto;
+      display: none;
+      flex-direction: column;
+      gap: 4px;
+      padding: 2px;
+    }
+    .compact-wrap .smart-hint { margin-bottom: 0; }
+    .compact-bar {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 6px;
+      border-radius: 13px;
+      background: linear-gradient(150deg, #1b1e2e 0%, #11131e 100%);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06) inset;
+    }
+    html[data-theme="windows"] .compact-bar {
+      background: #ffffff;
+      border-color: #cbd5e1;
+    }
+    .compact-icons {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+    }
+    .c-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      border: 1px solid transparent;
+      background: rgba(255, 255, 255, 0.04);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.12s, background 0.12s, border-color 0.12s;
+    }
+    .c-btn:hover {
+      background: rgba(99, 102, 241, 0.24);
+      border-color: rgba(129, 140, 248, 0.55);
+      transform: translateY(-1px) scale(1.06);
+    }
+    html[data-theme="windows"] .c-btn { background: #f1f5f9; }
+    html[data-theme="windows"] .c-btn:hover { background: #e0f2fe; border-color: #38bdf8; }
+    .compact-status {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 2px 6px 0;
+      font-size: 11px;
+      font-weight: 600;
+      color: #cbd5e1;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      padding-top: 4px;
+    }
+    html[data-theme="windows"] .compact-status {
+      color: #334155;
+      border-top-color: #e2e8f0;
+    }
+    .compact-bal {
+      color: #86efac;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    html[data-theme="windows"] .compact-bal { color: #059669; }
+    .compact-bal.low { color: #fca5a5; }
   </style>
   <link rel="stylesheet" href="themes-extra.css" />
 </head>
 <body class="is-toolbar">
-  <div class="menu" id="menu">
-    <div class="bal-bar" id="balBar" title="Текущий баланс RouterAI">
+  <!-- РЕЖИМ 1: КЛАССИЧЕСКИЙ СПИСОК -->
+  <div class="menu" id="listRoot" style="display:none;">
+    <button type="button" class="smart-hint" id="smartHintList" title="Нажмите, чтобы скопировать результат (0 ₽)"></button>
+    <div class="bal-bar" id="balBarList" title="Текущий баланс RouterAI">
       <span class="bal-dot"></span>
-      <span id="bal"></span>
+      <span id="balList"></span>
     </div>
-    <button class="btn btn-explain" id="btnExplain">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="#4D6BFE"><path d="M23.748 4.482c-.254-.124-.364.113-.512.234-.051.039-.094.09-.137.136-.372.397-.806.657-1.373.626-.829-.046-1.537.214-2.163.848-.133-.782-.575-1.248-1.247-1.548-.352-.156-.708-.311-.955-.65-.172-.241-.219-.51-.305-.774-.055-.16-.11-.323-.293-.35-.2-.031-.278.136-.356.276-.313.572-.434 1.202-.422 1.84.027 1.436.633 2.58 1.838 3.393.137.093.172.187.129.323-.082.28-.18.552-.266.833-.055.179-.137.217-.329.14a5.526 5.526 0 01-1.736-1.18c-.857-.828-1.631-1.742-2.597-2.458a11.365 11.365 0 00-.689-.471c-.985-.957.13-1.743.388-1.836.27-.098.093-.432-.779-.428-.872.004-1.67.295-2.687.684a3.055 3.055 0 01-.465.137 9.597 9.597 0 00-2.883-.102c-1.885.21-3.39 1.102-4.497 2.623C.082 8.606-.231 10.684.152 12.85c.403 2.284 1.569 4.175 3.36 5.653 1.858 1.533 3.997 2.284 6.438 2.14 1.482-.085 3.133-.284 4.994-1.86.47.234.962.327 1.78.397.63.059 1.236-.03 1.705-.128.735-.156.684-.837.419-.961-2.155-1.004-1.682-.595-2.113-.926 1.096-1.296 2.746-2.642 3.392-7.003.05-.347.007-.565 0-.845-.004-.17.035-.237.23-.256a4.173 4.173 0 001.545-.475c1.396-.763 1.96-2.015 2.093-3.517.02-.23-.004-.467-.247-.588z"/></svg>
-      <span>Объяснить</span>
-    </button>
-    <button class="btn" id="btnTranslate">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#60cdff" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
-      <span>Перевести</span>
-    </button>
-    <button class="btn" id="btnSpellFix" title="Проверить орфографию и грамматику (0 ₽) с заменой прямо в окне">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
-      <span>Исправить ошибки (0 ₽)</span>
-    </button>
-    <button class="btn" id="btnRewrite" title="Переписать текст вежливее, короче, официально или улучшить">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#c084fc" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8H20l-4.9 3.6 1.9 5.8L12 14.6 7 18.2l1.9-5.8L4 8.8h6.1z"/></svg>
-      <span>Переписать текст (ИИ)</span>
-    </button>
-    <button class="btn" id="btnImages">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#7dd3fc" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
-      <span>Показать изображения</span>
-    </button>
-    <button class="btn" id="btnCopy">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#d0d0d0" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-      <span id="copyLbl">Копировать</span>
-    </button>
-    <button class="btn" id="btnYandex">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fc3f1d" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-      <span>Поиск в Яндексе</span>
-    </button>
+    <div id="listButtons"></div>
   </div>
+
+  <!-- РЕЖИМ 2: КОЛЕСО GTA V (РАДИАЛЬНОЕ) -->
+  <div class="radial-wrap" id="radialRoot">
+    <div class="radial-hint-slot">
+      <button type="button" class="smart-hint" id="smartHintRadial" title="Нажмите, чтобы скопировать результат (0 ₽)"></button>
+    </div>
+    <div class="radial-stage" id="radialStage">
+      <svg class="radial-svg" id="radialSvg" viewBox="0 0 304 304"></svg>
+      <div id="radialIcons"></div>
+      <div class="rw-hub" id="radialHub" title="Нажмите в центр, чтобы закрыть (Esc)">
+        <div class="rw-hub-title" id="rwHubTitle">Vektor AI</div>
+        <div class="rw-hub-sub" id="rwHubSub">Выберите действие</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- РЕЖИМ 3: КОМПАКТНАЯ ПАНЕЛЬ ИКОНОК -->
+  <div class="compact-wrap" id="compactRoot">
+    <button type="button" class="smart-hint" id="smartHintCompact" title="Нажмите, чтобы скопировать результат (0 ₽)"></button>
+    <div class="compact-bar">
+      <div class="compact-icons" id="compactIcons"></div>
+      <div class="compact-status">
+        <span id="compactLabel">Выберите действие</span>
+        <span class="compact-bal" id="compactBal"></span>
+      </div>
+    </div>
+  </div>
+
 <script>
 (() => {
-  let payload = { text: "", originCursor: null };
-  const balBar = document.getElementById("balBar");
-  const balEl = document.getElementById("bal");
+  const ACTIONS = [
+    {
+      key: "explain",
+      label: "Объяснить",
+      short: "Объяснить",
+      sub: "ИИ-разбор",
+      color: "#4D6BFE",
+      bg: "rgba(77, 107, 254, 0.34)",
+      glow: "rgba(77, 107, 254, 0.65)",
+      svg: `<svg width="16" height="16" viewBox="0 0 24 24" fill="#4D6BFE"><path d="M23.748 4.482c-.254-.124-.364.113-.512.234-.051.039-.094.09-.137.136-.372.397-.806.657-1.373.626-.829-.046-1.537.214-2.163.848-.133-.782-.575-1.248-1.247-1.548-.352-.156-.708-.311-.955-.65-.172-.241-.219-.51-.305-.774-.055-.16-.11-.323-.293-.35-.2-.031-.278.136-.356.276-.313.572-.434 1.202-.422 1.84.027 1.436.633 2.58 1.838 3.393.137.093.172.187.129.323-.082.28-.18.552-.266.833-.055.179-.137.217-.329.14a5.526 5.526 0 01-1.736-1.18c-.857-.828-1.631-1.742-2.597-2.458a11.365 11.365 0 00-.689-.471c-.985-.957.13-1.743.388-1.836.27-.098.093-.432-.779-.428-.872.004-1.67.295-2.687.684a3.055 3.055 0 01-.465.137 9.597 9.597 0 00-2.883-.102c-1.885.21-3.39 1.102-4.497 2.623C.082 8.606-.231 10.684.152 12.85c.403 2.284 1.569 4.175 3.36 5.653 1.858 1.533 3.997 2.284 6.438 2.14 1.482-.085 3.133-.284 4.994-1.86.47.234.962.327 1.78.397.63.059 1.236-.03 1.705-.128.735-.156.684-.837.419-.961-2.155-1.004-1.682-.595-2.113-.926 1.096-1.296 2.746-2.642 3.392-7.003.05-.347.007-.565 0-.845-.004-.17.035-.237.23-.256a4.173 4.173 0 001.545-.475c1.396-.763 1.96-2.015 2.093-3.517.02-.23-.004-.467-.247-.588z"/></svg>`
+    },
+    {
+      key: "translate",
+      label: "Перевести",
+      short: "Перевести",
+      sub: "Google / Янд / ИИ",
+      color: "#60cdff",
+      bg: "rgba(56, 189, 248, 0.3)",
+      glow: "rgba(56, 189, 248, 0.6)",
+      svg: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#60cdff" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>`
+    },
+    {
+      key: "spell",
+      label: "Исправить ошибки (0 ₽)",
+      short: "Орфография",
+      sub: "Бесплатно · 0 ₽",
+      color: "#34d399",
+      bg: "rgba(16, 185, 129, 0.3)",
+      glow: "rgba(52, 211, 153, 0.6)",
+      svg: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>`
+    },
+    {
+      key: "rewrite",
+      label: "Переписать текст (ИИ)",
+      short: "Переписать",
+      sub: "Стиль через ИИ",
+      color: "#c084fc",
+      bg: "rgba(168, 85, 247, 0.3)",
+      glow: "rgba(192, 132, 252, 0.6)",
+      svg: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#c084fc" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8H20l-4.9 3.6 1.9 5.8L12 14.6 7 18.2l1.9-5.8L4 8.8h6.1z"/></svg>`
+    },
+    {
+      key: "tts",
+      label: "Озвучить (0 ₽)",
+      short: "Озвучить",
+      sub: "Голосом · 0 ₽",
+      color: "#38bdf8",
+      bg: "rgba(14, 165, 233, 0.3)",
+      glow: "rgba(56, 189, 248, 0.6)",
+      svg: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`
+    },
+    {
+      key: "images",
+      label: "Показать изображения",
+      short: "Картинки",
+      sub: "Галерея по слову",
+      color: "#7dd3fc",
+      bg: "rgba(56, 189, 248, 0.28)",
+      glow: "rgba(125, 211, 252, 0.55)",
+      svg: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#7dd3fc" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>`
+    },
+    {
+      key: "copy",
+      label: "Копировать",
+      short: "Копировать",
+      sub: "В буфер обмена",
+      color: "#cbd5e1",
+      bg: "rgba(148, 163, 184, 0.28)",
+      glow: "rgba(203, 213, 225, 0.5)",
+      svg: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#e2e8f0" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`
+    },
+    {
+      key: "yandex",
+      label: "Поиск в Яндексе",
+      short: "Яндекс",
+      sub: "Открыть в браузере",
+      color: "#fc3f1d",
+      bg: "rgba(252, 63, 29, 0.28)",
+      glow: "rgba(252, 63, 29, 0.6)",
+      svg: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fc3f1d" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>`
+    }
+  ];
 
-  function setBal(v) {
-    if (typeof v !== "number" || !isFinite(v)) return;
-    balEl.textContent = "Баланс: " + v.toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " ₽";
-    balBar.style.display = "flex";
-    balBar.classList.toggle("low", v < 10);
+  let payload = { text: "", originCursor: null };
+  let curStyle = "list";
+  let showBalance = true;
+  let showSmartHints = true;
+  let currentBalVal = null;
+  let activeActions = ACTIONS.slice();
+
+  const listRoot = document.getElementById("listRoot");
+  const listButtons = document.getElementById("listButtons");
+  const balBarList = document.getElementById("balBarList");
+  const balList = document.getElementById("balList");
+
+  const radialRoot = document.getElementById("radialRoot");
+  const radialSvg = document.getElementById("radialSvg");
+  const radialIcons = document.getElementById("radialIcons");
+  const radialHub = document.getElementById("radialHub");
+  const rwHubTitle = document.getElementById("rwHubTitle");
+  const rwHubSub = document.getElementById("rwHubSub");
+
+  const compactRoot = document.getElementById("compactRoot");
+  const compactIcons = document.getElementById("compactIcons");
+  const compactLabel = document.getElementById("compactLabel");
+  const compactBal = document.getElementById("compactBal");
+
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]));
+  }
+
+  function getActiveHintEl() {
+    if (curStyle === "radial") return document.getElementById("smartHintRadial");
+    if (curStyle === "compact") return document.getElementById("smartHintCompact");
+    return document.getElementById("smartHintList");
+  }
+
+  function fmtBalShort(v) {
+    return v.toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " ₽";
+  }
+
+  function fitWindowSize() {
+    requestAnimationFrame(() => {
+      try {
+        if (curStyle === "radial") {
+          window.desktopAI.resizeCurrentWindow(324, 376, false);
+        } else if (curStyle === "compact") {
+          const w = Math.max(236, Math.min(420, activeActions.length * 38 + 26));
+          const h = Math.max(66, Math.ceil(compactRoot.getBoundingClientRect().height) + 4);
+          window.desktopAI.resizeCurrentWindow(w, h, false);
+        } else {
+          const h = Math.max(64, Math.min(520, Math.ceil(listRoot.getBoundingClientRect().height) + 2));
+          window.desktopAI.resizeCurrentWindow(276, h, false);
+        }
+      } catch (_) {}
+    });
+  }
+
+  function runAction(key, triggerBtn = null) {
+    const txt = payload.text || "";
+    if (key === "explain") {
+      window.desktopAI.openCard({ type: "explain", text: txt, cursor: payload.originCursor });
+    } else if (key === "translate") {
+      window.desktopAI.openCard({ type: "translate", text: txt, cursor: payload.originCursor });
+    } else if (key === "spell") {
+      window.desktopAI.openTextRewrite({ text: txt, mode: "spell", sourceHwnd: payload.sourceHwnd, cursor: payload.originCursor });
+      window.desktopAI.closeCurrentWindow();
+    } else if (key === "rewrite") {
+      window.desktopAI.openTextRewrite({ text: txt, mode: "polite", sourceHwnd: payload.sourceHwnd, cursor: payload.originCursor });
+      window.desktopAI.closeCurrentWindow();
+    } else if (key === "tts") {
+      if (window.desktopAI.speakTextTts) window.desktopAI.speakTextTts(txt);
+      window.desktopAI.closeCurrentWindow();
+    } else if (key === "images") {
+      window.desktopAI.openCard({ type: "images", text: txt, cursor: payload.originCursor });
+    } else if (key === "copy") {
+      window.desktopAI.copyText(txt);
+      if (triggerBtn) {
+        const sp = triggerBtn.querySelector("span");
+        if (sp) sp.textContent = "Скопировано! ✓";
+      }
+      if (curStyle === "radial" && rwHubTitle) rwHubTitle.textContent = "Скопировано ✓";
+      if (curStyle === "compact" && compactLabel) compactLabel.textContent = "Скопировано ✓";
+      setTimeout(() => window.desktopAI.closeCurrentWindow(), 360);
+    } else if (key === "yandex") {
+      window.desktopAI.openExternal(`https://ya.ru/search/?text=${encodeURIComponent(txt)}`);
+      window.desktopAI.closeCurrentWindow();
+    }
+  }
+
+  function updateBalanceUi() {
+    const hasBal = showBalance && typeof currentBalVal === "number" && isFinite(currentBalVal);
+    const fullStr = hasBal ? `Баланс: ${fmtBalShort(currentBalVal)}` : "";
+    const low = hasBal && currentBalVal < 10;
+
+    if (curStyle === "list") {
+      if (hasBal) {
+        balList.textContent = fullStr;
+        balBarList.style.display = "flex";
+        balBarList.classList.toggle("low", low);
+      } else {
+        balBarList.style.display = "none";
+      }
+      fitWindowSize();
+    } else if (curStyle === "radial") {
+      if (hasBal) {
+        rwHubSub.textContent = fmtBalShort(currentBalVal);
+        rwHubSub.className = `rw-hub-sub ${low ? "is-low" : ""}`;
+      } else {
+        rwHubSub.textContent = "Наведите на сектор";
+        rwHubSub.className = "rw-hub-sub is-muted";
+      }
+    } else if (curStyle === "compact") {
+      compactBal.textContent = hasBal ? fullStr : "";
+      compactBal.classList.toggle("low", low);
+    }
+  }
+
+  function renderListMode() {
+    listRoot.style.display = "flex";
+    radialRoot.style.display = "none";
+    compactRoot.style.display = "none";
+
+    listButtons.innerHTML = activeActions.map((a) => `
+      <button type="button" class="btn ${a.key === "explain" ? "btn-explain" : ""}" data-act="${a.key}">
+        ${a.svg}
+        <span>${esc(a.label)}</span>
+      </button>
+    `).join("");
+
+    listButtons.querySelectorAll("[data-act]").forEach((btn) => {
+      btn.addEventListener("click", () => runAction(btn.dataset.act, btn));
+    });
+    updateBalanceUi();
+    fitWindowSize();
+  }
+
+  function renderCompactMode() {
+    listRoot.style.display = "none";
+    radialRoot.style.display = "none";
+    compactRoot.style.display = "flex";
+
+    compactIcons.innerHTML = activeActions.map((a) => `
+      <button type="button" class="c-btn" data-act="${a.key}" title="${esc(a.label)}">
+        ${a.svg}
+      </button>
+    `).join("");
+
+    compactIcons.querySelectorAll("[data-act]").forEach((btn) => {
+      const act = activeActions.find((x) => x.key === btn.dataset.act);
+      btn.addEventListener("mouseenter", () => {
+        if (act) compactLabel.textContent = act.label;
+      });
+      btn.addEventListener("mouseleave", () => {
+        compactLabel.textContent = "Выберите действие";
+      });
+      btn.addEventListener("click", () => runAction(btn.dataset.act, btn));
+    });
+    updateBalanceUi();
+    fitWindowSize();
+  }
+
+  function renderRadialMode() {
+    listRoot.style.display = "none";
+    compactRoot.style.display = "none";
+    radialRoot.style.display = "flex";
+
+    const N = activeActions.length;
+    const cx = 152, cy = 152;
+    const rOut = 140, rIn = 58;
+    const gapDeg = N > 1 ? 3.2 : 0;
+    const step = 360 / N;
+    const toRad = (deg) => ((deg - 90) * Math.PI) / 180;
+
+    const makeDonutPath = (a0, a1) => {
+      if (N === 1) {
+        return `M ${cx} ${cy - rOut} A ${rOut} ${rOut} 0 1 1 ${cx - 0.01} ${cy - rOut} Z M ${cx} ${cy - rIn} A ${rIn} ${rIn} 0 1 0 ${cx - 0.01} ${cy - rIn} Z`;
+      }
+      const p1x = cx + rOut * Math.cos(toRad(a0)), p1y = cy + rOut * Math.sin(toRad(a0));
+      const p2x = cx + rOut * Math.cos(toRad(a1)), p2y = cy + rOut * Math.sin(toRad(a1));
+      const p3x = cx + rIn * Math.cos(toRad(a1)), p3y = cy + rIn * Math.sin(toRad(a1));
+      const p4x = cx + rIn * Math.cos(toRad(a0)), p4y = cy + rIn * Math.sin(toRad(a0));
+      const large = (a1 - a0) > 180 ? 1 : 0;
+      return `M ${p1x.toFixed(2)} ${p1y.toFixed(2)} A ${rOut} ${rOut} 0 ${large} 1 ${p2x.toFixed(2)} ${p2y.toFixed(2)} L ${p3x.toFixed(2)} ${p3y.toFixed(2)} A ${rIn} ${rIn} 0 ${large} 0 ${p4x.toFixed(2)} ${p4y.toFixed(2)} Z`;
+    };
+
+    radialSvg.innerHTML = activeActions.map((a, i) => {
+      const start = i * step - step / 2 + gapDeg / 2;
+      const end = (i + 1) * step - step / 2 - gapDeg / 2;
+      const midRad = toRad(i * step);
+      const tx = (Math.cos(midRad) * 5).toFixed(1);
+      const ty = (Math.sin(midRad) * 5).toFixed(1);
+      return `<g class="rw-slice" data-idx="${i}" data-act="${a.key}" data-tx="${tx}" data-ty="${ty}" style="--seg-col:${a.color};--seg-bg:${a.bg};--seg-glow:${a.glow};">
+        <path class="rw-arc" d="${makeDonutPath(start, end)}" fill-rule="evenodd" />
+      </g>`;
+    }).join("");
+
+    const rMid = (rOut + rIn) / 2;
+    radialIcons.innerHTML = activeActions.map((a, i) => {
+      const midRad = toRad(i * step);
+      const ix = cx + rMid * Math.cos(midRad);
+      const iy = cy + rMid * Math.sin(midRad);
+      return `<div class="rw-icon-wrap" data-icon-idx="${i}" style="left:${ix.toFixed(1)}px;top:${iy.toFixed(1)}px;">${a.svg}</div>`;
+    }).join("");
+
+    const setHotIndex = (idx) => {
+      radialSvg.querySelectorAll(".rw-slice").forEach((g) => {
+        const hot = Number(g.dataset.idx) === idx;
+        g.classList.toggle("is-hot", hot);
+        g.style.transform = hot ? `translate(${g.dataset.tx}px, ${g.dataset.ty}px)` : "";
+      });
+      radialIcons.querySelectorAll(".rw-icon-wrap").forEach((el) => {
+        el.classList.toggle("is-hot", Number(el.dataset.iconIdx) === idx);
+      });
+      if (idx >= 0 && activeActions[idx]) {
+        const act = activeActions[idx];
+        rwHubTitle.textContent = act.short;
+        rwHubSub.textContent = act.sub;
+        rwHubSub.className = "rw-hub-sub is-muted";
+      } else {
+        rwHubTitle.textContent = "Vektor AI";
+        updateBalanceUi();
+      }
+    };
+
+    radialSvg.querySelectorAll(".rw-slice").forEach((g) => {
+      g.addEventListener("mouseenter", () => setHotIndex(Number(g.dataset.idx)));
+      g.addEventListener("mouseleave", () => setHotIndex(-1));
+      g.addEventListener("click", () => runAction(g.dataset.act));
+    });
+
+    radialHub.onclick = () => window.desktopAI.closeCurrentWindow();
+    updateBalanceUi();
+    fitWindowSize();
+  }
+
+  // ==================== УМНЫЕ АВТО-ПОДСКАЗКИ (0 ₽) ====================
+  function formatRuNum(n, maxFrac = 2) {
+    return Number.isFinite(n) ? n.toLocaleString("ru-RU", { maximumFractionDigits: maxFrac }) : "";
+  }
+  function parseSmartNumber(str, multStr = "") {
+    let s = String(str || "").replace(/[\s\u00A0]/g, "");
+    if (!s) return NaN;
+    if (s.includes(",") && s.includes(".")) {
+      if (s.lastIndexOf(",") > s.lastIndexOf(".")) s = s.replace(/\./g, "").replace(",", ".");
+      else s = s.replace(/,/g, "");
+    } else if (s.includes(",")) {
+      const parts = s.split(",");
+      if (parts.length === 2 && parts[1].length <= 2) s = s.replace(",", ".");
+      else s = s.replace(/,/g, "");
+    }
+    let val = parseFloat(s);
+    if (!Number.isFinite(val)) return NaN;
+    const m = String(multStr || "").toLowerCase().trim();
+    if (m === "k" || m === "к" || m === "тыс") val *= 1e3;
+    else if (m === "m" || m === "м" || m === "млн") val *= 1e6;
+    else if (m === "b" || m === "bn" || m === "млрд") val *= 1e9;
+    return val;
+  }
+  function parseColorHint(raw) {
+    const s = raw.trim();
+    const hexM = s.match(/^#?([0-9a-f]{3}|[0-9a-f]{6})$/i);
+    if (hexM && s.startsWith("#")) {
+      let h = hexM[1];
+      if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+      const r = parseInt(h.slice(0, 2), 16), g = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16);
+      const rgbText = `rgb(${r}, ${g}, ${b})`;
+      return { kind: "color", colorCss: `#${h.toUpperCase()}`, primary: `#${h.toUpperCase()}`, secondary: rgbText, copyValue: rgbText };
+    }
+    const rgbM = s.match(/^rgba?\(\s*(\d{1,3})\s*[,\s]\s*(\d{1,3})\s*[,\s]\s*(\d{1,3})(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/i);
+    if (rgbM) {
+      const r = Number(rgbM[1]), g = Number(rgbM[2]), b = Number(rgbM[3]);
+      if (r <= 255 && g <= 255 && b <= 255) {
+        const toHex = (n) => n.toString(16).padStart(2, "0").toUpperCase();
+        const hexStr = `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+        return { kind: "color", colorCss: s, primary: hexStr, secondary: s, copyValue: hexStr };
+      }
+    }
+    const hslM = s.match(/^hsla?\(\s*(\d{1,3}(?:\.\d+)?)\s*[,\s]\s*(\d{1,3}(?:\.\d+)?)%\s*[,\s]\s*(\d{1,3}(?:\.\d+)?)%(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/i);
+    if (hslM) {
+      const h = Number(hslM[1]) % 360, sat = Number(hslM[2]) / 100, lig = Number(hslM[3]) / 100;
+      if (sat <= 1 && lig <= 1) {
+        const c = (1 - Math.abs(2 * lig - 1)) * sat;
+        const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+        const m = lig - c / 2;
+        let r1 = 0, g1 = 0, b1 = 0;
+        if (h < 60) [r1, g1, b1] = [c, x, 0];
+        else if (h < 120) [r1, g1, b1] = [x, c, 0];
+        else if (h < 180) [r1, g1, b1] = [0, c, x];
+        else if (h < 240) [r1, g1, b1] = [0, x, c];
+        else if (h < 300) [r1, g1, b1] = [x, 0, c];
+        else [r1, g1, b1] = [c, 0, x];
+        const r = Math.round((r1 + m) * 255), g = Math.round((g1 + m) * 255), b = Math.round((b1 + m) * 255);
+        const toHex = (n) => n.toString(16).padStart(2, "0").toUpperCase();
+        const hexStr = `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+        return { kind: "color", colorCss: s, primary: hexStr, secondary: `rgb(${r}, ${g}, ${b})`, copyValue: hexStr };
+      }
+    }
+    return null;
+  }
+  const TZ_OFF = { UTC: 0, GMT: 0, Z: 0, WET: 0, BST: 60, CET: 60, CEST: 120, EET: 120, EEST: 180, MSK: 180, TRT: 180, GST: 240, YEKT: 300, IST: 330, OMST: 360, KRAT: 420, SGT: 480, HKT: 480, JST: 540, KST: 540, AEST: 600, NZST: 720, EST: -300, EDT: -240, ET: -300, CST: -360, CDT: -300, MST: -420, MDT: -360, PST: -480, PDT: -420, PT: -480, HST: -600, BRT: -180 };
+  function parseTimeHint(raw) {
+    const s = raw.trim();
+    const m = s.match(/^(\d{1,2})(?::(\d{2}))?\s*(AM|PM)?(?:\s+(UTC|GMT)([+-]\d{1,2}(?::\d{2})?)|\s+([A-Za-z]{1,5}))?$/i);
+    if (!m) return null;
+    let hours = parseInt(m[1], 10);
+    const minutes = m[2] !== undefined ? parseInt(m[2], 10) : 0;
+    const ampm = m[3] ? m[3].toUpperCase() : null;
+    const utcBase = m[4] ? m[4].toUpperCase() : null;
+    const utcOffsetStr = m[5] || null;
+    const tzAbbr = m[6] ? m[6].toUpperCase() : null;
+    if (!ampm && !utcBase && !tzAbbr) return null;
+    if (m[2] === undefined && !ampm) return null;
+    if (minutes < 0 || minutes > 59) return null;
+    if (ampm) {
+      if (hours < 1 || hours > 12) return null;
+      if (ampm === "PM" && hours !== 12) hours += 12;
+      if (ampm === "AM" && hours === 12) hours = 0;
+    } else if (hours < 0 || hours > 23) return null;
+    if (!utcBase && !tzAbbr) {
+      const f24 = `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+      return { kind: "time", icon: "🕒", primary: f24, secondary: "24-ч формат", copyValue: f24 };
+    }
+    let srcOff = null;
+    if (utcBase && utcOffsetStr) {
+      const sign = utcOffsetStr.startsWith("-") ? -1 : 1;
+      const parts = utcOffsetStr.slice(1).split(":");
+      const oh = parseInt(parts[0], 10), om = parts[1] ? parseInt(parts[1], 10) : 0;
+      if (oh > 14 || om > 59) return null;
+      srcOff = sign * (oh * 60 + om);
+    } else if (tzAbbr && Object.prototype.hasOwnProperty.call(TZ_OFF, tzAbbr)) {
+      srcOff = TZ_OFF[tzAbbr];
+    } else return null;
+    const locOff = -new Date().getTimezoneOffset();
+    const tot = hours * 60 + minutes - srcOff + locOff;
+    const dayShift = Math.floor(tot / 1440);
+    const wr = ((tot % 1440) + 1440) % 1440;
+    const ts = `${String(Math.floor(wr / 60)).padStart(2, "0")}:${String(wr % 60).padStart(2, "0")}`;
+    const sh = dayShift > 0 ? " (+1 д.)" : dayShift < 0 ? " (-1 д.)" : "";
+    const lSign = locOff >= 0 ? "+" : "-";
+    const absL = Math.abs(locOff);
+    const lTz = `UTC${lSign}${Math.floor(absL / 60)}${absL % 60 ? ":" + String(absL % 60).padStart(2, "0") : ""}`;
+    return { kind: "time", icon: "🕒", primary: `${ts}${sh}`, secondary: `местное (${lTz})`, copyValue: `${ts}${sh}` };
+  }
+  function parseUnitHint(raw) {
+    const s = raw.trim();
+    const ftIn = s.match(/^(\d{1,2})\s*(?:'|′|ft\.?|feet)\s*(\d{1,2}(?:[.,]\d+)?)\s*(?:"|″|in\.?|inch(?:es)?)?$/i);
+    if (ftIn) {
+      const ft = parseInt(ftIn[1], 10), inc = parseSmartNumber(ftIn[2]);
+      if (Number.isFinite(inc) && inc < 12) {
+        const cm = (ft * 12 + inc) * 2.54;
+        const res = cm >= 100 ? `${formatRuNum(cm, 0)} см (${formatRuNum(cm / 100, 2)} м)` : `${formatRuNum(cm, 1)} см`;
+        return { kind: "unit", icon: "📏", primary: res, secondary: `${ft}'${ftIn[2]}"`, copyValue: res };
+      }
+    }
+    const tempM = s.match(/^(-?\d+(?:[.,]\d+)?)\s*(?:°\s*([FK])|deg(?:rees?)?\s*([FK])|(fahrenheit|kelvin))$/i);
+    if (tempM) {
+      const val = parseSmartNumber(tempM[1]);
+      const u = (tempM[2] || tempM[3] || tempM[4] || "").toLowerCase();
+      if (Number.isFinite(val)) {
+        if (u === "f" || u === "fahrenheit") {
+          const str = `${formatRuNum((val - 32) * (5 / 9), 1)} °C`;
+          return { kind: "unit", icon: "🌡️", primary: str, secondary: `${formatRuNum(val, 1)} °F`, copyValue: str };
+        }
+        if (u === "k" || u === "kelvin") {
+          const str = `${formatRuNum(val - 273.15, 1)} °C`;
+          return { kind: "unit", icon: "🌡️", primary: str, secondary: `${formatRuNum(val, 1)} K`, copyValue: str };
+        }
+      }
+    }
+    const um = s.match(/^(-?\d[\d\s\u00A0.,]*)\s*(fl\.?\s*oz\.?|sq\.?\s*ft\.?|sq\.?\s*mi\.?|ft[²2]|mi[²2]|miles?|mi\.?|feet|foot|ft\.?|inches|inch|in\.?|yards?|yd\.?|nmi|pounds?|lbs?\.?|ounces?|oz\.?|stones?|st\.?|gallons?|gal\.?|pints?|pt\.?|quarts?|qt\.?|mph|knots?|kt|acres?|hp)\b\.?$/i);
+    if (!um) return null;
+    const val = parseSmartNumber(um[1]);
+    if (!Number.isFinite(val)) return null;
+    const ru = um[2].toLowerCase().replace(/\./g, "").replace(/\s+/g, " ");
+    const convs = [
+      { keys: ["mile", "miles", "mi"], icon: "📏", fn: (v) => `${formatRuNum(v * 1.60934, 2)} км` },
+      { keys: ["nmi"], icon: "📏", fn: (v) => `${formatRuNum(v * 1.852, 2)} км` },
+      { keys: ["ft", "feet", "foot"], icon: "📏", fn: (v) => (Math.abs(v * 0.3048) < 1 ? `${formatRuNum(v * 30.48, 1)} см` : `${formatRuNum(v * 0.3048, 2)} м`) },
+      { keys: ["in", "inch", "inches"], icon: "📏", fn: (v) => `${formatRuNum(v * 2.54, 1)} см` },
+      { keys: ["yd", "yard", "yards"], icon: "📏", fn: (v) => `${formatRuNum(v * 0.9144, 2)} м` },
+      { keys: ["lb", "lbs", "pound", "pounds"], icon: "⚖️", fn: (v) => `${formatRuNum(v * 0.453592, 2)} кг` },
+      { keys: ["oz", "ounce", "ounces"], icon: "⚖️", fn: (v) => (Math.abs(v * 28.3495) >= 1000 ? `${formatRuNum(v * 0.0283495, 2)} кг` : `${formatRuNum(v * 28.3495, 1)} г`) },
+      { keys: ["st", "stone", "stones"], icon: "⚖️", fn: (v) => `${formatRuNum(v * 6.35029, 1)} кг` },
+      { keys: ["fl oz"], icon: "🧪", fn: (v) => (Math.abs(v * 29.5735) >= 1000 ? `${formatRuNum(v * 0.0295735, 2)} л` : `${formatRuNum(v * 29.5735, 0)} мл`) },
+      { keys: ["gal", "gallon", "gallons"], icon: "🧪", fn: (v) => `${formatRuNum(v * 3.78541, 2)} л` },
+      { keys: ["pt", "pint", "pints"], icon: "🧪", fn: (v) => `${formatRuNum(v * 0.473176, 2)} л` },
+      { keys: ["qt", "quart", "quarts"], icon: "🧪", fn: (v) => `${formatRuNum(v * 0.946353, 2)} л` },
+      { keys: ["mph"], icon: "🚗", fn: (v) => `${formatRuNum(v * 1.60934, 1)} км/ч` },
+      { keys: ["knot", "knots", "kt"], icon: "⛵", fn: (v) => `${formatRuNum(v * 1.852, 1)} км/ч` },
+      { keys: ["sq ft", "ft²", "ft2"], icon: "📐", fn: (v) => `${formatRuNum(v * 0.092903, 2)} м²` },
+      { keys: ["sq mi", "mi²"], icon: "📐", fn: (v) => `${formatRuNum(v * 2.58999, 2)} км²` },
+      { keys: ["acre", "acres"], icon: "📐", fn: (v) => `${formatRuNum(v * 0.404686, 2)} га` },
+      { keys: ["hp"], icon: "⚡", fn: (v) => `${formatRuNum(v * 0.7457, 1)} кВт` }
+    ];
+    for (const c of convs) {
+      if (c.keys.includes(ru)) {
+        const res = c.fn(val);
+        return { kind: "unit", icon: c.icon, primary: res, secondary: s, copyValue: res };
+      }
+    }
+    return null;
+  }
+  const CURR_SYM = { "$": "USD", "US$": "USD", "USD$": "USD", "CA$": "CAD", "C$": "CAD", "A$": "AUD", "AU$": "AUD", "€": "EUR", "£": "GBP", "¥": "JPY", "￥": "JPY", "₽": "RUB", "₴": "UAH", "₸": "KZT", "₺": "TRY", "₹": "INR", "₩": "KRW" };
+  const CURR_CODES = new Set(["USD", "USDT", "EUR", "GBP", "CNY", "JPY", "KZT", "UAH", "TRY", "BYN", "CHF", "CAD", "AUD", "PLN", "AED", "THB", "INR", "KRW", "BRL", "CZK", "SEK", "NOK", "SGD", "HKD", "RUB", "RUR"]);
+  function parseCurrencyHint(raw) {
+    const s = raw.trim();
+    if (s.length > 36) return null;
+    let code = null, numStr = null, multStr = "";
+    const m1 = s.match(/^(US\$|USD\$|CA\$|AU\$|C\$|A\$|[$€£¥￥₽₴₸₺₹₩])\s*(\d[\d\s\u00A0.,]*)\s*(k|m|b|bn|к|м|тыс|млн|млрд)?$/i);
+    if (m1) { code = CURR_SYM[m1[1].toUpperCase()] || CURR_SYM[m1[1]]; numStr = m1[2]; multStr = m1[3] || ""; }
+    if (!code) {
+      const m2 = s.match(/^(\d[\d\s\u00A0.,]*)\s*(k|m|b|bn|к|м|тыс|млн|млрд)?\s*(US\$|CA\$|AU\$|[$€£¥￥₽₴₸₺₹₩])$/i);
+      if (m2) { code = CURR_SYM[m2[3].toUpperCase()] || CURR_SYM[m2[3]]; numStr = m2[1]; multStr = m2[2] || ""; }
+    }
+    if (!code) {
+      const m3 = s.match(/^([A-Z]{3,4})\s+(\d[\d\s\u00A0.,]*)\s*(k|m|b|bn|к|м|тыс|млн|млрд)?$/i);
+      if (m3 && CURR_CODES.has(m3[1].toUpperCase())) { code = m3[1].toUpperCase(); numStr = m3[2]; multStr = m3[3] || ""; }
+    }
+    if (!code) {
+      const m4 = s.match(/^(\d[\d\s\u00A0.,]*)\s*(k|m|b|bn|к|м|тыс|млн|млрд)?\s*([A-Za-z]{3,4}|руб\.?|долл\.?|евро)$/i);
+      if (m4) {
+        const rc = m4[3].toLowerCase().replace(".", "");
+        if (rc === "руб") code = "RUB";
+        else if (rc === "долл") code = "USD";
+        else if (rc === "евро") code = "EUR";
+        else if (CURR_CODES.has(rc.toUpperCase())) code = rc.toUpperCase();
+        numStr = m4[1]; multStr = m4[2] || "";
+      }
+    }
+    if (!code || !numStr) return null;
+    if (code === "USDT") code = "USD";
+    if (code === "RUR") code = "RUB";
+    const amount = parseSmartNumber(numStr, multStr);
+    if (!Number.isFinite(amount) || amount <= 0) return null;
+    return { kind: "currency", code, amount };
+  }
+
+  async function renderSmartHint(text) {
+    const hintEl = getActiveHintEl();
+    if (!hintEl || !showSmartHints) return;
+    const clean = String(text || "").trim();
+    if (!clean || clean.length > 64) return;
+    const hint = parseColorHint(clean) || parseTimeHint(clean) || parseUnitHint(clean) || parseCurrencyHint(clean);
+    if (!hint) return;
+
+    const bindCopyClick = (el) => {
+      el.onclick = () => {
+        const val = el.dataset.copyVal;
+        if (!val) return;
+        window.desktopAI.copyText(val);
+        const pr = el.querySelector(".hint-primary");
+        if (pr) pr.textContent = "Скопировано ✓";
+        el.classList.add("copied");
+        setTimeout(() => window.desktopAI.closeCurrentWindow(), 380);
+      };
+    };
+
+    if (hint.kind === "color") {
+      hintEl.innerHTML = `<span class="hint-swatch" style="background:${esc(hint.colorCss)};"></span><span class="hint-texts"><span class="hint-primary">${esc(hint.primary)}</span><span class="hint-secondary">${esc(hint.secondary)} · клик копирует</span></span>`;
+      hintEl.dataset.copyVal = hint.copyValue;
+      hintEl.style.display = "flex";
+      bindCopyClick(hintEl);
+      fitWindowSize();
+      return;
+    }
+    if (hint.kind === "time" || hint.kind === "unit") {
+      hintEl.innerHTML = `<span class="hint-ico">${hint.icon}</span><span class="hint-texts"><span class="hint-primary">${esc(hint.primary)}</span><span class="hint-secondary">${esc(hint.secondary)} · клик копирует</span></span>`;
+      hintEl.dataset.copyVal = hint.copyValue;
+      hintEl.style.display = "flex";
+      bindCopyClick(hintEl);
+      fitWindowSize();
+      return;
+    }
+    if (hint.kind === "currency" && window.desktopAI.getExchangeRates) {
+      hintEl.innerHTML = `<span class="hint-ico">💱</span><span class="hint-texts"><span class="hint-primary">Загрузка курса…</span><span class="hint-secondary">${esc(formatRuNum(hint.amount, 2))} ${esc(hint.code)}</span></span>`;
+      hintEl.style.display = "flex";
+      bindCopyClick(hintEl);
+      fitWindowSize();
+      try {
+        const res = await window.desktopAI.getExchangeRates();
+        const rates = res && res.rates;
+        if (!rates) { hintEl.style.display = "none"; fitWindowSize(); return; }
+        if (hint.code === "RUB") {
+          const usdR = rates.USD, eurR = rates.EUR;
+          if (!usdR) { hintEl.style.display = "none"; fitWindowSize(); return; }
+          const usdV = formatRuNum(hint.amount / usdR, 2);
+          const eurPart = eurR ? ` · €${formatRuNum(hint.amount / eurR, 2)}` : "";
+          hintEl.querySelector(".hint-primary").textContent = `≈ $${usdV}${eurPart}`;
+          hintEl.querySelector(".hint-secondary").textContent = `1 $ ≈ ${formatRuNum(usdR, 2)} ₽ · клик копирует`;
+          hintEl.dataset.copyVal = `$${usdV}`;
+        } else {
+          const rate = rates[hint.code];
+          if (!rate) { hintEl.style.display = "none"; fitWindowSize(); return; }
+          const rubVal = formatRuNum(hint.amount * rate, hint.amount * rate >= 100 ? 0 : 2);
+          hintEl.querySelector(".hint-primary").textContent = `≈ ${rubVal} ₽`;
+          hintEl.querySelector(".hint-secondary").textContent = `1 ${hint.code} ≈ ${formatRuNum(rate, 2)} ₽ · клик копирует`;
+          hintEl.dataset.copyVal = `${rubVal} ₽`;
+        }
+      } catch (_) {
+        hintEl.style.display = "none";
+        fitWindowSize();
+      }
+    }
   }
 
   window.desktopAI.onInitPayload((p) => {
     payload = p || payload;
-    if (typeof p.balance === "number") setBal(p.balance);
-  });
-  window.desktopAI.onBalanceUpdated((d) => { if (d && typeof d.balance === "number") setBal(d.balance); });
+    curStyle = ["list", "radial", "compact"].includes(p && p.toolbarStyle) ? p.toolbarStyle : "list";
+    showBalance = !(p && p.toolbarShowBalance === false);
+    showSmartHints = !(p && p.toolbarShowSmartHints === false);
+    if (typeof p.balance === "number") currentBalVal = p.balance;
 
-  document.getElementById("btnExplain").addEventListener("click", () => {
-    window.desktopAI.openCard({ type: "explain", text: payload.text, cursor: payload.originCursor });
+    const btnCfg = (p && p.toolbarButtons && typeof p.toolbarButtons === "object") ? p.toolbarButtons : {};
+    const filtered = ACTIONS.filter((a) => btnCfg[a.key] !== false);
+    activeActions = filtered.length ? filtered : [ACTIONS[0]];
+
+    if (curStyle === "radial") renderRadialMode();
+    else if (curStyle === "compact") renderCompactMode();
+    else renderListMode();
+
+    // Мягкий акцент при появлении (привлекает взгляд без навязчивости)
+    const activeEl = curStyle === "radial" ? radialRoot : (curStyle === "compact" ? compactRoot : listRoot);
+    if (activeEl) {
+      activeEl.classList.remove("tb-pulse");
+      void activeEl.offsetWidth;
+      activeEl.classList.add("tb-pulse");
+    }
+
+    if (p && p.text) renderSmartHint(p.text);
   });
-  document.getElementById("btnTranslate").addEventListener("click", () => {
-    window.desktopAI.openCard({ type: "translate", text: payload.text, cursor: payload.originCursor });
+
+  if (window.desktopAI.onToolbarOpacity) {
+    window.desktopAI.onToolbarOpacity((val) => {
+      if (typeof val === "number" && isFinite(val)) {
+        document.body.style.opacity = String(Math.max(0.2, Math.min(1, val)));
+      }
+    });
+  }
+  document.addEventListener("mouseenter", () => {
+    document.body.style.opacity = "1";
   });
-  document.getElementById("btnSpellFix").addEventListener("click", () => {
-    window.desktopAI.openTextRewrite({ text: payload.text, mode: "spell", sourceHwnd: payload.sourceHwnd, cursor: payload.originCursor });
-    window.desktopAI.closeCurrentWindow();
-  });
-  document.getElementById("btnRewrite").addEventListener("click", () => {
-    window.desktopAI.openTextRewrite({ text: payload.text, mode: "polite", sourceHwnd: payload.sourceHwnd, cursor: payload.originCursor });
-    window.desktopAI.closeCurrentWindow();
-  });
-  document.getElementById("btnImages").addEventListener("click", () => {
-    window.desktopAI.openCard({ type: "images", text: payload.text, cursor: payload.originCursor });
-  });
-  document.getElementById("btnCopy").addEventListener("click", () => {
-    window.desktopAI.copyText(payload.text || "");
-    document.getElementById("copyLbl").textContent = "Скопировано! ✓";
-    setTimeout(() => window.desktopAI.closeCurrentWindow(), 450);
-  });
-  document.getElementById("btnYandex").addEventListener("click", () => {
-    window.desktopAI.openExternal(`https://ya.ru/search/?text=${encodeURIComponent(payload.text || "")}`);
-    window.desktopAI.closeCurrentWindow();
+
+  window.desktopAI.onBalanceUpdated((d) => {
+    if (d && typeof d.balance === "number") {
+      currentBalVal = d.balance;
+      updateBalanceUi();
+    }
   });
 
   window.addEventListener("keydown", (e) => {

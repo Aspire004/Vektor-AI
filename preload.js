@@ -43,8 +43,16 @@ contextBridge.exposeInMainWorld("desktopAI", {
   removeApiKeyBackup: (backupId) => ipcRenderer.invoke("api-keys-remove-backup", { backupId }),
   exportApiKeyBackupFile: (payload) => ipcRenderer.invoke("api-keys-export-file", payload),
 
-  // Перевод и поиск картинок
+  // Перевод, курсы валют (0 ₽), TTS (0 ₽) и поиск картинок
   translate: (text, provider = "google") => ipcRenderer.invoke("translate", { text, provider }),
+  getExchangeRates: () => ipcRenderer.invoke("get-exchange-rates"),
+  speakTextTts: (text) => ipcRenderer.invoke("speak-text-tts", { text }),
+  previewToolbar: (text = "$49") => ipcRenderer.send("preview-toolbar", { text }),
+  onToolbarOpacity: (cb) => {
+    const handler = (_ev, val) => cb(val);
+    ipcRenderer.on("toolbar-opacity", handler);
+    return () => ipcRenderer.removeListener("toolbar-opacity", handler);
+  },
   searchImages: (query, first = 1, count = 24) => ipcRenderer.invoke("search-images", { query, first, count }),
 
   // Стриминг DeepSeek (Объяснить / F2) и F8 Агент ПК

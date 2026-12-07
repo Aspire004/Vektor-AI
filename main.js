@@ -1237,8 +1237,47 @@ let appConfig = {
   voiceIntroSeen: false,
   theme: "aurora",
   googleKeyDeclined: false,
+  browserAutoSelectMenu: true,
+  toolbarStyle: "list",
+  toolbarFadeEnabled: true,
+  toolbarAutoCloseFar: true,
+  toolbarCloseDistance: 260,
+  toolbarShowSmartHints: true,
+  toolbarShowBalance: true,
+  toolbarButtons: {
+    explain: true,
+    translate: true,
+    spell: true,
+    rewrite: true,
+    tts: true,
+    images: true,
+    copy: true,
+    yandex: true
+  },
   favoriteModels: [`routerai:${DEFAULT_DEEPSEEK_MODEL}`]
 };
+
+const DEFAULT_TOOLBAR_BUTTONS = {
+  explain: true,
+  translate: true,
+  spell: true,
+  rewrite: true,
+  tts: true,
+  images: true,
+  copy: true,
+  yandex: true
+};
+
+function getToolbarButtonsConfig() {
+  const raw = (appConfig && appConfig.toolbarButtons && typeof appConfig.toolbarButtons === "object")
+    ? appConfig.toolbarButtons
+    : {};
+  const out = {};
+  for (const k of Object.keys(DEFAULT_TOOLBAR_BUTTONS)) {
+    out[k] = raw[k] !== false;
+  }
+  return out;
+}
 
 const MAX_FAVORITE_MODELS = 5;
 
@@ -1285,6 +1324,19 @@ function loadConfig() {
         customBrowsers: Array.isArray(parsed.customBrowsers) ? parsed.customBrowsers : [],
         customProviders: Array.isArray(parsed.customProviders) ? parsed.customProviders : [],
         savedKeyBackups: Array.isArray(parsed.savedKeyBackups) ? parsed.savedKeyBackups : [],
+        browserAutoSelectMenu: parsed.browserAutoSelectMenu !== false,
+        toolbarStyle: ["list", "radial", "compact"].includes(parsed.toolbarStyle) ? parsed.toolbarStyle : "list",
+        toolbarFadeEnabled: parsed.toolbarFadeEnabled !== false,
+        toolbarAutoCloseFar: parsed.toolbarAutoCloseFar !== false,
+        toolbarCloseDistance: (typeof parsed.toolbarCloseDistance === "number" && isFinite(parsed.toolbarCloseDistance))
+          ? Math.max(140, Math.min(480, Math.round(parsed.toolbarCloseDistance)))
+          : 260,
+        toolbarShowSmartHints: parsed.toolbarShowSmartHints !== false,
+        toolbarShowBalance: parsed.toolbarShowBalance !== false,
+        toolbarButtons: {
+          ...DEFAULT_TOOLBAR_BUTTONS,
+          ...((parsed.toolbarButtons && typeof parsed.toolbarButtons === "object") ? parsed.toolbarButtons : {})
+        },
         favoriteModels: Array.isArray(parsed.favoriteModels)
           ? sanitizeFavoriteModels(parsed.favoriteModels)
           : [`routerai:${DEFAULT_DEEPSEEK_MODEL}`]
@@ -4047,6 +4099,158 @@ function stopSystemAudioMonitor() {
   }
 }
 
+// ==================== НАТИВНЫЙ НАБЛЮДАТЕЛЬ ВЫДЕЛЕНИЯ ТЕКСТА В БРАУЗЕРАХ (БЕЗ РАСШИРЕНИЯ) ====================
+let browserSelectWatcherProc = null;
+let browserSelectWatcherStopping = false;
+let browserSelectRestartTimer = null;
+let browserSelectBusy = false;
+let lastBrowserSelectAt = 0;
+
+function snapshotClipboardSafe() {
+  try {
+    const formats = clipboard.availableFormats() || [];
+    const hasImg = formats.some((f) => /^image\//i.test(f));
+    const snap = {
+      formats,
+      text: clipboard.readText() || "",
+      html: formats.includes("text/html") ? (clipboard.readHTML() || "") : "",
+      rtf: formats.includes("text/rtf") ? (clipboard.readRTF() || "") : "",
+      image: hasImg ? clipboard.readImage() : null
+    };
+    return snap;
+  } catch (_) {
+    return null;
+  }
+}
+
+function restoreClipboardSafe(snap) {
+  if (!snap) return;
+  try {
+    if (snap.image && typeof snap.image.isEmpty === "function" && !snap.image.isEmpty()) {
+      clipboard.writeImage(snap.image);
+      return;
+    }
+    const payload = {};
+    if (snap.text) payload.text = snap.text;
+    if (snap.html) payload.html = snap.html;
+    if (snap.rtf) payload.rtf = snap.rtf;
+    if (Object.keys(payload).length > 0) {
+      clipboard.write(payload);
+    } else {
+      clipboard.clear();
+    }
+  } catch (_) {}
+}
+
+async function handleBrowserAutoSelect(ev) {
+  if (appConfig.browserAutoSelectMenu === false) return;
+  if (browserSelectBusy || isQuitting) return;
+  if (captureWin && !captureWin.isDestroyed()) return;
+  if (toolbarWin && !toolbarWin.isDestroyed()) return;
+  const now = Date.now();
+  if (now - lastBrowserSelectAt < 280) return;
+
+  browserSelectBusy = true;
+  lastBrowserSelectAt = now;
+  try {
+    await new Promise((r) => setTimeout(r, ev && ev.isDbl ? 60 : 40));
+    if (captureWin && !captureWin.isDestroyed()) return;
+
+    const copyExe = getHelperPath("CopyTrigger.exe");
+    if (!fs.existsSync(copyExe)) return;
+
+    const prevSnap = snapshotClipboardSafe();
+    const copyResult = await new Promise((resolve) => {
+      execFile(copyExe, ["--check"], { windowsHide: true, timeout: 600 }, (err, stdout) => {
+        if (err) return resolve("UNCHANGED");
+        resolve(String(stdout || "").trim().toUpperCase());
+      });
+    });
+
+    if (!copyResult.includes("CHANGED")) return;
+
+    const selectedText = (clipboard.readText() || "").trim();
+    restoreClipboardSafe(prevSnap);
+
+    if (!selectedText || selectedText.length > 5000) return;
+    // Если случайно скопировался URL без пробелов > 300 символов (например, data-ссылка), не мешаем
+    if (selectedText.startsWith("data:image/")) return;
+
+    const cursor = screen.getCursorScreenPoint();
+    openFloatingToolbar({
+      mode: "text",
+      text: selectedText,
+      cursor,
+      sourceHwnd: String((ev && ev.hwnd) || "")
+    });
+  } catch (_) {
+  } finally {
+    browserSelectBusy = false;
+  }
+}
+
+function startBrowserSelectWatcher() {
+  stopBrowserSelectWatcher();
+  if (appConfig.browserAutoSelectMenu === false || isQuitting) return;
+  const exe = getHelperPath("BrowserSelectWatcher.exe");
+  if (!fs.existsSync(exe)) return;
+  browserSelectWatcherStopping = false;
+  try {
+    const proc = spawn(exe, ["--parent-pid", String(process.pid)], {
+      windowsHide: true,
+      stdio: ["ignore", "pipe", "ignore"]
+    });
+    browserSelectWatcherProc = proc;
+    let buf = "";
+    proc.stdout.on("data", (chunk) => {
+      buf += chunk.toString("utf8");
+      const lines = buf.split(/\r?\n/);
+      buf = lines.pop() || "";
+      for (const line of lines) {
+        const clean = line.trim();
+        if (!clean || !clean.startsWith("{")) continue;
+        try {
+          const ev = JSON.parse(clean);
+          if (ev && ev.type === "dismiss") {
+            if (toolbarWin && !toolbarWin.isDestroyed()) {
+              closeToolbarWindow();
+            }
+          } else if (ev && ev.type === "select") {
+            handleBrowserAutoSelect(ev);
+          }
+        } catch (_) {}
+      }
+    });
+    proc.on("exit", () => {
+      if (browserSelectWatcherProc === proc) browserSelectWatcherProc = null;
+      if (!browserSelectWatcherStopping && !isQuitting && appConfig.browserAutoSelectMenu !== false) {
+        if (browserSelectRestartTimer) clearTimeout(browserSelectRestartTimer);
+        browserSelectRestartTimer = setTimeout(() => {
+          browserSelectRestartTimer = null;
+          if (!isQuitting && !browserSelectWatcherProc && appConfig.browserAutoSelectMenu !== false) {
+            startBrowserSelectWatcher();
+          }
+        }, 2000);
+      }
+    });
+    proc.on("error", () => {
+      if (browserSelectWatcherProc === proc) browserSelectWatcherProc = null;
+    });
+  } catch (_) {}
+}
+
+function stopBrowserSelectWatcher() {
+  browserSelectWatcherStopping = true;
+  if (browserSelectRestartTimer) {
+    clearTimeout(browserSelectRestartTimer);
+    browserSelectRestartTimer = null;
+  }
+  if (browserSelectWatcherProc) {
+    try { browserSelectWatcherProc.kill(); } catch (_) {}
+    browserSelectWatcherProc = null;
+  }
+}
+
 function handleSystemAudioChange(otherPlaying) {
   systemAudioPlaying = otherPlaying;
   if (!appConfig.ambient.autoDuck) return;
@@ -5647,7 +5851,104 @@ async function triggerTextSelectionMenu() {
   openFloatingToolbar({ mode: "text", text, cursor, sourceHwnd: fg.hwnd || "" });
 }
 
+let toolbarProximityTimer = null;
+let toolbarOpenedAt = 0;
+let toolbarCurrentStyle = "list";
+
+function stopToolbarProximityTracker() {
+  if (toolbarProximityTimer) {
+    clearInterval(toolbarProximityTimer);
+    toolbarProximityTimer = null;
+  }
+}
+
+function startToolbarProximityTracker() {
+  stopToolbarProximityTracker();
+  const fadeEnabled = appConfig.toolbarFadeEnabled !== false;
+  const autoCloseFar = appConfig.toolbarAutoCloseFar !== false;
+  if (!fadeEnabled && !autoCloseFar) return;
+
+  const closeDist = Math.max(140, Math.min(480, Number(appConfig.toolbarCloseDistance) || 260));
+  const startFadeDist = 30;
+  let lastOp = 1;
+  let prevDist = 0;
+  let farSince = 0;
+
+  const sendOp = (val) => {
+    if (!toolbarWin || toolbarWin.isDestroyed()) return;
+    const rounded = Math.round(val * 100) / 100;
+    if (Math.abs(rounded - lastOp) < 0.02) return;
+    lastOp = rounded;
+    try {
+      toolbarWin.webContents.send("toolbar-opacity", rounded);
+    } catch (_) {}
+  };
+
+  toolbarProximityTimer = setInterval(() => {
+    if (!toolbarWin || toolbarWin.isDestroyed()) {
+      stopToolbarProximityTracker();
+      return;
+    }
+    try {
+      const pt = screen.getCursorScreenPoint();
+      const b = toolbarWin.getBounds();
+      let dist = 0;
+
+      if (toolbarCurrentStyle === "radial") {
+        const cx = b.x + b.width / 2;
+        const cy = b.y + b.height - 156;
+        const r = 148;
+        const radialDist = Math.max(0, Math.hypot(pt.x - cx, pt.y - cy) - r);
+        const inHintZone = pt.x >= b.x + 12 && pt.x <= b.x + b.width - 12 && pt.y >= b.y && pt.y <= b.y + 68;
+        dist = inHintZone ? 0 : radialDist;
+      } else {
+        const dx = Math.max(b.x - pt.x, 0, pt.x - (b.x + b.width));
+        const dy = Math.max(b.y - pt.y, 0, pt.y - (b.y + b.height));
+        dist = Math.hypot(dx, dy);
+      }
+
+      const elapsed = Date.now() - toolbarOpenedAt;
+      const movingToward = prevDist - dist > 4;
+      prevDist = dist;
+
+      // Первую секунду (900 мс) не закрываем и держим чётко видимым (если юзер резко дёрнул рукой после выделения)
+      if (elapsed < 900) {
+        farSince = 0;
+        sendOp(dist <= startFadeDist || movingToward ? 1 : 0.9);
+        return;
+      }
+
+      // Если курсор внутри или приближается к меню — мгновенно возвращаем 100% яркость
+      if (dist <= startFadeDist || movingToward) {
+        farSince = 0;
+        sendOp(1);
+        return;
+      }
+
+      // Если курсор ушёл за дистанцию автозакрытия и держится там >= 180 мс — закрываем
+      if (autoCloseFar && dist >= closeDist) {
+        if (!farSince) farSince = Date.now();
+        if (Date.now() - farSince >= 180) {
+          closeToolbarWindow();
+          return;
+        }
+      } else {
+        farSince = 0;
+      }
+
+      if (fadeEnabled) {
+        const t = Math.min(1, (dist - startFadeDist) / Math.max(80, closeDist - startFadeDist));
+        const nextOp = Math.max(0.24, 1 - t * 0.76);
+        sendOp(nextOp);
+      } else {
+        sendOp(1);
+      }
+    } catch (_) {}
+  }, 35);
+}
+
 function closeToolbarWindow() {
+  stopToolbarProximityTracker();
   if (toolbarWin && !toolbarWin.isDestroyed()) {
     toolbarWin.close();
   }
@@ -5656,9 +5957,31 @@ function closeToolbarWindow() {
 
 function openFloatingToolbar({ mode, text, cursor, sourceHwnd = "" }) {
   closeToolbarWindow();
-  const w = 268;
-  const h = 318;
-  const bounds = clampBoundsToDisplay(cursor.x + 6, cursor.y + 10, w, h, cursor);
+  const btns = getToolbarButtonsConfig();
+  const visibleCount = Object.values(btns).filter(Boolean).length || 1;
+  const style = ["list", "radial", "compact"].includes(appConfig.toolbarStyle) ? appConfig.toolbarStyle : "list";
+  toolbarCurrentStyle = style;
+  toolbarOpenedAt = Date.now();
+
+  let w = 276;
+  let h = Math.min(480, Math.max(100, 38 + visibleCount * 33));
+  let targetX = cursor.x + 8;
+  let targetY = cursor.y + 10;
+
+  if (style === "radial") {
+    w = 324;
+    h = 376;
+    // Центрируем колесо GTA V прямо под курсором мыши для мгновенного свайпа к любому сектору
+    targetX = Math.round(cursor.x - w / 2);
+    targetY = Math.round(cursor.y - (h - 156));
+  } else if (style === "compact") {
+    w = Math.max(240, Math.min(420, visibleCount * 40 + 28));
+    h = 128;
+    targetX = Math.round(cursor.x - w / 2);
+    targetY = Math.round(cursor.y + 14);
+  }
+
+  const bounds = clampBoundsToDisplay(targetX, targetY, w, h, cursor);
 
   toolbarWin = new BrowserWindow({
     ...bounds,
@@ -5673,6 +5996,7 @@ function openFloatingToolbar({ mode, text, cursor, sourceHwnd = "" }) {
     skipTaskbar: true,
     alwaysOnTop: true,
     hasShadow: false,
+    show: false,
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
       contextIsolation: true,
@@ -5690,16 +6014,26 @@ function openFloatingToolbar({ mode, text, cursor, sourceHwnd = "" }) {
         text,
         sourceHwnd,
         balance: routerBalanceCache.value,
+        toolbarStyle: style,
+        toolbarShowSmartHints: appConfig.toolbarShowSmartHints !== false,
+        toolbarShowBalance: appConfig.toolbarShowBalance !== false,
+        toolbarButtons: btns,
         originCursor: cursor
       });
+      toolbarWin.show();
+      try { toolbarWin.focus(); } catch (_) {}
+      startToolbarProximityTracker();
       fetchRouterBalance(false);
     }
   });
 
   toolbarWin.on("blur", () => {
-    closeToolbarWindow();
+    if (Date.now() - toolbarOpenedAt > 200) {
+      closeToolbarWindow();
+    }
   });
   toolbarWin.on("closed", () => {
+    stopToolbarProximityTracker();
     toolbarWin = null;
   });
 }
@@ -7703,6 +8037,24 @@ function setupIpc() {
       if (typeof patch.googleKeyDeclined === "boolean") appConfig.googleKeyDeclined = patch.googleKeyDeclined;
       if (typeof patch.apiLimitsNoticeSeen === "boolean") appConfig.apiLimitsNoticeSeen = patch.apiLimitsNoticeSeen;
       if (typeof patch.apiLimitsMinimized === "boolean") appConfig.apiLimitsMinimized = patch.apiLimitsMinimized;
+      if (typeof patch.browserAutoSelectMenu === "boolean") {
+        appConfig.browserAutoSelectMenu = patch.browserAutoSelectMenu;
+        if (appConfig.browserAutoSelectMenu) startBrowserSelectWatcher();
+        else stopBrowserSelectWatcher();
+      }
+      if (typeof patch.toolbarStyle === "string" && ["list", "radial", "compact"].includes(patch.toolbarStyle)) {
+        appConfig.toolbarStyle = patch.toolbarStyle;
+      }
+      if (typeof patch.toolbarFadeEnabled === "boolean") appConfig.toolbarFadeEnabled = patch.toolbarFadeEnabled;
+      if (typeof patch.toolbarAutoCloseFar === "boolean") appConfig.toolbarAutoCloseFar = patch.toolbarAutoCloseFar;
+      if (typeof patch.toolbarCloseDistance === "number" && isFinite(patch.toolbarCloseDistance)) {
+        appConfig.toolbarCloseDistance = Math.max(140, Math.min(480, Math.round(patch.toolbarCloseDistance)));
+      }
+      if (typeof patch.toolbarShowSmartHints === "boolean") appConfig.toolbarShowSmartHints = patch.toolbarShowSmartHints;
+      if (typeof patch.toolbarShowBalance === "boolean") appConfig.toolbarShowBalance = patch.toolbarShowBalance;
+      if (patch.toolbarButtons && typeof patch.toolbarButtons === "object") {
+        appConfig.toolbarButtons = { ...getToolbarButtonsConfig(), ...patch.toolbarButtons };
+      }
       if (Array.isArray(patch.favoriteModels)) appConfig.favoriteModels = sanitizeFavoriteModels(patch.favoriteModels);
       saveConfig();
       if (typeof patch.agentModel === "string") syncPriceMonitorOnModelChange();
@@ -7725,6 +8077,14 @@ function setupIpc() {
         voiceInputMode: appConfig.voiceInputMode || "routerai",
         voiceIntroSeen: Boolean(appConfig.voiceIntroSeen),
         theme: appConfig.theme || "aurora",
+        browserAutoSelectMenu: appConfig.browserAutoSelectMenu !== false,
+        toolbarStyle: appConfig.toolbarStyle || "list",
+        toolbarFadeEnabled: appConfig.toolbarFadeEnabled !== false,
+        toolbarAutoCloseFar: appConfig.toolbarAutoCloseFar !== false,
+        toolbarCloseDistance: appConfig.toolbarCloseDistance || 260,
+        toolbarShowSmartHints: appConfig.toolbarShowSmartHints !== false,
+        toolbarShowBalance: appConfig.toolbarShowBalance !== false,
+        toolbarButtons: getToolbarButtonsConfig(),
         favoriteModels: getFavoriteModelsList(),
         customProviders: (appConfig.customProviders || []).map((c) => ({ id: c.id, name: c.name, model: c.model, apiUrl: c.apiUrl }))
       });
@@ -9498,6 +9858,87 @@ public class WinHDict {
     }
   });
 
+  // Живые курсы валют (ЦБ РФ / open.er-api, кэш 30 мин, 0 ₽) — для умных подсказок в меню выделения текста
+  let exchangeRatesCache = { rates: null, updatedAt: 0 };
+  ipcMain.handle("get-exchange-rates", async () => {
+    const TTL = 30 * 60 * 1000;
+    if (exchangeRatesCache.rates && Date.now() - exchangeRatesCache.updatedAt < TTL) {
+      return { ok: true, rates: exchangeRatesCache.rates };
+    }
+    try {
+      const ctrl = new AbortController();
+      const tm = setTimeout(() => ctrl.abort(), 5000);
+      const r = await fetch("https://www.cbr-xml-daily.ru/daily_json.js", { signal: ctrl.signal });
+      clearTimeout(tm);
+      if (r.ok) {
+        const j = await r.json();
+        const val = j && j.Valute;
+        if (val && typeof val === "object") {
+          const rates = {};
+          for (const code of Object.keys(val)) {
+            const item = val[code];
+            if (item && Number(item.Value) > 0 && Number(item.Nominal) > 0) {
+              rates[code.toUpperCase()] = Number(item.Value) / Number(item.Nominal);
+            }
+          }
+          if (rates.USD) {
+            exchangeRatesCache = { rates, updatedAt: Date.now() };
+            return { ok: true, rates };
+          }
+        }
+      }
+    } catch (_) {}
+    try {
+      const ctrl = new AbortController();
+      const tm = setTimeout(() => ctrl.abort(), 5000);
+      const r = await fetch("https://open.er-api.com/v6/latest/RUB", { signal: ctrl.signal });
+      clearTimeout(tm);
+      if (r.ok) {
+        const j = await r.json();
+        if (j && j.rates && typeof j.rates === "object") {
+          const rates = {};
+          for (const [k, v] of Object.entries(j.rates)) {
+            if (Number(v) > 0) rates[k.toUpperCase()] = 1 / Number(v);
+          }
+          if (rates.USD) {
+            exchangeRatesCache = { rates, updatedAt: Date.now() };
+            return { ok: true, rates };
+          }
+        }
+      }
+    } catch (_) {}
+    return { ok: false, rates: exchangeRatesCache.rates || null };
+  });
+
+  // Бесплатная фоновая озвучка текста (0 ₽) через скрытое окно ambientWin (не обрывается при закрытии тулбара)
+  ipcMain.handle("speak-text-tts", async (_ev, { text = "" } = {}) => {
+    const clean = String(text || "").replace(/\s+/g, " ").trim().slice(0, 4000);
+    if (!clean) return { ok: false };
+    try {
+      if (!ambientWin || ambientWin.isDestroyed()) {
+        createAmbientEngineWindow();
+        await new Promise((resolve) => {
+          if (!ambientWin || ambientWin.isDestroyed()) return resolve();
+          if (ambientWin.webContents.isLoading()) {
+            ambientWin.webContents.once("did-finish-load", () => setTimeout(resolve, 120));
+          } else {
+            resolve();
+          }
+        });
+      }
+      if (ambientWin && !ambientWin.isDestroyed()) {
+        ambientWin.webContents.send("ambient-command", { type: "tts", text: clean });
+        return { ok: true };
+      }
+    } catch (_) {}
+    return { ok: false };
+  });
+
+  ipcMain.on("preview-toolbar", (_ev, { text = "$49" } = {}) => {
+    const cursor = screen.getCursorScreenPoint();
+    openFloatingToolbar({ mode: "text", text: String(text || "$49"), cursor, sourceHwnd: "" });
+  });
+
   // Скриптованный перевод текста с выбором движка: google (0 ₽ по умолчанию) | yandex (0 ₽) | ai (ИИ-перевод)
   ipcMain.handle("translate", async (_ev, { text, provider = "google" } = {}) => {
     const raw = String(text || "").trim();
@@ -10106,61 +10547,7 @@ function closeF8Chooser() {
 }
 
 async function handleGlobalF8() {
-  if (f8ChooserWin && !f8ChooserWin.isDestroyed()) {
-    closeF8Chooser();
-    return;
-  }
-
-  const fg = await getForegroundWindowInfo();
-  if (!fg.processName || !BROWSER_PROCESS_NAMES.has(fg.processName)) {
-    openAgentWindow();
-    return;
-  }
-
-  f8TargetBrowserHwnd = fg.hwnd;
-  f8TargetBrowserProcess = fg.processName;
-  const cursor = screen.getCursorScreenPoint();
-  const disp = screen.getDisplayNearestPoint(cursor);
-  const wa = disp.workArea;
-  const w = 480;
-  const h = 280;
-
-  f8ChooserWin = new BrowserWindow({
-    x: Math.round(wa.x + (wa.width - w) / 2),
-    y: Math.round(wa.y + (wa.height - h) / 2),
-    width: w,
-    height: h,
-    title: "Vektor AI",
-    frame: false,
-    thickFrame: false,
-    transparent: true,
-    backgroundColor: "#00000000",
-    resizable: false,
-    maximizable: false,
-    fullscreenable: false,
-    movable: false,
-    skipTaskbar: true,
-    alwaysOnTop: true,
-    hasShadow: false,
-    show: false,
-    webPreferences: {
-      preload: path.join(__dirname, "preload.js"),
-      contextIsolation: true,
-      nodeIntegration: false
-    }
-  });
-  f8ChooserWin.setAlwaysOnTop(true, "screen-saver", 1);
-  stripNativeWindowFrame(f8ChooserWin);
-  f8ChooserWin.loadFile(path.join(__dirname, "ui", "f8-chooser.html"));
-  f8ChooserWin.once("ready-to-show", () => {
-    bringWindowAboveEverything(f8ChooserWin, true);
-  });
-  f8ChooserWin.on("blur", () => {
-    closeF8Chooser();
-  });
-  f8ChooserWin.on("closed", () => {
-    f8ChooserWin = null;
-  });
+  openAgentWindow();
 }
 
 let hotkeysPausedForCapture = false;
@@ -11909,7 +12296,6 @@ function getUserDataOverview() {
     { key: "config", label: "Настройки и API-ключи (config.json)", path: userDataDir, ...getDirStatsSafe(userDataDir) },
     { key: "local", label: "Чаты, история баланса и служебные данные", path: localBase, ...getDirStatsSafe(localBase) },
     { key: "logs", label: "Логи ошибок и лог чатов", path: logsDir, ...getDirStatsSafe(logsDir) },
-    { key: "ext", label: "Встроенное расширение браузера", path: extDir, ...getDirStatsSafe(extDir) },
     { key: "exports", label: "Сохранённые переписки для Блокнота", path: chatsExportDir, ...getDirStatsSafe(chatsExportDir) }
   ];
 
@@ -12556,8 +12942,6 @@ app.whenReady().then(() => {
   } else if (appConfig.autostartEnabled === true) {
     setAutoStartEnabled(true);
   }
-  syncBundledExtensionToLocal(false);
-  startExtensionBridgeServer();
   setupIpc();
   buildTray();
   if (appConfig.ambient && appConfig.ambient.enabled) {
@@ -12568,9 +12952,20 @@ app.whenReady().then(() => {
   }
   fetchRouterBalance(true);
 
+  // Тихая очистка устаревшей папки browser-extension от прошлых версий v3.x (чтобы не дублировались меню)
+  try {
+    const legacyExtDir = path.join(process.env.LOCALAPPDATA || app.getPath("userData"), "DeepSeekAssistant", "browser-extension");
+    if (fs.existsSync(legacyExtDir)) {
+      fs.rmSync(legacyExtDir, { recursive: true, force: true });
+    }
+  } catch (_) {}
+
   // Регистрируем глобальные горячие клавиши на всю систему Windows
   addBreadcrumb("app:ready", `v${app.getVersion()}`);
   registerAllGlobalShortcuts();
+  if (!process.argv.includes("--smoke-test") && appConfig.browserAutoSelectMenu !== false) {
+    setTimeout(() => startBrowserSelectWatcher(), 1200);
+  }
 
   // Тихий прогрев окна F8 в фоне через 2.2с после старта — чтобы первое нажатие F8 открывалось мгновенно даже на слабых ПК
   if (!process.argv.includes("--smoke-test")) {
@@ -12680,6 +13075,7 @@ app.on("will-quit", () => {
   flushPendingDiskWritesSync();
   globalShortcut.unregisterAll();
   stopSystemAudioMonitor();
+  stopBrowserSelectWatcher();
   if (extBridgeServer) {
     try { extBridgeServer.close(); } catch (_) {}
     extBridgeServer = null;
