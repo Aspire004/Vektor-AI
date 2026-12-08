@@ -270,10 +270,11 @@
   const DEFAULT_MODEL_ID = "routerai:deepseek/deepseek-v4.1-flash-1017";
   const TOP_ROUTER_MODELS = [
     { id: "routerai:deepseek/deepseek-v4.1-flash-1017", label: "DeepSeek V4.1 Flash 1017", price: "~0,02 ₽", tier: "cheap", tierLabel: "Дешёво", isDefault: true, dot: "router", modalities: ["text", "image"] },
-    { id: "routerai:google/gemini-2.5-flash", label: "Gemini 2.5 Flash", price: "~0,21 ₽", tier: "medium", tierLabel: "Средняя цена", dot: "router", modalities: ["text", "image", "audio", "video"] },
-    { id: "routerai:deepseek/deepseek-r1-0528", label: "DeepSeek R1", price: "~0,22 ₽", tier: "medium", tierLabel: "Средняя цена", dot: "router", modalities: ["text"] },
-    { id: "routerai:anthropic/claude-sonnet-5.5", label: "Claude Sonnet 5.5", price: "~0,96 ₽", tier: "expensive", tierLabel: "Дорого", dot: "router", modalities: ["text", "image"] },
-    { id: "routerai:anthropic/claude-opus-5.5", label: "Claude Opus 5.5", price: "~1,93 ₽", tier: "very_expensive", tierLabel: "Очень дорого", dot: "router", modalities: ["text", "image"] }
+    { id: "routerai:qwen/qwen4-35b-a3b", label: "Qwen4 35B A3B", price: "~0,03 ₽", tier: "cheap", tierLabel: "Дешёво", dot: "router", altNote: "реком. замена V4.1", modalities: ["text", "image", "video"] },
+    { id: "routerai:google/gemini-3.8-flash", label: "Gemini 3.8 Flash", price: "~0,37 ₽", tier: "medium", tierLabel: "Средняя цена", dot: "router", modalities: ["text", "image", "audio", "video"] },
+    { id: "routerai:openai/gpt-6.1-terra", label: "GPT-6.1 Terra", price: "~0,49 ₽", tier: "expensive", tierLabel: "Дорого", dot: "router", modalities: ["text", "image"] },
+    { id: "routerai:anthropic/claude-sonnet-5.5", label: "Claude Sonnet 5.5", price: "~0,97 ₽", tier: "expensive", tierLabel: "Дорого", dot: "router", modalities: ["text", "image"] },
+    { id: "routerai:google/gemini-4-neon", label: "Gemini 4 Neon", price: "~1,46 ₽", tier: "very_expensive", tierLabel: "Очень дорого", dot: "router", modalities: ["text", "image", "audio", "video"] }
   ];
 
   const shell = document.getElementById("shell");
@@ -2596,6 +2597,7 @@
     }
 
     const routerCatalogById = new Map();
+    let routerCatalogItems = [];
     let routerCatalogLoaded = false;
     let routerCatalogLoading = false;
 
@@ -2615,20 +2617,29 @@
         const items = (res && Array.isArray(res.items)) ? res.items : [];
         if (items.length) {
           routerCatalogById.clear();
+          const nextList = [];
           for (const m of items) {
             if (!m || !m.id) continue;
-            routerCatalogById.set(m.id, {
+            const rawId = m.rawId || String(m.id).replace(/^routerai:/i, "");
+            const entry = {
               id: m.id,
-              label: m.name || m.rawId || m.id,
-              rawId: m.rawId || String(m.id).replace(/^routerai:/i, ""),
+              label: m.name || rawId || m.id,
+              rawId,
+              provider: String(m.provider || (rawId.includes("/") ? rawId.split("/")[0] : "routerai")).toLowerCase(),
+              avgRub: typeof m.avgRub === "number" ? m.avgRub : 0,
+              created: Number(m.created) || 0,
+              contextLength: Number(m.contextLength) || 0,
               price: fmtCatalogPriceRub(m.avgRub),
               tier: m.tier || "cheap",
               tierLabel: m.tierLabel || "RouterAI",
               isDefault: Boolean(m.isDefault),
               dot: "router",
               modalities: (Array.isArray(m.modalities) && m.modalities.length) ? m.modalities : ["text"]
-            });
+            };
+            routerCatalogById.set(m.id, entry);
+            nextList.push(entry);
           }
+          routerCatalogItems = nextList;
           routerCatalogLoaded = true;
           renderMenu();
           renderFsQuickAccess();
@@ -2637,6 +2648,100 @@
       } finally {
         routerCatalogLoading = false;
       }
+    }
+
+    function pickDynamicPopularRouterModels(favSet) {
+      if (!routerCatalogItems.length) {
+        return TOP_ROUTER_MODELS
+          .filter((m) => !favSet.has(m.id) && m.id !== DEFAULT_MODEL_ID)
+          .map((m) => {
+            const resolved = resolveMenuItemById(m.id);
+            return m.altNote ? { ...resolved, altNote: m.altNote } : resolved;
+          });
+      }
+
+      const MAJOR_PROVIDERS = new Set(["deepseek", "google", "anthropic", "openai", "qwen", "z-ai", "x-ai"]);
+      const SKIP_RE = /:free\b|legal|nano-banana|vision-exp|\bexp\b|preview|guard|safeguard|embed|rerank|coder|online|nitro|floor|exacto|mini-high|deep-research|search|realtime|audio-preview|(?:^|[-_/])(1b|2b|3b|4b|7b|8b|9b|12b|14b|tiny|nano)(?:[-_/]|$)/i;
+      const rawIdSet = new Set(routerCatalogItems.map((m) => m.rawId.toLowerCase()));
+
+      const eligible = routerCatalogItems.filter((m) => {
+        if (!m || m.avgRub <= 0) return false;
+        if (favSet.has(m.id)) return false;
+        if (!MAJOR_PROVIDERS.has(m.provider)) return false;
+        if (SKIP_RE.test(m.rawId)) return false;
+        if (/-pro$/i.test(m.rawId) && rawIdSet.has(m.rawId.replace(/-pro$/i, "").toLowerCase())) return false;
+        if (m.contextLength > 0 && m.contextLength < 64000) return false;
+        return true;
+      });
+
+      if (!eligible.length) {
+        return TOP_ROUTER_MODELS
+          .filter((m) => !favSet.has(m.id) && m.id !== DEFAULT_MODEL_ID)
+          .map((m) => resolveMenuItemById(m.id));
+      }
+
+      const maxCreated = eligible.reduce((mx, m) => Math.max(mx, m.created || 0), 0) || Math.floor(Date.now() / 1000);
+      const usedIds = new Set();
+      const usedProviders = new Set();
+
+      const pickBracket = ({ minRub, maxRub, preferredProviders = [], excludeDefault = false, requireImage = false, altNote = "" }) => {
+        const cands = eligible.filter((m) => {
+          if (usedIds.has(m.id)) return false;
+          if (excludeDefault && m.id === DEFAULT_MODEL_ID) return false;
+          if (m.avgRub <= minRub || m.avgRub > maxRub) return false;
+          if (requireImage && !m.modalities.includes("image")) return false;
+          return true;
+        });
+        if (!cands.length) return null;
+        let best = null;
+        let bestScore = -1e9;
+        for (const m of cands) {
+          const ageDays = Math.max(0, (maxCreated - (m.created || 0)) / 86400);
+          let score = 200 - ageDays * 0.65;
+          const pIdx = preferredProviders.indexOf(m.provider);
+          if (pIdx >= 0) score += (preferredProviders.length - pIdx) * 14;
+          if (!usedProviders.has(m.provider)) score += 35;
+          if (m.modalities.includes("image")) score += 15;
+          if (m.modalities.includes("video") || m.modalities.includes("audio")) score += 6;
+          if (m.contextLength >= 200000) score += 8;
+          if (/-lite\b/i.test(m.rawId)) score -= 18;
+          if (score > bestScore) {
+            bestScore = score;
+            best = m;
+          }
+        }
+        if (!best) return null;
+        usedIds.add(best.id);
+        usedProviders.add(best.provider);
+        return altNote ? { ...best, altNote } : best;
+      };
+
+      const out = [];
+      // 1. Дешёвая — рекомендованная замена DeepSeek V4.1 Flash 1017
+      const cheapAlt =
+        pickBracket({ minRub: 0, maxRub: 0.08, preferredProviders: ["qwen", "anthropic", "openai", "google", "z-ai", "deepseek"], excludeDefault: true, requireImage: true, altNote: "реком. замена V4.1" }) ||
+        pickBracket({ minRub: 0, maxRub: 0.08, preferredProviders: ["qwen", "anthropic", "openai", "google", "z-ai", "deepseek"], excludeDefault: true, altNote: "реком. замена V4.1" });
+      if (cheapAlt) out.push(cheapAlt);
+
+      // 2. Средняя цена (0,08–0,40 ₽)
+      const midPick = pickBracket({ minRub: 0.08, maxRub: 0.40, preferredProviders: ["google", "openai", "qwen", "deepseek", "z-ai"] });
+      if (midPick) out.push(midPick);
+
+      // 3. Дорого — нижний премиум (0,40–0,78 ₽)
+      const expLow = pickBracket({ minRub: 0.40, maxRub: 0.78, preferredProviders: ["openai", "google", "qwen", "deepseek", "x-ai", "z-ai"] });
+      if (expLow) out.push(expLow);
+
+      // 4. Дорого — высокий премиум (0,78–1,25 ₽)
+      const expHigh = pickBracket({ minRub: 0.78, maxRub: 1.25, preferredProviders: ["anthropic", "openai", "google"] });
+      if (expHigh) out.push(expHigh);
+
+      // 5. Очень дорого — флагман (> 1,25 ₽)
+      const flagship =
+        pickBracket({ minRub: 1.25, maxRub: 2.60, preferredProviders: ["google", "anthropic", "openai"] }) ||
+        pickBracket({ minRub: 1.25, maxRub: 99, preferredProviders: ["anthropic", "google", "openai"] });
+      if (flagship) out.push(flagship);
+
+      return out;
     }
 
     function isFavCardModel(id) {
@@ -2776,7 +2881,7 @@
               <b>${esc(it.label)}</b>
               <span class="m-tier-pill t-${esc(it.tier)}">${esc(it.tierLabel)}</span>
             </span>
-            <span class="menu-item-meta">${esc(it.price)}${it.price && it.price.includes("₽") ? " / запрос" : ""}${it.isDefault ? " · стандартная" : ""}</span>
+            <span class="menu-item-meta">${esc(it.price)}${it.price && it.price.includes("₽") ? " / запрос" : ""}${it.isDefault ? " · стандартная" : (it.altNote ? " · " + esc(it.altNote) : "")}</span>
             ${tagsHtml}
           </span>
           <button type="button" class="menu-star-btn ${fav ? "is-fav" : ""}" data-star-mid="${esc(it.id)}" title="${esc(cardStarTooltip(it.id))}">${fav ? "★" : "☆"}</button>
@@ -2797,7 +2902,7 @@
         html += `<div class="menu-fav-empty">Нажмите ☆ рядом с моделью ниже, чтобы закрепить до 5 моделей</div>`;
       }
 
-      const restRouter = TOP_ROUTER_MODELS.filter((m) => !favSet.has(m.id)).map((m) => resolveMenuItemById(m.id));
+      const restRouter = pickDynamicPopularRouterModels(favSet);
       if (restRouter.length) {
         html += `<div class="menu-group">Остальные популярные (RouterAI · без VPN)</div>`;
         html += restRouter.map(renderRow).join("");

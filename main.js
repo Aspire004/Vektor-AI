@@ -2995,11 +2995,11 @@ function findSmartCheaperAlternatives(list, primaryId, primaryPricing) {
 
     if (/deepseek\/deepseek-v[45]|deepseek\/deepseek-r1/i.test(s)) return { score: 94, reason: "Топ-уровень DeepSeek" };
     if (/deepseek\/deepseek-v3|deepseek\/deepseek-chat/i.test(s)) return { score: 89, reason: "Проверенный DeepSeek" };
-    if (/google\/gemini-(3(\.\d)?|2\.5)-(pro|flash)(?!.*image)/i.test(s)) return { score: 91, reason: "Быстрый и умный Google" };
-    if (/qwen\/qwen-?3|qwen\/qwq|qwen\/qwen-?2\.5-(72b|coder-32b)|qwen\/qwen-max|qwen\/qwen-plus/i.test(s)) return { score: 88, reason: "Сильный код и логика (Qwen)" };
-    if (/anthropic\/claude-(sonnet|haiku|4|5)/i.test(s)) return { score: 92, reason: "Высокий класс Anthropic" };
-    if (/openai\/(gpt-5|gpt-4\.1|gpt-4o|o3-mini|o4-mini)/i.test(s)) return { score: 90, reason: "Универсальный OpenAI" };
-    if (/z-ai\/glm-[45]|moonshotai\/kimi-k2|minimax\/minimax|mistralai\/mistral-(large|medium)|meta-llama\/llama-4|x-ai\/grok-[34]/i.test(s)) {
+    if (/google\/gemini-([345](\.\d)?|2\.5)-(pro|flash|neon|hydrogen|carbon|argon)(?!.*image)/i.test(s)) return { score: 91, reason: "Быстрый и умный Google" };
+    if (/qwen\/qwen-?[345]|qwen\/qwq|qwen\/qwen-?2\.5-(72b|coder-32b)|qwen\/qwen-max|qwen\/qwen-plus/i.test(s)) return { score: 88, reason: "Сильный код и логика (Qwen)" };
+    if (/anthropic\/claude-(sonnet|haiku|opus|fable|[456])/i.test(s)) return { score: 92, reason: "Высокий класс Anthropic" };
+    if (/openai\/(gpt-[567]|gpt-4\.1|gpt-4o|o3-mini|o4-mini)/i.test(s)) return { score: 90, reason: "Универсальный OpenAI" };
+    if (/z-ai\/glm-[456]|moonshotai\/kimi-k2|minimax\/minimax|mistralai\/mistral-(large|medium)|meta-llama\/llama-[45]|x-ai\/grok-[345]/i.test(s)) {
       return { score: 84, reason: "Сильный альтернативный ИИ" };
     }
     return null;
@@ -12261,6 +12261,7 @@ async function fetchRouterModelsCatalog(force = false) {
           tierLabel,
           modalities: inferModelModalities(id, arch, m.description || ""),
           contextLength: Number(m.context_length) || 0,
+          created: Number(m.created) || 0,
           isDefault: id === DEFAULT_DEEPSEEK_MODEL
         });
       }
