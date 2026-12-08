@@ -257,7 +257,13 @@
           outTa.value = res.after;
           statusBadge.textContent = "✓ Готово";
         } else {
-          statusBadge.textContent = "⚠️ " + ((res && res.error) || "Ошибка ИИ");
+          if (res && (res.errorCode === "ROUTERAI_KEY_MISSING" || res.errorCode === "ROUTERAI_KEY_INVALID")) {
+            statusBadge.innerHTML = `🔑 Нужен ключ <button type="button" id="openRouterGuideInlineBtn" style="margin-left:4px;padding:2px 8px;border-radius:7px;border:1px solid rgba(125,211,252,0.55);background:linear-gradient(135deg,#3b82f6,#6366f1);color:#fff;font-size:11px;font-weight:700;cursor:pointer;">RouterAI</button>`;
+            const rb = document.getElementById("openRouterGuideInlineBtn");
+            if (rb) rb.addEventListener("click", () => window.desktopAI && window.desktopAI.openOnboarding && window.desktopAI.openOnboarding("router"));
+          } else {
+            statusBadge.textContent = "⚠️ " + ((res && res.error) || "Ошибка ИИ");
+          }
         }
       }
       outTa.focus();

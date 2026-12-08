@@ -6596,6 +6596,7 @@ function openAgentWindow(prewarmOnly = false, opts = {}) {
           previousAgentModel: appConfig.previousAgentModel || "",
           geminiApiKey: appConfig.geminiApiKey || "",
           hasGoogleKey: Boolean((appConfig.geminiApiKey || "").trim()),
+          hasRouterKey: Boolean((appConfig.deepseekApiKey || "").trim() || DEFAULT_DEEPSEEK_KEY),
           googleModels: getEnabledGoogleModelsForUi(),
           pcAgentEnabled: appConfig.pcAgentEnabled !== false,
           localScriptsEnabled: appConfig.localScriptsEnabled !== false,
@@ -6919,7 +6920,13 @@ async function rewriteTextWithAi(inputText, style = "polite") {
   if (!before) return { ok: false, error: "Пустой текст" };
   const apiKey = (appConfig.deepseekApiKey || "").trim() || DEFAULT_DEEPSEEK_KEY;
   const apiUrl = (appConfig.deepseekApiUrl || "").trim() || DEFAULT_DEEPSEEK_URL;
-  if (!apiKey) return { ok: false, error: "Не указан API-ключ RouterAI" };
+  if (!apiKey) {
+    return {
+      ok: false,
+      errorCode: "ROUTERAI_KEY_MISSING",
+      error: "Для переписывания через ИИ нужно привязать API-ключ RouterAI (нажмите кнопку «RouterAI» для инструкции)."
+    };
+  }
   const prompts = {
     polite: "Перепиши этот текст вежливее, дружелюбнее и тактичнее, сохранив точный смысл и язык оригинала. Верни ТОЛЬКО готовый текст без кавычек и комментариев.",
     shorter: "Сократи этот текст, сделав его максимально лаконичным и ясным, без потери главного смысла и на языке оригинала. Верни ТОЛЬКО готовый текст без кавычек и комментариев.",
@@ -6946,6 +6953,13 @@ async function rewriteTextWithAi(inputText, style = "polite") {
     });
     const j = await r.json().catch(() => null);
     const out = String(j?.choices?.[0]?.message?.content || "").trim();
+    if (r.status === 401) {
+      return {
+        ok: false,
+        errorCode: "ROUTERAI_KEY_INVALID",
+        error: "API-ключ RouterAI недействителен (401). Проверьте ключ по кнопке «RouterAI»."
+      };
+    }
     if (!r.ok || !out) return { ok: false, error: "Не удалось переписать текст через ИИ" };
     return { ok: true, before, after: out };
   } catch (e) {
@@ -6959,7 +6973,13 @@ async function polishTextWithAi(inputText) {
   if (!before) return { ok: false, error: "Пустой текст" };
   const apiKey = (appConfig.deepseekApiKey || "").trim() || DEFAULT_DEEPSEEK_KEY;
   const apiUrl = (appConfig.deepseekApiUrl || "").trim() || DEFAULT_DEEPSEEK_URL;
-  if (!apiKey) return { ok: false, error: "Не указан API-ключ RouterAI" };
+  if (!apiKey) {
+    return {
+      ok: false,
+      errorCode: "ROUTERAI_KEY_MISSING",
+      error: "Для переписывания через ИИ нужно привязать API-ключ RouterAI (нажмите кнопку «RouterAI» для инструкции)."
+    };
+  }
   const sys = "Ты корректор русского и английского языка. Исправь все орфографические, грамматические, пунктуационные ошибки, опечатки и раскладку клавиатуры. Сохрани смысл и стиль, не добавляй ничего от себя. Верни ТОЛЬКО исправленный текст без кавычек и пояснений.";
   try {
     const r = await fetch(apiUrl, {
@@ -6980,6 +7000,13 @@ async function polishTextWithAi(inputText) {
     });
     const j = await r.json().catch(() => null);
     const out = String(j?.choices?.[0]?.message?.content || "").trim();
+    if (r.status === 401) {
+      return {
+        ok: false,
+        errorCode: "ROUTERAI_KEY_INVALID",
+        error: "API-ключ RouterAI недействителен (401). Проверьте ключ по кнопке «RouterAI»."
+      };
+    }
     if (!r.ok || !out) return { ok: false, error: "Не удалось улучшить текст через ИИ" };
     return { ok: true, before, after: out };
   } catch (e) {
@@ -7934,6 +7961,7 @@ function setupIpc() {
           agentModel: appConfig.agentModel || DEFAULT_GEMINI_MODEL,
           previousAgentModel: appConfig.previousAgentModel || "",
           hasGoogleKey: Boolean((appConfig.geminiApiKey || "").trim()),
+          hasRouterKey: Boolean((appConfig.deepseekApiKey || "").trim() || DEFAULT_DEEPSEEK_KEY),
           googleModels: getEnabledGoogleModelsForUi(),
           pcAgentEnabled: appConfig.pcAgentEnabled !== false,
           localScriptsEnabled: appConfig.localScriptsEnabled !== false,
@@ -8068,6 +8096,7 @@ function setupIpc() {
         agentModel: appConfig.agentModel || DEFAULT_GEMINI_MODEL,
         previousAgentModel: appConfig.previousAgentModel || "",
         hasGoogleKey: Boolean((appConfig.geminiApiKey || "").trim()),
+        hasRouterKey: Boolean((appConfig.deepseekApiKey || "").trim() || DEFAULT_DEEPSEEK_KEY),
         googleModels: getEnabledGoogleModelsForUi(),
         pcAgentEnabled: appConfig.pcAgentEnabled !== false,
         localScriptsEnabled: appConfig.localScriptsEnabled !== false,
@@ -8104,6 +8133,7 @@ function setupIpc() {
     broadcastToAllWindows("config-updated", {
       agentModel: appConfig.agentModel || DEFAULT_GEMINI_MODEL,
       hasGoogleKey: Boolean((appConfig.geminiApiKey || "").trim()),
+      hasRouterKey: Boolean((appConfig.deepseekApiKey || "").trim() || DEFAULT_DEEPSEEK_KEY),
       googleModels: getEnabledGoogleModelsForUi(),
       pcAgentEnabled: appConfig.pcAgentEnabled !== false,
       customProviders: (appConfig.customProviders || []).map((c) => ({ id: c.id, name: c.name, model: c.model, apiUrl: c.apiUrl }))
@@ -8389,6 +8419,7 @@ function setupIpc() {
       agentModel: appConfig.agentModel,
       previousAgentModel: appConfig.previousAgentModel || "",
       hasGoogleKey: Boolean((appConfig.geminiApiKey || "").trim()),
+      hasRouterKey: Boolean((appConfig.deepseekApiKey || "").trim() || DEFAULT_DEEPSEEK_KEY),
       googleModels: getEnabledGoogleModelsForUi(),
       pcAgentEnabled: appConfig.pcAgentEnabled !== false,
       favoriteModels: getFavoriteModelsList()
@@ -8670,7 +8701,8 @@ function setupIpc() {
     if (!apiKey) {
       return {
         ok: false,
-        error: "API-ключ RouterAI не задан. Введите ключ в Настройках или переключите голосовой ввод на бесплатную диктовку Windows (Win+H)."
+        errorCode: "ROUTERAI_KEY_MISSING",
+        error: "Для ИИ-распознавания голоса нужен API-ключ RouterAI (нажмите «RouterAI» в справке) или переключите голосовой ввод на бесплатную диктовку Windows (Win+H)."
       };
     }
 
@@ -8709,6 +8741,13 @@ function setupIpc() {
       clearTimeout(tm);
 
       if (!resp.ok) {
+        if (resp.status === 401) {
+          return {
+            ok: false,
+            errorCode: "ROUTERAI_KEY_INVALID",
+            error: "API-ключ RouterAI недействителен (401). Проверьте ключ по инструкции RouterAI или включите бесплатную диктовку Windows (Win+H)."
+          };
+        }
         const errJ = await resp.json().catch(() => null);
         const msg = (errJ && errJ.error && (errJ.error.message || errJ.error)) || `Ошибка API (${resp.status})`;
         return { ok: false, error: typeof msg === "string" ? msg : JSON.stringify(msg) };
@@ -10125,7 +10164,10 @@ public class WinHDict {
       const apiUrl = (appConfig.deepseekApiUrl && appConfig.deepseekApiUrl.trim()) || DEFAULT_DEEPSEEK_URL;
       const modelId = (appConfig.deepseekModel && appConfig.deepseekModel.trim()) || DEFAULT_DEEPSEEK_MODEL;
       if (!apiKey) {
-        return { error: "Для ИИ-перевода укажите API-ключ в Настройках (Google и Яндекс работают бесплатно за 0 ₽)." };
+        return {
+          errorCode: "ROUTERAI_KEY_MISSING",
+          error: "Для ИИ-перевода нужен API-ключ RouterAI (работает без VPN, ~0,01–0,03 ₽ за запрос). Бесплатно за 0 ₽ доступны Google и Яндекс."
+        };
       }
       const res = await fetchWithTimeout(apiUrl, {
         method: "POST",
@@ -10147,6 +10189,18 @@ public class WinHDict {
         if (content) {
           return { success: true, translation: content, detectedLang: "ai", provider: "ai" };
         }
+      }
+      if (res.status === 401) {
+        return {
+          errorCode: "ROUTERAI_KEY_INVALID",
+          error: "API-ключ RouterAI не подошёл или недействителен (401). Проверьте ключ по кнопке «RouterAI»."
+        };
+      }
+      if (res.status === 402) {
+        return {
+          errorCode: "ROUTERAI_LOW_BALANCE",
+          error: "На балансе RouterAI недостаточно средств для ИИ-перевода. Пополните счёт или выберите бесплатный перевод Google / Яндекс (0 ₽)."
+        };
       }
       return { error: `ИИ-перевод вернул ошибку (HTTP ${res.status}).` };
     } catch (_) {
@@ -10405,6 +10459,15 @@ public class WinHDict {
         model = String(requestedModel).slice("routerai:".length);
       }
 
+      if (!isCustomNow && !apiKey) {
+        sendEv({
+          type: "error",
+          errorCode: "ROUTERAI_KEY_MISSING",
+          error: "Для работы ИИ-функций нужно привязать API-ключ RouterAI (работает в РФ без VPN, в среднем ~0,01–0,03 ₽ за запрос)."
+        });
+        return;
+      }
+
       const sysPrompt =
         mode === "ocr_translate"
           ? OCR_TRANSLATE_SYSTEM_PROMPT
@@ -10470,6 +10533,24 @@ public class WinHDict {
         const msgStr = typeof msg === "string" ? msg : JSON.stringify(msg);
         if (isCustomNow && resp.status === 429) {
           recordApiLimit429(requestedModel, msgStr, resp.headers);
+        }
+        const isAuthErr = !isCustomNow && (resp.status === 401 || /unauthori[zs]ed|no auth credentials|invalid.*api.?key|authentication/i.test(msgStr));
+        const isBalanceErr = !isCustomNow && (resp.status === 402 || /insufficient.*(credits|balance|funds)|not enough credits/i.test(msgStr));
+        if (isAuthErr) {
+          const authCode = !apiKey ? "ROUTERAI_KEY_MISSING" : "ROUTERAI_KEY_INVALID";
+          const authMsg = !apiKey
+            ? "Для работы ИИ-функций нужно привязать API-ключ RouterAI (работает в РФ без VPN, в среднем ~0,01–0,03 ₽ за запрос)."
+            : "API-ключ RouterAI не подошёл или недействителен (401). Проверьте ключ или создайте новый по инструкции RouterAI.";
+          sendEv({ type: "error", errorCode: authCode, error: authMsg });
+          return;
+        }
+        if (isBalanceErr) {
+          sendEv({
+            type: "error",
+            errorCode: "ROUTERAI_LOW_BALANCE",
+            error: "На балансе RouterAI закончились средства. Пополните баланс в личном кабинете (от 50 ₽ хватит на тысячи запросов)."
+          });
+          return;
         }
         writeErrorLog({
           source: "desktop",
@@ -12221,6 +12302,7 @@ async function fetchRouterModelsCatalog(force = false) {
       items: routerModelsCache.items,
       activeModel: appConfig.agentModel || DEFAULT_GEMINI_MODEL,
       hasGoogleKey: Boolean((appConfig.geminiApiKey || "").trim()),
+      hasRouterKey: Boolean((appConfig.deepseekApiKey || "").trim() || DEFAULT_DEEPSEEK_KEY),
       googleModels: getEnabledGoogleModelsForUi(),
       customProviders: (appConfig.customProviders || []).map((c) => ({ id: c.id, name: c.name, model: c.model, apiUrl: c.apiUrl }))
     };

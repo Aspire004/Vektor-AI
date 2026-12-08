@@ -116,7 +116,7 @@
       position: relative;
       z-index: 2;
       display: grid;
-      grid-template-columns: 1fr 1fr 1fr;
+      grid-template-columns: repeat(4, 1fr);
       gap: 6px;
       padding: 10px 16px 0;
       flex-shrink: 0;
@@ -173,11 +173,12 @@
       border: 1px solid rgba(255, 255, 255, 0.1);
       background: rgba(255, 255, 255, 0.045);
       color: #94a3b8;
-      padding: 8px 10px;
-      font-size: 12.4px;
+      padding: 8px 6px;
+      font-size: 11.7px;
       font-weight: 700;
       font-family: inherit;
       cursor: pointer;
+      white-space: nowrap;
       transition: background 0.15s, border-color 0.15s, color 0.15s;
     }
     .tab-btn:hover { background: rgba(255, 255, 255, 0.09); color: #e2e8f0; }
@@ -652,6 +653,7 @@
 
     <div class="tabs">
       <button type="button" class="tab-btn active" data-tab="router">🔑 RouterAI</button>
+      <button type="button" class="tab-btn" data-tab="free">🆓 Бесплатно</button>
       <button type="button" class="tab-btn" data-tab="features">✨ Возможности</button>
       <button type="button" class="tab-btn" data-tab="changelog">🆕 Что нового</button>
     </div>
@@ -660,7 +662,7 @@
       <!-- ВКЛАДКА 1: ПОДКЛЮЧЕНИЕ ROUTERAI -->
       <div class="pane active" id="pane-router">
         <div class="intro-card privacy-card" style="background:rgba(16,185,129,0.12);border-color:rgba(52,211,153,0.42);color:#d1fae5;margin-bottom:2px;">
-          🔒 <b>Прозрачность и приватность:</b> ваши чаты с ИИ, скриншоты, буфер обмена, файлы и API-ключи хранятся <b>только локально на вашем ПК</b> и никогда не передаются разработчику. Для обновлений и диагностики (можно отключить в 1 клик в <b>⚙️ Настройках</b>) передаются только: анонимный ID установки (без имени Windows/ПК), версия Vektor AI и Windows, тема, режим GPU, подключённые браузеры расширения и обезличенные логи сбоев. Подробнее — в <b>⚙️ Настройки → Данные и удаление</b>.
+          🔒 <b>Прозрачность и приватность:</b> ваши чаты с ИИ, скриншоты, буфер обмена, файлы и API-ключи хранятся <b>только локально на вашем ПК</b> и никогда не передаются разработчику. Для обновлений и диагностики (можно отключить в 1 клик в <b>⚙️ Настройках</b>) передаются только: анонимный ID установки (без имени Windows/ПК), версия Vektor AI и Windows, тема, режим GPU и обезличенные логи сбоев. Подробнее — в <b>⚙️ Настройки → Данные и удаление</b>.
         </div>
         <div class="intro-card">
           <b>RouterAI</b> — российский шлюз к нейросетям (DeepSeek V4.1, Gemini и др.). Работает <b>без VPN</b>, оплата российскими картами в рублях. Платите только за реальные запросы: в среднем <b>0,01–0,03 ₽</b> за вопрос.
@@ -741,7 +743,103 @@
         </div>
       </div>
 
-      <!-- ВКЛАДКА 2: ФУНКЦИИ И ВОЗМОЖНОСТИ -->
+      <!-- ВКЛАДКА 2: БЕСПЛАТНЫЕ ФУНКЦИИ БЕЗ API-КЛЮЧЕЙ (0 ₽) -->
+      <div class="pane" id="pane-free">
+        <div class="intro-card" style="background:rgba(16,185,129,0.13);border-color:rgba(52,211,153,0.45);color:#d1fae5;">
+          🆓 <b>Работает сразу без API-ключей и регистрации (0 ₽):</b> даже если вы не подключаете RouterAI или Google API, в Vektor AI уже доступно множество полезных инструментов для браузера, текста, скриншотов и Windows.
+        </div>
+        <div class="feat-grid">
+          <div class="feat">
+            <div class="feat-ico">🌐</div>
+            <div class="feat-body">
+              <div class="feat-head">
+                <span class="feat-title">Перевод текста через Google и Яндекс</span>
+                <span class="kbd">0 ₽ · Выделение / Alt+Q</span>
+              </div>
+              <div class="feat-desc">Выделите любой текст в браузере (меню появится само) или нажмите <b>Alt+Q</b> в любой программе → <b>«Перевести»</b>. Мгновенный бесплатный перевод через <b>Google</b> и переключение на <b>Яндекс</b> в 1 клик.</div>
+            </div>
+          </div>
+
+          <div class="feat">
+            <div class="feat-ico">💡</div>
+            <div class="feat-body">
+              <div class="feat-head">
+                <span class="feat-title">Умные авто-подсказки в меню выделения</span>
+                <span class="kbd">0 ₽ · мгновенно</span>
+              </div>
+              <div class="feat-desc">Выделите цену (<code>$49</code>, <code>120 EUR</code>, <code>5000 ₽</code>), цвет (<code>#4D6BFE</code>, <code>rgb(...)</code>, <code>hsl(...)</code>), время в другом часовом поясе (<code>18:00 UTC</code>, <code>3 PM EST</code>) или имперские единицы (<code>6 ft</code>, <code>72°F</code>, <code>10 miles</code>, <code>5 lbs</code>) — готовый расчёт по курсу ЦБ РФ или перевод появится прямо в меню и скопируется по клику.</div>
+            </div>
+          </div>
+
+          <div class="feat">
+            <div class="feat-ico">✍️</div>
+            <div class="feat-body">
+              <div class="feat-head">
+                <span class="feat-title">Исправление орфографии и раскладки клавиатуры</span>
+                <span class="kbd">0 ₽ · Alt+Q / F8</span>
+              </div>
+              <div class="feat-desc">Кнопка <b>«Исправить ошибки (0 ₽)»</b> в меню выделения (и переключатель орфографии в F8) проверяет текст через словарь опечаток, <b>Yandex.Speller</b> (исправляет даже забытую раскладку <code>ghbdtn → привет</code>) и <b>LanguageTool</b>, а затем подставляет исправленный текст прямо обратно в окно.</div>
+            </div>
+          </div>
+
+          <div class="feat">
+            <div class="feat-ico">🔊</div>
+            <div class="feat-body">
+              <div class="feat-head">
+                <span class="feat-title">Озвучка текста голосом (TTS) и поиск картинок</span>
+                <span class="kbd">0 ₽ · Меню выделения</span>
+              </div>
+              <div class="feat-desc">Кнопка <b>«Озвучить (0 ₽)»</b> зачитает выделенный текст в фоне на русском или английском (с плавающей кнопкой <b>«⏹ Стоп»</b> в углу экрана). Также из меню в 1 клик работают <b>«Показать изображения»</b> (поиск картинок) и <b>«Поиск в Яндексе»</b>.</div>
+            </div>
+          </div>
+
+          <div class="feat">
+            <div class="feat-ico">⚡</div>
+            <div class="feat-body">
+              <div class="feat-head">
+                <span class="feat-title">15+ быстрых локальных скриптов в чате F8</span>
+                <span class="kbd">0 ₽ · F8</span>
+              </div>
+              <div class="feat-desc">Пишите обычные команды прямо в <b>F8</b> без траты баланса: <b>погода</b> (Open-Meteo), <b>курсы валют ЦБ РФ</b>, калькулятор, таймеры, громкость и выключение ПК, запуск программ/папок/сайтов, генератор паролей, <code>HEX↔RGB</code>, транслит, <code>Base64/UUID</code>, счётчик дней и случайный выбор.</div>
+              <div class="feat-ex">Пример в F8: «погода москва» · «курс доллара» · «таймер 10 минут» · «пароль 16»</div>
+            </div>
+          </div>
+
+          <div class="feat">
+            <div class="feat-ico">🖼</div>
+            <div class="feat-body">
+              <div class="feat-head">
+                <span class="feat-title">Снимок области F2, стикеры поверх окон и пипетка</span>
+                <span class="kbd">0 ₽ · F2</span>
+              </div>
+              <div class="feat-desc">Нажмите <b>F2</b> и обведите область экрана: <b>Копировать (Ctrl+C)</b>, <b>📌 Прикрепить на экран</b> поверх всех окон (масштаб колёсиком, прозрачность <code>Ctrl+колёсико</code>, ПКМ/Esc — закрыть), <b>пипетка цвета HEX/RGB</b> (клавиша <code>C</code>) и линейка размеров в пикселях.</div>
+            </div>
+          </div>
+
+          <div class="feat">
+            <div class="feat-ico">🎧</div>
+            <div class="feat-body">
+              <div class="feat-head">
+                <span class="feat-title">Фоновая музыка, Помодоро 25/5, заметки и диктовка Windows</span>
+                <span class="kbd">0 ₽ · Трей / Win+H</span>
+              </div>
+              <div class="feat-desc">В мини-виджете есть фоновая музыка (с автопаузой при воспроизведении видео/игр), таймер <b>Помодоро 25/5</b> и быстрые заметки. Голосовой ввод в F8 можно переключить на бесплатную встроенную диктовку Windows (<b>Win+H</b>).</div>
+            </div>
+          </div>
+        </div>
+        <div class="step" style="border-color:rgba(99,102,241,0.45);background:rgba(99,102,241,0.1);">
+          <span class="step-num">🔑</span>
+          <div class="step-text">
+            <div><b>Захотите ИИ-чат, объяснения, переписывание и Агент ПК?</b></div>
+            <div>Подключите ключ за 1 минуту (без VPN, ~0,01–0,03 ₽ за запрос) или добавьте бесплатный ключ Google AI Studio в Настройках.</div>
+            <div style="margin-top:4px;">
+              <button type="button" class="save-btn" data-jump-tab="router" style="padding:5px 11px;font-size:11.6px;">🔑 Перейти к инструкции RouterAI</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ВКЛАДКА 3: ФУНКЦИИ И ВОЗМОЖНОСТИ -->
       <div class="pane" id="pane-features">
         <div class="intro-card">
           <b>Vektor AI</b> (ранее DeepSeek Assistant) работает тихо в трее (стрелочка <code>^</code> у часов) и вызывается в любой момент горячими клавишами — в играх, фильмах, программах и браузере.
@@ -827,9 +925,25 @@
         </div>
       </div>
 
-      <!-- ВКЛАДКА 3: ЧТО НОВОГО -->
+      <!-- ВКЛАДКА 4: ЧТО НОВОГО -->
       <div class="pane" id="pane-changelog">
-        <div class="step" style="border-color:rgba(56,189,248,0.52);background:rgba(56,189,248,0.11);">
+        <div class="step" style="border-color:rgba(56,189,248,0.56);background:rgba(56,189,248,0.13);">
+          <div class="step-text">
+            <div class="feat-head">
+              <b>🔑 Vektor AI v4.0.4 — Понятная подсказка про API-ключ RouterAI и вкладка «🆓 Бесплатно»</b>
+              <span class="cl-badges">
+                <span class="cl-hotfix" title="Устанавливается автоматически в фоне без переустановки">⚡ Хотфикс · авто</span>
+                <span class="cl-ver">v4.0.4</span>
+              </span>
+            </div>
+            <ul class="cl-list">
+              <li><b>🔑 Вместо непонятной «401 Unauthorized» — ясная подсказка и кнопка «RouterAI»:</b> если API-ключ ещё не привязан (или недействителен), в карточках F2/выделения, ИИ-переводе, переписывании текста и чате <b>F8</b> теперь выводится понятное объяснение и кнопки быстрого перехода к инструкции <b>«🔑 RouterAI»</b> и списку бесплатных функций.</li>
+              <li><b>🆓 Новая вкладка «Бесплатно» в окне справки:</b> отдельно собраны все функции Vektor AI, которые работают сразу за <b>0 ₽</b> без ввода каких-либо API-ключей.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="step" style="border-color:rgba(56,189,248,0.44);background:rgba(56,189,248,0.09);">
           <div class="step-text">
             <div class="feat-head">
               <b>✨ Vektor AI v4.0.3 — Авто-подбор самых свежих популярных моделей RouterAI</b>
@@ -1491,6 +1605,9 @@
   }
   document.querySelectorAll(".tab-btn").forEach((btn) => {
     btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+  });
+  document.querySelectorAll("[data-jump-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => switchTab(btn.dataset.jumpTab));
   });
   if (window.desktopAI.onOnboardingTab) {
     window.desktopAI.onOnboardingTab((tab) => {

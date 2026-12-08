@@ -449,6 +449,64 @@ body {
 .error-text { color: #fca5a5; font-size: 13px; }
 .muted-text { color: #94a3b8; font-size: 12.5px; }
 
+/* Понятная подсказка при отсутствии / неверном API-ключе RouterAI */
+.router-auth-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 13px;
+  border-radius: 12px;
+  background: linear-gradient(155deg, rgba(244, 63, 94, 0.14), rgba(59, 130, 246, 0.12));
+  border: 1px solid rgba(251, 113, 133, 0.42);
+  color: #f1f5f9;
+  font-size: 12.6px;
+  line-height: 1.46;
+}
+.router-auth-title {
+  font-size: 13.2px;
+  font-weight: 800;
+  color: #fecdd3;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.router-auth-desc {
+  color: #e2e8f0;
+  font-size: 12.2px;
+}
+.router-auth-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 2px;
+}
+.router-auth-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 9px;
+  border: 1px solid rgba(125, 211, 252, 0.55);
+  background: linear-gradient(135deg, #3b82f6, #6366f1);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  transition: filter 0.14s, transform 0.1s;
+}
+.router-auth-btn:hover { filter: brightness(1.1); }
+.router-auth-btn:active { transform: translateY(1px); }
+.router-auth-btn.is-sec {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(52, 211, 153, 0.48);
+  color: #a7f3d0;
+}
+.router-auth-btn.is-sec:hover {
+  background: rgba(16, 185, 129, 0.28);
+  color: #ffffff;
+}
+
 /* Превью скриншота F2 */
 .ocr-preview-wrap {
   align-self: center;

@@ -759,6 +759,51 @@
     return { text: tFull ? tFull[1].trim() : "", tr };
   }
 
+  function renderFriendlyErrorHtml(errMsg, errorCode = "") {
+    const raw = String(errMsg || "Ошибка ИИ").trim();
+    const code = String(errorCode || "").toUpperCase();
+    const looksAuth =
+      code === "ROUTERAI_KEY_MISSING" ||
+      code === "ROUTERAI_KEY_INVALID" ||
+      /(^|\b)401(\b|$)|unauthori[zs]ed|api-?ключ\s+routerai/i.test(raw);
+    const looksBalance = code === "ROUTERAI_LOW_BALANCE";
+
+    if (looksAuth || looksBalance) {
+      const title = looksBalance
+        ? "💰 Недостаточно средств на балансе RouterAI"
+        : code === "ROUTERAI_KEY_INVALID"
+          ? "🔑 API-ключ RouterAI недействителен"
+          : "🔑 Подключите API-ключ RouterAI";
+      const desc = looksBalance
+        ? (raw || "Пополните баланс в личном кабинете RouterAI (от 50 ₽ хватит на тысячи запросов).")
+        : (code === "ROUTERAI_KEY_INVALID"
+            ? "Текущий ключ не подошёл (401). Проверьте его или создайте новый по пошаговой инструкции."
+            : "Для работы ИИ-функций (объяснение, чат F8, ИИ-перевод, F2-анализ) нужно один раз привязать ключ RouterAI — работает в РФ без VPN, ~0,01–0,03 ₽ за запрос.");
+      return `
+        <div class="router-auth-box">
+          <div class="router-auth-title">${title}</div>
+          <div class="router-auth-desc">${esc(desc)}</div>
+          <div class="router-auth-actions">
+            <button type="button" class="router-auth-btn" data-open-onboarding="router">🔑 RouterAI (инструкция)</button>
+            <button type="button" class="router-auth-btn is-sec" data-open-onboarding="free">🆓 Что работает бесплатно</button>
+          </div>
+        </div>
+      `;
+    }
+    return `<div class="error-text">${esc(raw)}</div>`;
+  }
+
+  document.addEventListener("click", (ev) => {
+    const btn = ev.target && ev.target.closest ? ev.target.closest("[data-open-onboarding]") : null;
+    if (!btn) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    const tab = btn.getAttribute("data-open-onboarding") || "router";
+    if (window.desktopAI && window.desktopAI.openOnboarding) {
+      window.desktopAI.openOnboarding(tab);
+    }
+  });
+
   const TR_ENGINE_META = {
     google: { btn: "Google", badge: "Google" },
     yandex: { btn: "Яндекс", badge: "Яндекс" },
@@ -816,10 +861,12 @@
           if (onUpdate) onUpdate({ engine: eng, text: res.translation, detectedLang: langs[eng] });
         } else {
           const errMsg = (res && res.error) || "Ошибка перевода";
+          const errCode = (res && res.errorCode) || "";
+          const errHtml = renderFriendlyErrorHtml(errMsg, errCode);
           if (cache[activeEngine]) {
-            bodyOut.innerHTML = `${esc(cache[activeEngine]).replace(/\n/g, "<br>")}<div class="error-text" style="margin-top:6px;font-size:11.5px;">${esc(errMsg)}</div>`;
+            bodyOut.innerHTML = `${esc(cache[activeEngine]).replace(/\n/g, "<br>")}<div style="margin-top:8px;">${errHtml}</div>`;
           } else {
-            bodyOut.innerHTML = `<div class="error-text">${esc(errMsg)}</div>`;
+            bodyOut.innerHTML = errHtml;
           }
         }
       } catch (e) {
@@ -1279,7 +1326,7 @@
         bodyArea.scrollTop = bodyArea.scrollHeight;
         if (chatInput) chatInput.focus();
       } else if (ev.type === "error") {
-        if (activeBubble) activeBubble.innerHTML = `<div class="error-text">${esc(ev.error || "Ошибка ИИ")}</div>`;
+        if (activeBubble) activeBubble.innerHTML = renderFriendlyErrorHtml(ev.error || "Ошибка ИИ", ev.errorCode || "");
         recordSpendCost(ev.streamId, 0, "ошибка");
         messages.pop();
         activeBubble = null;
@@ -1633,6 +1680,9 @@
     const fsQuickPop = document.getElementById("fsQuickPop");
     const fsModelWrap = document.getElementById("fsModelWrap");
     let hasGoogleKey = Boolean(p.config && (p.config.hasGoogleKey || (p.config.geminiApiKey || "").trim()));
+    let hasRouterKey = p.config && typeof p.config.hasRouterKey === "boolean"
+      ? p.config.hasRouterKey
+      : Boolean(p.config && (p.config.deepseekApiKey || "").trim());
     const mapGoogleMenuModels = (arr) => (Array.isArray(arr) ? arr : []).map((m) => ({
       id: m.id,
       label: m.label || String(m.name || m.id).replace(/\s*\(Google API\)\s*$/i, ""),
@@ -2892,7 +2942,20 @@
       const visibleFavIds = favoriteModels.filter((id) => hasGoogleKey || String(id).startsWith("routerai:") || String(id).startsWith("custom:"));
       const favSet = new Set(visibleFavIds);
 
-      let html = `<div class="menu-group menu-group-fav"><span>★ Быстрый доступ</span><span class="menu-fav-cnt">${visibleFavIds.length}/5</span></div>`;
+      let html = "";
+      if (!hasRouterKey) {
+        html += `
+          <div style="margin:4px 6px 8px;padding:8px 10px;border-radius:10px;background:rgba(244,63,94,0.13);border:1px solid rgba(251,113,133,0.42);font-size:11.3px;line-height:1.4;color:#fecdd3;">
+            <div><b>🔑 API-ключ RouterAI не подключён</b></div>
+            <div style="color:#e2e8f0;margin:3px 0 6px;">Для ИИ-моделей привяжите ключ RouterAI (~0,01–0,03 ₽/запрос, без VPN).</div>
+            <div style="display:flex;gap:5px;flex-wrap:wrap;">
+              <button type="button" class="router-auth-btn" style="padding:4px 9px;font-size:11px;" data-open-onboarding="router">🔑 RouterAI</button>
+              <button type="button" class="router-auth-btn is-sec" style="padding:4px 9px;font-size:11px;" data-open-onboarding="free">🆓 Бесплатно (0 ₽)</button>
+            </div>
+          </div>
+        `;
+      }
+      html += `<div class="menu-group menu-group-fav"><span>★ Быстрый доступ</span><span class="menu-fav-cnt">${visibleFavIds.length}/5</span></div>`;
       if (favLimitHint) {
         html += `<div class="menu-fav-warn">${esc(favLimitHint)}</div>`;
       }
@@ -3034,6 +3097,7 @@
       window.desktopAI.onConfigUpdated((d) => {
         if (!d) return;
         if (typeof d.hasGoogleKey === "boolean") hasGoogleKey = d.hasGoogleKey;
+        if (typeof d.hasRouterKey === "boolean") hasRouterKey = d.hasRouterKey;
         if (Array.isArray(d.googleModels)) googleModels = mapGoogleMenuModels(d.googleModels);
         if (typeof d.pcAgentEnabled === "boolean") {
           pcAgentEnabled = d.pcAgentEnabled;
@@ -4932,7 +4996,7 @@
         }
       } else if (ev.type === "error") {
         cancelStreamRender(tab);
-        if (tab.bubble) tab.bubble.innerHTML = `<div class="error-text">${esc(ev.error || "Ошибка")}</div>`;
+        if (tab.bubble) tab.bubble.innerHTML = renderFriendlyErrorHtml(ev.error || "Ошибка", ev.errorCode || "");
         recordSpendCost(ev.streamId, 0, "ошибка");
         tab.messages.pop();
         tab.streaming = false; tab.bubble = null; tab.streamId = null;
@@ -5255,7 +5319,11 @@
             spellSendBeforeBtn.style.display = "block";
             spellAfterInp.focus();
           } else {
-            spellHintTxt.textContent = (r && r.error) || "Не удалось улучшить текст через ИИ";
+            if (r && (r.errorCode === "ROUTERAI_KEY_MISSING" || r.errorCode === "ROUTERAI_KEY_INVALID")) {
+              spellHintTxt.innerHTML = `Нужен API-ключ RouterAI · <button type="button" class="router-auth-btn" style="padding:2px 8px;font-size:11px;" data-open-onboarding="router">🔑 RouterAI</button>`;
+            } else {
+              spellHintTxt.textContent = (r && r.error) || "Не удалось улучшить текст через ИИ";
+            }
           }
         } finally {
           spellPolishAiBtn.disabled = false;
