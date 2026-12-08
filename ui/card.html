@@ -1674,6 +1674,7 @@
     if (fsActiveModelCard) {
       fsActiveModelCard.addEventListener("click", (ev) => {
         ev.stopPropagation();
+        ensureRouterCatalogMeta();
         fsQuickPopOpen = !fsQuickPopOpen;
         if (fsQuickPopOpen) {
           renderFsQuickAccess();
@@ -2589,8 +2590,53 @@
       document.querySelectorAll(".hero-icon").forEach((el) => { el.innerHTML = brand.svg; });
       renderMenu();
       renderFsQuickAccess();
+      ensureRouterCatalogMeta();
       refreshApiLimitsBar(nextId);
       if (save) window.desktopAI.saveConfig({ agentModel: nextId });
+    }
+
+    const routerCatalogById = new Map();
+    let routerCatalogLoaded = false;
+    let routerCatalogLoading = false;
+
+    function fmtCatalogPriceRub(avgRub) {
+      if (typeof avgRub !== "number" || !isFinite(avgRub)) return "RouterAI";
+      if (avgRub <= 0) return "0 ₽";
+      if (avgRub < 0.01) return "~<0,01 ₽";
+      return "~" + avgRub.toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " ₽";
+    }
+
+    async function ensureRouterCatalogMeta() {
+      if (routerCatalogLoaded || routerCatalogLoading) return;
+      if (!window.desktopAI || !window.desktopAI.getModelsCatalog) return;
+      routerCatalogLoading = true;
+      try {
+        const res = await window.desktopAI.getModelsCatalog(false);
+        const items = (res && Array.isArray(res.items)) ? res.items : [];
+        if (items.length) {
+          routerCatalogById.clear();
+          for (const m of items) {
+            if (!m || !m.id) continue;
+            routerCatalogById.set(m.id, {
+              id: m.id,
+              label: m.name || m.rawId || m.id,
+              rawId: m.rawId || String(m.id).replace(/^routerai:/i, ""),
+              price: fmtCatalogPriceRub(m.avgRub),
+              tier: m.tier || "cheap",
+              tierLabel: m.tierLabel || "RouterAI",
+              isDefault: Boolean(m.isDefault),
+              dot: "router",
+              modalities: (Array.isArray(m.modalities) && m.modalities.length) ? m.modalities : ["text"]
+            });
+          }
+          routerCatalogLoaded = true;
+          renderMenu();
+          renderFsQuickAccess();
+        }
+      } catch (_) {
+      } finally {
+        routerCatalogLoading = false;
+      }
     }
 
     function isFavCardModel(id) {
@@ -2604,20 +2650,23 @@
     }
 
     function resolveMenuItemById(id) {
-      const hitTop = TOP_ROUTER_MODELS.find((m) => m.id === id);
-      if (hitTop) return hitTop;
+      const hitLive = routerCatalogById.get(id);
+      if (hitLive) return hitLive;
       const hitG = googleModels.find((m) => m.id === id);
       if (hitG) return hitG;
+      const hitTop = TOP_ROUTER_MODELS.find((m) => m.id === id);
+      if (hitTop) return hitTop;
       const info = prettyModelLabel(id);
       const isCustom = String(id || "").startsWith("custom:");
       const isRouter = String(id || "").startsWith("routerai:");
+      if (isRouter && !routerCatalogLoaded) ensureRouterCatalogMeta();
       return {
         id,
         label: info.fullLabel || info.label,
-        price: isCustom ? "Свой API" : (isRouter ? "RouterAI" : "Google API"),
+        price: isCustom ? "Свой API" : (isRouter ? "Загрузка цены…" : "Google API"),
         tier: isCustom ? "custom" : (isRouter ? "cheap" : "google"),
         tierLabel: isCustom ? "Свой ИИ" : (isRouter ? "RouterAI" : "Google"),
-        modalities: ["text"],
+        modalities: isRouter && !routerCatalogLoaded ? [] : ["text"],
         dot: info.dot || "router"
       };
     }
@@ -2657,15 +2706,21 @@
         html += `<div class="fs-qp-warn">${esc(favLimitHint)}</div>`;
       }
       if (visibleFavs.length) {
+        const modIcons = { text: "📝", image: "🖼", audio: "🎵", video: "🎬" };
         html += `<div class="fs-qp-list">` + visibleFavs.map((id) => {
+          const item = resolveMenuItemById(id);
           const info = prettyModelLabel(id);
           const sel = id === activeModel;
+          const iconsStr = (Array.isArray(item.modalities) && item.modalities.length)
+            ? item.modalities.map((k) => modIcons[k] || "").filter(Boolean).join(" ")
+            : "";
+          const subText = [item.price && item.price !== "Загрузка цены…" ? item.price : info.rawId, iconsStr].filter(Boolean).join(" · ");
           return `
             <div class="fs-qp-item ${sel ? "selected" : ""}" role="button" tabindex="0" data-fs-mid="${esc(id)}">
-              <span class="model-dot ${esc(info.dot || "router")}"></span>
+              <span class="model-dot ${esc(item.dot || info.dot || "router")}"></span>
               <span class="fs-qp-info">
-                <b class="fs-qp-name">${esc(info.fullLabel || info.label)}</b>
-                <small class="fs-qp-sub">${esc(info.rawId)}</small>
+                <b class="fs-qp-name">${esc(item.label || info.fullLabel || info.label)}</b>
+                <small class="fs-qp-sub">${esc(subText)}</small>
               </span>
               <button type="button" class="menu-star-btn is-fav" data-fs-star="${esc(id)}" title="${esc(cardStarTooltip(id))}">★</button>
             </div>
@@ -2708,8 +2763,10 @@
     function renderMenu() {
       const modLabels = { text: "📝 Текст", image: "🖼 Фото", audio: "🎵 Аудио", video: "🎬 Видео" };
       const renderRow = (it) => {
-        const mods = (Array.isArray(it.modalities) && it.modalities.length) ? it.modalities : ["text"];
-        const tagsHtml = `<span class="mod-tags-mini">${mods.map((k) => modLabels[k] ? `<span class="mod-tag-mini">${modLabels[k]}</span>` : "").join("")}</span>`;
+        const mods = Array.isArray(it.modalities) ? it.modalities : ["text"];
+        const tagsHtml = mods.length
+          ? `<span class="mod-tags-mini">${mods.map((k) => modLabels[k] ? `<span class="mod-tag-mini">${modLabels[k]}</span>` : "").join("")}</span>`
+          : "";
         const fav = isFavCardModel(it.id);
         return `
         <div class="menu-item ${it.id === activeModel ? "selected" : ""}" role="button" tabindex="0" data-mid="${esc(it.id)}">
@@ -2740,7 +2797,7 @@
         html += `<div class="menu-fav-empty">Нажмите ☆ рядом с моделью ниже, чтобы закрепить до 5 моделей</div>`;
       }
 
-      const restRouter = TOP_ROUTER_MODELS.filter((m) => !favSet.has(m.id));
+      const restRouter = TOP_ROUTER_MODELS.filter((m) => !favSet.has(m.id)).map((m) => resolveMenuItemById(m.id));
       if (restRouter.length) {
         html += `<div class="menu-group">Остальные популярные (RouterAI · без VPN)</div>`;
         html += restRouter.map(renderRow).join("");
