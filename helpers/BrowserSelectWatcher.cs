@@ -234,7 +234,7 @@ public class BrowserSelectWatcher {
                     int dur = unchecked(now - _downTick);
                     bool upIsIbeam = IsCursorIbeam();
 
-                    bool isDrag = dist >= 8.0 && dur >= 0 && dur <= 5000 && (_downIsIbeam || upIsIbeam);
+                    bool isDrag = dist >= 10.0 && dur >= 0 && dur <= 25000 && (_downIsIbeam || upIsIbeam || dist >= 18.0);
                     int sinceLastUp = unchecked(now - _lastUpTick);
                     int ldx = info.pt.x - _lastUpX;
                     int ldy = info.pt.y - _lastUpY;

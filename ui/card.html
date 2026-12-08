@@ -958,6 +958,16 @@
         translated = text || "";
         const langPart = engine === "ai" ? "ИИ-перевод" : `${TR_ENGINE_META[engine].badge} · ${(detectedLang || "auto").toUpperCase()} → RU`;
         badgeEl.innerHTML = `<span class="badge-label">Перевод (${esc(langPart)})</span>`;
+        requestAnimationFrame(() => {
+          try {
+            const curW = Math.max(415, window.outerWidth || 440);
+            const neededH = (headerEl ? headerEl.offsetHeight : 44) + (bodyArea ? bodyArea.scrollHeight : 180) + 22;
+            const targetH = Math.max(210, Math.min(580, Math.ceil(neededH)));
+            if (Math.abs(targetH - (window.outerHeight || 0)) > 14) {
+              window.desktopAI.resizeCurrentWindow(curW, targetH, false);
+            }
+          } catch (_) {}
+        });
       }
     });
   }

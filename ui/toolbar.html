@@ -513,20 +513,22 @@
   }
 
   function fitWindowSize() {
-    requestAnimationFrame(() => {
+    const doMeasure = () => {
       try {
         if (curStyle === "radial") {
           window.desktopAI.resizeCurrentWindow(324, 376, false);
         } else if (curStyle === "compact") {
           const w = Math.max(236, Math.min(420, activeActions.length * 38 + 26));
-          const h = Math.max(66, Math.ceil(compactRoot.getBoundingClientRect().height) + 4);
+          const h = Math.max(66, Math.ceil(Math.max(compactRoot.scrollHeight, compactRoot.getBoundingClientRect().height)) + 6);
           window.desktopAI.resizeCurrentWindow(w, h, false);
         } else {
-          const h = Math.max(64, Math.min(520, Math.ceil(listRoot.getBoundingClientRect().height) + 2));
+          const h = Math.max(64, Math.min(540, Math.ceil(Math.max(listRoot.scrollHeight, listRoot.getBoundingClientRect().height)) + 6));
           window.desktopAI.resizeCurrentWindow(276, h, false);
         }
       } catch (_) {}
-    });
+    };
+    requestAnimationFrame(doMeasure);
+    setTimeout(doMeasure, 65);
   }
 
   function runAction(key, triggerBtn = null) {

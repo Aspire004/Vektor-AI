@@ -47,6 +47,8 @@ contextBridge.exposeInMainWorld("desktopAI", {
   translate: (text, provider = "google") => ipcRenderer.invoke("translate", { text, provider }),
   getExchangeRates: () => ipcRenderer.invoke("get-exchange-rates"),
   speakTextTts: (text) => ipcRenderer.invoke("speak-text-tts", { text }),
+  stopTextTts: () => ipcRenderer.invoke("stop-text-tts"),
+  notifyTtsState: (speaking) => ipcRenderer.send("tts-state-changed", { speaking: Boolean(speaking) }),
   previewToolbar: (text = "$49") => ipcRenderer.send("preview-toolbar", { text }),
   onToolbarOpacity: (cb) => {
     const handler = (_ev, val) => cb(val);

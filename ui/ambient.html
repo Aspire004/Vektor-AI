@@ -566,6 +566,16 @@
   }
 
   let lastSpokenText = "";
+  function notifyTts(on) {
+    try {
+      if (window.desktopAI && window.desktopAI.notifyTtsState) window.desktopAI.notifyTtsState(Boolean(on));
+    } catch (_) {}
+  }
+  function handleTtsStop() {
+    lastSpokenText = "";
+    try { if ("speechSynthesis" in window) window.speechSynthesis.cancel(); } catch (_) {}
+    notifyTts(false);
+  }
   function handleTtsSpeak(rawText) {
     const clean = String(rawText || "").replace(/\s+/g, " ").trim();
     if (!clean || !("speechSynthesis" in window)) return;
@@ -574,6 +584,7 @@
       window.speechSynthesis.cancel();
       if (wasSpeakingSame) {
         lastSpokenText = "";
+        notifyTts(false);
         return;
       }
       lastSpokenText = clean;
@@ -585,13 +596,31 @@
       const prefix = isRu ? "ru" : "en";
       const match = voices.find((v) => v && v.lang && v.lang.toLowerCase().startsWith(prefix));
       if (match) utt.voice = match;
-      utt.onend = () => { if (lastSpokenText === clean) lastSpokenText = ""; };
-      utt.onerror = () => { if (lastSpokenText === clean) lastSpokenText = ""; };
+      utt.onstart = () => notifyTts(true);
+      utt.onend = () => {
+        if (lastSpokenText === clean) {
+          lastSpokenText = "";
+          notifyTts(false);
+        }
+      };
+      utt.onerror = () => {
+        if (lastSpokenText === clean) {
+          lastSpokenText = "";
+          notifyTts(false);
+        }
+      };
+      notifyTts(true);
       window.speechSynthesis.speak(utt);
-    } catch (_) {}
+    } catch (_) {
+      notifyTts(false);
+    }
   }
 
   window.desktopAI.onAmbientCommand(async (cmd) => {
+    if (cmd && cmd.type === "tts-stop") {
+      handleTtsStop();
+      return;
+    }
     if (cmd && cmd.type === "tts") {
       handleTtsSpeak(cmd.text);
       return;

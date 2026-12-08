@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <title>Vektor AI</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%;
+      overflow: hidden;
+      background: transparent;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      user-select: none;
+    }
+    .pill {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 6px 8px 6px 12px;
+      border-radius: 999px;
+      background: linear-gradient(145deg, rgba(22, 26, 44, 0.96), rgba(13, 16, 28, 0.98));
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.06) inset;
+      color: #f1f5f9;
+    }
+    html[data-theme="windows"] .pill {
+      background: #ffffff;
+      border-color: #38bdf8;
+      color: #0f172a;
+      box-shadow: 0 6px 20px rgba(15, 23, 42, 0.2);
+    }
+    .left {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+    }
+    .wave {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      height: 14px;
+    }
+    .wave i {
+      display: block;
+      width: 2.5px;
+      border-radius: 99px;
+      background: #38bdf8;
+      animation: ttsBar 0.85s ease-in-out infinite;
+    }
+    .wave i:nth-child(1) { height: 6px; animation-delay: 0s; }
+    .wave i:nth-child(2) { height: 13px; animation-delay: 0.18s; }
+    .wave i:nth-child(3) { height: 9px; animation-delay: 0.36s; }
+    @keyframes ttsBar {
+      0%, 100% { transform: scaleY(0.45); opacity: 0.65; }
+      50% { transform: scaleY(1.0); opacity: 1; }
+    }
+    .lbl {
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .stop-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      border: 1px solid rgba(248, 113, 113, 0.55);
+      background: rgba(239, 68, 68, 0.24);
+      color: #fecaca;
+      font-family: inherit;
+      font-size: 11.8px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.12s, transform 0.1s;
+    }
+    .stop-btn:hover {
+      background: rgba(239, 68, 68, 0.45);
+      color: #ffffff;
+      transform: scale(1.03);
+    }
+    html[data-theme="windows"] .stop-btn {
+      background: #fee2e2;
+      color: #b91c1c;
+      border-color: #fca5a5;
+    }
+    html[data-theme="windows"] .stop-btn:hover {
+      background: #ef4444;
+      color: #ffffff;
+    }
+  </style>
+  <link rel="stylesheet" href="themes-extra.css" />
+</head>
+<body>
+  <div class="pill" id="pill" title="Нажмите «Стоп» или правую кнопку мыши, чтобы остановить озвучку">
+    <div class="left">
+      <span class="wave"><i></i><i></i><i></i></span>
+      <span class="lbl">Озвучка…</span>
+    </div>
+    <button type="button" class="stop-btn" id="stopBtn">⏹ Стоп</button>
+  </div>
+<script>
+(() => {
+  const doStop = () => {
+    if (window.desktopAI && window.desktopAI.stopTextTts) {
+      window.desktopAI.stopTextTts();
+    }
+  };
+  document.getElementById("stopBtn").addEventListener("click", doStop);
+  document.getElementById("pill").addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    doStop();
+  });
+})();
+</script>
+<script src="theme-sync.js"></script>
+</body>
+</html>

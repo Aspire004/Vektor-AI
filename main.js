@@ -4172,7 +4172,7 @@ async function handleBrowserAutoSelect(ev) {
     const selectedText = (clipboard.readText() || "").trim();
     restoreClipboardSafe(prevSnap);
 
-    if (!selectedText || selectedText.length > 5000) return;
+    if (!selectedText || selectedText.length > 25000) return;
     // Если случайно скопировался URL без пробелов > 300 символов (например, data-ссылка), не мешаем
     if (selectedText.startsWith("data:image/")) return;
 
@@ -5964,7 +5964,7 @@ function openFloatingToolbar({ mode, text, cursor, sourceHwnd = "" }) {
   toolbarOpenedAt = Date.now();
 
   let w = 276;
-  let h = Math.min(480, Math.max(100, 38 + visibleCount * 33));
+  let h = Math.min(480, Math.max(100, 48 + visibleCount * 35));
   let targetX = cursor.x + 8;
   let targetY = cursor.y + 10;
 
@@ -6334,8 +6334,14 @@ function openCardWindow(payload, sourceWin = null) {
     }
   }
 
+  const srcTextLen = String((payload && payload.text) || "").trim().length;
+  const translateSz = srcTextLen > 600
+    ? { w: 530, h: 480 }
+    : (srcTextLen > 220
+        ? { w: 495, h: 380 }
+        : (srcTextLen > 60 ? { w: 455, h: 290 } : { w: 415, h: 225 }));
   const sizeMap = {
-    translate: { w: 360, h: 165 },
+    translate: translateSz,
     explain: { w: 445, h: 470 },
     images: { w: 440, h: 460 },
     ocr_explain: { w: 445, h: 470 },
@@ -9351,7 +9357,13 @@ public class WinHDict {
     const nw = Math.max(40, Math.round(width));
     const nh = Math.max(36, Math.round(height));
     const ny = anchorBottom ? b.y + (b.height - nh) : b.y;
-    win.setBounds({ x: b.x, y: ny, width: nw, height: nh });
+    const isToolbar = Boolean(toolbarWin && !toolbarWin.isDestroyed() && win.id === toolbarWin.id);
+    if (isToolbar) {
+      const clamped = clampBoundsToDisplay(b.x, ny, nw, nh, { x: b.x + Math.round(nw / 2), y: ny + Math.round(nh / 2) });
+      win.setBounds(clamped);
+    } else {
+      win.setBounds({ x: b.x, y: ny, width: nw, height: nh });
+    }
     stripNativeWindowFrame(win);
   });
 
@@ -9910,9 +9922,63 @@ public class WinHDict {
     return { ok: false, rates: exchangeRatesCache.rates || null };
   });
 
+  // Плавающая мини-пилюля «Озвучка… [⏹ Стоп]» поверх всех окон во время TTS
+  let ttsPillWin = null;
+  function closeTtsPillWindow() {
+    if (ttsPillWin && !ttsPillWin.isDestroyed()) {
+      try { ttsPillWin.close(); } catch (_) {}
+    }
+    ttsPillWin = null;
+  }
+  function openTtsPillWindow() {
+    if (ttsPillWin && !ttsPillWin.isDestroyed()) {
+      try { ttsPillWin.showInactive(); } catch (_) {}
+      return;
+    }
+    try {
+      const disp = screen.getPrimaryDisplay();
+      const wa = disp.workArea;
+      const w = 196;
+      const h = 42;
+      ttsPillWin = new BrowserWindow({
+        x: Math.round(wa.x + wa.width - w - 18),
+        y: Math.round(wa.y + wa.height - h - 18),
+        width: w,
+        height: h,
+        title: "Vektor AI",
+        frame: false,
+        thickFrame: false,
+        transparent: true,
+        backgroundColor: "#00000000",
+        resizable: false,
+        maximizable: false,
+        fullscreenable: false,
+        skipTaskbar: true,
+        focusable: false,
+        alwaysOnTop: true,
+        hasShadow: false,
+        show: false,
+        webPreferences: {
+          preload: path.join(__dirname, "preload.js"),
+          contextIsolation: true,
+          nodeIntegration: false
+        }
+      });
+      ttsPillWin.setAlwaysOnTop(true, "screen-saver");
+      stripNativeWindowFrame(ttsPillWin);
+      ttsPillWin.loadFile(path.join(__dirname, "ui", "tts-pill.html"));
+      ttsPillWin.once("ready-to-show", () => {
+        if (ttsPillWin && !ttsPillWin.isDestroyed()) {
+          ttsPillWin.showInactive();
+        }
+      });
+      ttsPillWin.on("closed", () => { ttsPillWin = null; });
+    } catch (_) {}
+  }
+
   // Бесплатная фоновая озвучка текста (0 ₽) через скрытое окно ambientWin (не обрывается при закрытии тулбара)
   ipcMain.handle("speak-text-tts", async (_ev, { text = "" } = {}) => {
-    const clean = String(text || "").replace(/\s+/g, " ").trim().slice(0, 4000);
+    const clean = String(text || "").replace(/\s+/g, " ").trim().slice(0, 6000);
     if (!clean) return { ok: false };
     try {
       if (!ambientWin || ambientWin.isDestroyed()) {
@@ -9932,6 +9998,19 @@ public class WinHDict {
       }
     } catch (_) {}
     return { ok: false };
+  });
+
+  ipcMain.handle("stop-text-tts", () => {
+    closeTtsPillWindow();
+    if (ambientWin && !ambientWin.isDestroyed()) {
+      try { ambientWin.webContents.send("ambient-command", { type: "tts-stop" }); } catch (_) {}
+    }
+    return { ok: true };
+  });
+
+  ipcMain.on("tts-state-changed", (_ev, { speaking = false } = {}) => {
+    if (speaking) openTtsPillWindow();
+    else closeTtsPillWindow();
   });
 
   ipcMain.on("preview-toolbar", (_ev, { text = "$49" } = {}) => {
