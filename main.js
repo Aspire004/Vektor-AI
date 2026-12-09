@@ -42,6 +42,8 @@ const DEFAULT_GEMINI_MODEL = "routerai:deepseek/deepseek-v4.1-flash-1017";
 
 // ==================== ОБНОВЛЕНИЯ (GITHUB RELEASES) И АВТО-ДОСТАВКА ЛОГОВ ====================
 const GITHUB_RELEASES_REPO = "Aspire004/Vektor-AI";
+// Российское зеркало релизов и хотфиксов (Yandex Object Storage — 30-100 МБ/с в РФ без ТСПУ)
+const RU_MIRROR_BASE_URL = "https://storage.yandexcloud.net/vektor-ai-releases";
 // Защищённый серверный прокси для всех публичных сборок (без GitHub-токена в клиенте!)
 // Основной адрес в РФ (например, Yandex Cloud Functions — заполняется после деплоя) + резервный Cloudflare Workers
 const RELAY_PRIMARY_RU_URL = "https://functions.yandexcloud.net/d4e8ceh5a5e24j3u2une";
@@ -3483,19 +3485,43 @@ async function downloadAndStageSilentHotfix(remoteVer, downloadUrl) {
     } catch (_) {}
 
     fs.mkdirSync(hotfixRoot, { recursive: true });
-    const ctrl = new AbortController();
-    const tm = setTimeout(() => ctrl.abort(), 35000);
-    const resp = await fetch(downloadUrl, {
-      headers: { "User-Agent": `VektorAI/${app.getVersion()}` },
-      redirect: "follow",
-      signal: ctrl.signal
-    });
-    clearTimeout(tm);
-    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-    const arrBuf = await resp.arrayBuffer();
-    const buf = Buffer.from(arrBuf);
-    if (buf.length < 4096 || buf[0] !== 0x50 || buf[1] !== 0x4b) {
-      throw new Error("Invalid hotfix ZIP header");
+    const hotfixUrls = [];
+    if (RU_MIRROR_BASE_URL) {
+      hotfixUrls.push({
+        label: "ru-mirror",
+        url: `${RU_MIRROR_BASE_URL.replace(/\/+$/, "")}/vektor-hotfix-v${remoteVer}.zip`,
+        timeoutMs: 15000
+      });
+    }
+    hotfixUrls.push({ label: "github", url: downloadUrl, timeoutMs: 35000 });
+
+    let buf = null;
+    let lastHfErr = null;
+    for (const src of hotfixUrls) {
+      const ctrl = new AbortController();
+      const tm = setTimeout(() => ctrl.abort(), src.timeoutMs);
+      try {
+        const resp = await fetch(src.url, {
+          headers: { "User-Agent": `VektorAI/${app.getVersion()}` },
+          redirect: "follow",
+          signal: ctrl.signal
+        });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const arrBuf = await resp.arrayBuffer();
+        const candidate = Buffer.from(arrBuf);
+        if (candidate.length < 4096 || candidate[0] !== 0x50 || candidate[1] !== 0x4b) {
+          throw new Error("Invalid hotfix ZIP header");
+        }
+        buf = candidate;
+        break;
+      } catch (e) {
+        lastHfErr = e;
+      } finally {
+        clearTimeout(tm);
+      }
+    }
+    if (!buf) {
+      throw lastHfErr || new Error("Hotfix download failed");
     }
     fs.writeFileSync(zipPath, buf);
 
@@ -3681,6 +3707,237 @@ async function checkForAppUpdates({ manual = false } = {}) {
   }
 }
 
+async function downloadUpdateFileFast(sources, partExe, expectedSize, sendProg) {
+  const ua = `VektorAI/${app.getVersion()}`;
+  const CONCURRENCY = 6;
+  const CHUNK_SIZE = 4 * 1024 * 1024; // 4 МБ на чанк (~27 чанков на 108 МБ)
+
+  const makeSpeedTracker = (totalBytes, label, threads) => {
+    const samples = [];
+    let lastEmit = 0;
+    return (downloadedBytes, force = false) => {
+      const now = Date.now();
+      samples.push({ t: now, b: downloadedBytes });
+      while (samples.length > 2 && now - samples[0].t > 2600) samples.shift();
+      if (!force && now - lastEmit < 160) return;
+      lastEmit = now;
+      let speedBps = 0;
+      if (samples.length >= 2) {
+        const dt = (samples[samples.length - 1].t - samples[0].t) / 1000;
+        const db = samples[samples.length - 1].b - samples[0].b;
+        if (dt > 0.12 && db >= 0) speedBps = db / dt;
+      }
+      const remBytes = totalBytes > 0 ? Math.max(0, totalBytes - downloadedBytes) : 0;
+      const etaSec = speedBps > 8192 && remBytes > 0 ? Math.ceil(remBytes / speedBps) : 0;
+      sendProg({
+        phase: "downloading",
+        percent: totalBytes > 0 ? Math.min(99, (downloadedBytes / totalBytes) * 100) : 0,
+        downloadedMb: downloadedBytes / (1024 * 1024),
+        totalMb: totalBytes > 0 ? totalBytes / (1024 * 1024) : 0,
+        speedMbps: speedBps / (1024 * 1024),
+        etaSec,
+        source: label,
+        threads
+      });
+    };
+  };
+
+  const downloadSingleStream = async (url, totalBytesHint, label) => {
+    try { if (fs.existsSync(partExe)) fs.unlinkSync(partExe); } catch (_) {}
+    const ctrl = new AbortController();
+    let stallTm = setTimeout(() => ctrl.abort(new Error("Таймаут подключения")), 20000);
+    const bumpStall = () => {
+      clearTimeout(stallTm);
+      stallTm = setTimeout(() => ctrl.abort(new Error("Соединение зависло")), 25000);
+    };
+    const ws = fs.createWriteStream(partExe);
+    try {
+      const resp = await fetch(url, { headers: { "User-Agent": ua }, redirect: "follow", signal: ctrl.signal });
+      if (!resp.ok || !resp.body) throw new Error(`HTTP ${resp.status}`);
+      const totalBytes = Number(resp.headers.get("content-length") || totalBytesHint || 0);
+      const emit = makeSpeedTracker(totalBytes, label, 1);
+      const reader = resp.body.getReader();
+      let downloadedBytes = 0;
+      while (true) {
+        bumpStall();
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value && value.length) {
+          const okWrite = ws.write(Buffer.from(value.buffer, value.byteOffset, value.byteLength));
+          if (!okWrite) await new Promise((res) => ws.once("drain", res));
+          downloadedBytes += value.length;
+          emit(downloadedBytes);
+        }
+      }
+      emit(downloadedBytes, true);
+      await new Promise((resolve, reject) => {
+        ws.on("finish", resolve);
+        ws.on("error", reject);
+        ws.end();
+      });
+    } catch (e) {
+      try { ws.destroy(); } catch (_) {}
+      throw e;
+    } finally {
+      clearTimeout(stallTm);
+    }
+  };
+
+  const downloadMultiRange = async (finalUrl, totalBytes, label) => {
+    try { if (fs.existsSync(partExe)) fs.unlinkSync(partExe); } catch (_) {}
+    const chunks = [];
+    for (let start = 0; start < totalBytes; start += CHUNK_SIZE) {
+      const end = Math.min(totalBytes - 1, start + CHUNK_SIZE - 1);
+      chunks.push({ idx: chunks.length, start, end, doneBytes: 0 });
+    }
+    const workersCount = Math.min(CONCURRENCY, chunks.length);
+    const emit = makeSpeedTracker(totalBytes, label, workersCount);
+    let totalDownloaded = 0;
+    let nextChunkIdx = 0;
+    let fatalError = null;
+
+    const fh = await fs.promises.open(partExe, "w");
+    try {
+      await fh.truncate(totalBytes);
+
+      const fetchChunk = async (chunk) => {
+        const expectedLen = chunk.end - chunk.start + 1;
+        let lastErr = null;
+        for (let attempt = 0; attempt < 3; attempt++) {
+          if (fatalError) return;
+          const ctrl = new AbortController();
+          let stallTm = setTimeout(() => ctrl.abort(new Error("Таймаут чанка")), 15000);
+          const bumpStall = () => {
+            clearTimeout(stallTm);
+            stallTm = setTimeout(() => ctrl.abort(new Error("Чанк завис")), 15000);
+          };
+          let written = 0;
+          try {
+            const resp = await fetch(finalUrl, {
+              headers: {
+                "User-Agent": ua,
+                "Range": `bytes=${chunk.start}-${chunk.end}`
+              },
+              redirect: "follow",
+              signal: ctrl.signal
+            });
+            if (resp.status !== 206 || !resp.body) {
+              throw new Error(`Range HTTP ${resp.status}`);
+            }
+            const reader = resp.body.getReader();
+            let writePos = chunk.start;
+            while (true) {
+              if (fatalError) {
+                try { await reader.cancel(); } catch (_) {}
+                return;
+              }
+              bumpStall();
+              const { done, value } = await reader.read();
+              if (done) break;
+              if (value && value.length) {
+                const buf = Buffer.from(value.buffer, value.byteOffset, value.byteLength);
+                await fh.write(buf, 0, buf.length, writePos);
+                writePos += buf.length;
+                written += buf.length;
+                if (written > chunk.doneBytes) {
+                  totalDownloaded += written - chunk.doneBytes;
+                  chunk.doneBytes = written;
+                  emit(totalDownloaded);
+                }
+              }
+            }
+            if (written !== expectedLen) {
+              throw new Error(`Неполный чанк (${written}/${expectedLen})`);
+            }
+            return;
+          } catch (e) {
+            lastErr = e;
+            if (attempt < 2) {
+              await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
+            }
+          } finally {
+            clearTimeout(stallTm);
+          }
+        }
+        throw lastErr || new Error("Ошибка загрузки фрагмента");
+      };
+
+      const worker = async () => {
+        while (!fatalError) {
+          const i = nextChunkIdx++;
+          if (i >= chunks.length) return;
+          try {
+            await fetchChunk(chunks[i]);
+          } catch (e) {
+            fatalError = e;
+            return;
+          }
+        }
+      };
+
+      await Promise.all(Array.from({ length: workersCount }, () => worker()));
+      if (fatalError) throw fatalError;
+      emit(totalBytes, true);
+    } finally {
+      try { await fh.close(); } catch (_) {}
+    }
+  };
+
+  let lastError = null;
+  for (const src of sources) {
+    if (!src || !src.url) continue;
+    try {
+      const headCtrl = new AbortController();
+      const headTm = setTimeout(() => headCtrl.abort(), src.isMirror ? 7000 : 12000);
+      let headResp = null;
+      try {
+        headResp = await fetch(src.url, {
+          method: "HEAD",
+          headers: { "User-Agent": ua },
+          redirect: "follow",
+          signal: headCtrl.signal
+        });
+      } finally {
+        clearTimeout(headTm);
+      }
+
+      if (!headResp || !headResp.ok) {
+        throw new Error(`${src.label}: HTTP ${headResp ? headResp.status : "network"}`);
+      }
+      const finalUrl = headResp.url || src.url;
+      const totalBytes = Number(headResp.headers.get("content-length") || (src.isMirror ? 0 : expectedSize) || 0);
+      const acceptsRanges = /bytes/i.test(String(headResp.headers.get("accept-ranges") || ""));
+
+      // Для РФ-зеркала строго проверяем, что файл нужной версии и совпадает по размеру с релизом
+      if (src.isMirror) {
+        if (totalBytes < 20 * 1024 * 1024) throw new Error("РФ-зеркало: файл отсутствует");
+        if (expectedSize > 0 && Math.abs(totalBytes - expectedSize) > Math.max(512 * 1024, expectedSize * 0.05)) {
+          throw new Error("РФ-зеркало: несоответствие размера версии");
+        }
+      }
+
+      if (acceptsRanges && totalBytes >= 8 * 1024 * 1024) {
+        try {
+          await downloadMultiRange(finalUrl, totalBytes, src.label);
+          return { ok: true, source: src.label };
+        } catch (multiErr) {
+          addBreadcrumb("update:multi-fallback", `${src.label}: ${multiErr && multiErr.message ? multiErr.message : String(multiErr)}`);
+          // Если многопоточная загрузка дала сбой на этом источнике — пробуем 1 поток перед сменой источника
+          await downloadSingleStream(finalUrl, totalBytes, src.label);
+          return { ok: true, source: src.label };
+        }
+      } else {
+        await downloadSingleStream(finalUrl, totalBytes || expectedSize, src.label);
+        return { ok: true, source: src.label };
+      }
+    } catch (err) {
+      lastError = err;
+      addBreadcrumb("update:src-fail", `${src.label}: ${err && err.message ? err.message : String(err)}`);
+    }
+  }
+  throw lastError || new Error("Не удалось скачать обновление ни с одного источника.");
+}
+
 async function downloadAndInstallAppUpdate() {
   if (updateDownloadRunning) return { ok: false, error: "Обновление уже скачивается..." };
   if (!latestAvailableUpdate || !latestAvailableUpdate.downloadUrl) {
@@ -3718,45 +3975,22 @@ async function downloadAndInstallAppUpdate() {
       }
     }
 
-    const resp = await fetch(latestAvailableUpdate.downloadUrl, {
-      headers: { "User-Agent": `DeepSeekAssistant/${app.getVersion()}` },
-      redirect: "follow"
-    });
-    if (!resp.ok || !resp.body) {
-      throw new Error(`Ошибка загрузки (${resp.status})`);
-    }
-
-    const totalBytes = Number(resp.headers.get("content-length") || latestAvailableUpdate.assetSize || 0);
     const partExe = `${tempExe}.part`;
-    try { if (fs.existsSync(partExe)) fs.unlinkSync(partExe); } catch (_) {}
-    const ws = fs.createWriteStream(partExe);
-    const reader = resp.body.getReader();
-    let downloadedBytes = 0;
-    let lastEmit = 0;
-
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (value && value.length) {
-        ws.write(Buffer.from(value));
-        downloadedBytes += value.length;
-        const now = Date.now();
-        if (now - lastEmit > 140) {
-          lastEmit = now;
-          sendProg({
-            phase: "downloading",
-            percent: totalBytes > 0 ? Math.min(99, (downloadedBytes / totalBytes) * 100) : 0,
-            downloadedMb: downloadedBytes / (1024 * 1024),
-            totalMb: totalBytes > 0 ? totalBytes / (1024 * 1024) : 0
-          });
-        }
-      }
+    const downloadSources = [];
+    if (RU_MIRROR_BASE_URL && isInstallerAsset && latestAvailableUpdate.version) {
+      downloadSources.push({
+        label: "РФ-зеркало",
+        url: `${RU_MIRROR_BASE_URL.replace(/\/+$/, "")}/Vektor-AI-Setup-v${latestAvailableUpdate.version}.exe`,
+        isMirror: true
+      });
     }
-    await new Promise((resolve, reject) => {
-      ws.on("finish", resolve);
-      ws.on("error", reject);
-      ws.end();
+    downloadSources.push({
+      label: "GitHub",
+      url: latestAvailableUpdate.downloadUrl,
+      isMirror: false
     });
+
+    await downloadUpdateFileFast(downloadSources, partExe, Number(latestAvailableUpdate.assetSize || 0), sendProg);
 
     const st = fs.statSync(partExe);
     // Проверяем размер и PE-заголовок MZ, чтобы никогда не запускать битый файл

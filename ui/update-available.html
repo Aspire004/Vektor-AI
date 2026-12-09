@@ -249,7 +249,7 @@
       const laterBtn = document.getElementById("laterBtn");
       const closeBtn = document.getElementById("closeBtn");
 
-      let releaseUrl = "https://github.com/Aspire004/deepseek-assistant-releases/releases/latest";
+      let releaseUrl = "https://github.com/Aspire004/Vektor-AI/releases/latest";
       let hasExeAsset = false;
       let downloadedReady = false;
 
@@ -347,7 +347,18 @@
             progFill.style.width = pct + "%";
             const mbDone = (st.downloadedMb || 0).toFixed(1);
             const mbTot = st.totalMb ? ` / ${st.totalMb.toFixed(1)} МБ` : " МБ";
-            progLabel.textContent = `Скачивание обновления: ${mbDone}${mbTot}`;
+            const srcTag = st.source ? `${st.source}${st.threads > 1 ? ` · ${st.threads} пот.` : ""}` : "";
+            const spd = st.speedMbps >= 0.05 ? `${st.speedMbps.toFixed(1)} МБ/с` : "";
+            let eta = "";
+            if (st.etaSec > 0 && st.etaSec < 3600) {
+              eta = st.etaSec >= 60
+                ? `~${Math.floor(st.etaSec / 60)} мин ${st.etaSec % 60} сек`
+                : `~${st.etaSec} сек`;
+            }
+            const meta = [srcTag, spd, eta].filter(Boolean).join(" · ");
+            progLabel.textContent = meta
+              ? `Скачивание (${meta}): ${mbDone}${mbTot}`
+              : `Скачивание обновления: ${mbDone}${mbTot}`;
           } else if (st.phase === "installing") {
             progPct.textContent = "100%";
             progFill.style.width = "100%";
