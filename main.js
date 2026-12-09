@@ -42,15 +42,30 @@ const DEFAULT_GEMINI_MODEL = "routerai:deepseek/deepseek-v4.1-flash-1017";
 
 // ==================== ОБНОВЛЕНИЯ (GITHUB RELEASES) И АВТО-ДОСТАВКА ЛОГОВ ====================
 const GITHUB_RELEASES_REPO = "Aspire004/Vektor-AI";
-// Защищённый серверный прокси Cloudflare Workers (для всех публичных сборок; без GitHub-токена в клиенте!)
+// Защищённый серверный прокси для всех публичных сборок (без GitHub-токена в клиенте!)
+// Основной адрес в РФ (например, Yandex Cloud Functions — заполняется после деплоя) + резервный Cloudflare Workers
+const RELAY_PRIMARY_RU_URL = "https://functions.yandexcloud.net/d4e8ceh5a5e24j3u2une";
 const RELAY_API_URL = "https://vektor-relay.user7mon.workers.dev";
 const GITHUB_LOGS_REPO = process.env.VEKTOR_LOGS_REPO || "";
 // В рабочей сборке разработчика = true (принимает логи тестера в Desktop\Tester-Logs);
 // в чистой сборке для пользователей автоматически переключается на false.
 const IS_DEV_LOG_RECEIVER = false;
 const LOG_SYNC_TOKEN_PARTS = []; // Токен не хранится в публичных исходниках
+let lastWorkingRelayUrl = "";
+let lastWorkingRelayAt = 0;
+
+function getRelayApiUrls() {
+  const raw = [RELAY_PRIMARY_RU_URL, RELAY_API_URL]
+    .map((u) => String(u || "").trim().replace(/\/+$/, ""))
+    .filter((u) => /^https?:\/\//i.test(u));
+  const unique = Array.from(new Set(raw));
+  if (lastWorkingRelayUrl && unique.includes(lastWorkingRelayUrl) && (Date.now() - lastWorkingRelayAt) < 5 * 60 * 1000) {
+    return [lastWorkingRelayUrl, ...unique.filter((u) => u !== lastWorkingRelayUrl)];
+  }
+  return unique;
+}
 function getRelayApiUrl() {
-  return String(RELAY_API_URL || "").trim().replace(/\/+$/, "");
+  return getRelayApiUrls()[0] || "";
 }
 function getGitHubLogsToken() {
   try {
@@ -1995,30 +2010,59 @@ function getStableTesterSecret() {
   return sec;
 }
 
-async function relayFetchJson(endpoint, { method = "GET", body = null, timeoutMs = 15000 } = {}) {
-  const base = getRelayApiUrl();
-  if (!base) return { ok: false, error: "Сервер связи не настроен" };
-  const ctrl = new AbortController();
-  const tm = setTimeout(() => ctrl.abort(), timeoutMs);
-  try {
-    const headers = {
-      "User-Agent": `VektorAI/${app.getVersion()}`,
-      "X-User-Secret": getStableTesterSecret()
-    };
-    const opts = { method, cache: "no-store", headers, signal: ctrl.signal };
-    if (body !== null) {
-      headers["Content-Type"] = "application/json";
-      opts.body = JSON.stringify(body);
-    }
-    const r = await fetch(`${base}${endpoint}`, opts);
-    clearTimeout(tm);
-    const j = await r.json().catch(() => null);
-    if (j && typeof j === "object") return j;
-    return { ok: r.ok, status: r.status, error: `HTTP ${r.status}` };
-  } catch (err) {
-    clearTimeout(tm);
-    return { ok: false, error: (err && err.name === "AbortError") ? "Таймаут соединения" : ((err && err.message) || "Ошибка сети") };
+function buildRelayRequestUrl(base, endpoint) {
+  const cleanBase = String(base || "").trim().replace(/\/+$/, "");
+  const ep = String(endpoint || "/");
+  // Yandex Cloud Functions прямой Invoke URL (https://functions.yandexcloud.net/<id>) не принимает суффикс пути — передаём route в query
+  if (/functions\.yandexcloud\.net/i.test(cleanBase)) {
+    const qIdx = ep.indexOf("?");
+    const routePath = qIdx >= 0 ? ep.slice(0, qIdx) : ep;
+    const extraQs = qIdx >= 0 ? ep.slice(qIdx + 1) : "";
+    const sep = cleanBase.includes("?") ? "&" : "?";
+    return `${cleanBase}${sep}route=${encodeURIComponent(routePath)}${extraQs ? `&${extraQs}` : ""}`;
   }
+  return `${cleanBase}${ep}`;
+}
+
+async function relayFetchJson(endpoint, { method = "GET", body = null, timeoutMs = 15000 } = {}) {
+  const urls = getRelayApiUrls();
+  if (!urls.length) return { ok: false, error: "Сервер связи не настроен" };
+
+  let lastErr = { ok: false, error: "Ошибка сети" };
+  for (const base of urls) {
+    const ctrl = new AbortController();
+    const tm = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      const headers = {
+        "User-Agent": `VektorAI/${app.getVersion()}`,
+        "X-User-Secret": getStableTesterSecret()
+      };
+      const opts = { method, cache: "no-store", headers, signal: ctrl.signal };
+      if (body !== null) {
+        headers["Content-Type"] = "application/json";
+        opts.body = JSON.stringify(body);
+      }
+      const r = await fetch(buildRelayRequestUrl(base, endpoint), opts);
+      clearTimeout(tm);
+      const j = await r.json().catch(() => null);
+      // При сетевом 5xx пробуем резервный релей; при 2xx/4xx сервер ответил штатно — возвращаем результат
+      if (r.status >= 500) {
+        lastErr = (j && typeof j === "object") ? { ...j, status: r.status } : { ok: false, status: r.status, error: `HTTP ${r.status}` };
+        continue;
+      }
+      lastWorkingRelayUrl = base;
+      lastWorkingRelayAt = Date.now();
+      if (j && typeof j === "object") return j;
+      return { ok: r.ok, status: r.status, error: `HTTP ${r.status}` };
+    } catch (err) {
+      clearTimeout(tm);
+      lastErr = {
+        ok: false,
+        error: (err && err.name === "AbortError") ? "Таймаут соединения" : ((err && err.message) || "Ошибка сети")
+      };
+    }
+  }
+  return lastErr;
 }
 
 function getDefaultTesterDisplayName() {
@@ -2308,9 +2352,30 @@ function normalizeChatStatus(raw) {
   return "pending";
 }
 
-async function pushTesterHeartbeat(force = false) {
+let heartbeatRetryTimer = null;
+let heartbeatRetryAttempt = 0;
+
+function scheduleHeartbeatRetry(force = false) {
+  if (IS_DEV_LOG_RECEIVER) return;
+  if (!force && appConfig.autoSendErrorLogs === false) return;
+  if (heartbeatRetryTimer) return;
+  // Быстрые повторы при сбое: 30с -> 30с -> 30с -> 60с -> 120с (вместо ожидания 10 минут)
+  const delays = [30000, 30000, 30000, 60000, 120000];
+  if (heartbeatRetryAttempt >= delays.length) return;
+  const delayMs = delays[heartbeatRetryAttempt++];
+  heartbeatRetryTimer = setTimeout(() => {
+    heartbeatRetryTimer = null;
+    pushTesterHeartbeat(force);
+  }, delayMs);
+}
+
+async function pushTesterHeartbeat(force = false, { resetRetry = false } = {}) {
   if (IS_DEV_LOG_RECEIVER) return false;
   if (!force && appConfig.autoSendErrorLogs === false) return false;
+  if (resetRetry) {
+    heartbeatRetryAttempt = 0;
+    if (heartbeatRetryTimer) { clearTimeout(heartbeatRetryTimer); heartbeatRetryTimer = null; }
+  }
   try {
     const testerId = getStableTesterId();
     const now = Date.now();
@@ -2330,13 +2395,23 @@ async function pushTesterHeartbeat(force = false) {
       gpuSafeMode: Boolean(appConfig.disableHardwareAcceleration),
       extBrowsers: connectedBrowsers
     };
+    let ok = false;
     if (getRelayApiUrl()) {
-      const res = await relayFetchJson("/v1/heartbeat", { method: "POST", body: statusObj, timeoutMs: 10000 });
-      return Boolean(res && res.ok);
+      const res = await relayFetchJson("/v1/heartbeat", { method: "POST", body: statusObj, timeoutMs: 15000 });
+      ok = Boolean(res && res.ok);
+    } else {
+      const res = await ghWriteJsonFile(`testers/${testerId}/status.json`, statusObj, `status: ${testerId} v${app.getVersion()}`);
+      ok = Boolean(res && res.ok);
     }
-    const res = await ghWriteJsonFile(`testers/${testerId}/status.json`, statusObj, `status: ${testerId} v${app.getVersion()}`);
-    return Boolean(res && res.ok);
+    if (ok) {
+      heartbeatRetryAttempt = 0;
+      if (heartbeatRetryTimer) { clearTimeout(heartbeatRetryTimer); heartbeatRetryTimer = null; }
+      return true;
+    }
+    scheduleHeartbeatRetry(force);
+    return false;
   } catch (_) {
+    scheduleHeartbeatRetry(force);
     return false;
   }
 }
@@ -3530,7 +3605,8 @@ async function checkForAppUpdates({ manual = false } = {}) {
       // Тихий нативный хотфикс для минорных патчей той же ветки (например 3.1.3 -> 3.1.4):
       // качаем ~350 КБ полностью незаметно без уведомлений и без установщика!
       const baseVer = global.__VEKTOR_BASE_VERSION || curVer;
-      if (app.isPackaged && hotfixAsset && hotfixAsset.browser_download_url && sameMajorMinor(remoteVer, baseVer)) {
+      // В дев-сборке разработчика публичный хотфикс не ставим поверх себя (чтобы не сбросить режим разработчика)
+      if (!IS_DEV_LOG_RECEIVER && app.isPackaged && hotfixAsset && hotfixAsset.browser_download_url && sameMajorMinor(remoteVer, baseVer)) {
         const hfRes = await downloadAndStageSilentHotfix(remoteVer, hotfixAsset.browser_download_url);
         if (hfRes && hfRes.ok) {
           latestAvailableUpdate = null;
@@ -13153,8 +13229,8 @@ app.whenReady().then(() => {
       // В сборке тестера: догружаем неотправленные оффлайн-логи, отправляем статус версии и проверяем ответы разработчика
       setTimeout(() => flushPendingRemoteLogs(), 6000);
       setInterval(() => flushPendingRemoteLogs(), 3 * 60 * 1000);
-      setTimeout(() => pushTesterHeartbeat(), 8000);
-      setInterval(() => pushTesterHeartbeat(), 10 * 60 * 1000);
+      setTimeout(() => pushTesterHeartbeat(false, { resetRetry: true }), 8000);
+      setInterval(() => pushTesterHeartbeat(false, { resetRetry: true }), 10 * 60 * 1000);
       setTimeout(() => pollDevChatForTester(), 15000);
       setInterval(() => pollDevChatForTester(), 45 * 1000);
     }
