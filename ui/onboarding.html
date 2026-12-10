@@ -116,10 +116,246 @@
       position: relative;
       z-index: 2;
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
+      grid-template-columns: repeat(3, 1fr);
       gap: 6px;
       padding: 10px 16px 0;
       flex-shrink: 0;
+    }
+    .subtabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      padding: 4px;
+      border-radius: 12px;
+      background: rgba(15, 23, 42, 0.55);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      margin-bottom: 2px;
+    }
+    .subtab-btn {
+      border: 1px solid transparent;
+      border-radius: 9px;
+      padding: 7px 10px;
+      background: transparent;
+      color: #cbd5e1;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+    }
+    .subtab-btn:hover {
+      background: rgba(255, 255, 255, 0.08);
+      color: #ffffff;
+    }
+    .subtab-btn.active[data-subtab="free"] {
+      background: rgba(16, 185, 129, 0.22);
+      border-color: rgba(52, 211, 153, 0.55);
+      color: #6ee7b7;
+    }
+    .subtab-btn.active[data-subtab="paid"] {
+      background: rgba(99, 102, 241, 0.26);
+      border-color: rgba(129, 140, 248, 0.62);
+      color: #e0e7ff;
+    }
+    .subpane { display: none; flex-direction: column; gap: 9px; }
+    .subpane.active { display: flex; }
+    html[data-theme="windows"] .subtabs {
+      background: #e9edf3;
+      border-color: #cbd5e1;
+    }
+    html[data-theme="windows"] .subtab-btn {
+      color: #334155;
+    }
+    html[data-theme="windows"] .subtab-btn.active[data-subtab="free"] {
+      background: #e6f6ee;
+      border-color: #34d399;
+      color: #065f46;
+    }
+    html[data-theme="windows"] .subtab-btn.active[data-subtab="paid"] {
+      background: #e5effa;
+      border-color: #0078d4;
+      color: #004f94;
+    }
+    .gw-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      padding: 5px;
+      border-radius: 12px;
+      background: rgba(15, 23, 42, 0.55);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+    }
+    .gw-btn {
+      flex: 1 1 auto;
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 8px;
+      padding: 6px 9px;
+      background: rgba(255, 255, 255, 0.03);
+      color: #cbd5e1;
+      font-family: inherit;
+      font-size: 11.4px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+    }
+    .gw-btn:hover {
+      background: rgba(255, 255, 255, 0.09);
+      color: #ffffff;
+    }
+    .gw-btn.active {
+      background: rgba(99, 102, 241, 0.28);
+      border-color: rgba(129, 140, 248, 0.65);
+      color: #ffffff;
+    }
+    /* Светофор сложности подключения из РФ */
+    .gw-btn[data-tier="easy"] {
+      background: rgba(16, 185, 129, 0.12);
+      border-color: rgba(52, 211, 153, 0.36);
+      color: #a7f3d0;
+    }
+    .gw-btn[data-tier="easy"]:hover {
+      background: rgba(16, 185, 129, 0.22);
+      border-color: rgba(52, 211, 153, 0.62);
+      color: #ecfdf5;
+    }
+    .gw-btn[data-tier="easy"].active {
+      background: rgba(16, 185, 129, 0.34);
+      border-color: rgba(52, 211, 153, 0.9);
+      color: #ffffff;
+      box-shadow: 0 0 0 1px rgba(52, 211, 153, 0.35);
+    }
+    .gw-btn[data-tier="mid"] {
+      background: rgba(245, 158, 11, 0.11);
+      border-color: rgba(251, 191, 36, 0.34);
+      color: #fde68a;
+    }
+    .gw-btn[data-tier="mid"]:hover {
+      background: rgba(245, 158, 11, 0.21);
+      border-color: rgba(251, 191, 36, 0.62);
+      color: #fffbeb;
+    }
+    .gw-btn[data-tier="mid"].active {
+      background: rgba(245, 158, 11, 0.34);
+      border-color: rgba(251, 191, 36, 0.92);
+      color: #ffffff;
+      box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.35);
+    }
+    .gw-btn[data-tier="hard"] {
+      background: rgba(239, 68, 68, 0.13);
+      border-color: rgba(248, 113, 113, 0.38);
+      color: #fecaca;
+    }
+    .gw-btn[data-tier="hard"]:hover {
+      background: rgba(239, 68, 68, 0.24);
+      border-color: rgba(248, 113, 113, 0.68);
+      color: #fef2f2;
+    }
+    .gw-btn[data-tier="hard"].active {
+      background: rgba(239, 68, 68, 0.38);
+      border-color: rgba(248, 113, 113, 0.95);
+      color: #ffffff;
+      box-shadow: 0 0 0 1px rgba(248, 113, 113, 0.38);
+    }
+    html[data-theme="windows"] .gw-btn[data-tier="easy"] { background: #ecfdf5; border-color: #6ee7b7; color: #065f46; }
+    html[data-theme="windows"] .gw-btn[data-tier="easy"].active { background: #059669; border-color: #047857; color: #ffffff; }
+    html[data-theme="windows"] .gw-btn[data-tier="mid"] { background: #fffbeb; border-color: #fcd34d; color: #92400e; }
+    html[data-theme="windows"] .gw-btn[data-tier="mid"].active { background: #d97706; border-color: #b45309; color: #ffffff; }
+    html[data-theme="windows"] .gw-btn[data-tier="hard"] { background: #fef2f2; border-color: #fca5a5; color: #991b1b; }
+    html[data-theme="windows"] .gw-btn[data-tier="hard"].active { background: #dc2626; border-color: #b91c1c; color: #ffffff; }
+    .gw-pane { display: none; flex-direction: column; gap: 9px; }
+    .gw-pane.active { display: flex; }
+    .vpn-warn {
+      padding: 9px 11px;
+      border-radius: 11px;
+      background: rgba(245, 158, 11, 0.13);
+      border: 1px solid rgba(251, 191, 36, 0.42);
+      color: #fde68a;
+      font-size: 11.7px;
+      line-height: 1.45;
+    }
+    .risk-warn {
+      padding: 9px 11px;
+      border-radius: 11px;
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid rgba(248, 113, 113, 0.44);
+      color: #fecaca;
+      font-size: 11.5px;
+      line-height: 1.45;
+    }
+    .risk-warn b { color: #fee2e2; }
+    html[data-theme="windows"] .risk-warn {
+      background: #fee2e2;
+      border-color: #ef4444;
+      color: #7f1d1d;
+    }
+    html[data-theme="windows"] .risk-warn b { color: #7f1d1d; }
+    .gw-meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      font-size: 11px;
+      color: #94a3b8;
+    }
+    .gw-meta-row code {
+      font-size: 10.8px;
+      color: #93c5fd;
+    }
+    html[data-theme="windows"] .gw-tabs {
+      background: #e9edf3;
+      border-color: #cbd5e1;
+    }
+    html[data-theme="windows"] .gw-btn {
+      background: #ffffff;
+      border-color: #cbd5e1;
+      color: #334155;
+    }
+    html[data-theme="windows"] .gw-btn.active {
+      background: #0078d4;
+      border-color: #005fa8;
+      color: #ffffff;
+    }
+    html[data-theme="windows"] .vpn-warn {
+      background: #fef3c7;
+      border-color: #f59e0b;
+      color: #78350f;
+    }
+    .copy-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      margin: 2px 2px 2px 0;
+      border-radius: 7px;
+      border: 1px solid rgba(96, 165, 250, 0.38);
+      background: rgba(59, 130, 246, 0.14);
+      color: #93c5fd;
+      font-family: Consolas, "Cascadia Code", monospace;
+      font-size: 11.2px;
+      font-weight: 600;
+      cursor: pointer;
+      vertical-align: middle;
+      transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+    }
+    .copy-chip:hover {
+      background: rgba(59, 130, 246, 0.26);
+      border-color: rgba(147, 197, 253, 0.72);
+      color: #ffffff;
+    }
+    .copy-chip.is-copied {
+      background: rgba(16, 185, 129, 0.22);
+      border-color: rgba(52, 211, 153, 0.65);
+      color: #6ee7b7;
+    }
+    html[data-theme="windows"] .copy-chip {
+      background: #e5effa;
+      border-color: #93c5fd;
+      color: #005099;
+    }
+    html[data-theme="windows"] .copy-chip:hover {
+      background: #d0e5fb;
+      border-color: #0078d4;
+      color: #003c75;
     }
     .cl-badges {
       display: inline-flex;
@@ -641,7 +877,7 @@
         <span class="head-ico">📖</span>
         <div>
           <div class="head-title">Добро пожаловать в Vektor AI</div>
-          <div class="head-sub">ранее DeepSeek Assistant · Подключение RouterAI и обзор возможностей</div>
+          <div class="head-sub">ранее DeepSeek Assistant · Подключение API-ключей и обзор возможностей</div>
         </div>
       </div>
       <div class="head-actions">
@@ -652,274 +888,609 @@
     </div>
 
     <div class="tabs">
-      <button type="button" class="tab-btn active" data-tab="router">🔑 RouterAI</button>
-      <button type="button" class="tab-btn" data-tab="free">🆓 Бесплатно</button>
+      <button type="button" class="tab-btn active" data-tab="router">🔑 Подключение API-ключей</button>
       <button type="button" class="tab-btn" data-tab="features">✨ Возможности</button>
       <button type="button" class="tab-btn" data-tab="changelog">🆕 Что нового</button>
     </div>
 
     <div class="body">
-      <!-- ВКЛАДКА 1: ПОДКЛЮЧЕНИЕ ROUTERAI -->
+      <!-- ВКЛАДКА 1: ПОДКЛЮЧЕНИЕ API-КЛЮЧЕЙ (ПОДВКЛАДКИ ШЛЮЗОВ) -->
       <div class="pane active" id="pane-router">
         <div class="intro-card privacy-card" style="background:rgba(16,185,129,0.12);border-color:rgba(52,211,153,0.42);color:#d1fae5;margin-bottom:2px;">
           🔒 <b>Прозрачность и приватность:</b> ваши чаты с ИИ, скриншоты, буфер обмена, файлы и API-ключи хранятся <b>только локально на вашем ПК</b> и никогда не передаются разработчику. Для обновлений и диагностики (можно отключить в 1 клик в <b>⚙️ Настройках</b>) передаются только: анонимный ID установки (без имени Windows/ПК), версия Vektor AI и Windows, тема, режим GPU и обезличенные логи сбоев. Подробнее — в <b>⚙️ Настройки → Данные и удаление</b>.
         </div>
-        <div class="intro-card">
-          <b>RouterAI</b> — российский шлюз к нейросетям (DeepSeek V4.1, Gemini и др.). Работает <b>без VPN</b>, оплата российскими картами в рублях. Платите только за реальные запросы: в среднем <b>0,01–0,03 ₽</b> за вопрос.
+
+        <div class="gw-tabs" role="tablist">
+          <button type="button" class="gw-btn active" data-gw="routerai" data-tier="easy" title="Просто: без VPN, оплата картой РФ">🇷🇺 RouterAI</button>
+          <button type="button" class="gw-btn" data-gw="google" data-tier="mid" title="Средне: нужен VPN (есть бесплатный лимит)">✨ Google AI Studio</button>
+          <button type="button" class="gw-btn" data-gw="openrouter" data-tier="mid" title="Средне: есть :free модели, пополнение сложное">🌐 OpenRouter</button>
+          <button type="button" class="gw-btn" data-gw="deepseek" data-tier="mid" title="Средне: без VPN, но пополнение только зарубежной картой">🐋 DeepSeek</button>
+          <button type="button" class="gw-btn" data-gw="groq" data-tier="mid" title="Средне: нужен VPN (есть бесплатный тариф)">⚡ Groq</button>
+          <button type="button" class="gw-btn" data-gw="openai" data-tier="hard" title="Сложно: нужен VPN, не-РФ номер, зарубежная карта и высокий риск бана">🤖 OpenAI</button>
+          <button type="button" class="gw-btn" data-gw="ollama" data-tier="easy" title="Просто: 100% локально на ПК, 0 ₽, без VPN и без ключа (бета)">💻 Ollama <span style="font-size:9.5px;opacity:0.85;">β</span></button>
         </div>
 
-        <div class="step">
-          <span class="step-num">1</span>
-          <div class="step-text">
-            <div><b>Зарегистрируйтесь на RouterAI</b></div>
-            <div>Откройте официальный сайт <button type="button" class="smart-link" data-url="https://routerai.ru" data-label="Сайт RouterAI">🌐 routerai.ru</button> и войдите в личный кабинет.</div>
+        <!-- ШЛЮЗ 1: ROUTERAI -->
+        <div class="gw-pane active" id="gw-routerai">
+          <div class="intro-card">
+            <b>RouterAI</b> — российский шлюз к нейросетям (DeepSeek V4.1, Gemini, Claude, GPT, Qwen и др.). Работает <b>без VPN</b>, оплата российскими картами в рублях. Платите только за реальные запросы: в среднем <b>0,01–0,03 ₽</b> за вопрос.
           </div>
-        </div>
 
-        <div class="step">
-          <span class="step-num">2</span>
-          <div class="step-text">
-            <div><b>Пополните баланс (Финансы)</b></div>
-            <div>Перейдите в личном кабинете в раздел <b>«Финансы»</b> (<button type="button" class="smart-link" data-url="https://routerai.ru/settings/billing" data-label="Пополнение баланса RouterAI">💰 routerai.ru/settings/billing</button>) и пополните счёт банковской картой РФ. Даже <b>50–100 ₽</b> хватит на тысячи запросов. Все траты и пополнения потом видны в трее → <b>«💰 Траты и пополнения»</b>.</div>
+          <div class="step">
+            <span class="step-num">1</span>
+            <div class="step-text">
+              <div><b>Зарегистрируйтесь на RouterAI</b></div>
+              <div>Откройте официальный сайт <button type="button" class="smart-link" data-url="https://routerai.ru" data-label="Сайт RouterAI">🌐 routerai.ru</button> и войдите в личный кабинет.</div>
+            </div>
           </div>
-        </div>
 
-        <div class="step">
-          <span class="step-num">3</span>
-          <div class="step-text">
-            <div><b>Создайте API-ключ</b></div>
-            <div>Откройте в меню слева раздел <b>«Ключи»</b> (<button type="button" class="smart-link" data-url="https://routerai.ru/settings/keys" data-label="API-ключи RouterAI">🔑 routerai.ru/settings/keys</button>), нажмите <b>«Создать новый ключ»</b> и скопируйте строку вида <code>sk-...</code>.</div>
+          <div class="step">
+            <span class="step-num">2</span>
+            <div class="step-text">
+              <div><b>Пополните баланс (Финансы)</b></div>
+              <div>Перейдите в личном кабинете в раздел <b>«Финансы»</b> (<button type="button" class="smart-link" data-url="https://routerai.ru/settings/billing" data-label="Пополнение баланса RouterAI">💰 routerai.ru/settings/billing</button>) и пополните счёт банковской картой РФ. Даже <b>50–100 ₽</b> хватит на тысячи запросов. Все траты и пополнения потом видны в трее → <b>«💰 Траты и пополнения»</b>.</div>
+            </div>
           </div>
-        </div>
 
-        <div class="key-box">
-          <div class="key-head">
-            <span class="key-title">4. Вставьте ваш API-ключ RouterAI</span>
-            <span class="bal-badge" id="balBadge">Баланс: проверка...</span>
+          <div class="step">
+            <span class="step-num">3</span>
+            <div class="step-text">
+              <div><b>Создайте API-ключ</b></div>
+              <div>Откройте в меню слева раздел <b>«Ключи»</b> (<button type="button" class="smart-link" data-url="https://routerai.ru/settings/keys" data-label="API-ключи RouterAI">🔑 routerai.ru/settings/keys</button>), нажмите <b>«Создать новый ключ»</b> и скопируйте строку вида <code>sk-...</code>.</div>
+            </div>
           </div>
-          <div class="key-row">
-            <input type="password" class="key-inp" id="keyInput" placeholder="sk-..." autocomplete="off" />
-            <button type="button" class="eye-btn" id="eyeBtn" title="Показать / скрыть ключ">👁</button>
-            <button type="button" class="save-btn" id="saveKeyBtn">Сохранить</button>
-          </div>
-          <div class="key-status" id="keyStatus">Ключ сохраняется локально на вашем компьютере.</div>
-        </div>
 
-        <!-- Ненавязчивое предложение добавить ключ Google AI (показывается только после сохранения RouterAI, если пользователь не отказался) -->
-        <div class="key-box" id="googleOfferBox" style="display:none;border-color:rgba(167,139,250,0.38);">
-          <div class="key-head">
-            <span class="key-title">✨ Дополнительно: прямой ключ Google AI Studio (по желанию)</span>
-          </div>
-          <div style="font-size:11.6px;color:#cbd5e1;line-height:1.44;">
-            Вы также можете подключить свой API-ключ Google для работы с моделями Gemini напрямую (есть бесплатный лимит, нужен VPN). Это полностью необязательно — все модели уже доступны через RouterAI.
-          </div>
-          <div id="googleOfferBtns" style="display:flex;gap:7px;flex-wrap:wrap;">
-            <button type="button" class="save-btn" id="googleOfferYesBtn" style="background:linear-gradient(135deg,#7c3aed,#6366f1);">🔑 Добавить Google API-ключ</button>
-            <button type="button" class="btn-sec" id="googleOfferNoBtn">Нет, спасибо</button>
-          </div>
-          <div id="googleKeyForm" style="display:none;flex-direction:column;gap:7px;">
-            <div style="font-size:11.3px;color:#94a3b8;">
-              Получить ключ: <button type="button" class="smart-link" data-url="https://aistudio.google.com/apikey" data-label="API-ключ Google AI Studio">✨ aistudio.google.com/apikey</button>
+          <div class="key-box">
+            <div class="key-head">
+              <span class="key-title">4. Вставьте ваш API-ключ RouterAI</span>
+              <span class="bal-badge" id="balBadge">Баланс: проверка...</span>
             </div>
             <div class="key-row">
-              <input type="password" class="key-inp" id="googleKeyInput" placeholder="AIza... или AQ..." autocomplete="off" />
-              <button type="button" class="save-btn" id="saveGoogleKeyBtn">Сохранить</button>
+              <input type="password" class="key-inp" id="keyInput" placeholder="sk-..." autocomplete="off" />
+              <button type="button" class="eye-btn" id="eyeBtn" title="Показать / скрыть ключ">👁</button>
+              <button type="button" class="save-btn" id="saveKeyBtn">Сохранить</button>
             </div>
-            <div class="key-status" id="googleKeyStatus"></div>
+            <div class="key-status" id="keyStatus">Ключ сохраняется локально на вашем компьютере.</div>
+          </div>
+
+          <!-- Ненавязчивое предложение добавить ключ Google AI (показывается только после сохранения RouterAI, если пользователь не отказался) -->
+          <div class="key-box" id="googleOfferBox" style="display:none;border-color:rgba(167,139,250,0.38);">
+            <div class="key-head">
+              <span class="key-title">✨ Дополнительно: прямой ключ Google AI Studio (по желанию)</span>
+            </div>
+            <div style="font-size:11.6px;color:#cbd5e1;line-height:1.44;">
+              Вы также можете подключить свой API-ключ Google для работы с моделями Gemini напрямую (есть бесплатный лимит, нужен VPN). Это полностью необязательно — все модели уже доступны через RouterAI.
+            </div>
+            <div id="googleOfferBtns" style="display:flex;gap:7px;flex-wrap:wrap;">
+              <button type="button" class="save-btn" id="googleOfferYesBtn" style="background:linear-gradient(135deg,#7c3aed,#6366f1);">🔑 Добавить Google API-ключ</button>
+              <button type="button" class="btn-sec" id="googleOfferNoBtn">Нет, спасибо</button>
+            </div>
+            <div id="googleKeyForm" style="display:none;flex-direction:column;gap:7px;">
+              <div style="font-size:11.3px;color:#94a3b8;">
+                Получить ключ: <button type="button" class="smart-link" data-url="https://aistudio.google.com/apikey" data-label="API-ключ Google AI Studio">✨ aistudio.google.com/apikey</button>
+              </div>
+              <div class="key-row">
+                <input type="password" class="key-inp" id="googleKeyInput" placeholder="AIza... или AQ..." autocomplete="off" />
+                <button type="button" class="save-btn" id="saveGoogleKeyBtn">Сохранить</button>
+              </div>
+              <div class="key-status" id="googleKeyStatus"></div>
+            </div>
+          </div>
+
+          <div class="step">
+            <span class="step-num">★</span>
+            <div class="step-text">
+              <div><b>Полезные ссылки RouterAI</b> (нажмите — спросит, перейти или скопировать):</div>
+              <div class="links-row">
+                <button type="button" class="smart-link" data-url="https://routerai.ru" data-label="Главная RouterAI">🌐 RouterAI</button>
+                <button type="button" class="smart-link" data-url="https://routerai.ru/settings/billing" data-label="Пополнение RouterAI">💰 Пополнить баланс</button>
+                <button type="button" class="smart-link" data-url="https://routerai.ru/settings/keys" data-label="API-ключи RouterAI">🔑 API-ключи</button>
+              </div>
+            </div>
           </div>
         </div>
 
-        <div class="step">
-          <span class="step-num">★</span>
-          <div class="step-text">
-            <div><b>Полезные ссылки</b> (нажмите — спросит, перейти или скопировать):</div>
-            <div class="links-row">
-              <button type="button" class="smart-link" data-url="https://routerai.ru" data-label="Главная RouterAI">🌐 RouterAI</button>
-              <button type="button" class="smart-link" data-url="https://routerai.ru/settings/billing" data-label="Пополнение RouterAI">💰 Пополнить баланс</button>
-              <button type="button" class="smart-link" data-url="https://routerai.ru/settings/keys" data-label="API-ключи RouterAI">🔑 API-ключи</button>
-              <button type="button" class="smart-link" data-url="https://aistudio.google.com/apikey" data-label="Бесплатный ключ Google Gemini (VPN)">✨ Google AI Studio</button>
+        <!-- ШЛЮЗ 2: GOOGLE AI STUDIO + ШПАРГАЛКА ПО ЗАРУБЕЖНЫМ АГРЕГАТОРАМ -->
+        <div class="gw-pane" id="gw-google">
+          <div class="vpn-warn">
+            🌍 <b>Напоминание про VPN:</b> Google AI Studio и большинство зарубежных агрегаторов (OpenAI, Groq, часть моделей OpenRouter) не открываются и не отвечают с российских IP. Для регистрации, получения ключа и работы с запросами <b>включите VPN (США / Европа)</b>.
+          </div>
+          <div class="risk-warn">
+            ⚠️ <b>Важно о рисках и оплате:</b> зарубежные аккаунты и API-ключи <b>могут быть заблокированы (забанены)</b> из-за региона РФ, частой смены IP VPN или правил сервиса (без возврата остатка). Карты РФ не принимаются — пополнять платный баланс крайне трудно и может потребоваться зарубежная карта или сторонние сервисы-посредники. <b>Никаких гарантий работоспособности сторонних сервисов, шлюзов, VPN и посредников мы не даём</b> — вы используете их на свой страх и риск. Для простой работы из РФ без VPN используйте вкладку <b>«🇷🇺 RouterAI»</b>.
+          </div>
+
+          <div class="intro-card">
+            <b>Google AI Studio</b> — прямой доступ к моделям <b>Gemini</b> с бесплатным суточным лимитом (RPM/RPD видны прямо в Vektor AI). Для бесплатного тарифа банковская карта не нужна.
+          </div>
+
+          <div class="step">
+            <span class="step-num">1</span>
+            <div class="step-text">
+              <div><b>Регистрация и вход в Google-аккаунт (с VPN)</b></div>
+              <div>Включите VPN (США/Европа). Если нет Google-аккаунта — создайте его на <button type="button" class="smart-link" data-url="https://accounts.google.com/signup" data-label="Регистрация Google-аккаунта">👤 accounts.google.com/signup</button>. Затем откройте <button type="button" class="smart-link" data-url="https://aistudio.google.com" data-label="Главная Google AI Studio (нужен VPN)">✨ aistudio.google.com</button>, войдите и примите условия использования.</div>
             </div>
+          </div>
+
+          <div class="step">
+            <span class="step-num">2</span>
+            <div class="step-text">
+              <div><b>Создайте и скопируйте API-ключ</b></div>
+              <div>Перейдите в раздел ключей <button type="button" class="smart-link" data-url="https://aistudio.google.com/app/apikey" data-label="Google AI Studio — API-ключи (нужен VPN)">🔑 aistudio.google.com/app/apikey</button> → нажмите <b>«Create API key»</b> → выберите или создайте проект Google Cloud → скопируйте строку вида <code>AIza...</code>.</div>
+            </div>
+          </div>
+
+          <div class="key-box">
+            <div class="key-head">
+              <span class="key-title">3. Вставьте ваш Google API-ключ</span>
+            </div>
+            <div class="key-row">
+              <input type="password" class="key-inp" id="googleKeyDirectInput" placeholder="AIza... или AQ..." autocomplete="off" />
+              <button type="button" class="save-btn" id="saveGoogleKeyDirectBtn">Сохранить</button>
+            </div>
+            <div class="key-status" id="googleKeyDirectStatus">После сохранения модели Gemini появятся в списке F8 и в «Модели и API-ключи».</div>
+          </div>
+
+          <div class="step" style="border-color:rgba(56,189,248,0.42);background:rgba(56,189,248,0.08);">
+            <span class="step-num">🧭</span>
+            <div class="step-text">
+              <div><b>Универсальная шпаргалка: как найти API-ключ у Google и любого зарубежного агрегатора</b></div>
+              <ul class="cl-list">
+                <li><b>Включите VPN (США / Нидерланды / Германия)</b> до регистрации и не меняйте страну VPN слишком часто (резкая смена IP часто триггерит антифрод и бан аккаунта).</li>
+                <li>Зарегистрируйтесь на платформе (обычно через Google, GitHub или email; российские номера телефона на многих зарубежных сервисах не принимаются).</li>
+                <li>После входа ищите в левом меню или в профиле (справа сверху) раздел <b>API Keys</b> / <b>Keys</b> / <b>Access Tokens</b> / <b>Developer</b>.</li>
+                <li>Нажмите <b>Create API key</b> / <b>Create new secret key</b> и <b>сразу скопируйте ключ</b> — большинство сервисов показывают его только один раз.</li>
+                <li>Для платных шлюзов проверьте раздел <b>Billing / Credits</b>: карты РФ не работают, пополнение через сторонние сервисы сложное и несёт риск блокировки (<b>мы не даём никаких гарантий работоспособности сторонних сервисов</b>).</li>
+                <li>Управлять всеми ключами и добавлять любые OpenAI-совместимые шлюзы можно в окне <b>«🧠 Модели и API-ключи» → «🔑 Ключи»</b>.</li>
+              </ul>
+              <div style="margin-top:6px;">
+                <button type="button" class="btn-sec" data-open-models="1" style="padding:5px 10px;font-size:11.4px;">🧠 Открыть «Модели и API-ключи»</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ШЛЮЗ 3: OPENROUTER -->
+        <div class="gw-pane" id="gw-openrouter">
+          <div class="vpn-warn">
+            🌍 <b>Про VPN:</b> сам сайт OpenRouter обычно открывается без VPN, но часть провайдеров внутри (OpenAI / Anthropic / Google) могут требовать <b>VPN</b>. Зато у OpenRouter есть <b>бесплатные модели с суффиксом <code>:free</code></b>!
+          </div>
+          <div class="risk-warn">
+            ⚠️ <b>Риски и пополнение:</b> аккаунт на зарубежном сервисе <b>может быть заблокирован</b> (из-за региона, VPN или оплаты через посредников) без возврата средств. Карты РФ не принимаются — пополнить баланс из РФ очень трудно и может потребоваться зарубежная карта или сторонние сервисы. <b>Никаких гарантий работоспособности сторонних сервисов и платёжных посредников мы не даём.</b>
+          </div>
+          <div class="intro-card">
+            <b>OpenRouter</b> — мировой агрегатор (300+ моделей: Claude, GPT, Gemini, DeepSeek, Llama, Qwen), включая бесплатные <code>:free</code>-модели.
+          </div>
+          <div class="step">
+            <span class="step-num">1</span>
+            <div class="step-text">
+              <div><b>Зарегистрируйтесь на OpenRouter</b></div>
+              <div>Откройте <button type="button" class="smart-link" data-url="https://openrouter.ai" data-label="Регистрация на OpenRouter">🌐 openrouter.ai</button> → нажмите <b>«Sign Up»</b> в правом верхнем углу и войдите через Google, GitHub или email.</div>
+            </div>
+          </div>
+          <div class="step">
+            <span class="step-num">2</span>
+            <div class="step-text">
+              <div><b>Выберите модель или пополните баланс</b></div>
+              <div>Бесплатные модели (без карты): <button type="button" class="smart-link" data-url="https://openrouter.ai/models?q=:free" data-label="OpenRouter — бесплатные модели">🆓 openrouter.ai/models (:free)</button>. Платный баланс (зарубежная карта / сторонние сервисы): <button type="button" class="smart-link" data-url="https://openrouter.ai/settings/credits" data-label="OpenRouter — пополнение Credits">💰 Credits</button>. Пример ID: <button type="button" class="copy-chip" data-copy="openai/gpt-4o-mini" title="Нажмите, чтобы скопировать">📋 openai/gpt-4o-mini</button>.</div>
+            </div>
+          </div>
+          <div class="step">
+            <span class="step-num">3</span>
+            <div class="step-text">
+              <div><b>Создайте API-ключ</b></div>
+              <div>Откройте <button type="button" class="smart-link" data-url="https://openrouter.ai/keys" data-label="OpenRouter — API-ключи">🔑 openrouter.ai/keys</button> → нажмите <b>«Create Key»</b> → задайте имя и сразу скопируйте ключ <code>sk-or-v1-...</code> (показывается 1 раз!).</div>
+            </div>
+          </div>
+          <div class="key-box">
+            <div class="key-head"><span class="key-title">4. Быстрое подключение OpenRouter</span></div>
+            <div class="gw-meta-row"><span>URL: <button type="button" class="copy-chip" data-copy="https://openrouter.ai/api/v1/chat/completions" title="Нажмите, чтобы скопировать">📋 https://openrouter.ai/api/v1/chat/completions</button></span></div>
+            <div class="key-row">
+              <input type="text" class="key-inp" id="gwOpenrouterModel" value="openai/gpt-4o-mini" placeholder="ID модели (например openai/gpt-4o-mini)" />
+            </div>
+            <div class="key-row">
+              <input type="password" class="key-inp" id="gwOpenrouterKey" placeholder="sk-or-v1-..." autocomplete="off" />
+              <button type="button" class="save-btn gw-connect-btn" data-gw-connect="openrouter">Подключить</button>
+            </div>
+            <div class="key-status" id="gwOpenrouterStatus">Добавится в список моделей F8 и в «Модели и API-ключи».</div>
+          </div>
+        </div>
+
+        <!-- ШЛЮЗ 4: DEEPSEEK OFFICIAL -->
+        <div class="gw-pane" id="gw-deepseek">
+          <div class="risk-warn">
+            ⚠️ <b>Риски и пополнение:</b> официальный DeepSeek API платный — карты РФ не принимаются, поэтому пополнять баланс из РФ очень трудно (нужна зарубежная карта, PayPal или сторонние сервисы-посредники). Аккаунт может быть ограничен или забанен по правилам сервиса без возврата средств. <b>Никаких гарантий работоспособности сторонних сервисов мы не даём.</b> Для оплаты картой РФ без посредников используйте <b>«🇷🇺 RouterAI»</b>.
+          </div>
+          <div class="intro-card">
+            <b>DeepSeek Official API</b> — прямой шлюз от разработчиков DeepSeek (<button type="button" class="copy-chip" data-copy="deepseek-chat" title="Нажмите, чтобы скопировать">📋 deepseek-chat</button> и <button type="button" class="copy-chip" data-copy="deepseek-reasoner" title="Нажмите, чтобы скопировать">📋 deepseek-reasoner</button>). Обычно работает <b>без VPN</b>.
+          </div>
+          <div class="step">
+            <span class="step-num">1</span>
+            <div class="step-text">
+              <div><b>Зарегистрируйтесь в DeepSeek Platform</b></div>
+              <div>Откройте <button type="button" class="smart-link" data-url="https://platform.deepseek.com/sign_up" data-label="Регистрация DeepSeek Platform">🐋 platform.deepseek.com/sign_up</button> и создайте аккаунт по email (с кодом подтверждения) или через Google.</div>
+            </div>
+          </div>
+          <div class="step">
+            <span class="step-num">2</span>
+            <div class="step-text">
+              <div><b>Пополните баланс API</b></div>
+              <div>Перейдите в <button type="button" class="smart-link" data-url="https://platform.deepseek.com/top_up" data-label="DeepSeek — пополнение баланса">💰 platform.deepseek.com/top_up</button> и пополните счёт (без положительного баланса API вернёт ошибку <code>402</code>).</div>
+            </div>
+          </div>
+          <div class="step">
+            <span class="step-num">3</span>
+            <div class="step-text">
+              <div><b>Создайте API-ключ</b></div>
+              <div>Перейдите в <button type="button" class="smart-link" data-url="https://platform.deepseek.com/api_keys" data-label="DeepSeek Platform — API-ключи">🔑 platform.deepseek.com/api_keys</button> → нажмите <b>«Create new API key»</b> → сразу скопируйте <code>sk-...</code> (показывается 1 раз!).</div>
+            </div>
+          </div>
+          <div class="key-box">
+            <div class="key-head"><span class="key-title">4. Быстрое подключение DeepSeek API</span></div>
+            <div class="gw-meta-row"><span>URL: <button type="button" class="copy-chip" data-copy="https://api.deepseek.com/v1/chat/completions" title="Нажмите, чтобы скопировать">📋 https://api.deepseek.com/v1/chat/completions</button></span></div>
+            <div class="key-row">
+              <input type="text" class="key-inp" id="gwDeepseekModel" value="deepseek-chat" placeholder="deepseek-chat или deepseek-reasoner" />
+            </div>
+            <div class="key-row">
+              <input type="password" class="key-inp" id="gwDeepseekKey" placeholder="sk-..." autocomplete="off" />
+              <button type="button" class="save-btn gw-connect-btn" data-gw-connect="deepseek">Подключить</button>
+            </div>
+            <div class="key-status" id="gwDeepseekStatus">Добавится в список моделей F8 и в «Модели и API-ключи».</div>
+          </div>
+        </div>
+
+        <!-- ШЛЮЗ 5: GROQ -->
+        <div class="gw-pane" id="gw-groq">
+          <div class="vpn-warn">
+            🌍 <b>Напоминание про VPN:</b> Groq блокирует российские IP — для регистрации, создания ключа и всех запросов <b>включите VPN (США / Европа)</b>.
+          </div>
+          <div class="risk-warn">
+            ⚠️ <b>Риски и оплата:</b> аккаунт Groq <b>может быть заблокирован (забанен)</b> из-за региона РФ или частой смены VPN. Для бесплатного тарифа карта не нужна, но платный тариф из РФ пополнять очень трудно (карты РФ не работают, могут потребоваться сторонние сервисы). <b>Никаких гарантий работоспособности сторонних сервисов и VPN мы не даём.</b>
+          </div>
+          <div class="intro-card">
+            <b>Groq</b> — сверхбыстрый запуск открытых моделей (<b>Llama 3.3 70B</b>, <b>Qwen</b> и др.) с <b>бесплатным тарифом</b> без привязки карты.
+          </div>
+          <div class="step">
+            <span class="step-num">1</span>
+            <div class="step-text">
+              <div><b>Включите VPN и зарегистрируйтесь в Groq Console</b></div>
+              <div>Откройте <button type="button" class="smart-link" data-url="https://console.groq.com/login" data-label="Регистрация и вход в Groq Console (нужен VPN)">⚡ console.groq.com/login</button> и войдите через Google, GitHub или email.</div>
+            </div>
+          </div>
+          <div class="step">
+            <span class="step-num">2</span>
+            <div class="step-text">
+              <div><b>Создайте API-ключ</b></div>
+              <div>Перейдите в <button type="button" class="smart-link" data-url="https://console.groq.com/keys" data-label="Groq Console — API-ключи (нужен VPN)">🔑 console.groq.com/keys</button> → нажмите <b>«Create API Key»</b> → введите название и сразу скопируйте ключ <code>gsk_...</code> (показывается 1 раз!).</div>
+            </div>
+          </div>
+          <div class="key-box">
+            <div class="key-head"><span class="key-title">3. Быстрое подключение Groq</span></div>
+            <div class="gw-meta-row"><span>URL: <button type="button" class="copy-chip" data-copy="https://api.groq.com/openai/v1/chat/completions" title="Нажмите, чтобы скопировать">📋 https://api.groq.com/openai/v1/chat/completions</button></span></div>
+            <div class="key-row">
+              <input type="text" class="key-inp" id="gwGroqModel" value="llama-3.3-70b-versatile" placeholder="ID модели Groq" />
+            </div>
+            <div class="key-row">
+              <input type="password" class="key-inp" id="gwGroqKey" placeholder="gsk_..." autocomplete="off" />
+              <button type="button" class="save-btn gw-connect-btn" data-gw-connect="groq">Подключить</button>
+            </div>
+            <div class="key-status" id="gwGroqStatus">Добавится в список моделей F8 и в «Модели и API-ключи».</div>
+          </div>
+        </div>
+
+        <!-- ШЛЮЗ 6: OPENAI -->
+        <div class="gw-pane" id="gw-openai">
+          <div class="vpn-warn">
+            🌍 <b>Напоминание про VPN:</b> OpenAI не работает с российскими IP, номерами телефонов РФ и картами РФ — для регистрации, входа и запросов <b>включите VPN (США / Европа)</b>.
+          </div>
+          <div class="risk-warn">
+            ⚠️ <b>Высокий риск бана и сложности оплаты:</b> у OpenAI жёсткий антифрод — аккаунты из РФ, с нестабильным VPN или оплаченные через посредников <b>часто банятся без возврата остатка баланса</b>. Пополнять баланс из РФ крайне трудно (карты РФ не работают, могут потребоваться зарубежная карта или сторонние сервисы). <b>Никаких гарантий работоспособности сторонних сервисов, VPN и посредников мы не даём.</b> Безопаснее и проще использовать GPT-модели через <b>«🇷🇺 RouterAI»</b>.
+          </div>
+          <div class="intro-card">
+            <b>OpenAI API</b> — прямой доступ к официальным моделям GPT (<button type="button" class="copy-chip" data-copy="gpt-4o-mini" title="Нажмите, чтобы скопировать">📋 gpt-4o-mini</button>, <button type="button" class="copy-chip" data-copy="gpt-4o" title="Нажмите, чтобы скопировать">📋 gpt-4o</button> и новее) по вашему личному ключу.
+          </div>
+          <div class="step">
+            <span class="step-num">1</span>
+            <div class="step-text">
+              <div><b>Зарегистрируйтесь в OpenAI Platform (с VPN)</b></div>
+              <div>Включите VPN и откройте <button type="button" class="smart-link" data-url="https://platform.openai.com/signup" data-label="Регистрация OpenAI Platform (нужен VPN)">🤖 platform.openai.com/signup</button>. Зарегистрируйтесь по email (российские номера при подтверждении не принимаются).</div>
+            </div>
+          </div>
+          <div class="step">
+            <span class="step-num">2</span>
+            <div class="step-text">
+              <div><b>Пополните баланс API (отдельно от подписки ChatGPT Plus)</b></div>
+              <div>Откройте <button type="button" class="smart-link" data-url="https://platform.openai.com/settings/organization/billing/overview" data-label="OpenAI — Billing">💰 OpenAI Billing</button> и пополните баланс (подписка ChatGPT Plus в браузере <b>не даёт</b> доступ к API).</div>
+            </div>
+          </div>
+          <div class="step">
+            <span class="step-num">3</span>
+            <div class="step-text">
+              <div><b>Создайте API-ключ</b></div>
+              <div>Откройте <button type="button" class="smart-link" data-url="https://platform.openai.com/api-keys" data-label="OpenAI Platform — API-ключи (нужен VPN)">🔑 platform.openai.com/api-keys</button> → <b>«Create new secret key»</b> → сразу скопируйте <code>sk-proj-...</code> (показывается 1 раз!).</div>
+            </div>
+          </div>
+          <div class="key-box">
+            <div class="key-head"><span class="key-title">4. Быстрое подключение OpenAI</span></div>
+            <div class="gw-meta-row"><span>URL: <button type="button" class="copy-chip" data-copy="https://api.openai.com/v1/chat/completions" title="Нажмите, чтобы скопировать">📋 https://api.openai.com/v1/chat/completions</button></span></div>
+            <div class="key-row">
+              <input type="text" class="key-inp" id="gwOpenaiModel" value="gpt-4o-mini" placeholder="ID модели (например gpt-4o-mini)" />
+            </div>
+            <div class="key-row">
+              <input type="password" class="key-inp" id="gwOpenaiKey" placeholder="sk-..." autocomplete="off" />
+              <button type="button" class="save-btn gw-connect-btn" data-gw-connect="openai">Подключить</button>
+            </div>
+            <div class="key-status" id="gwOpenaiStatus">Добавится в список моделей F8 и в «Модели и API-ключи».</div>
+          </div>
+        </div>
+
+        <!-- ШЛЮЗ 7: OLLAMA (ЛОКАЛЬНО) -->
+        <div class="gw-pane" id="gw-ollama">
+          <div class="vpn-warn" style="background:rgba(168,85,247,0.14);border-color:rgba(192,132,252,0.48);color:#e9d5ff;">
+            🧪 <b>Бета-тест:</b> поддержка локальных нейросетей (Ollama) пока находится на стадии бета-тестирования — возможны ошибки, медленные ответы и нестабильная работа отдельных моделей. Для стабильной повседневной работы рекомендуем <b>🇷🇺 RouterAI</b>.
+          </div>
+          <div class="intro-card" style="background:rgba(16,185,129,0.12);border-color:rgba(52,211,153,0.42);color:#d1fae5;">
+            💻 <b>Ollama — 100% локально и бесплатно (0 ₽):</b> нейросети работают прямо на вашем ПК — <b>без регистрации, без интернета, без VPN, без риска бана и без API-ключа</b>.
+          </div>
+
+          <div class="vpn-warn">
+            ⚡ <b>Требует мощный компьютер:</b> локальные нейросети сильно нагружают видеокарту (VRAM) и оперативную память. Для комфортной работы рекомендуем:
+            <ul class="cl-list" style="margin-top:4px;color:inherit;">
+              <li><b>Минимум (лёгкие 3B):</b> 8–16 ГБ ОЗУ, современный CPU (или GPU от 4 ГБ VRAM) — простые быстрые ответы.</li>
+              <li><b>Комфортно (7B–8B, хороший русский):</b> видеокарта <b>от 8 ГБ VRAM</b> (RTX 3060 / 4060 / RX 6600+) + <b>16 ГБ ОЗУ</b>.</li>
+              <li><b>Максимум (14B–32B):</b> видеокарта <b>12–24 ГБ VRAM</b> (RTX 3060 12GB / 4070 / 3090 / 4090) + <b>32 ГБ ОЗУ</b>.</li>
+            </ul>
+            <div style="margin-top:7px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="save-btn" id="btnCheckPcOllama" style="padding:5px 12px;font-size:11.6px;">🔍 Проверить мой компьютер</button>
+              <button type="button" class="save-btn" data-open-ollama-lib="1" style="padding:5px 12px;font-size:11.6px;background:linear-gradient(135deg,#059669,#10b981);">📚 Посмотреть модели (270+)</button>
+            </div>
+            <div id="ollamaPcReport" style="display:none;margin-top:8px;padding:9px 10px;border-radius:9px;background:rgba(10,14,27,0.72);border:1px solid rgba(148,163,184,0.3);color:#e2e8f0;font-size:11.4px;line-height:1.45;"></div>
+          </div>
+
+          <div class="step">
+            <span class="step-num">1</span>
+            <div class="step-text">
+              <div><b>Скачайте и установите Ollama для Windows</b></div>
+              <div>Перейдите на официальный сайт <button type="button" class="smart-link" data-url="https://ollama.com/download" data-label="Скачать Ollama для Windows">💻 ollama.com/download</button>, скачайте <code>OllamaSetup.exe</code> и установите.</div>
+            </div>
+          </div>
+
+          <div class="step">
+            <span class="step-num">2</span>
+            <div class="step-text">
+              <div><b>Если после запуска открылось окно «Apps» (Claude Code, Codex CLI, OpenCode и др.)</b></div>
+              <div><b>Ничего из этих Apps устанавливать не нужно!</b> Vektor AI уже умеет работать с Ollama напрямую. Просто нажмите <b>«Terminal»</b> внизу справа этого окна (или закройте окно «Apps» крестиком <b>✕</b> — Ollama останется работать в фоне, значок ламы в трее у часов).</div>
+            </div>
+          </div>
+
+          <div class="step">
+            <span class="step-num">3</span>
+            <div class="step-text">
+              <div><b>Скачайте модель в терминале</b> (откройте <b>Terminal</b> в окне Ollama или нажмите <code>Win + R</code> → введите <code>cmd</code> → Enter; нажмите на команду ниже, чтобы скопировать, вставьте в терминал и дождитесь надписи <code>success</code>):</div>
+              <div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:5px;">
+                <button type="button" class="copy-chip" data-copy="ollama pull llama3.2:3b" title="Лёгкая (~2 ГБ)">📋 ollama pull llama3.2:3b</button>
+                <button type="button" class="copy-chip" data-copy="ollama pull qwen2.5:7b" title="Универсальная для RU (~4.7 ГБ)">📋 ollama pull qwen2.5:7b</button>
+                <button type="button" class="copy-chip" data-copy="ollama pull deepseek-r1:8b" title="Рассуждения (~4.9 ГБ)">📋 ollama pull deepseek-r1:8b</button>
+                <button type="button" class="copy-chip" data-copy="ollama pull qwen2.5-coder:14b" title="Программирование, 12+ ГБ VRAM (~9 ГБ)">📋 ollama pull qwen2.5-coder:14b</button>
+                <button type="button" class="copy-chip" data-copy="ollama pull gemma3:12b" title="Умная + картинки, 12+ ГБ VRAM (~8.1 ГБ)">📋 ollama pull gemma3:12b</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="step" style="border-color:rgba(56,189,248,0.42);background:rgba(56,189,248,0.08);">
+            <span class="step-num">📚</span>
+            <div class="step-text">
+              <div><b>Где искать и как скачать другие модели для Ollama</b></div>
+              <div style="margin:5px 0 6px;">
+                <button type="button" class="save-btn" data-open-ollama-lib="1" style="padding:5px 12px;font-size:11.6px;background:linear-gradient(135deg,#059669,#10b981);">📚 Посмотреть модели прямо в Vektor AI (скачать / тест / удалить)</button>
+              </div>
+              <ul class="cl-list">
+                <li>Откройте официальный каталог <button type="button" class="smart-link" data-url="https://ollama.com/library" data-label="Каталог моделей Ollama">📚 ollama.com/library</button> или поиск с фильтрами <button type="button" class="smart-link" data-url="https://ollama.com/search" data-label="Поиск моделей Ollama по тегам">🔎 ollama.com/search</button> (там есть теги: <b>Vision</b> — для картинок, <b>Thinking</b> — рассуждения, <b>Tools</b> — для Агента ПК).</li>
+                <li>Откройте любую понравившуюся модель и выберите размер под вашу видеокарту (например <code>3b</code>, <code>7b</code>, <code>14b</code> или <code>32b</code> — смотрите проверку ПК выше).</li>
+                <li>Скопируйте команду вида <code>ollama run имя:размер</code>, замените <code>run</code> на <code>pull</code> (например <code>ollama pull qwen2.5-coder:14b</code>) и выполните в терминале.</li>
+                <li>Затем введите точное имя модели (<code>qwen2.5-coder:14b</code>) в поле ниже и нажмите <b>«Подключить»</b> — повторное нажатие просто обновит модель без дублей!</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="key-box">
+            <div class="key-head"><span class="key-title">4. Подключить локальную Ollama к Vektor AI</span></div>
+            <div class="gw-meta-row"><span>URL: <button type="button" class="copy-chip" data-copy="http://127.0.0.1:11434/v1/chat/completions" title="Нажмите, чтобы скопировать">📋 http://127.0.0.1:11434/v1/chat/completions</button> · ключ не нужен</span></div>
+            <div class="key-row">
+              <input type="text" class="key-inp" id="gwOllamaModel" value="qwen2.5:7b" placeholder="Имя скачанной модели (например qwen2.5:7b или llama3.2:3b)" />
+              <button type="button" class="save-btn gw-connect-btn" data-gw-connect="ollama">Подключить</button>
+            </div>
+            <div class="key-status" id="gwOllamaStatus">Добавится в список моделей F8 и в «Модели и API-ключи».</div>
           </div>
         </div>
       </div>
 
-      <!-- ВКЛАДКА 2: БЕСПЛАТНЫЕ ФУНКЦИИ БЕЗ API-КЛЮЧЕЙ (0 ₽) -->
-      <div class="pane" id="pane-free">
-        <div class="intro-card" style="background:rgba(16,185,129,0.13);border-color:rgba(52,211,153,0.45);color:#d1fae5;">
-          🆓 <b>Работает сразу без API-ключей и регистрации (0 ₽):</b> даже если вы не подключаете RouterAI или Google API, в Vektor AI уже доступно множество полезных инструментов для браузера, текста, скриншотов и Windows.
-        </div>
-        <div class="feat-grid">
-          <div class="feat">
-            <div class="feat-ico">🌐</div>
-            <div class="feat-body">
-              <div class="feat-head">
-                <span class="feat-title">Перевод текста через Google и Яндекс</span>
-                <span class="kbd">0 ₽ · Выделение / Alt+Q</span>
-              </div>
-              <div class="feat-desc">Выделите любой текст в браузере (меню появится само) или нажмите <b>Alt+Q</b> в любой программе → <b>«Перевести»</b>. Мгновенный бесплатный перевод через <b>Google</b> и переключение на <b>Яндекс</b> в 1 клик.</div>
-            </div>
-          </div>
-
-          <div class="feat">
-            <div class="feat-ico">💡</div>
-            <div class="feat-body">
-              <div class="feat-head">
-                <span class="feat-title">Умные авто-подсказки в меню выделения</span>
-                <span class="kbd">0 ₽ · мгновенно</span>
-              </div>
-              <div class="feat-desc">Выделите цену (<code>$49</code>, <code>120 EUR</code>, <code>5000 ₽</code>), цвет (<code>#4D6BFE</code>, <code>rgb(...)</code>, <code>hsl(...)</code>), время в другом часовом поясе (<code>18:00 UTC</code>, <code>3 PM EST</code>) или имперские единицы (<code>6 ft</code>, <code>72°F</code>, <code>10 miles</code>, <code>5 lbs</code>) — готовый расчёт по курсу ЦБ РФ или перевод появится прямо в меню и скопируется по клику.</div>
-            </div>
-          </div>
-
-          <div class="feat">
-            <div class="feat-ico">✍️</div>
-            <div class="feat-body">
-              <div class="feat-head">
-                <span class="feat-title">Исправление орфографии и раскладки клавиатуры</span>
-                <span class="kbd">0 ₽ · Alt+Q / F8</span>
-              </div>
-              <div class="feat-desc">Кнопка <b>«Исправить ошибки (0 ₽)»</b> в меню выделения (и переключатель орфографии в F8) проверяет текст через словарь опечаток, <b>Yandex.Speller</b> (исправляет даже забытую раскладку <code>ghbdtn → привет</code>) и <b>LanguageTool</b>, а затем подставляет исправленный текст прямо обратно в окно.</div>
-            </div>
-          </div>
-
-          <div class="feat">
-            <div class="feat-ico">🔊</div>
-            <div class="feat-body">
-              <div class="feat-head">
-                <span class="feat-title">Озвучка текста голосом (TTS) и поиск картинок</span>
-                <span class="kbd">0 ₽ · Меню выделения</span>
-              </div>
-              <div class="feat-desc">Кнопка <b>«Озвучить (0 ₽)»</b> зачитает выделенный текст в фоне на русском или английском (с плавающей кнопкой <b>«⏹ Стоп»</b> в углу экрана). Также из меню в 1 клик работают <b>«Показать изображения»</b> (поиск картинок) и <b>«Поиск в Яндексе»</b>.</div>
-            </div>
-          </div>
-
-          <div class="feat">
-            <div class="feat-ico">⚡</div>
-            <div class="feat-body">
-              <div class="feat-head">
-                <span class="feat-title">15+ быстрых локальных скриптов в чате F8</span>
-                <span class="kbd">0 ₽ · F8</span>
-              </div>
-              <div class="feat-desc">Пишите обычные команды прямо в <b>F8</b> без траты баланса: <b>погода</b> (Open-Meteo), <b>курсы валют ЦБ РФ</b>, калькулятор, таймеры, громкость и выключение ПК, запуск программ/папок/сайтов, генератор паролей, <code>HEX↔RGB</code>, транслит, <code>Base64/UUID</code>, счётчик дней и случайный выбор.</div>
-              <div class="feat-ex">Пример в F8: «погода москва» · «курс доллара» · «таймер 10 минут» · «пароль 16»</div>
-            </div>
-          </div>
-
-          <div class="feat">
-            <div class="feat-ico">🖼</div>
-            <div class="feat-body">
-              <div class="feat-head">
-                <span class="feat-title">Снимок области F2, стикеры поверх окон и пипетка</span>
-                <span class="kbd">0 ₽ · F2</span>
-              </div>
-              <div class="feat-desc">Нажмите <b>F2</b> и обведите область экрана: <b>Копировать (Ctrl+C)</b>, <b>📌 Прикрепить на экран</b> поверх всех окон (масштаб колёсиком, прозрачность <code>Ctrl+колёсико</code>, ПКМ/Esc — закрыть), <b>пипетка цвета HEX/RGB</b> (клавиша <code>C</code>) и линейка размеров в пикселях.</div>
-            </div>
-          </div>
-
-          <div class="feat">
-            <div class="feat-ico">🎧</div>
-            <div class="feat-body">
-              <div class="feat-head">
-                <span class="feat-title">Фоновая музыка, Помодоро 25/5, заметки и диктовка Windows</span>
-                <span class="kbd">0 ₽ · Трей / Win+H</span>
-              </div>
-              <div class="feat-desc">В мини-виджете есть фоновая музыка (с автопаузой при воспроизведении видео/игр), таймер <b>Помодоро 25/5</b> и быстрые заметки. Голосовой ввод в F8 можно переключить на бесплатную встроенную диктовку Windows (<b>Win+H</b>).</div>
-            </div>
-          </div>
-        </div>
-        <div class="step" style="border-color:rgba(99,102,241,0.45);background:rgba(99,102,241,0.1);">
-          <span class="step-num">🔑</span>
-          <div class="step-text">
-            <div><b>Захотите ИИ-чат, объяснения, переписывание и Агент ПК?</b></div>
-            <div>Подключите ключ за 1 минуту (без VPN, ~0,01–0,03 ₽ за запрос) или добавьте бесплатный ключ Google AI Studio в Настройках.</div>
-            <div style="margin-top:4px;">
-              <button type="button" class="save-btn" data-jump-tab="router" style="padding:5px 11px;font-size:11.6px;">🔑 Перейти к инструкции RouterAI</button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- ВКЛАДКА 3: ФУНКЦИИ И ВОЗМОЖНОСТИ -->
+      <!-- ВКЛАДКА 2: ВОЗМОЖНОСТИ (ПОДВКЛАДКИ: БЕСПЛАТНО / ПЛАТНО (С ИИ)) -->
       <div class="pane" id="pane-features">
-        <div class="intro-card">
-          <b>Vektor AI</b> (ранее DeepSeek Assistant) работает тихо в трее (стрелочка <code>^</code> у часов) и вызывается в любой момент горячими клавишами — в играх, фильмах, программах и браузере.
+        <div class="subtabs" role="tablist">
+          <button type="button" class="subtab-btn active" data-subtab="free">🆓 Бесплатно (0 ₽)</button>
+          <button type="button" class="subtab-btn" data-subtab="paid">✨ Платно (с ИИ)</button>
         </div>
-        <div class="feat-grid">
-          <div class="feat">
-            <div class="feat-ico">🤖</div>
-            <div class="feat-body">
-              <div class="feat-head">
-                <span class="feat-title">Чат F8 и ИИ-агент ПК (Word .docx, Excel .xlsx, PowerPoint .pptx, TTS)</span>
-                <span class="kbd">F8</span>
+
+        <!-- ПОДВКЛАДКА 2.1: БЕСПЛАТНО -->
+        <div class="subpane active" id="subpane-free">
+          <div class="intro-card" style="background:rgba(16,185,129,0.13);border-color:rgba(52,211,153,0.45);color:#d1fae5;">
+            🆓 <b>Работает сразу без API-ключей и регистрации (0 ₽):</b> даже без подключения RouterAI или Google API в Vektor AI уже доступно множество инструментов для браузера, текста, скриншотов и Windows.
+          </div>
+          <div class="feat-grid">
+            <div class="feat">
+              <div class="feat-ico">🌐</div>
+              <div class="feat-body">
+                <div class="feat-head">
+                  <span class="feat-title">Перевод текста через Google и Яндекс</span>
+                  <span class="kbd">0 ₽ · Выделение / Alt+Q</span>
+                </div>
+                <div class="feat-desc">Выделите любой текст в браузере (меню появится само) или нажмите <b>Alt+Q</b> в любой программе → <b>«Перевести»</b>. Мгновенный бесплатный перевод через <b>Google</b> и переключение на <b>Яндекс</b> в 1 клик.</div>
               </div>
-              <div class="feat-desc">При нажатии <b>F8</b> сразу открывается чистый новый чат (все старые диалоги сохранены во вкладках и боковой панели). В Настройках можно выбрать запуск <b>в компактном окне</b> или <b>всегда на весь экран</b>. Агент ПК создаёт настоящие <b>Word (.docx)</b>, <b>Excel (.xlsx с формулами)</b> и <b>PowerPoint (.pptx)</b>, файлы и код, ищет в сети, озвучивает ответы кнопкой <b>🔊 Озвучить (0 ₽)</b>, вставляет скриншот области прямо в чат и откатывает правки кнопкой <b>«↩ Отменить»</b>.</div>
-              <div class="feat-ex">Пример: «Напиши договор аренды в Word» · «Перекинь ярлыки игр с Рабочего стола в папку Игры»</div>
+            </div>
+
+            <div class="feat">
+              <div class="feat-ico">💡</div>
+              <div class="feat-body">
+                <div class="feat-head">
+                  <span class="feat-title">Умные авто-подсказки в меню выделения</span>
+                  <span class="kbd">0 ₽ · мгновенно</span>
+                </div>
+                <div class="feat-desc">Выделите цену (<code>$49</code>, <code>120 EUR</code>, <code>5000 ₽</code>), цвет (<code>#4D6BFE</code>, <code>rgb(...)</code>, <code>hsl(...)</code>), время в другом часовом поясе (<code>18:00 UTC</code>, <code>3 PM EST</code>) или имперские единицы (<code>6 ft</code>, <code>72°F</code>, <code>10 miles</code>, <code>5 lbs</code>) — готовый расчёт по курсу ЦБ РФ или перевод появится прямо в меню и скопируется по клику.</div>
+              </div>
+            </div>
+
+            <div class="feat">
+              <div class="feat-ico">✍️</div>
+              <div class="feat-body">
+                <div class="feat-head">
+                  <span class="feat-title">Исправление орфографии и раскладки клавиатуры</span>
+                  <span class="kbd">0 ₽ · Alt+Q / F8</span>
+                </div>
+                <div class="feat-desc">Кнопка <b>«Исправить ошибки (0 ₽)»</b> в меню выделения (и переключатель орфографии в F8, включая автоматический режим) проверяет текст через словарь опечаток, <b>Yandex.Speller</b> (исправляет даже забытую раскладку <code>ghbdtn → привет</code>) и <b>LanguageTool</b>, а затем подставляет исправленный текст прямо обратно в окно.</div>
+              </div>
+            </div>
+
+            <div class="feat">
+              <div class="feat-ico">🔊</div>
+              <div class="feat-body">
+                <div class="feat-head">
+                  <span class="feat-title">Озвучка текста голосом (TTS) и поиск картинок</span>
+                  <span class="kbd">0 ₽ · Меню выделения / F8</span>
+                </div>
+                <div class="feat-desc">Кнопка <b>«Озвучить (0 ₽)»</b> зачитает выделенный текст или ответ в F8 на русском или английском (с плавающей кнопкой <b>«⏹ Стоп»</b> в углу экрана). Также из меню в 1 клик работают <b>«Показать изображения»</b> и <b>«Поиск в Яндексе»</b>.</div>
+              </div>
+            </div>
+
+            <div class="feat">
+              <div class="feat-ico">⚡</div>
+              <div class="feat-body">
+                <div class="feat-head">
+                  <span class="feat-title">15+ быстрых локальных скриптов в чате F8</span>
+                  <span class="kbd">0 ₽ · F8</span>
+                </div>
+                <div class="feat-desc">Понимают живую речь и выполняются без траты баланса: <b>погода</b> (Open-Meteo), <b>курсы валют ЦБ РФ</b>, калькулятор, таймеры, громкость и выключение ПК, запуск программ/папок/сайтов, генератор паролей, <code>HEX↔RGB</code>, транслит, <code>Base64/UUID</code>, счётчик дней и случайный выбор. В <b>Настройки → Скрипты</b> двойной клик по фразе сразу вставляет её в новый чат.</div>
+                <div class="feat-ex">Пример в F8: «погода москва» · «курс доллара» · «таймер 10 минут» · «пароль 16»</div>
+              </div>
+            </div>
+
+            <div class="feat">
+              <div class="feat-ico">🖼</div>
+              <div class="feat-body">
+                <div class="feat-head">
+                  <span class="feat-title">Снимок области F2, стикеры поверх окон и пипетка</span>
+                  <span class="kbd">0 ₽ · F2</span>
+                </div>
+                <div class="feat-desc">Нажмите <b>F2</b> и обведите область экрана: <b>Копировать (Ctrl+C)</b>, <b>📌 Прикрепить на экран</b> поверх всех окон (масштаб колёсиком, ползунок прозрачности <code>15%–100%</code> и <code>Ctrl+колёсико</code>, ПКМ/Esc — закрыть), <b>Перейти (QR-код / ссылка)</b>, <b>пипетка HEX/RGB</b> (клавиша <code>C</code>) и линейка размеров в пикселях.</div>
+              </div>
+            </div>
+
+            <div class="feat">
+              <div class="feat-ico">🎧</div>
+              <div class="feat-body">
+                <div class="feat-head">
+                  <span class="feat-title">Фоновая музыка, Помодоро 25/5, заметки и диктовка Windows</span>
+                  <span class="kbd">0 ₽ · Трей / Win+H</span>
+                </div>
+                <div class="feat-desc">В мини-виджете есть фоновая музыка (с автопаузой при воспроизведении видео/игр), таймер <b>⏱ Помодоро 25/5</b> и <b>📝 быстрые заметки</b> (отключаемо в Настройках). Голосовой ввод в F8 можно переключить на бесплатную встроенную диктовку Windows (<b>Win+H</b>).</div>
+              </div>
+            </div>
+
+            <div class="feat">
+              <div class="feat-ico">🎨</div>
+              <div class="feat-body">
+                <div class="feat-head">
+                  <span class="feat-title">6 тем оформления, хоткеи, статистика экономии и ZIP-бэкап</span>
+                  <span class="kbd">0 ₽ · ПКМ по трею</span>
+                </div>
+                <div class="feat-desc">6 тем применяются ко всем окнам и ПКМ-меню трея; все горячие клавиши переназначаются. В Настройках доступны <b>📈 статистика экономии (0 ₽)</b> и <b>☁️ Экспорт / Импорт ZIP</b>.</div>
+              </div>
             </div>
           </div>
 
-          <div class="feat">
-            <div class="feat-ico">🎛</div>
-            <div class="feat-body">
-              <div class="feat-head">
-                <span class="feat-title">«Переключатели» + умная проверка орфографии (0 ₽)</span>
-                <span class="kbd">F8 · Переключатели</span>
+          <div class="step" style="border-color:rgba(99,102,241,0.45);background:rgba(99,102,241,0.1);">
+            <span class="step-num">🔑</span>
+            <div class="step-text">
+              <div><b>Хотите открыть ИИ-чат, Агент ПК, переписывание и анализ экрана?</b></div>
+              <div>Посмотрите вкладку <b>«✨ Платно (с ИИ)»</b> или подключите ключ RouterAI за 1 минуту (~0,01–0,03 ₽ за запрос, без VPN).</div>
+              <div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap;">
+                <button type="button" class="save-btn" data-jump-tab="paid" style="padding:5px 11px;font-size:11.6px;">✨ Смотреть ИИ-функции</button>
+                <button type="button" class="btn-sec" data-jump-tab="router" style="padding:5px 11px;font-size:11.6px;">🔑 Инструкция RouterAI</button>
               </div>
-              <div class="feat-desc">Все режимы в одном меню возле поля ввода: <b>Агент ПК</b>, <b>Скрипты (0 ₽)</b>, <b>Проверка орфографии (0 ₽)</b> (словарь опечаток + Yandex.Speller с авто-раскладкой <code>ghbdtn → привет</code> + LanguageTool + <b>Автоматический режим</b> + опция <b>✨ Улучшить ИИ</b>) и тумблер <b>«Открывать файл при создании»</b> (по умолчанию выключен — файлы создаются тихо).</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ПОДВКЛАДКА 2.2: ПЛАТНО (С ИИ) -->
+        <div class="subpane" id="subpane-paid">
+          <div class="intro-card" style="background:rgba(99,102,241,0.13);border-color:rgba(129,140,248,0.45);color:#e0e7ff;">
+            ✨ <b>Функции с нейросетями (RouterAI / Google AI Studio / свой API):</b> в среднем <b>0,01–0,03 ₽</b> за запрос через RouterAI (без VPN, оплата картой РФ). Вызываются горячими клавишами поверх игр, фильмов, программ и браузера.
+          </div>
+          <div class="feat-grid">
+            <div class="feat">
+              <div class="feat-ico">🤖</div>
+              <div class="feat-body">
+                <div class="feat-head">
+                  <span class="feat-title">Чат F8 и ИИ-агент ПК (Word .docx, Excel .xlsx, PowerPoint .pptx)</span>
+                  <span class="kbd">F8</span>
+                </div>
+                <div class="feat-desc">При нажатии <b>F8</b> сразу открывается чистый новый чат (старые диалоги сохранены во вкладках и боковой панели; в Настройках можно выбрать компактный или полноэкранный режим). Агент ПК создаёт настоящие <b>Word (.docx)</b>, <b>Excel (.xlsx с формулами)</b> и <b>PowerPoint (.pptx)</b>, файлы и код, ищет в сети, вставляет скриншот области прямо в чат и откатывает правки кнопкой <b>«↩ Отменить»</b>.</div>
+                <div class="feat-ex">Пример: «Напиши договор аренды в Word» · «Перекинь ярлыки игр с Рабочего стола в папку Игры»</div>
+              </div>
+            </div>
+
+            <div class="feat">
+              <div class="feat-ico">🖼</div>
+              <div class="feat-body">
+                <div class="feat-head">
+                  <span class="feat-title">ИИ-анализ области экрана F2 (объяснение, OCR, перевод, детали)</span>
+                  <span class="kbd">F2</span>
+                </div>
+                <div class="feat-desc">Обведите любой кусок экрана — нейросеть мгновенно разберёт его: <b>Объяснить</b>, <b>Вопрос по области</b>, <b>Перевести / В текст (OCR)</b> и <b>Детали кнопки / интерфейса</b>. Удобно для задач, графиков, ошибок программ и иностранных игр.</div>
+              </div>
+            </div>
+
+            <div class="feat">
+              <div class="feat-ico">✍️</div>
+              <div class="feat-body">
+                <div class="feat-head">
+                  <span class="feat-title">Переписывание текста, ИИ-объяснение и «✨ Улучшить ИИ»</span>
+                  <span class="kbd">Alt+Q / F8</span>
+                </div>
+                <div class="feat-desc">Выделите текст в любой программе и нажмите <b>Alt+Q</b> (или выберите действие в меню выделения) — можно <b>переписать текст</b> (вежливее / короче / официально) с прямой заменой прямо в окне, попросить <b>объяснить смысл</b> или сделать <b>ИИ-перевод</b>. В меню <b>«Переключатели»</b> чата F8 также доступна опция <b>✨ Улучшить ИИ</b> и тумблер «Открывать файл при создании».</div>
+              </div>
+            </div>
+
+            <div class="feat">
+              <div class="feat-ico">🧠</div>
+              <div class="feat-body">
+                <div class="feat-head">
+                  <span class="feat-title">Каталог моделей, быстрый свап ⇄ и XP-лимиты</span>
+                  <span class="kbd">RouterAI / Google API</span>
+                </div>
+                <div class="feat-desc"><b>RouterAI</b> (100+ моделей без VPN, ~0,01 ₽) + <b>Google AI Studio</b> (с проверкой Бесплатно/Платно, тегами Текст/Фото/Аудио/Видео и подробной <b>XP-шкалой лимитов RPM / TPM / RPD</b>) + любые свои OpenAI-совместимые API. В шапке <code>F8</code> есть кнопка <b>⇄</b> для переключения на прошлую модель в 1 клик.</div>
+              </div>
+            </div>
+
+            <div class="feat">
+              <div class="feat-ico">🎙</div>
+              <div class="feat-body">
+                <div class="feat-head">
+                  <span class="feat-title">ИИ-голосовой ввод в чате и Push-to-Talk</span>
+                  <span class="kbd">F9 / F8</span>
+                </div>
+                <div class="feat-desc">По клавише <b>F9</b> (Push-to-Talk) или кнопке микрофона в <b>F8</b> можно надиктовать текст голосом — нейросеть аккуратно распознает речь и вставит готовый текст прямо в активную программу или в чат.</div>
+              </div>
             </div>
           </div>
 
-          <div class="feat">
-            <div class="feat-ico">⚡</div>
-            <div class="feat-body">
-              <div class="feat-head">
-                <span class="feat-title">Бесплатные локальные скрипты (15+ категорий, 0 ₽)</span>
-                <span class="kbd">0 ₽ · мгновенно</span>
+          <div class="step" style="border-color:rgba(99,102,241,0.45);background:rgba(99,102,241,0.1);">
+            <span class="step-num">🔑</span>
+            <div class="step-text">
+              <div><b>Готовы подключить нейросети?</b></div>
+              <div>Вставьте API-ключ RouterAI (или Google AI Studio) на вкладке «RouterAI» — это занимает 1 минуту.</div>
+              <div style="margin-top:4px;">
+                <button type="button" class="save-btn" data-jump-tab="router" style="padding:5px 11px;font-size:11.6px;">🔑 Перейти к подключению RouterAI</button>
               </div>
-              <div class="feat-desc">Понимают живую речь и выполняются без траты баланса: погода, курсы валют ЦБ РФ, калькулятор, таймеры, громкость и выключение ПК, быстрое открытие сайтов и папок, цвета HEX↔RGB, транслит/Base64/UUID, счётчик дней и случайный выбор. В <b>Настройки → Скрипты</b> двойной клик по фразе сразу вставляет её в новый чат.</div>
-            </div>
-          </div>
-
-          <div class="feat">
-            <div class="feat-ico">🧠</div>
-            <div class="feat-body">
-              <div class="feat-head">
-                <span class="feat-title">Каталог моделей, свап ⇄, голосовой ввод 🎙 и XP-лимиты</span>
-                <span class="kbd">RouterAI / Google API</span>
-              </div>
-              <div class="feat-desc"><b>RouterAI</b> (без VPN, ~0,01 ₽) + <b>Google AI Studio</b> (с проверкой Бесплатно/Платно, тегами Текст/Фото/Аудио/Видео и подробной <b>XP-шкалой лимитов RPM / TPM / RPD</b> с ручной настройкой) + любые свои API. В шапке <code>F8</code> есть кнопка <b>⇄</b> для переключения на прошлую модель в 1 клик и <b>🎙 голосовой ввод</b>.</div>
-            </div>
-          </div>
-
-          <div class="feat">
-            <div class="feat-ico">🖼</div>
-            <div class="feat-body">
-              <div class="feat-head">
-                <span class="feat-title">Умный захват экрана + стикеры поверх окон (Snipaste) и пипетка (0 ₽)</span>
-                <span class="kbd">F2</span>
-              </div>
-              <div class="feat-desc">Обведите любой кусок экрана: <b>Объяснить</b>, <b>Вопрос по области</b>, <b>Перевести / В текст</b>, <b>Копировать (Ctrl+C)</b>, <b>📌 Прикрепить на экран</b> (колёсико — масштаб, Ctrl+колёсико — прозрачность, ПКМ/Esc — закрыть), <b>Перейти (ссылка / QR-код)</b> и <b>Детали кнопки</b>. Плюс пипетка HEX/RGB (клавиша <b>C</b>) и линейка пикселей.</div>
-            </div>
-          </div>
-
-          <div class="feat">
-            <div class="feat-ico">🔍</div>
-            <div class="feat-body">
-              <div class="feat-head">
-                <span class="feat-title">Орфография (0 ₽), переписывание, перевод текста и Push-to-Talk</span>
-                <span class="kbd">Alt+Q / F9</span>
-              </div>
-              <div class="feat-desc">Выделите текст в любой программе и нажмите <b>Alt+Q</b> — можно перевести, объяснить, <b>исправить ошибки (0 ₽)</b> или <b>переписать текст</b> (вежливее / короче / официально) с прямой заменой в окне. А по клавише <b>F9</b> (Push-to-Talk) можно продиктовать текст голосом прямо в активную программу или в Vektor AI.</div>
-            </div>
-          </div>
-
-          <div class="feat">
-            <div class="feat-ico">🎨</div>
-            <div class="feat-body">
-              <div class="feat-head">
-                <span class="feat-title">6 тем, меню трея, Помодоро 25/5, заметки, статистика экономии и ZIP-бэкап</span>
-                <span class="kbd">ПКМ по трею</span>
-              </div>
-              <div class="feat-desc">6 тем применяются ко всем окнам и ПКМ-меню трея; все хоткеи переназначаются. В мини-виджете есть фоновая музыка, <b>⏱ Помодоро 25/5</b> и <b>📝 быстрые заметки</b> (отключаемо в Настройках). В Настройках — <b>📈 статистика экономии (0 ₽)</b> и <b>☁️ Экспорт / Импорт ZIP</b>.</div>
             </div>
           </div>
         </div>
@@ -928,6 +1499,24 @@
       <!-- ВКЛАДКА 4: ЧТО НОВОГО -->
       <div class="pane" id="pane-changelog">
         <div class="step" style="border-color:rgba(56,189,248,0.58);background:rgba(56,189,248,0.14);">
+          <div class="step-text">
+            <div class="feat-head">
+              <b>🦙 Vektor AI v4.0.8 — Подключение API-ключей, локальные нейросети Ollama (бета) и удобства</b>
+              <span class="cl-badges">
+                <span class="cl-hotfix" title="Устанавливается автоматически в фоне без переустановки">⚡ Хотфикс · авто</span>
+                <span class="cl-ver">v4.0.8</span>
+              </span>
+            </div>
+            <ul class="cl-list">
+              <li><b>🔑 Вкладка «Подключение API-ключей»:</b> пошаговые инструкции с регистрации для RouterAI, Google AI Studio, OpenRouter, DeepSeek, Groq, OpenAI и Ollama, цветовая сложность подключения из РФ, предупреждения о рисках (VPN, баны, пополнение) и быстрое подключение в 1 клик. Пункт также добавлен в меню трея.</li>
+              <li><b>🦙 Локальные нейросети Ollama (бета):</b> проверка ПК с прогнозом токенов/сек, встроенный каталог 270+ моделей (скачать / тест скорости / удалить), отдельная панель с нагрузкой CPU/ОЗУ/GPU в реальном времени, реальной статистикой ответов и кнопкой «Выгрузить VRAM».</li>
+              <li><b>✨ «Возможности»:</b> подвкладки «Бесплатно (0 ₽)» и «Платно (с ИИ)».</li>
+              <li><b>🛠 Исправления:</b> поле ввода F8 больше не теряет фокус после отправки, актуальная дата в документах и оформление заявлений по стандарту РФ, «11 строк» вместо «11 стр.», не дублируются свои ИИ, ложное «ответ оборвался» больше не срезает текст.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="step" style="border-color:rgba(56,189,248,0.44);background:rgba(56,189,248,0.09);">
           <div class="step-text">
             <div class="feat-head">
               <b>✨ Vektor AI v4.0.7 — Кликабельные ссылки в чате, прозрачность F2-стикеров и кнопка «Перезапустить»</b>
@@ -1647,13 +2236,195 @@
     }
   }
 
-  // Переключение вкладок
+  // Переключение подвкладок шлюзов внутри «Подключение API-ключей»
+  function switchGatewayTab(gw) {
+    const clean = gw || "routerai";
+    document.querySelectorAll(".gw-btn").forEach((b) => b.classList.toggle("active", b.dataset.gw === clean));
+    document.querySelectorAll(".gw-pane").forEach((p) => p.classList.toggle("active", p.id === `gw-${clean}`));
+    const bodyEl = document.querySelector(".body");
+    if (bodyEl) bodyEl.scrollTop = 0;
+  }
+  document.querySelectorAll(".gw-btn").forEach((btn) => {
+    btn.addEventListener("click", () => switchGatewayTab(btn.dataset.gw));
+  });
+  document.querySelectorAll("[data-open-models]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (window.desktopAI.openModelsCatalog) window.desktopAI.openModelsCatalog();
+    });
+  });
+  document.querySelectorAll("[data-open-ollama-lib]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (window.desktopAI.openOllamaLibrary) window.desktopAI.openOllamaLibrary();
+    });
+  });
+
+  // Прямое сохранение Google API-ключа из подвкладки Google AI Studio
+  const googleKeyDirectInput = document.getElementById("googleKeyDirectInput");
+  const googleKeyDirectStatus = document.getElementById("googleKeyDirectStatus");
+  const saveGoogleKeyDirectBtn = document.getElementById("saveGoogleKeyDirectBtn");
+  if (saveGoogleKeyDirectBtn && googleKeyDirectInput) {
+    saveGoogleKeyDirectBtn.addEventListener("click", async () => {
+      const val = googleKeyDirectInput.value.trim();
+      if (!val) {
+        googleKeyDirectStatus.textContent = "Введите API-ключ Google AI Studio (AIza...)";
+        googleKeyDirectStatus.className = "key-status err";
+        return;
+      }
+      await window.desktopAI.saveConfig({ geminiApiKey: val, googleKeyDeclined: false });
+      hasGoogleKey = true;
+      googleKeyDirectStatus.textContent = "✓ Google API-ключ сохранён! Модели Gemini доступны в списке F8.";
+      googleKeyDirectStatus.className = "key-status ok";
+      showToast("Google API-ключ сохранён ✓");
+    });
+  }
+
+  // Быстрое подключение совместимых шлюзов (OpenRouter / DeepSeek / Groq / OpenAI / Ollama)
+  const GW_CONNECT_META = {
+    openrouter: { name: "OpenRouter", url: "https://openrouter.ai/api/v1/chat/completions", modelEl: "gwOpenrouterModel", keyEl: "gwOpenrouterKey", statusEl: "gwOpenrouterStatus", needKey: true },
+    deepseek: { name: "DeepSeek Official", url: "https://api.deepseek.com/v1/chat/completions", modelEl: "gwDeepseekModel", keyEl: "gwDeepseekKey", statusEl: "gwDeepseekStatus", needKey: true },
+    groq: { name: "Groq", url: "https://api.groq.com/openai/v1/chat/completions", modelEl: "gwGroqModel", keyEl: "gwGroqKey", statusEl: "gwGroqStatus", needKey: true },
+    openai: { name: "OpenAI", url: "https://api.openai.com/v1/chat/completions", modelEl: "gwOpenaiModel", keyEl: "gwOpenaiKey", statusEl: "gwOpenaiStatus", needKey: true },
+    ollama: { name: "Ollama (локально)", url: "http://127.0.0.1:11434/v1/chat/completions", modelEl: "gwOllamaModel", keyEl: "", statusEl: "gwOllamaStatus", needKey: false }
+  };
+  document.querySelectorAll(".gw-connect-btn").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const id = btn.dataset.gwConnect;
+      const meta = GW_CONNECT_META[id];
+      if (!meta || !window.desktopAI.upsertCustomProvider) return;
+      const modelInp = document.getElementById(meta.modelEl);
+      const keyInp = meta.keyEl ? document.getElementById(meta.keyEl) : null;
+      const statusEl = document.getElementById(meta.statusEl);
+      const model = (modelInp ? modelInp.value : "").trim();
+      const apiKey = (keyInp ? keyInp.value : "").trim();
+      if (!model) {
+        statusEl.textContent = "Укажите ID модели.";
+        statusEl.className = "key-status err";
+        return;
+      }
+      if (meta.needKey && !apiKey) {
+        statusEl.textContent = "Введите API-ключ выбранного шлюза.";
+        statusEl.className = "key-status err";
+        return;
+      }
+      btn.disabled = true;
+      try {
+        const res = await window.desktopAI.upsertCustomProvider({
+          name: meta.name,
+          apiUrl: meta.url,
+          model,
+          apiKey
+        });
+        if (res && res.ok) {
+          statusEl.textContent = `✓ Шлюз ${meta.name} (${model}) подключён! Выберите его в списке моделей F8.`;
+          statusEl.className = "key-status ok";
+          showToast(`${meta.name} подключён ✓`);
+        } else {
+          statusEl.textContent = (res && res.error) || "Не удалось сохранить шлюз.";
+          statusEl.className = "key-status err";
+        }
+      } catch (e) {
+        statusEl.textContent = (e && e.message) || "Ошибка подключения шлюза.";
+        statusEl.className = "key-status err";
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  });
+
+  // Кнопка «Проверить мой компьютер» для Ollama
+  const btnCheckPcOllama = document.getElementById("btnCheckPcOllama");
+  const ollamaPcReport = document.getElementById("ollamaPcReport");
+  if (btnCheckPcOllama && ollamaPcReport && window.desktopAI.checkPcForOllama) {
+    const escHtml = (s) => String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]));
+    btnCheckPcOllama.addEventListener("click", async () => {
+      btnCheckPcOllama.disabled = true;
+      btnCheckPcOllama.textContent = "⏳ Проверяю железо...";
+      ollamaPcReport.style.display = "block";
+      ollamaPcReport.innerHTML = "Анализирую видеокарту (VRAM), процессор, ОЗУ и статус Ollama...";
+      try {
+        const r = await window.desktopAI.checkPcForOllama();
+        if (!r || !r.ok) throw new Error("Не удалось получить данные о ПК");
+        const vramTxt = r.vramGb > 0 ? `${r.vramGb} ГБ VRAM` : "встроенная / без выделенной VRAM";
+        const olStatus = r.ollamaRunning
+          ? `<span style="color:#6ee7b7;font-weight:700;">● Ollama запущена</span>${r.installedModels && r.installedModels.length ? ` (скачано: ${r.installedModels.map((m) => `<code>${escHtml(m)}</code>`).join(", ")})` : " (модели ещё не скачаны)"}`
+          : `<span style="color:#fca5a5;font-weight:700;">○ Ollama не запущена</span> (установите и запустите по шагам ниже)`;
+
+        const rowsHtml = (r.models || []).map((m) => {
+          const badgeColor = m.status === "great" ? "#6ee7b7" : m.status === "ok" ? "#93c5fd" : m.status === "slow" ? "#fde68a" : "#fca5a5";
+          const speedTxt = m.estTps > 0 ? `<b>~${m.estTps} ток/с</b>` : "<b>Не влезет</b>";
+          return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid rgba(148,163,184,0.14);">
+            <div><b>${escHtml(m.label)}</b> <span style="color:#94a3b8;font-size:10.6px;">(${m.sizeGb} ГБ · ${escHtml(m.note)})</span></div>
+            <div style="color:${badgeColor};white-space:nowrap;">${speedTxt}</div>
+          </div>`;
+        }).join("");
+
+        ollamaPcReport.innerHTML = `
+          <div style="margin-bottom:6px;">
+            <div><b>🖥 Видеокарта:</b> ${escHtml(r.gpuName)} (${vramTxt})</div>
+            <div><b>⚙️ Процессор и ОЗУ:</b> ${escHtml(r.cpuModel)} (${r.cpuCores} пот.) · <b>${r.ramGb} ГБ ОЗУ</b></div>
+            <div style="margin-top:2px;"><b>🦙 Статус:</b> ${olStatus}</div>
+          </div>
+          <div style="padding:6px 8px;border-radius:7px;background:rgba(255,255,255,0.05);margin-bottom:6px;font-weight:600;">${escHtml(r.verdict)}</div>
+          <div style="margin-bottom:6px;">${rowsHtml}</div>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px;">
+            <span style="color:#94a3b8;font-size:11px;">Рекомендуемая команда:</span>
+            <button type="button" class="copy-chip" id="ollamaRecCopyBtn" data-copy="ollama pull ${escHtml(r.recommendedModel)}">📋 ollama pull ${escHtml(r.recommendedModel)}</button>
+            <button type="button" class="btn-sec" id="ollamaRecApplyBtn" style="padding:3px 9px;font-size:11px;">✓ Подставить в поле ниже</button>
+          </div>
+        `;
+        const recCopy = document.getElementById("ollamaRecCopyBtn");
+        if (recCopy) {
+          recCopy.addEventListener("click", () => {
+            window.desktopAI.copyText(`ollama pull ${r.recommendedModel}`);
+            recCopy.classList.add("is-copied");
+            recCopy.textContent = `✓ Скопировано: ollama pull ${r.recommendedModel}`;
+            showToast("Команда скопирована ✓");
+          });
+        }
+        const recApply = document.getElementById("ollamaRecApplyBtn");
+        if (recApply) {
+          recApply.addEventListener("click", () => {
+            const inp = document.getElementById("gwOllamaModel");
+            if (inp) {
+              const pick = (r.installedModels && r.installedModels.length) ? r.installedModels[0] : r.recommendedModel;
+              inp.value = pick;
+              showToast(`Подставлена модель ${pick} ✓`);
+            }
+          });
+        }
+      } catch (e) {
+        ollamaPcReport.innerHTML = `<span style="color:#fca5a5;">Не удалось проверить ПК: ${escHtml(e && e.message ? e.message : String(e))}</span>`;
+      } finally {
+        btnCheckPcOllama.disabled = false;
+        btnCheckPcOllama.textContent = "🔍 Проверить ещё раз";
+      }
+    });
+  }
+
+  // Переключение вкладок и подвкладок «Возможности» (Бесплатно / Платно (с ИИ))
+  function switchFeatureSubtab(sub) {
+    const clean = sub === "paid" ? "paid" : "free";
+    document.querySelectorAll(".subtab-btn").forEach((b) => b.classList.toggle("active", b.dataset.subtab === clean));
+    document.querySelectorAll(".subpane").forEach((p) => p.classList.toggle("active", p.id === `subpane-${clean}`));
+    const bodyEl = document.querySelector(".body");
+    if (bodyEl) bodyEl.scrollTop = 0;
+  }
   function switchTab(target) {
-    document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === target));
-    document.querySelectorAll(".pane").forEach((p) => p.classList.toggle("active", p.id === `pane-${target}`));
+    let topTab = target;
+    if (target === "free" || target === "paid") {
+      topTab = "features";
+      switchFeatureSubtab(target);
+    }
+    document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === topTab));
+    document.querySelectorAll(".pane").forEach((p) => p.classList.toggle("active", p.id === `pane-${topTab}`));
+    const bodyEl = document.querySelector(".body");
+    if (bodyEl) bodyEl.scrollTop = 0;
   }
   document.querySelectorAll(".tab-btn").forEach((btn) => {
     btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+  });
+  document.querySelectorAll(".subtab-btn").forEach((btn) => {
+    btn.addEventListener("click", () => switchFeatureSubtab(btn.dataset.subtab));
   });
   document.querySelectorAll("[data-jump-tab]").forEach((btn) => {
     btn.addEventListener("click", () => switchTab(btn.dataset.jumpTab));
@@ -1679,6 +2450,25 @@
   document.querySelectorAll(".smart-link").forEach((el) => {
     el.addEventListener("click", () => {
       openLinkPrompt(el.dataset.url || "", el.dataset.label || "");
+    });
+  });
+
+  // Копирование команд, URL и ID моделей в 1 клик
+  document.querySelectorAll(".copy-chip[data-copy]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const txt = btn.dataset.copy || "";
+      if (!txt) return;
+      window.desktopAI.copyText(txt);
+      const orig = btn.dataset.origText || btn.textContent;
+      btn.dataset.origText = orig;
+      btn.classList.add("is-copied");
+      btn.textContent = `✓ Скопировано: ${txt}`;
+      showToast("Скопировано в буфер ✓");
+      clearTimeout(btn._cpTm);
+      btn._cpTm = setTimeout(() => {
+        btn.classList.remove("is-copied");
+        btn.textContent = orig;
+      }, 1200);
     });
   });
 

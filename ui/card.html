@@ -676,7 +676,8 @@
     const linesCount = codeStr ? codeStr.split(/\r?\n/).length : 0;
     const langLbl = String(lang || "code").trim() || "code";
     const fileLabel = opts.fileName ? ` · ${opts.fileName}` : "";
-    const metaLbl = linesCount > 1 ? `<span class="code-block-meta">${linesCount} стр.</span>` : "";
+    const linesWord = (n) => (n % 10 === 1 && n % 100 !== 11 ? "строка" : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)) ? "строки" : "строк");
+    const metaLbl = linesCount > 1 ? `<span class="code-block-meta">${linesCount} ${linesWord(linesCount)}</span>` : "";
     const collapsible = !opts.streaming && linesCount > 12;
     const startCollapsed = collapsible && opts.startCollapsed !== false;
     const cls = `code-block-wrap${opts.streaming ? " is-streaming" : ""}${collapsible ? " is-collapsible" : ""}${startCollapsed ? " is-collapsed" : ""}`;
@@ -1344,6 +1345,13 @@
         return;
       }
       if (ev.streamId !== activeStreamId) return;
+      if (ev.type === "thinking") {
+        if (activeBubble && !activeRaw) {
+          const sp = activeBubble.querySelector(".loading-row span");
+          if (sp) sp.textContent = `💭 Модель рассуждает (~${ev.estTokens || 1} ток.)...`;
+        }
+        return;
+      }
       if (ev.type === "chunk" && ev.delta) {
         activeRaw += ev.delta;
         if (activeBubble) {
@@ -1857,6 +1865,43 @@
             <button type="button" class="api-xp-mini-pill" id="apiXpMiniPill" style="display:none;" title="Развернуть шкалу лимитов API"></button>
           </span>
         </div>
+        <div class="local-ai-wrap" id="localAiWrap" style="display:none;">
+          <div class="local-ai-head">
+            <div class="local-ai-title">
+              <span id="localAiName">🦙 Локальный ИИ</span>
+              <span class="local-ai-badge">0 ₽ · Локально</span>
+            </div>
+            <div class="local-ai-acts">
+              <span id="localAiRateHint" style="font-size:10px;color:#94a3b8;"></span>
+              <button type="button" class="local-ai-btn" id="localAiUnloadBtn" title="Остановить модель и освободить видеопамять (VRAM)" style="border-color:rgba(248,113,113,0.45);color:#fecaca;">⏹ Выгрузить VRAM</button>
+              <button type="button" class="local-ai-btn" id="localAiLibBtn" title="Открыть каталог моделей Ollama">📚 Модели</button>
+              <button type="button" class="local-ai-btn" id="localAiFoldBtn" title="Свернуть / развернуть панель">▾</button>
+            </div>
+          </div>
+          <div class="local-ai-body" style="display:flex;flex-direction:column;gap:5px;">
+            <div class="local-ai-stats">
+              <div style="display:flex;flex-direction:column;gap:2px;">
+                <span id="localAiForecast">⚡ Прогноз: вычисляю для вашего ПК...</span>
+                <span id="localAiRealForecast" style="color:#94a3b8;font-size:10.6px;">📊 Реальный прогноз: появится после первого ответа</span>
+              </div>
+              <span class="local-ai-gen" id="localAiGenStat">⏱ Ориентир ответа: ~...</span>
+            </div>
+            <div class="local-ai-meters" id="localAiMeters">
+              <div class="local-ai-meter">
+                <div class="local-ai-mrow"><span>CPU</span><b id="localCpuVal">—%</b></div>
+                <div class="local-ai-mbar"><div class="local-ai-mfill" id="localCpuFill"></div></div>
+              </div>
+              <div class="local-ai-meter">
+                <div class="local-ai-mrow"><span>ОЗУ</span><b id="localRamVal">—</b></div>
+                <div class="local-ai-mbar"><div class="local-ai-mfill" id="localRamFill"></div></div>
+              </div>
+              <div class="local-ai-meter" id="localGpuMeter">
+                <div class="local-ai-mrow"><span>GPU / VRAM</span><b id="localGpuVal">—</b></div>
+                <div class="local-ai-mbar"><div class="local-ai-mfill" id="localGpuFill"></div></div>
+              </div>
+            </div>
+          </div>
+        </div>
         <div class="api-xp-wrap" id="apiXpWrap" style="display:none;">
           <div class="api-xp-notice" id="apiXpNotice" style="display:none;">
             <span>⚠️ <b>Важно о лимитах:</b> если вы используете этот же API-ключ ещё где-то (на сайте сервиса или на другом ПК), лимиты будут показываться некорректно. Гарантии 100% точности локального подсчёта нет.</span>
@@ -2056,6 +2101,12 @@
     }
 
     function renderApiLimitsBar(snap) {
+      if (getLocalCustomProvider(activeModel)) {
+        apiXpWrap.style.display = "none";
+        apiXpMiniPill.style.display = "none";
+        if (apiXpTickTimer) { clearInterval(apiXpTickTimer); apiXpTickTimer = null; }
+        return;
+      }
       lastApiLimitSnap = snap || null;
       if (!snap || !snap.tracked) {
         apiXpWrap.style.display = "none";
@@ -2208,11 +2259,336 @@
       }
     }
 
+    const localAiWrap = document.getElementById("localAiWrap");
+    const localAiName = document.getElementById("localAiName");
+    const localAiRateHint = document.getElementById("localAiRateHint");
+    const localAiForecast = document.getElementById("localAiForecast");
+    const localAiRealForecast = document.getElementById("localAiRealForecast");
+    const localAiGenStat = document.getElementById("localAiGenStat");
+    const localAiMeters = document.getElementById("localAiMeters");
+    const localCpuVal = document.getElementById("localCpuVal");
+    const localCpuFill = document.getElementById("localCpuFill");
+    const localRamVal = document.getElementById("localRamVal");
+    const localRamFill = document.getElementById("localRamFill");
+    const localGpuMeter = document.getElementById("localGpuMeter");
+    const localGpuVal = document.getElementById("localGpuVal");
+    const localGpuFill = document.getElementById("localGpuFill");
+    const localAiUnloadBtn = document.getElementById("localAiUnloadBtn");
+    const localAiLibBtn = document.getElementById("localAiLibBtn");
+    const localAiFoldBtn = document.getElementById("localAiFoldBtn");
+
+    let localPcHwCache = null;
+    let localPcHwPromise = null;
+    let localLoadTimer = null;
+    let localLoadInFlight = false;
+    let localGenTickTimer = null;
+    let localGenState = { active: false, streamId: "", startAt: 0, firstChunkAt: 0, chars: 0, lastTok: 0, lastSec: 0, lastTps: 0 };
+
+    // Адаптивная история реальных замеров скорости и времени ответа по каждой локальной модели
+    const LOCAL_STATS_KEY = "vektor_local_model_stats_v1";
+    function readLocalModelStats() {
+      try {
+        const raw = localStorage.getItem(LOCAL_STATS_KEY);
+        const parsed = raw ? JSON.parse(raw) : {};
+        return (parsed && typeof parsed === "object") ? parsed : {};
+      } catch (_) {
+        return {};
+      }
+    }
+    function recordLocalModelSample(modelName, sec, tps) {
+      const k = String(modelName || "").trim().toLowerCase();
+      if (!k || !(sec > 0.2) || !(tps > 0.1)) return;
+      const all = readLocalModelStats();
+      const rec = all[k] && typeof all[k] === "object" ? all[k] : { secs: [], tps: [] };
+      rec.secs = [...(Array.isArray(rec.secs) ? rec.secs : []), +sec.toFixed(1)].slice(-8);
+      rec.tps = [...(Array.isArray(rec.tps) ? rec.tps : []), +tps.toFixed(1)].slice(-8);
+      all[k] = rec;
+      try { localStorage.setItem(LOCAL_STATS_KEY, JSON.stringify(all)); } catch (_) {}
+    }
+    function getLocalModelRealStats(modelName) {
+      const k = String(modelName || "").trim().toLowerCase();
+      if (!k) return null;
+      const rec = readLocalModelStats()[k];
+      if (!rec || !Array.isArray(rec.secs) || !rec.secs.length || !Array.isArray(rec.tps) || !rec.tps.length) return null;
+      const avgSec = rec.secs.reduce((a, b) => a + b, 0) / rec.secs.length;
+      const avgTps = rec.tps.reduce((a, b) => a + b, 0) / rec.tps.length;
+      return { avgSec, avgTps, avgTpm: Math.round(avgTps * 60), count: rec.secs.length };
+    }
+    function fmtAvgSec(sec) {
+      const s = Math.max(1, Math.round(sec));
+      if (s < 60) return `${s} сек`;
+      const m = Math.floor(s / 60);
+      const r = s % 60;
+      return r ? `${m}м ${r}с` : `${m}м`;
+    }
+
+    function getLocalCustomProvider(modelId) {
+      const id = String(modelId || activeModel || "");
+      if (!id.startsWith("custom:")) return null;
+      const cid = id.slice("custom:".length);
+      const cp = (Array.isArray(customProviders) ? customProviders : []).find((p) => p && p.id === cid);
+      if (!cp) return null;
+      const u = String(cp.apiUrl || "").toLowerCase();
+      if (/^https?:\/\/(127\.0\.0\.1|localhost|0\.0\.0\.0)(:\d+)?(\/|$)/.test(u) || /ollama|lm\s*studio|localai/i.test(String(cp.name || ""))) {
+        return cp;
+      }
+      return null;
+    }
+
+    function parseLocalParamsB(modelName) {
+      const s = String(modelName || "").toLowerCase();
+      const mx = s.match(/(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)b/);
+      if (mx) return parseFloat(mx[1]) * parseFloat(mx[2]);
+      const mb = s.match(/(\d+(?:\.\d+)?)b/);
+      if (mb) return parseFloat(mb[1]);
+      const mm = s.match(/(\d+(?:\.\d+)?)m/);
+      if (mm) return parseFloat(mm[1]) / 1000;
+      return 7;
+    }
+
+    function estimateLocalSpeedForModel(modelName, hw) {
+      const b = parseLocalParamsB(modelName);
+      const sizeGb = Math.max(0.5, +(b * 0.62).toFixed(1));
+      if (!hw) return { tps: 0, tpm: 0, modeLabel: "ПК", etaMin: 0, etaMax: 0 };
+      const needMem = sizeGb + 1.0;
+      const gpuBw = Number(hw.gpuBw || 0);
+      const cpuBw = Number(hw.cpuBw || 32);
+      const vram = Number(hw.vramGb || 0);
+      const ram = Number(hw.ramGb || 8);
+      let tps = 0;
+      let modeLabel = "CPU";
+      if (hw.isDiscrete && gpuBw > 0 && vram >= needMem) {
+        tps = Math.max(6, Math.round((gpuBw * 0.72) / sizeGb));
+        modeLabel = "GPU";
+      } else if (hw.isDiscrete && gpuBw > 0 && vram >= sizeGb * 0.45 && ram >= needMem + 1) {
+        const share = Math.min(0.8, (vram - 0.6) / sizeGb);
+        const effBw = 1 / ((share / (gpuBw * 0.65)) + ((1 - share) / (cpuBw * 0.72)));
+        tps = Math.max(3, Math.round(effBw / sizeGb));
+        modeLabel = "GPU+ОЗУ";
+      } else {
+        tps = Math.max(1, Math.round((cpuBw * 0.72) / sizeGb));
+        modeLabel = "CPU+ОЗУ";
+      }
+      const tpm = Math.round(tps * 60);
+      // Средний ответ в чате ~120–240 токенов
+      const etaMin = Math.max(1, Math.round(100 / Math.max(1, tps)));
+      const etaMax = Math.max(etaMin + 1, Math.round(240 / Math.max(1, tps)));
+      return { tps, tpm, modeLabel, etaMin, etaMax };
+    }
+
+    function isWeakPcForPolling(hw) {
+      if (!hw) return true;
+      return !hw.isDiscrete || Number(hw.cpuCores || 0) < 8 || Number(hw.ramGb || 0) < 16;
+    }
+
+    function applyMeterClass(el, pct) {
+      if (!el) return;
+      el.style.width = `${Math.max(2, Math.min(100, pct))}%`;
+      el.classList.toggle("is-hot", pct >= 88);
+      el.classList.toggle("is-warn", pct >= 68 && pct < 88);
+    }
+
+    async function pollLocalPcLoadOnce() {
+      if (localLoadInFlight || document.hidden || !localAiWrap || localAiWrap.style.display === "none") return;
+      if (!window.desktopAI || !window.desktopAI.getPcLiveLoad) return;
+      localLoadInFlight = true;
+      try {
+        const s = await window.desktopAI.getPcLiveLoad();
+        if (!s || !s.ok) return;
+        if (localCpuVal) localCpuVal.textContent = `${s.cpuPct}%`;
+        applyMeterClass(localCpuFill, s.cpuPct);
+        if (localRamVal) localRamVal.textContent = `${s.ramUsedGb}/${s.ramTotalGb} ГБ (${s.ramPct}%)`;
+        applyMeterClass(localRamFill, s.ramPct);
+        if (s.hasGpuLoad) {
+          if (localGpuMeter) localGpuMeter.style.display = "flex";
+          if (localAiMeters) localAiMeters.classList.remove("two-col");
+          if (localGpuVal) localGpuVal.textContent = `${s.gpuPct}% · ${s.vramUsedGb}/${s.vramTotalGb} ГБ`;
+          applyMeterClass(localGpuFill, Math.max(s.gpuPct, s.vramTotalGb > 0 ? Math.round((s.vramUsedGb / s.vramTotalGb) * 100) : 0));
+        } else {
+          if (localGpuMeter) localGpuMeter.style.display = "none";
+          if (localAiMeters) localAiMeters.classList.add("two-col");
+        }
+      } catch (_) {}
+      finally {
+        localLoadInFlight = false;
+      }
+    }
+
+    function stopLocalAiPolling() {
+      if (localLoadTimer) { clearInterval(localLoadTimer); localLoadTimer = null; }
+      if (localGenTickTimer) { clearInterval(localGenTickTimer); localGenTickTimer = null; }
+    }
+
+    function renderLocalGenStat(cp) {
+      if (!localAiGenStat) return;
+      if (localGenState.active) {
+        const sec = Math.max(0.1, (Date.now() - localGenState.startAt) / 1000);
+        const estTok = Math.max(0, Math.round(localGenState.chars / 3.6));
+        const genSec = localGenState.firstChunkAt ? Math.max(0.1, (Date.now() - localGenState.firstChunkAt) / 1000) : sec;
+        const curTps = estTok > 0 ? (estTok / genSec).toFixed(1) : "0.0";
+        localAiGenStat.className = "local-ai-gen";
+        localAiGenStat.innerHTML = estTok > 0
+          ? `⏳ Ответ: <b>${sec.toFixed(1)}с</b> · ~<b>${estTok}</b> ток. (${curTps} ток/с)`
+          : `⏳ Подготовка модели: <b>${sec.toFixed(1)}с</b>...`;
+        return;
+      }
+      if (localGenState.lastTok > 0) {
+        localAiGenStat.className = "local-ai-gen is-done";
+        localAiGenStat.innerHTML = `✓ Ответ: <b>${localGenState.lastTok} ток.</b> за <b>${localGenState.lastSec.toFixed(1)}с</b> (${localGenState.lastTps.toFixed(1)} ток/с)`;
+        return;
+      }
+      const real = getLocalModelRealStats(cp ? cp.model : "");
+      if (real) {
+        localAiGenStat.className = "local-ai-gen";
+        localAiGenStat.innerHTML = `⏱ Среднее время ответа: <b>~${fmtAvgSec(real.avgSec)}</b> (по ${real.count} отв.)`;
+        return;
+      }
+      const est = estimateLocalSpeedForModel(cp ? cp.model : "", localPcHwCache);
+      localAiGenStat.className = "local-ai-gen";
+      localAiGenStat.innerHTML = est.etaMin > 0
+        ? `⏱ Ориентир ответа: <b>~${est.etaMin}–${est.etaMax} сек</b>`
+        : `⏱ Ориентир ответа: готов к работе`;
+    }
+
+    function renderLocalForecastLine(cp) {
+      const est = estimateLocalSpeedForModel(cp ? cp.model : "", localPcHwCache);
+      if (localAiForecast) {
+        localAiForecast.innerHTML = est.tps > 0
+          ? `⚡ Прогноз (${est.modeLabel}): <b>~${est.tps} ток/с</b> (~${est.tpm.toLocaleString("ru-RU")} ток/мин)`
+          : `⚡ Прогноз: локальный запуск`;
+      }
+      if (localAiRealForecast) {
+        const real = getLocalModelRealStats(cp ? cp.model : "");
+        if (real) {
+          localAiRealForecast.style.color = "#6ee7b7";
+          localAiRealForecast.innerHTML = `📊 Реальный прогноз (по ${real.count} отв.): <b>~${real.avgTps.toFixed(1)} ток/с</b> (~${real.avgTpm.toLocaleString("ru-RU")} ток/мин) · среднее <b>~${fmtAvgSec(real.avgSec)}</b>`;
+        } else {
+          localAiRealForecast.style.color = "#94a3b8";
+          localAiRealForecast.textContent = "📊 Реальный прогноз: появится после первого ответа";
+        }
+      }
+    }
+
+    async function updateLocalAiBarForModel(modelId) {
+      const cp = getLocalCustomProvider(modelId || activeModel);
+      if (!cp || !localAiWrap) {
+        if (localAiWrap) localAiWrap.style.display = "none";
+        stopLocalAiPolling();
+        return false;
+      }
+      // Для локальной модели скрываем облачную шкалу API-лимитов
+      apiXpWrap.style.display = "none";
+      apiXpMiniPill.style.display = "none";
+      if (apiXpTickTimer) { clearInterval(apiXpTickTimer); apiXpTickTimer = null; }
+
+      localAiWrap.style.display = "flex";
+      if (localAiName) localAiName.textContent = `🦙 ${cp.name || "Ollama"} · ${cp.model}`;
+
+      if (!localPcHwCache && !localPcHwPromise && window.desktopAI && window.desktopAI.checkPcForOllama) {
+        localPcHwPromise = window.desktopAI.checkPcForOllama().then((r) => {
+          if (r && r.ok) localPcHwCache = r;
+          return localPcHwCache;
+        }).catch(() => null).finally(() => { localPcHwPromise = null; });
+      }
+      if (!localPcHwCache && localPcHwPromise) await localPcHwPromise;
+      // Перепроверяем, не сменилась ли модель пока ждали
+      if (!getLocalCustomProvider(activeModel)) return false;
+
+      renderLocalForecastLine(cp);
+      renderLocalGenStat(cp);
+
+      const weak = isWeakPcForPolling(localPcHwCache);
+      const intervalMs = weak ? 3000 : 1500;
+      if (localAiRateHint) localAiRateHint.textContent = weak ? "слабый ПК · 3с" : "1.5с";
+      if (localLoadTimer) { clearInterval(localLoadTimer); localLoadTimer = null; }
+      pollLocalPcLoadOnce();
+      localLoadTimer = setInterval(pollLocalPcLoadOnce, intervalMs);
+      return true;
+    }
+
+    function localAiOnTurnStart(streamId) {
+      const cp = getLocalCustomProvider(activeModel);
+      if (!cp) return;
+      localGenState = { active: true, streamId, startAt: Date.now(), firstChunkAt: 0, chars: 0, lastTok: 0, lastSec: 0, lastTps: 0 };
+      renderLocalGenStat(cp);
+      if (localGenTickTimer) clearInterval(localGenTickTimer);
+      localGenTickTimer = setInterval(() => {
+        const curCp = getLocalCustomProvider(activeModel);
+        if (!curCp || !localGenState.active) { clearInterval(localGenTickTimer); localGenTickTimer = null; return; }
+        renderLocalGenStat(curCp);
+      }, 250);
+    }
+
+    function localAiOnChunk(streamId, deltaLen) {
+      if (!localGenState.active || localGenState.streamId !== streamId) return;
+      if (!localGenState.firstChunkAt) localGenState.firstChunkAt = Date.now();
+      localGenState.chars += Number(deltaLen || 0);
+    }
+
+    function localAiOnTurnDone(streamId, fullText) {
+      if (!localGenState.active || localGenState.streamId !== streamId) return;
+      if (localGenTickTimer) { clearInterval(localGenTickTimer); localGenTickTimer = null; }
+      const totalSec = Math.max(0.1, (Date.now() - localGenState.startAt) / 1000);
+      const genSec = localGenState.firstChunkAt ? Math.max(0.1, (Date.now() - localGenState.firstChunkAt) / 1000) : totalSec;
+      const chars = Math.max(localGenState.chars, String(fullText || "").length);
+      const tok = chars > 0 ? Math.max(1, Math.round(chars / 3.6)) : 0;
+      const tps = tok > 0 ? tok / genSec : 0;
+      localGenState = { active: false, streamId: "", startAt: 0, firstChunkAt: 0, chars: 0, lastTok: tok, lastSec: totalSec, lastTps: tps };
+      const cp = getLocalCustomProvider(activeModel);
+      if (cp) {
+        if (tok > 0) recordLocalModelSample(cp.model, totalSec, tps);
+        renderLocalForecastLine(cp);
+        renderLocalGenStat(cp);
+      }
+    }
+
+    if (localAiUnloadBtn) {
+      localAiUnloadBtn.addEventListener("click", async () => {
+        const cp = getLocalCustomProvider(activeModel);
+        if (!cp || !window.desktopAI.unloadOllamaModel) return;
+        localAiUnloadBtn.disabled = true;
+        localAiUnloadBtn.textContent = "⏳ Выгружаю...";
+        try {
+          const res = await window.desktopAI.unloadOllamaModel(cp.model);
+          if (res && res.ok) {
+            localAiUnloadBtn.textContent = "✓ VRAM очищена";
+            setTimeout(() => pollLocalPcLoadOnce(), 450);
+          } else {
+            localAiUnloadBtn.textContent = "⚠️ Ошибка";
+          }
+        } catch (_) {
+          localAiUnloadBtn.textContent = "⚠️ Ошибка";
+        }
+        setTimeout(() => {
+          localAiUnloadBtn.disabled = false;
+          localAiUnloadBtn.textContent = "⏹ Выгрузить VRAM";
+        }, 1600);
+      });
+    }
+    if (localAiLibBtn) {
+      localAiLibBtn.addEventListener("click", () => {
+        if (window.desktopAI.openOllamaLibrary) window.desktopAI.openOllamaLibrary();
+      });
+    }
+    if (localAiFoldBtn && localAiWrap) {
+      localAiFoldBtn.addEventListener("click", () => {
+        const collapsed = localAiWrap.classList.toggle("is-collapsed");
+        localAiFoldBtn.textContent = collapsed ? "▸" : "▾";
+      });
+    }
+
     async function refreshApiLimitsBar(modelId) {
+      const targetModel = modelId || activeModel;
+      if (getLocalCustomProvider(targetModel)) {
+        await updateLocalAiBarForModel(targetModel);
+        return;
+      }
+      if (localAiWrap) localAiWrap.style.display = "none";
+      stopLocalAiPolling();
       if (!window.desktopAI || !window.desktopAI.getApiLimits) return;
       try {
-        const snap = await window.desktopAI.getApiLimits(modelId || activeModel);
-        if ((modelId || activeModel) === activeModel) renderApiLimitsBar(snap);
+        const snap = await window.desktopAI.getApiLimits(targetModel);
+        if (targetModel === activeModel) renderApiLimitsBar(snap);
       } catch (_) {}
     }
 
@@ -3617,7 +3993,16 @@
       const s = Boolean(t && t.streaming);
       agentSend.innerHTML = s ? STOP_SVG : SEND_SVG;
       agentSend.classList.toggle("is-stop", s);
-      agentInput.disabled = s;
+      // Не блокируем поле ввода во время ответа — пользователь может сразу печатать следующее сообщение без потери фокуса!
+      agentInput.disabled = false;
+      if (!s) {
+        const ae = document.activeElement;
+        if (!ae || ae === document.body || ae === agentSend) {
+          setTimeout(() => {
+            try { agentInput.focus(); } catch (_) {}
+          }, 0);
+        }
+      }
     }
 
     let persistTimer = null;
@@ -4306,8 +4691,10 @@
           return "";
         });
 
-        // 2. Если тег [PC_FILE] ещё пишется в стриме (или оборвался по лимиту токенов)
-        const openFileIdx = text.search(/\[PC_FILE\b/i);
+        // 2. Если тег [PC_FILE path="..."] ещё пишется в стриме (или оборвался по лимиту токенов).
+        // Важно: простое упоминание `[PC_FILE]` в тексте ответа без `path=` не считаем обрывом файла!
+        const openFileM = text.match(/(^|\n)\s*\[PC_FILE\s+[^\]]*path\s*=/i) || text.match(/(?<!`)\[PC_FILE\s+[^\]]*path\s*=/i);
+        const openFileIdx = openFileM ? (openFileM.index + (openFileM[1] ? openFileM[1].length : 0)) : -1;
         if (openFileIdx !== -1) {
           const tail = text.slice(openFileIdx);
           const pm = tail.match(/path\s*=\s*["']([^"']+)["']/i);
@@ -4823,6 +5210,7 @@
       tab.streamId = "ag_" + Date.now() + "_" + Math.random().toString(36).slice(2);
       const actLbl = isInternalObservation ? "Агент ПК (анализ файлов)" : (images.length ? `📷 ${text}` : text);
       recordSpendStart(tab.streamId, actLbl);
+      localAiOnTurnStart(tab.streamId);
       window.desktopAI.startStream({
         streamId: tab.streamId,
         mode: "agent",
@@ -4994,12 +5382,21 @@
       }
       const tab = tabs.find((t) => t.streamId === ev.streamId);
       if (!tab) return;
+      if (ev.type === "thinking") {
+        if (tab.bubble && !tab.raw) {
+          const sp = tab.bubble.querySelector(".loading-row span");
+          if (sp) sp.textContent = `💭 Модель рассуждает (~${ev.estTokens || 1} ток.)...`;
+        }
+        return;
+      }
       if (ev.type === "chunk" && ev.delta) {
         tab.raw += ev.delta;
+        localAiOnChunk(ev.streamId, ev.delta.length);
         scheduleStreamRender(tab);
       } else if (ev.type === "done" || ev.type === "aborted") {
         cancelStreamRender(tab);
         const fin = (ev.fullText || tab.raw || "").trim();
+        localAiOnTurnDone(ev.streamId, fin);
         const targetBubble = tab.bubble;
         const pRes = parsePcAgentOutput(fin, false, pcAgentEnabled);
         if (targetBubble) {
@@ -5463,6 +5860,8 @@
     agentInput.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && !e.shiftKey) {
         e.preventDefault();
+        const curT = getActiveTab();
+        if (curT && curT.streaming) return;
         submit();
       }
     });

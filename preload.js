@@ -42,6 +42,20 @@ contextBridge.exposeInMainWorld("desktopAI", {
   restoreApiKeyBackup: (backupId) => ipcRenderer.invoke("api-keys-restore-backup", { backupId }),
   removeApiKeyBackup: (backupId) => ipcRenderer.invoke("api-keys-remove-backup", { backupId }),
   exportApiKeyBackupFile: (payload) => ipcRenderer.invoke("api-keys-export-file", payload),
+  checkPcForOllama: () => ipcRenderer.invoke("ollama-check-pc"),
+  getPcLiveLoad: () => ipcRenderer.invoke("pc-live-load"),
+  openOllamaLibrary: () => ipcRenderer.send("open-ollama-library"),
+  getOllamaLibrary: (force = false) => ipcRenderer.invoke("ollama-library-fetch", { force }),
+  pullOllamaModel: (model) => ipcRenderer.invoke("ollama-pull-model", { model }),
+  abortOllamaPull: (model) => ipcRenderer.send("ollama-pull-abort", { model }),
+  deleteOllamaModel: (model) => ipcRenderer.invoke("ollama-delete-model", { model }),
+  unloadOllamaModel: (model) => ipcRenderer.invoke("ollama-unload-model", { model }),
+  benchmarkOllamaModel: (model) => ipcRenderer.invoke("ollama-benchmark-model", { model }),
+  onOllamaPullProgress: (cb) => {
+    const handler = (_ev, data) => cb(data);
+    ipcRenderer.on("ollama-pull-progress", handler);
+    return () => ipcRenderer.removeListener("ollama-pull-progress", handler);
+  },
 
   // Перевод, курсы валют (0 ₽), TTS (0 ₽) и поиск картинок
   translate: (text, provider = "google") => ipcRenderer.invoke("translate", { text, provider }),

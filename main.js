@@ -1124,6 +1124,28 @@ function buildPptxBufferFromMarkdown(mdText) {
   return buildMinimalZipBuffer(zipFiles);
 }
 
+function buildCompactLocalPcAgentPrompt() {
+  const desktopPath = app.getPath("desktop");
+  const docsPath = app.getPath("documents");
+  const nowDt = new Date();
+  const dd = String(nowDt.getDate()).padStart(2, "0");
+  const mm = String(nowDt.getMonth() + 1).padStart(2, "0");
+  const yyyy = String(nowDt.getFullYear());
+  const todayStr = `${dd}.${mm}.${yyyy}`;
+  const office = detectInstalledOfficeSuiteSync();
+  return `Ты локальный ИИ-ассистент для Windows. Отвечай кратко, по делу, на русском.
+Сегодняшняя дата: ${todayStr}. Папки: Desktop=${desktopPath}, Documents=${docsPath}.
+Если пользователь просит создать документ (заявление, договор, письмо, отчёт, резюме):
+- Сразу создай файл в формате .docx через тег (программа сама соберёт настоящий Word-документ из Markdown):
+[PC_FILE path="Desktop/Название.docx" open="${office.installed ? "true" : "false"}"]
+# Заголовок
+Текст документа...
+[/PC_FILE]
+- Для российских заявлений (увольнение, отпуск и т.п.) соблюдай стандарт РФ: сверху шапка («Директору [Организация] [ФИО] / от [Должность] [ФИО]»), заголовок **ЗАЯВЛЕНИЕ**, формулировка по ТК РФ, актуальная дата (${todayStr} или «__» _______ ${yyyy} г.), строка для подписи. Не пиши западных «Уважаемый / С уважением» и прошлых лет (2023/2024).
+- Для таблиц используй [PC_FILE path="Desktop/Таблица.xlsx" open="false"] с Markdown-таблицей.
+- Для обычных вопросов и бесед отвечай сразу текстом без тегов [PC_FILE].`;
+}
+
 function buildPcAgentSystemPrompt() {
   const desktopPath = app.getPath("desktop");
   const docsPath = app.getPath("documents");
@@ -1137,9 +1159,17 @@ function buildPcAgentSystemPrompt() {
   2) Создавай документы в формате **\`.docx\`** через \`[PC_FILE path="Desktop/Название.docx" open="true"]...[/PC_FILE]\`: внутри тега пиши чистый красиво структурированный Markdown (заголовки \`#\`, \`##\`, \`**жирный**\`, списки \`- \`, таблицы \`|...|...\`), а программа САМА автоматически соберёт из него настоящий валидный файл Word \`.docx\` с оформлением и откроет его в ${office.name}!
   3) Если пользователь не указал формат явно и задача допускает выбор, ты можешь либо сразу создать \`.docx\`, либо кратко уточнить формат через \`[CHOICES]\` (например: \`📄 Word (.docx)\`, \`📝 Универсальный (.rtf)\`, \`📋 Простой текст (.txt)\`).`
     : `- ДОКУМЕНТЫ: На этом ПК не обнаружен Word или его аналоги (LibreOffice/ONLYOFFICE/WPS). Когда пользователь просит создать текстовый документ (договор, заявление, реферат, отчёт, резюме, письмо, конспект и т.п.), НИКОГДА не создавай его молча в \`.html\`! Уточни удобный формат через \`[CHOICES]\` (\`📄 Word (.docx) — для Word / Google Docs\`, \`📝 Документ (.rtf) — откроется в WordPad\`, \`📋 Простой текст (.txt)\`). Программа сама умеет собирать настоящие валидные \`.docx\` и \`.rtf\` из Markdown внутри \`[PC_FILE path="Desktop/Название.docx" open="true"]...[/PC_FILE]\`.`;
+  const nowDt = new Date();
+  const dd = String(nowDt.getDate()).padStart(2, "0");
+  const mm = String(nowDt.getMonth() + 1).padStart(2, "0");
+  const yyyy = String(nowDt.getFullYear());
+  const todayStr = `${dd}.${mm}.${yyyy}`;
+  const docFormatRule = `- ОФОРМЛЕНИЕ ОФИЦИАЛЬНЫХ ДОКУМЕНТОВ И ДАТЫ (РФ): Сегодняшняя дата на ПК — **${todayStr}** (год ${yyyy}). Никогда не подставляй выдуманные прошлые годы вроде 2023/2024! При составлении российских заявлений (на увольнение, отпуск и т.д.), договоров и официальных писем оформляй их строго по деловому стандарту РФ: сверху шапка («Директору [Название организации] [ФИО] / от [Должность] [ФИО]»), по смыслу заголовок **ЗАЯВЛЕНИЕ** (без западных «Уважаемый... / С уважением»), юридически грамотный текст по ТК РФ с актуальной датой (${todayStr} или «__» _______ ${yyyy} г.), внизу дата и строка для подписи.`;
   return `Ты умный автономный ИИ-агент для Windows с доступом к файлам ПК, Интернету и установке программ. Отвечай на русском кратко и по делу.
+Сегодняшняя дата на компьютере: ${todayStr}.
 Папки: Desktop=${desktopPath} | Documents=${docsPath} | Downloads=${dlPath} | AppData=${appDataPath} | LocalAppData=${localAppDataPath}.
 Офисный редактор на ПК: ${office.installed ? `${office.name} (.docx поддерживается)` : "не обнаружен"}.
+${docFormatRule}
 
 ИНСТРУМЕНТЫ (используй теги ниже для реальных действий; НЕ имитируй выполнение в тексте):
 
@@ -4099,6 +4129,7 @@ let extInstallerWin = null;
 let balanceHistoryWin = null;
 let onboardingWin = null;
 let modelsCatalogWin = null;
+let ollamaLibraryWin = null;
 let settingsWin = null;
 let alreadyRunningWin = null;
 let pendingRestartExe = "";
@@ -5725,7 +5756,7 @@ function buildTrayMenuState() {
 }
 
 function estimateTrayMenuHeight(st) {
-  let rows = 11; // Открыть чат, экран, текст, модели, баланс, музыка, настройки, расширение, обновления, перезапустить, выход
+  let rows = 12; // Открыть чат, экран, текст, модели, подключение ключей, баланс, музыка, настройки, обновления, перезапустить, выход
   let seps = 4;
   if (st.isDev) { rows += 4; seps += 1; }
   else { rows += 1; seps += 1; }
@@ -5901,6 +5932,9 @@ function executeTrayMenuAction(action) {
       break;
     case "models":
       openModelsCatalogWindow();
+      break;
+    case "connect-keys":
+      openOnboardingWindow("router");
       break;
     case "balance":
       openBalanceHistoryWindow();
@@ -8469,7 +8503,30 @@ function setupIpc() {
     return rec;
   }
 
+  function dedupeCustomProvidersList(rawList) {
+    const src = Array.isArray(rawList) ? rawList : [];
+    const seen = new Map();
+    for (const item of src) {
+      if (!item || !item.apiUrl || !item.model) continue;
+      const key = `${String(item.apiUrl).trim().replace(/\/+$/, "").toLowerCase()}|${String(item.model).trim().toLowerCase()}`;
+      const prev = seen.get(key);
+      // Если один из дублей сейчас выбран активной моделью — сохраняем именно его ID
+      if (!prev || `custom:${item.id}` === appConfig.agentModel) {
+        seen.set(key, item);
+      } else if (`custom:${prev.id}` !== appConfig.agentModel) {
+        seen.set(key, { ...prev, ...item, id: prev.id });
+      }
+    }
+    return Array.from(seen.values());
+  }
+
   function buildApiKeysState() {
+    const rawCustoms = Array.isArray(appConfig.customProviders) ? appConfig.customProviders : [];
+    const cleanCustoms = dedupeCustomProvidersList(rawCustoms);
+    if (cleanCustoms.length !== rawCustoms.length) {
+      appConfig.customProviders = cleanCustoms;
+      saveConfig();
+    }
     return {
       ok: true,
       routerai: {
@@ -8586,6 +8643,567 @@ function setupIpc() {
     return { ok: false, error: "Неизвестный провайдер" };
   });
 
+  ipcMain.handle("ollama-check-pc", async () => {
+    const cpus = os.cpus() || [];
+    const cpuModel = (cpus[0] && cpus[0].model ? String(cpus[0].model).replace(/\s+/g, " ").trim() : "Неизвестный CPU");
+    const cpuCores = cpus.length || 4;
+    const ramGb = Math.max(1, Math.round(os.totalmem() / (1024 ** 3)));
+
+    const runCmdText = (exe, args, timeoutMs = 2800) => new Promise((resolve) => {
+      try {
+        execFile(exe, args, { windowsHide: true, timeout: timeoutMs, maxBuffer: 512 * 1024 }, (err, stdout) => {
+          resolve(err ? "" : String(stdout || "").trim());
+        });
+      } catch (_) {
+        resolve("");
+      }
+    });
+
+    // 1. Точное определение GPU и VRAM (сначала nvidia-smi, затем реестр Windows 64-bit qwMemorySize)
+    let gpus = [];
+    const nvOut = await runCmdText("nvidia-smi", ["--query-gpu=name,memory.total", "--format=csv,noheader,nounits"], 2400);
+    if (nvOut) {
+      for (const line of nvOut.split(/\r?\n/)) {
+        const parts = line.split(",");
+        if (parts.length >= 2) {
+          const name = parts[0].trim();
+          const mb = parseFloat(parts[1].trim()) || 0;
+          if (name && mb > 256) gpus.push({ name, vramGb: +(mb / 1024).toFixed(1), vendor: "nvidia" });
+        }
+      }
+    }
+    if (!gpus.length) {
+      const psScript = [
+        "$out = @()",
+        "$reg = Get-ItemProperty 'HKLM:\\SYSTEM\\ControlSet001\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0*' -ErrorAction SilentlyContinue",
+        "foreach ($r in $reg) {",
+        "  $n = $r.'HardwareInformation.AdapterString'; if (-not $n) { $n = $r.DriverDesc }",
+        "  $m = $r.'HardwareInformation.qwMemorySize'",
+        "  if ($n -and $m -and [double]$m -gt 0) { $out += \"$n|$([math]::Round([double]$m / 1GB, 1))\" }",
+        "}",
+        "if ($out.Count -eq 0) {",
+        "  Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | ForEach-Object { $out += \"$($_.Name)|$([math]::Round([double]$_.AdapterRAM / 1GB, 1))\" }",
+        "}",
+        "$out -join \"`n\""
+      ].join("; ");
+      const psOut = await runCmdText("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", psScript], 3500);
+      if (psOut) {
+        for (const line of psOut.split(/\r?\n/)) {
+          const [rawName, rawGb] = line.split("|");
+          const name = String(rawName || "").trim();
+          const gb = parseFloat(String(rawGb || "0").replace(",", ".")) || 0;
+          if (!name || /microsoft basic|parsec|spacedesk|virtual/i.test(name)) continue;
+          const vendor = /nvidia|geforce|rtx|gtx|quadro/i.test(name) ? "nvidia" : /amd|radeon/i.test(name) ? "amd" : "intel";
+          gpus.push({ name, vramGb: gb, vendor });
+        }
+      }
+    }
+
+    // Выбираем лучшую видеокарту (приоритет: дискретная с наибольшей VRAM)
+    const isDiscreteGpu = (g) => {
+      if (!g || !g.name) return false;
+      if (/nvidia|geforce|rtx|gtx|quadro|arc\s+a\d|arc\s+b\d/i.test(g.name)) return true;
+      if (/radeon\s+rx|radeon\s+pro|radeon\s+vii/i.test(g.name)) return true;
+      return g.vramGb >= 4 && !/intel.*(uhd|hd|iris)|radeon\(tm\)\s+graphics|vega\s+\d/i.test(g.name);
+    };
+    gpus.sort((a, b) => (Number(isDiscreteGpu(b)) - Number(isDiscreteGpu(a))) || (b.vramGb - a.vramGb));
+    const bestGpu = gpus[0] || { name: "Встроенная графика / не определена", vramGb: 0, vendor: "unknown" };
+    const discrete = isDiscreteGpu(bestGpu);
+
+    // Оценка пропускной способности памяти GPU (GB/s) для реалистичного расчёта ток/сек (Q4_K_M)
+    const estimateGpuBw = (name, vram) => {
+      const s = String(name || "").toLowerCase();
+      if (/5090/.test(s)) return 1650;
+      if (/4090|5080/.test(s)) return 960;
+      if (/3090|4080|7900\s*xtx/.test(s)) return 820;
+      if (/3080|4070\s*ti|5070|7900\s*xt|6900|6950/.test(s)) return 620;
+      if (/4070|3070|6800|7800|7700|2080/.test(s)) return 460;
+      if (/4060\s*ti|3060\s*ti|2070|6700|6750|7600/.test(s)) return 350;
+      if (/4060|3060|2060|6600|6650|arc\s+[ab]/.test(s)) return 290;
+      if (/3050|1660|1070|1080|5700|5600/.test(s)) return 230;
+      if (/1650|1060|1050|rx\s*5[789]0|rx\s*6500/.test(s)) return 160;
+      if (discrete && vram >= 12) return 450;
+      if (discrete && vram >= 8) return 300;
+      if (discrete && vram >= 4) return 190;
+      return 0;
+    };
+    const gpuBw = discrete ? estimateGpuBw(bestGpu.name, bestGpu.vramGb) : 0;
+    // Пропускная способность ОЗУ (CPU-инференс): ~28-45 GB/s в зависимости от числа потоков
+    const cpuBw = Math.min(52, 22 + Math.min(16, cpuCores) * 1.6);
+
+    const catalog = [
+      { id: "llama3.2:3b", label: "Llama 3.2 3B (лёгкая)", sizeGb: 2.0 },
+      { id: "qwen2.5:7b", label: "Qwen 2.5 7B (лучшая для RU)", sizeGb: 4.7 },
+      { id: "qwen2.5:14b", label: "Qwen 2.5 14B (умная)", sizeGb: 9.0 },
+      { id: "qwen2.5:32b", label: "Qwen 2.5 32B (флагман)", sizeGb: 19.8 }
+    ];
+
+    const models = catalog.map((m) => {
+      const needMem = m.sizeGb + 1.1; // модель + KV-кэш
+      let estTps = 0;
+      let mode = "cpu";
+      let status = "hard";
+      let note = "";
+
+      if (discrete && gpuBw > 0 && bestGpu.vramGb >= needMem) {
+        // Полностью в VRAM (эффективность ~72% от пиковой полосы)
+        estTps = Math.max(8, Math.round((gpuBw * 0.72) / m.sizeGb));
+        mode = "gpu";
+        status = estTps >= 25 ? "great" : estTps >= 12 ? "ok" : "slow";
+        note = "Полностью на видеокарте (GPU)";
+      } else if (ramGb >= needMem + 2) {
+        if (discrete && gpuBw > 0 && bestGpu.vramGb >= m.sizeGb * 0.45) {
+          // Гибрид GPU + CPU
+          const gpuShare = Math.min(0.8, (bestGpu.vramGb - 0.6) / m.sizeGb);
+          const effBw = 1 / ((gpuShare / (gpuBw * 0.65)) + ((1 - gpuShare) / (cpuBw * 0.72)));
+          estTps = Math.max(3, Math.round(effBw / m.sizeGb));
+          mode = "hybrid";
+          status = estTps >= 18 ? "ok" : estTps >= 8 ? "slow" : "hard";
+          note = "Частично GPU + ОЗУ (гибрид)";
+        } else {
+          // Полностью на CPU
+          estTps = Math.max(1, Math.round((cpuBw * 0.72) / m.sizeGb));
+          mode = "cpu";
+          status = estTps >= 15 ? "ok" : estTps >= 7 ? "slow" : "hard";
+          note = "Только процессор (CPU + ОЗУ)";
+        }
+      } else {
+        estTps = 0;
+        mode = "oom";
+        status = "oom";
+        note = `Не хватит памяти (нужно ~${Math.ceil(needMem + 2)} ГБ ОЗУ или ${Math.ceil(needMem)} ГБ VRAM)`;
+      }
+      return { ...m, estTps, mode, status, note };
+    });
+
+    // Подбираем лучшую комфортную модель
+    let recommendedModel = "llama3.2:3b";
+    let verdict = "";
+    let tier = "mid";
+    const m32 = models.find((x) => x.id === "qwen2.5:32b");
+    const m14 = models.find((x) => x.id === "qwen2.5:14b");
+    const m7 = models.find((x) => x.id === "qwen2.5:7b");
+    const m3 = models.find((x) => x.id === "llama3.2:3b");
+
+    if (m32 && m32.mode === "gpu" && m32.estTps >= 18) {
+      recommendedModel = "qwen2.5:32b";
+      tier = "great";
+      verdict = `🔥 Мощный ПК! Потянет даже флагманскую qwen2.5:32b на видеокарте (~${m32.estTps} ток/с) и мгновенную qwen2.5:14b (~${m14.estTps} ток/с).`;
+    } else if (m14 && m14.mode === "gpu" && m14.estTps >= 20) {
+      recommendedModel = "qwen2.5:14b";
+      tier = "great";
+      verdict = `✅ Отличный ПК для Ollama! Комфортно пойдёт qwen2.5:14b (~${m14.estTps} ток/с) и очень быстрая qwen2.5:7b (~${m7.estTps} ток/с).`;
+    } else if (m7 && m7.estTps >= 18) {
+      recommendedModel = "qwen2.5:7b";
+      tier = "great";
+      verdict = `✅ Хорошо потянет qwen2.5:7b (~${m7.estTps} ток/с) — оптимальный баланс ума и скорости для русского языка.`;
+    } else if (m3 && m3.estTps >= 10) {
+      recommendedModel = "llama3.2:3b";
+      tier = "mid";
+      verdict = `🟡 Подойдут только лёгкие модели вроде llama3.2:3b (~${m3.estTps} ток/с). Модели 7B+ будут думать медленно — для сложных задач проще и быстрее использовать RouterAI.`;
+    } else {
+      recommendedModel = "llama3.2:3b";
+      tier = "low";
+      verdict = `🔴 Недостаточно видеопамяти / ОЗУ для комфортной локальной нейросети (ответы будут очень медленными). Рекомендуем использовать 🇷🇺 RouterAI (~0,01 ₽/запрос, нагрузка на ПК 0%).`;
+    }
+
+    // 2. Проверяем, запущена ли локальная Ollama прямо сейчас
+    let ollamaRunning = false;
+    let installedModels = [];
+    try {
+      const ctrl = new AbortController();
+      const tm = setTimeout(() => ctrl.abort(), 1300);
+      const resp = await fetch("http://127.0.0.1:11434/api/tags", { signal: ctrl.signal });
+      clearTimeout(tm);
+      if (resp.ok) {
+        ollamaRunning = true;
+        const j = await resp.json().catch(() => null);
+        if (j && Array.isArray(j.models)) {
+          installedModels = j.models.map((x) => String(x.name || "").trim()).filter(Boolean);
+        }
+      }
+    } catch (_) {}
+
+    return {
+      ok: true,
+      cpuModel,
+      cpuCores,
+      ramGb,
+      gpuName: bestGpu.name,
+      vramGb: bestGpu.vramGb,
+      isDiscrete: discrete,
+      gpuBw,
+      cpuBw,
+      ollamaRunning,
+      installedModels,
+      recommendedModel,
+      verdict,
+      tier,
+      models
+    };
+  });
+
+  // ==================== ЖИВАЯ НАГРУЗКА ПК ДЛЯ ЛОКАЛЬНЫХ ИИ ====================
+  let prevCpuTotals = null;
+  let nvidiaSmiAvailable = null;
+
+  function sampleCpuPercent() {
+    const cpus = os.cpus() || [];
+    let idle = 0;
+    let total = 0;
+    for (const c of cpus) {
+      const t = c.times || {};
+      idle += Number(t.idle || 0);
+      total += Number(t.user || 0) + Number(t.nice || 0) + Number(t.sys || 0) + Number(t.idle || 0) + Number(t.irq || 0);
+    }
+    let pct = 0;
+    if (prevCpuTotals && total > prevCpuTotals.total) {
+      const dIdle = idle - prevCpuTotals.idle;
+      const dTot = total - prevCpuTotals.total;
+      pct = Math.max(0, Math.min(100, Math.round((1 - dIdle / dTot) * 100)));
+    }
+    prevCpuTotals = { idle, total };
+    return pct;
+  }
+
+  ipcMain.handle("pc-live-load", async () => {
+    const cpuPct = sampleCpuPercent();
+    const totalMem = os.totalmem() || 1;
+    const freeMem = os.freemem() || 0;
+    const usedMem = Math.max(0, totalMem - freeMem);
+    const ramTotalGb = +(totalMem / (1024 ** 3)).toFixed(1);
+    const ramUsedGb = +(usedMem / (1024 ** 3)).toFixed(1);
+    const ramPct = Math.max(0, Math.min(100, Math.round((usedMem / totalMem) * 100)));
+
+    let hasGpuLoad = false;
+    let gpuPct = 0;
+    let vramUsedGb = 0;
+    let vramTotalGb = 0;
+
+    if (nvidiaSmiAvailable !== false) {
+      const out = await new Promise((resolve) => {
+        try {
+          execFile(
+            "nvidia-smi",
+            ["--query-gpu=utilization.gpu,memory.used,memory.total", "--format=csv,noheader,nounits"],
+            { windowsHide: true, timeout: 1400, maxBuffer: 64 * 1024 },
+            (err, stdout) => resolve(err ? "" : String(stdout || "").trim())
+          );
+        } catch (_) {
+          resolve("");
+        }
+      });
+      if (out) {
+        nvidiaSmiAvailable = true;
+        const firstLine = out.split(/\r?\n/)[0] || "";
+        const parts = firstLine.split(",").map((s) => parseFloat(s.trim()));
+        if (parts.length >= 3 && Number.isFinite(parts[0]) && Number.isFinite(parts[2]) && parts[2] > 0) {
+          hasGpuLoad = true;
+          gpuPct = Math.max(0, Math.min(100, Math.round(parts[0])));
+          vramUsedGb = +(parts[1] / 1024).toFixed(1);
+          vramTotalGb = +(parts[2] / 1024).toFixed(1);
+        }
+      } else if (nvidiaSmiAvailable === null) {
+        nvidiaSmiAvailable = false;
+      }
+    }
+
+    return {
+      ok: true,
+      cpuPct,
+      ramPct,
+      ramUsedGb,
+      ramTotalGb,
+      hasGpuLoad,
+      gpuPct,
+      vramUsedGb,
+      vramTotalGb
+    };
+  });
+
+  // ==================== КАТАЛОГ И МЕНЕДЖЕР МОДЕЛЕЙ OLLAMA ====================
+  let ollamaLibraryCache = { items: [], fetchedAt: 0 };
+  const ollamaActivePulls = new Map();
+
+  function decodeHtmlEntitiesSimple(s) {
+    return String(s || "")
+      .replace(/&#39;|&apos;/g, "'")
+      .replace(/&quot;/g, "\"")
+      .replace(/&amp;/g, "&")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&nbsp;/g, " ");
+  }
+
+  async function fetchLocalOllamaTags() {
+    let running = false;
+    const installed = [];
+    try {
+      const ctrl = new AbortController();
+      const tm = setTimeout(() => ctrl.abort(), 1400);
+      const resp = await fetch("http://127.0.0.1:11434/api/tags", { signal: ctrl.signal });
+      clearTimeout(tm);
+      if (resp.ok) {
+        running = true;
+        const j = await resp.json().catch(() => null);
+        if (j && Array.isArray(j.models)) {
+          for (const m of j.models) {
+            const name = String(m.name || "").trim();
+            if (!name) continue;
+            const sizeBytes = Number(m.size || 0);
+            installed.push({
+              name,
+              sizeGb: sizeBytes > 0 ? +(sizeBytes / (1024 ** 3)).toFixed(2) : 0,
+              modifiedAt: m.modified_at || ""
+            });
+          }
+        }
+      }
+    } catch (_) {}
+    return { running, installed };
+  }
+
+  ipcMain.on("open-ollama-library", () => {
+    openOllamaLibraryWindow();
+  });
+
+  ipcMain.handle("ollama-library-fetch", async (_ev, { force } = {}) => {
+    const localPromise = fetchLocalOllamaTags();
+    let items = ollamaLibraryCache.items;
+    let fetchError = "";
+
+    if (force || !items.length || (Date.now() - ollamaLibraryCache.fetchedAt > 10 * 60 * 1000)) {
+      try {
+        const ctrl = new AbortController();
+        const tm = setTimeout(() => ctrl.abort(), 15000);
+        const r = await fetch("https://ollama.com/library", {
+          headers: { "User-Agent": `VektorAI/${app.getVersion()}` },
+          signal: ctrl.signal
+        });
+        clearTimeout(tm);
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const html = await r.text();
+        const blocks = html.split(/<li\s+class="flex items-baseline border-b/i).slice(1);
+        const parsed = [];
+        for (const raw of blocks) {
+          const li = raw.split("</li>")[0] || "";
+          const nameM = li.match(/href="\/library\/([^"]+)"/);
+          if (!nameM) continue;
+          const name = decodeHtmlEntitiesSimple(nameM[1]).trim();
+          const descM = li.match(/<p[^>]*class="[^"]*max-w-lg[^"]*"[^>]*>([\s\S]*?)<\/p>/i);
+          const desc = descM ? decodeHtmlEntitiesSimple(descM[1].replace(/<[^>]+>/g, "")).replace(/\s+/g, " ").trim() : "";
+          const caps = [...li.matchAll(/bg-indigo-50[^>]*>([^<]+)</gi)].map((m) => decodeHtmlEntitiesSimple(m[1]).trim().toLowerCase()).filter(Boolean);
+          const sizes = [...li.matchAll(/bg-\[#ddf4ff\][^>]*>([^<]+)</gi)].map((m) => decodeHtmlEntitiesSimple(m[1]).trim()).filter(Boolean);
+          const hasCloud = /bg-cyan-50[^>]*>\s*cloud\s*</i.test(li);
+          const cloudOnly = hasCloud && sizes.length === 0;
+          parsed.push({
+            name,
+            desc,
+            caps: Array.from(new Set(caps)),
+            sizes: Array.from(new Set(sizes)),
+            hasCloud,
+            cloudOnly,
+            url: `https://ollama.com/library/${encodeURIComponent(name)}`
+          });
+        }
+        if (parsed.length) {
+          items = parsed;
+          ollamaLibraryCache = { items: parsed, fetchedAt: Date.now() };
+        }
+      } catch (e) {
+        fetchError = (e && e.message) || "Не удалось загрузить ollama.com/library";
+      }
+    }
+
+    const local = await localPromise;
+    return {
+      ok: true,
+      items,
+      fetchError,
+      ollamaRunning: local.running,
+      installed: local.installed,
+      activePulls: Array.from(ollamaActivePulls.keys())
+    };
+  });
+
+  ipcMain.handle("ollama-pull-model", async (ev, { model } = {}) => {
+    const tag = String(model || "").trim();
+    if (!tag) return { ok: false, error: "Не указана модель" };
+    if (ollamaActivePulls.has(tag)) return { ok: false, error: "Модель уже скачивается..." };
+
+    const sendProg = (payload) => {
+      const msg = { model: tag, ...payload };
+      try { if (ev.sender && !ev.sender.isDestroyed()) ev.sender.send("ollama-pull-progress", msg); } catch (_) {}
+      try {
+        if (ollamaLibraryWin && !ollamaLibraryWin.isDestroyed() && ollamaLibraryWin.webContents !== ev.sender) {
+          ollamaLibraryWin.webContents.send("ollama-pull-progress", msg);
+        }
+      } catch (_) {}
+    };
+
+    const ctrl = new AbortController();
+    ollamaActivePulls.set(tag, ctrl);
+    sendProg({ phase: "starting", status: "Подключение к Ollama...", percent: 0 });
+    try {
+      const resp = await fetch("http://127.0.0.1:11434/api/pull", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: tag, stream: true }),
+        signal: ctrl.signal
+      });
+      if (!resp.ok || !resp.body) {
+        const errTxt = await resp.text().catch(() => "");
+        throw new Error(errTxt || `Ollama ответила HTTP ${resp.status}`);
+      }
+      const reader = resp.body.getReader();
+      const dec = new TextDecoder("utf-8");
+      let buf = "";
+      let lastEmit = 0;
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        const lines = buf.split("\n");
+        buf = lines.pop() || "";
+        for (const rawLine of lines) {
+          const line = rawLine.trim();
+          if (!line) continue;
+          let obj = null;
+          try { obj = JSON.parse(line); } catch (_) {}
+          if (!obj) continue;
+          if (obj.error) throw new Error(obj.error);
+          const total = Number(obj.total || 0);
+          const completed = Number(obj.completed || 0);
+          const now = Date.now();
+          if (now - lastEmit > 140 || obj.status === "success" || (total > 0 && completed >= total)) {
+            lastEmit = now;
+            sendProg({
+              phase: obj.status === "success" ? "done" : "downloading",
+              status: String(obj.status || "Загрузка..."),
+              percent: total > 0 ? Math.min(100, Math.round((completed / total) * 100)) : 0,
+              completedMb: completed > 0 ? +(completed / (1024 * 1024)).toFixed(1) : 0,
+              totalMb: total > 0 ? +(total / (1024 * 1024)).toFixed(1) : 0
+            });
+          }
+        }
+      }
+      sendProg({ phase: "done", status: "Готово!", percent: 100 });
+      const local = await fetchLocalOllamaTags();
+      return { ok: true, model: tag, installed: local.installed };
+    } catch (e) {
+      const aborted = ctrl.signal.aborted;
+      const rawMsg = (e && e.message) ? String(e.message) : "";
+      const friendlyErr = /manifest.*file does not exist|file does not exist/i.test(rawMsg)
+        ? "Эта модель не имеет локальных файлов для скачивания (доступна только в облаке Ollama Cloud или требуется другой тег размера)."
+        : (rawMsg || "Не удалось скачать модель (проверьте, запущена ли Ollama)");
+      const msg = aborted ? "Скачивание отменено" : friendlyErr;
+      sendProg({ phase: aborted ? "aborted" : "error", status: msg, error: msg });
+      return { ok: false, aborted, error: msg };
+    } finally {
+      ollamaActivePulls.delete(tag);
+    }
+  });
+
+  ipcMain.on("ollama-pull-abort", (_ev, { model } = {}) => {
+    const tag = String(model || "").trim();
+    const ctrl = ollamaActivePulls.get(tag);
+    if (ctrl) {
+      try { ctrl.abort(); } catch (_) {}
+      ollamaActivePulls.delete(tag);
+    }
+  });
+
+  ipcMain.handle("ollama-delete-model", async (_ev, { model } = {}) => {
+    const tag = String(model || "").trim();
+    if (!tag) return { ok: false, error: "Не указана модель" };
+    try {
+      const resp = await fetch("http://127.0.0.1:11434/api/delete", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: tag })
+      });
+      if (!resp.ok) {
+        const t = await resp.text().catch(() => "");
+        throw new Error(t || `HTTP ${resp.status}`);
+      }
+      // Убираем удалённую модель из привязанных customProviders (если была подключена)
+      const before = Array.isArray(appConfig.customProviders) ? appConfig.customProviders : [];
+      const after = before.filter((p) => {
+        const isLocal = /127\.0\.0\.1:11434|localhost:11434/i.test(String(p.apiUrl || ""));
+        const same = String(p.model || "").trim().toLowerCase() === tag.toLowerCase();
+        return !(isLocal && same);
+      });
+      if (after.length !== before.length) {
+        appConfig.customProviders = after;
+        saveConfig();
+        broadcastConfigSnap();
+      }
+      const local = await fetchLocalOllamaTags();
+      return { ok: true, model: tag, installed: local.installed };
+    } catch (e) {
+      return { ok: false, error: (e && e.message) || "Не удалось удалить модель" };
+    }
+  });
+
+  ipcMain.handle("ollama-unload-model", async (_ev, { model } = {}) => {
+    const tag = String(model || "").trim();
+    if (!tag) return { ok: false, error: "Не указана модель" };
+    try {
+      const ctrl = new AbortController();
+      const tm = setTimeout(() => ctrl.abort(), 5000);
+      const resp = await fetch("http://127.0.0.1:11434/api/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ model: tag, keep_alive: 0 }),
+        signal: ctrl.signal
+      });
+      clearTimeout(tm);
+      if (!resp.ok) {
+        const t = await resp.text().catch(() => "");
+        throw new Error(t || `HTTP ${resp.status}`);
+      }
+      return { ok: true, model: tag };
+    } catch (e) {
+      return { ok: false, error: (e && e.message) || "Не удалось выгрузить модель" };
+    }
+  });
+
+  ipcMain.handle("ollama-benchmark-model", async (_ev, { model } = {}) => {
+    const tag = String(model || "").trim();
+    if (!tag) return { ok: false, error: "Не указана модель" };
+    try {
+      const ctrl = new AbortController();
+      const tm = setTimeout(() => ctrl.abort(), 50000);
+      const t0 = Date.now();
+      const resp = await fetch("http://127.0.0.1:11434/api/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: tag,
+          prompt: "Count from 1 to 20 separated by commas.",
+          stream: false,
+          options: { num_predict: 28, temperature: 0 }
+        }),
+        signal: ctrl.signal
+      });
+      clearTimeout(tm);
+      if (!resp.ok) {
+        const t = await resp.text().catch(() => "");
+        throw new Error(t || `HTTP ${resp.status}`);
+      }
+      const j = await resp.json();
+      const evalCount = Number(j.eval_count || 0);
+      const evalNs = Number(j.eval_duration || 0);
+      const loadNs = Number(j.load_duration || 0);
+      const tps = evalCount > 0 && evalNs > 0 ? +(evalCount / (evalNs / 1e9)).toFixed(1) : 0;
+      const loadSec = loadNs > 0 ? +(loadNs / 1e9).toFixed(2) : +((Date.now() - t0) / 1000).toFixed(2);
+      return { ok: true, model: tag, tps, evalCount, loadSec };
+    } catch (e) {
+      return { ok: false, error: (e && e.message) || "Не удалось выполнить замер (проверьте, запущена ли Ollama)" };
+    }
+  });
+
   ipcMain.handle("api-keys-upsert-custom", (_ev, payload = {}) => {
     const name = String(payload.name || "").trim();
     const apiUrl = String(payload.apiUrl || "").trim();
@@ -8594,8 +9212,16 @@ function setupIpc() {
     if (!name || !apiUrl || !model) {
       return { ok: false, error: "Заполните название, URL API и ID модели." };
     }
-    const list = Array.isArray(appConfig.customProviders) ? [...appConfig.customProviders] : [];
-    const existingIdx = payload.id ? list.findIndex((p) => p.id === payload.id) : -1;
+    const list = dedupeCustomProvidersList(appConfig.customProviders);
+    const normUrl = apiUrl.replace(/\/+$/, "").toLowerCase();
+    const normModel = model.toLowerCase();
+    let existingIdx = payload.id ? list.findIndex((p) => p.id === payload.id) : -1;
+    if (existingIdx < 0) {
+      existingIdx = list.findIndex(
+        (p) => String(p.apiUrl || "").trim().replace(/\/+$/, "").toLowerCase() === normUrl &&
+               String(p.model || "").trim().toLowerCase() === normModel
+      );
+    }
     if (existingIdx >= 0) {
       const prev = list[existingIdx];
       if (payload.backupOld && prev.apiKey && prev.apiKey !== apiKey) {
@@ -8606,7 +9232,7 @@ function setupIpc() {
       const id = `cp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
       list.push({ id, name, apiUrl, model, apiKey });
     }
-    appConfig.customProviders = list;
+    appConfig.customProviders = dedupeCustomProvidersList(list);
     saveConfig();
     broadcastConfigSnap();
     return buildApiKeysState();
@@ -10643,7 +11269,18 @@ public class WinHDict {
         !String(requestedModel).startsWith("routerai:") &&
         !isCustomProvider;
 
-      const agentSysPrompt = mode === "agent" && pcAgentEnabled ? buildPcAgentSystemPrompt() : AGENT_SYSTEM_PROMPT;
+      const isLocalOllamaEarly = (() => {
+        const rm = String(requestedModel || "");
+        if (!rm.startsWith("custom:")) return false;
+        const cid = rm.slice("custom:".length);
+        const cp = (Array.isArray(appConfig.customProviders) ? appConfig.customProviders : []).find((p) => p && p.id === cid);
+        return Boolean(cp && /127\.0\.0\.1:11434|localhost:11434/i.test(String(cp.apiUrl || "")));
+      })();
+      const nowSysDt = new Date();
+      const todaySysStr = `${String(nowSysDt.getDate()).padStart(2, "0")}.${String(nowSysDt.getMonth() + 1).padStart(2, "0")}.${nowSysDt.getFullYear()}`;
+      const agentSysPrompt = mode === "agent" && pcAgentEnabled
+        ? (isLocalOllamaEarly ? buildCompactLocalPcAgentPrompt() : buildPcAgentSystemPrompt())
+        : `${AGENT_SYSTEM_PROMPT}\nСегодняшняя дата: ${todaySysStr}.`;
       const effectiveMessages = mode === "agent" ? compactMessagesForLlm(messages || []) : (messages || []);
 
       if (isDirectGemini) {
@@ -10822,6 +11459,99 @@ public class WinHDict {
       };
       if (apiKey) reqHeaders.Authorization = `Bearer ${apiKey}`;
 
+      const isLocalOllamaUrl = isCustomNow && /127\.0\.0\.1:11434|localhost:11434/i.test(String(apiUrl || ""));
+
+      // Для локальной Ollama используем родной /api/chat с увеличенным num_ctx: 8192
+      // (чтобы thinking-модели вроде qwen3-vl:8b не упирались в дефолтный лимит 4096 и не обрывались!)
+      if (isLocalOllamaUrl) {
+        const ollamaChatUrl = String(apiUrl).replace(/\/v1\/chat\/completions\/?$/i, "/api/chat");
+        const ollamaMessages = openAiMessages.map((m) => {
+          if (Array.isArray(m.content)) {
+            let txt = "";
+            const imgs = [];
+            for (const part of m.content) {
+              if (part && part.type === "text" && part.text) txt += (txt ? "\n" : "") + part.text;
+              else if (part && part.type === "image_url" && part.image_url && part.image_url.url) {
+                const b64 = String(part.image_url.url).replace(/^data:[^;]+;base64,/, "");
+                if (b64) imgs.push(b64);
+              }
+            }
+            return imgs.length ? { role: m.role, content: txt, images: imgs } : { role: m.role, content: txt };
+          }
+          return { role: m.role, content: String(m.content || "") };
+        });
+
+        const oResp = await fetch(ollamaChatUrl, {
+          method: "POST",
+          signal: controller.signal,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            model,
+            stream: true,
+            messages: ollamaMessages,
+            options: {
+              num_ctx: 8192,
+              num_predict: mode === "agent" ? 4096 : 2048,
+              temperature: mode === "ocr_translate" || mode === "ocr_link" ? 0.2 : 0.55
+            }
+          })
+        });
+        if (!oResp.ok || !oResp.body) {
+          const errTxt = await oResp.text().catch(() => "");
+          sendEv({ type: "error", error: errTxt || `Ollama ответила HTTP ${oResp.status}` });
+          return;
+        }
+        const reader = oResp.body.getReader();
+        const decoder = new TextDecoder("utf-8");
+        let buf = "";
+        let fullText = "";
+        let thinkChars = 0;
+        let lastThinkEmit = 0;
+        let evalTokens = 0;
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done || controller.signal.aborted) break;
+          buf += decoder.decode(value, { stream: true });
+          const lines = buf.split(/\r?\n/);
+          buf = lines.pop() || "";
+          for (const raw of lines) {
+            const l = raw.trim();
+            if (!l) continue;
+            try {
+              const parsed = JSON.parse(l);
+              if (parsed.error) throw new Error(parsed.error);
+              if (parsed.eval_count) evalTokens = Number(parsed.eval_count) || 0;
+              const msg = parsed.message || {};
+              if (msg.thinking) {
+                thinkChars += String(msg.thinking).length;
+                const now = Date.now();
+                if (!fullText && now - lastThinkEmit > 250) {
+                  lastThinkEmit = now;
+                  sendEv({ type: "thinking", estTokens: Math.max(1, Math.round(thinkChars / 3.6)) });
+                }
+              }
+              if (msg.content) {
+                fullText += msg.content;
+                sendEv({ type: "chunk", delta: msg.content });
+              }
+            } catch (pe) {
+              if (pe && pe.message && !/JSON/i.test(pe.message)) throw pe;
+            }
+          }
+        }
+
+        if (controller.signal.aborted) {
+          sendEv({ type: "aborted", fullText: fullText.trim() });
+        } else {
+          sendEv({ type: "done", fullText: fullText.trim() });
+        }
+        const approxTok = evalTokens || Math.max(10, Math.round(fullText.length / 4));
+        recordApiLimitSuccess(requestedModel, { tokensTotal: approxTok, headers: oResp.headers });
+        sendEv({ type: "cost", cost: 0, provider: customProviderName || "Ollama (локально)" });
+        return;
+      }
+
       const resp = await fetch(apiUrl, {
         method: "POST",
         signal: controller.signal,
@@ -10879,6 +11609,7 @@ public class WinHDict {
       const decoder = new TextDecoder("utf-8");
       let buf = "";
       let fullText = "";
+      let reasoningText = "";
       let customUsageTokens = 0;
 
       while (true) {
@@ -10901,15 +11632,18 @@ public class WinHDict {
             if (delta && delta.content) {
               fullText += delta.content;
               sendEv({ type: "chunk", delta: delta.content });
+            } else if (delta && (delta.reasoning || delta.reasoning_content)) {
+              reasoningText += String(delta.reasoning || delta.reasoning_content || "");
             }
           } catch (_) {}
         }
       }
 
+      const finalOutText = fullText.trim();
       if (controller.signal.aborted) {
-        sendEv({ type: "aborted", fullText: fullText.trim() });
+        sendEv({ type: "aborted", fullText: finalOutText });
       } else {
-        sendEv({ type: "done", fullText: fullText.trim() });
+        sendEv({ type: "done", fullText: finalOutText });
       }
 
       if (isCustomNow) {
@@ -12726,6 +13460,58 @@ function openModelsCatalogWindow() {
     modelsCatalogWin = null;
   });
   return modelsCatalogWin;
+}
+
+function openOllamaLibraryWindow() {
+  if (ollamaLibraryWin && !ollamaLibraryWin.isDestroyed()) {
+    bringWindowAboveEverything(ollamaLibraryWin, true);
+    return ollamaLibraryWin;
+  }
+
+  const cursor = screen.getCursorScreenPoint();
+  const disp = screen.getDisplayNearestPoint(cursor);
+  const wa = disp.workArea;
+  const w = Math.min(920, wa.width - 48);
+  const h = Math.min(720, wa.height - 44);
+
+  ollamaLibraryWin = new BrowserWindow({
+    x: Math.round(wa.x + (wa.width - w) / 2),
+    y: Math.round(wa.y + (wa.height - h) / 2),
+    width: w,
+    height: h,
+    minWidth: 600,
+    minHeight: 460,
+    title: "Каталог моделей Ollama — Vektor AI",
+    frame: false,
+    thickFrame: false,
+    transparent: true,
+    backgroundColor: "#00000000",
+    resizable: true,
+    minimizable: true,
+    maximizable: true,
+    fullscreenable: true,
+    skipTaskbar: false,
+    alwaysOnTop: true,
+    hasShadow: false,
+    show: false,
+    icon: getAssetPath("icon.png"),
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+  ollamaLibraryWin.setAlwaysOnTop(true, "screen-saver", 1);
+  stripNativeWindowFrame(ollamaLibraryWin);
+  ollamaLibraryWin.loadFile(path.join(__dirname, "ui", "ollama-library.html"));
+  ollamaLibraryWin.once("ready-to-show", () => {
+    stripNativeWindowFrame(ollamaLibraryWin);
+    bringWindowAboveEverything(ollamaLibraryWin, true);
+  });
+  ollamaLibraryWin.on("closed", () => {
+    ollamaLibraryWin = null;
+  });
+  return ollamaLibraryWin;
 }
 
 function getDirStatsSafe(dirPath) {
