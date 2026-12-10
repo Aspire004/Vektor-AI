@@ -21,9 +21,9 @@
       overflow: hidden;
       border: 1.5px solid rgba(96, 165, 250, 0.72);
       box-shadow: 0 4px 12px rgba(0, 0, 0, 0.44), 0 1px 3px rgba(0, 0, 0, 0.28);
-      background: #0b0e18;
+      background: rgba(11, 14, 24, 0.96);
       cursor: grab;
-      transition: opacity 0.1s ease, border-color 0.14s ease;
+      transition: border-color 0.14s ease, background-color 0.1s ease;
     }
     .shot-wrap.dragging { cursor: grabbing; border-color: rgba(56, 189, 248, 0.95); }
     .shot-img {
@@ -32,23 +32,75 @@
       display: block;
       object-fit: contain;
       pointer-events: none;
+      transition: opacity 0.08s ease;
     }
     .hud {
       position: absolute;
       top: 6px;
       right: 6px;
+      max-width: calc(100% - 12px);
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
+      justify-content: flex-end;
       gap: 4px;
-      padding: 3px 5px;
-      border-radius: 999px;
-      background: rgba(11, 14, 26, 0.84);
-      border: 1px solid rgba(148, 163, 184, 0.34);
+      padding: 3px 6px;
+      border-radius: 14px;
+      background: rgba(11, 14, 26, 0.88);
+      border: 1px solid rgba(148, 163, 184, 0.36);
       opacity: 0;
       transition: opacity 0.14s ease;
       pointer-events: auto;
     }
-    .shot-wrap:hover .hud { opacity: 1; }
+    .shot-wrap:hover .hud,
+    .hud:focus-within { opacity: 1; }
+    .hud-op {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 0 4px;
+      border-right: 1px solid rgba(148, 163, 184, 0.24);
+      margin-right: 1px;
+    }
+    .hud-op-ico {
+      border: none;
+      background: transparent;
+      color: #93c5fd;
+      font-size: 12px;
+      line-height: 1;
+      cursor: pointer;
+      padding: 1px 2px;
+      border-radius: 4px;
+    }
+    .hud-op-ico:hover { background: rgba(255, 255, 255, 0.14); color: #fff; }
+    .hud-range {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 58px;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.36);
+      outline: none;
+      cursor: pointer;
+    }
+    .hud-range::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: #60a5fa;
+      border: 1.5px solid #ffffff;
+      cursor: pointer;
+    }
+    .hud-op-val {
+      font-size: 10px;
+      color: #cbd5e1;
+      font-weight: 700;
+      min-width: 28px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
     .hud-btn {
       border: none;
       background: transparent;
@@ -93,6 +145,11 @@
   <div class="shot-wrap" id="shotWrap">
     <img class="shot-img" id="shotImg" alt="" />
     <div class="hud" id="hud">
+      <div class="hud-op" title="Прозрачность стикера (или Ctrl + колёсико)">
+        <button type="button" class="hud-op-ico" id="btnOpToggle" title="Быстро: полупрозрачный / 100%">◐</button>
+        <input type="range" class="hud-range" id="opRange" min="15" max="100" step="1" value="100" />
+        <span class="hud-op-val" id="opVal">100%</span>
+      </div>
       <span class="hud-meta" id="zoomLbl">100%</span>
       <button type="button" class="hud-btn" id="btnCopy" title="Копировать изображение (Ctrl+C)">📋</button>
       <button type="button" class="hud-btn" id="btnReset" title="Сбросить масштаб 100% и прозрачность">1:1</button>
@@ -105,6 +162,9 @@
   const wrap = document.getElementById("shotWrap");
   const img = document.getElementById("shotImg");
   const zoomLbl = document.getElementById("zoomLbl");
+  const opRange = document.getElementById("opRange");
+  const opVal = document.getElementById("opVal");
+  const btnOpToggle = document.getElementById("btnOpToggle");
   const btnCopy = document.getElementById("btnCopy");
   const btnReset = document.getElementById("btnReset");
   const btnClose = document.getElementById("btnClose");
@@ -113,20 +173,31 @@
   let baseW = 300;
   let baseH = 200;
   let scale = 1;
-  let opacity = 0.96;
+  let opacity = 1.0;
   let dragging = false;
   let dragStartScreenX = 0;
   let dragStartScreenY = 0;
   let winStartX = 0;
   let winStartY = 0;
 
-  function applyScaleAndOpacity() {
-    const pad = 20;
-    const nw = Math.max(90, Math.round(baseW * scale) + pad);
-    const nh = Math.max(70, Math.round(baseH * scale) + pad);
-    wrap.style.opacity = opacity.toFixed(2);
-    zoomLbl.textContent = `${Math.round(scale * 100)}%${opacity < 0.95 ? ` · ${Math.round(opacity * 100)}%` : ""}`;
-    window.desktopAI.resizeCurrentWindow(nw, nh, false);
+  function applyOpacityUi() {
+    const pct = Math.round(opacity * 100);
+    img.style.opacity = opacity.toFixed(2);
+    wrap.style.backgroundColor = `rgba(11, 14, 24, ${(opacity * 0.94).toFixed(2)})`;
+    wrap.style.borderColor = `rgba(96, 165, 250, ${Math.max(0.28, opacity * 0.72).toFixed(2)})`;
+    if (opRange) opRange.value = String(pct);
+    if (opVal) opVal.textContent = `${pct}%`;
+  }
+
+  function applyScaleAndOpacity(doResize = true) {
+    applyOpacityUi();
+    zoomLbl.textContent = `${Math.round(scale * 100)}%`;
+    if (doResize) {
+      const pad = 20;
+      const nw = Math.max(90, Math.round(baseW * scale) + pad);
+      const nh = Math.max(70, Math.round(baseH * scale) + pad);
+      window.desktopAI.resizeCurrentWindow(nw, nh, false);
+    }
   }
 
   window.desktopAI.onInitPayload((p) => {
@@ -135,9 +206,26 @@
     baseW = Math.max(80, Number(p.width) || 300);
     baseH = Math.max(60, Number(p.height) || 200);
     img.src = dataUrl;
-    wrap.style.opacity = opacity.toFixed(2);
+    applyOpacityUi();
     zoomLbl.textContent = "100%";
   });
+
+  if (opRange) {
+    opRange.addEventListener("mousedown", (e) => e.stopPropagation());
+    opRange.addEventListener("input", (e) => {
+      e.stopPropagation();
+      const v = Math.max(15, Math.min(100, Number(opRange.value) || 100));
+      opacity = v / 100;
+      applyOpacityUi();
+    });
+  }
+  if (btnOpToggle) {
+    btnOpToggle.addEventListener("click", (e) => {
+      e.stopPropagation();
+      opacity = opacity > 0.65 ? 0.45 : 1.0;
+      applyOpacityUi();
+    });
+  }
 
   // ЛКМ — перетаскивание, ПКМ — мгновенное закрытие (как просил пользователь)
   wrap.addEventListener("mousedown", (e) => {
@@ -178,11 +266,12 @@
     e.preventDefault();
     const dir = e.deltaY < 0 ? 1 : -1;
     if (e.ctrlKey) {
-      opacity = Math.max(0.22, Math.min(1, opacity + dir * 0.08));
+      opacity = Math.max(0.15, Math.min(1, opacity + dir * 0.08));
+      applyScaleAndOpacity(false);
     } else {
       scale = Math.max(0.25, Math.min(3.0, scale + dir * 0.1));
+      applyScaleAndOpacity(true);
     }
-    applyScaleAndOpacity();
   }, { passive: false });
 
   btnCopy.addEventListener("click", async (e) => {
@@ -195,8 +284,8 @@
   btnReset.addEventListener("click", (e) => {
     e.stopPropagation();
     scale = 1;
-    opacity = 0.96;
-    applyScaleAndOpacity();
+    opacity = 1.0;
+    applyScaleAndOpacity(true);
   });
   btnClose.addEventListener("click", (e) => {
     e.stopPropagation();

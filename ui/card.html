@@ -578,9 +578,65 @@
   }
 
   function formatInline(s) {
-    let out = s.replace(/`([^`]+)`/g, "<code>$1</code>");
+    const codeSlots = [];
+    const linkSlots = [];
+    const unescAmp = (u) => String(u || "").replace(/&amp;/g, "&");
+    const makeLink = (rawUrl, labelHtml) => {
+      const cleanUrl = unescAmp(rawUrl).trim();
+      if (!/^https?:\/\//i.test(cleanUrl)) return labelHtml;
+      const safeAttr = esc(cleanUrl);
+      const idx = linkSlots.length;
+      linkSlots.push(`<a class="md-link" href="#" data-md-url="${safeAttr}" title="Открыть в браузере: ${safeAttr}">${labelHtml}</a>`);
+      return `\u0000LNK${idx}\u0000`;
+    };
+
+    // 1. Прячем инлайн-код, чтобы ссылки и звёздочки внутри `...` не парсились
+    let out = String(s || "").replace(/`([^`]+)`/g, (_m, code) => {
+      const idx = codeSlots.length;
+      codeSlots.push(`<code>${code}</code>`);
+      return `\u0000COD${idx}\u0000`;
+    });
+
+    // 2. Markdown-ссылки [текст](https://...) (включая круглые скобки в URL, как в Википедии)
+    out = out.replace(/\[([^\]]+)\]\((https?:\/\/[^\s<()>]+(?:\([^\s<()>]*\)[^\s<()>]*)*)\)/g, (_m, label, url) => {
+      let lbl = label.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>").replace(/\*([^*]+)\*/g, "<em>$1</em>");
+      return makeLink(url, lbl);
+    });
+
+    // 3. Обычные (голые) URL https://... / http://... с отсечением финальной пунктуации
+    out = out.replace(/(^|[\s(>«„"'])((?:https?:\/\/)[^\s<>"]+)/g, (_m, lead, rawUrl) => {
+      let url = rawUrl;
+      let trail = "";
+      while (url.length > 0) {
+        const last = url[url.length - 1];
+        if (/[.,;:!?»"'’]/.test(last)) {
+          trail = last + trail;
+          url = url.slice(0, -1);
+          continue;
+        }
+        if (last === ")" || last === "]") {
+          const open = last === ")" ? "(" : "[";
+          const opens = (url.match(new RegExp("\\" + open, "g")) || []).length;
+          const closes = (url.match(new RegExp("\\" + last, "g")) || []).length;
+          if (closes > opens) {
+            trail = last + trail;
+            url = url.slice(0, -1);
+            continue;
+          }
+        }
+        break;
+      }
+      if (!/^https?:\/\/\S+/.test(url)) return lead + rawUrl;
+      return lead + makeLink(url, url) + trail;
+    });
+
+    // 4. Жирный и курсив
     out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
     out = out.replace(/\*([^*]+)\*/g, "<em>$1</em>");
+
+    // 5. Возвращаем ссылки и инлайн-код на место
+    if (linkSlots.length) out = out.replace(/\u0000LNK(\d+)\u0000/g, (_m, i) => linkSlots[Number(i)] || "");
+    if (codeSlots.length) out = out.replace(/\u0000COD(\d+)\u0000/g, (_m, i) => codeSlots[Number(i)] || "");
     return out;
   }
 
@@ -701,6 +757,15 @@
   }
 
   bodyArea.addEventListener("click", async (ev) => {
+    const mdLink = ev.target && ev.target.closest && ev.target.closest("a.md-link[data-md-url]");
+    if (mdLink) {
+      ev.preventDefault();
+      const href = mdLink.getAttribute("data-md-url") || "";
+      if (/^https?:\/\//i.test(href)) {
+        window.desktopAI.openExternal(href);
+      }
+      return;
+    }
     const copyBtn = ev.target && ev.target.closest && ev.target.closest(".code-copy-btn");
     if (copyBtn) {
       const wrap = copyBtn.closest(".code-block-wrap");

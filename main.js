@@ -5725,7 +5725,7 @@ function buildTrayMenuState() {
 }
 
 function estimateTrayMenuHeight(st) {
-  let rows = 10; // Открыть чат, экран, текст, модели, баланс, музыка, настройки, расширение, обновления, выход
+  let rows = 11; // Открыть чат, экран, текст, модели, баланс, музыка, настройки, расширение, обновления, перезапустить, выход
   let seps = 4;
   if (st.isDev) { rows += 4; seps += 1; }
   else { rows += 1; seps += 1; }
@@ -5937,6 +5937,9 @@ function executeTrayMenuAction(action) {
       break;
     case "dev-chat":
       if (!IS_DEV_LOG_RECEIVER) openDevChatWindow();
+      break;
+    case "restart":
+      restartApplication();
       break;
     case "quit":
       isQuitting = true;
@@ -13253,29 +13256,19 @@ function restartApplication(targetExeOverride = "") {
   }
   try { app.releaseSingleInstanceLock(); } catch (_) {}
 
-  if (app.isPackaged && targetExe) {
-    try {
-      const psPath = targetExe.replace(/'/g, "''");
-      const launcher = spawn(
-        "powershell.exe",
-        [
-          "-NoProfile",
-          "-WindowStyle",
-          "Hidden",
-          "-Command",
-          `Start-Sleep -Milliseconds 1200; Start-Process -FilePath '${psPath}'`
-        ],
-        { detached: true, stdio: "ignore", windowsHide: true }
-      );
-      launcher.unref();
-    } catch (_) {
+  try {
+    if (app.isPackaged && targetExe) {
+      app.relaunch({ execPath: targetExe, args: [] });
+    } else {
       app.relaunch();
     }
-  } else {
-    app.relaunch();
+  } catch (_) {
+    try { app.relaunch(); } catch (__) {}
   }
 
-  app.exit(0);
+  setTimeout(() => {
+    app.exit(0);
+  }, 80);
 }
 
 // ==================== ЗАПУСК ПРИЛОЖЕНИЯ ====================
