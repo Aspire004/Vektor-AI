@@ -44,7 +44,11 @@ contextBridge.exposeInMainWorld("desktopAI", {
   exportApiKeyBackupFile: (payload) => ipcRenderer.invoke("api-keys-export-file", payload),
   checkPcForOllama: () => ipcRenderer.invoke("ollama-check-pc"),
   getPcLiveLoad: () => ipcRenderer.invoke("pc-live-load"),
+  collectFullSysinfo: () => ipcRenderer.invoke("collect-full-sysinfo"),
+  saveRemoteOptProfile: (profile) => ipcRenderer.invoke("save-remote-opt-profile", profile),
   openOllamaLibrary: () => ipcRenderer.send("open-ollama-library"),
+  getInstalledOllamaModels: (force = false) => ipcRenderer.invoke("ollama-get-installed", { force }),
+  startOllama: () => ipcRenderer.invoke("ollama-start-service"),
   getOllamaLibrary: (force = false) => ipcRenderer.invoke("ollama-library-fetch", { force }),
   pullOllamaModel: (model) => ipcRenderer.invoke("ollama-pull-model", { model }),
   abortOllamaPull: (model) => ipcRenderer.send("ollama-pull-abort", { model }),
@@ -59,6 +63,7 @@ contextBridge.exposeInMainWorld("desktopAI", {
 
   // Перевод, курсы валют (0 ₽), TTS (0 ₽) и поиск картинок
   translate: (text, provider = "google") => ipcRenderer.invoke("translate", { text, provider }),
+  runWindowsOcr: (dataUrl) => ipcRenderer.invoke("windows-ocr-image", { dataUrl }),
   getExchangeRates: () => ipcRenderer.invoke("get-exchange-rates"),
   speakTextTts: (text) => ipcRenderer.invoke("speak-text-tts", { text }),
   stopTextTts: () => ipcRenderer.invoke("stop-text-tts"),

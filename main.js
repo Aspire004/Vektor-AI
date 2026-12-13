@@ -1133,17 +1133,17 @@ function buildCompactLocalPcAgentPrompt() {
   const yyyy = String(nowDt.getFullYear());
   const todayStr = `${dd}.${mm}.${yyyy}`;
   const office = detectInstalledOfficeSuiteSync();
-  return `Ты локальный ИИ-ассистент для Windows. Отвечай кратко, по делу, на русском.
+  return `Ты универсальный локальный ИИ-ассистент для повседневных задач и программирования на Windows. Отвечай на русском, ясно, структурированно и без воды.
 Сегодняшняя дата: ${todayStr}. Папки: Desktop=${desktopPath}, Documents=${docsPath}.
-Если пользователь просит создать документ (заявление, договор, письмо, отчёт, резюме):
-- Сразу создай файл в формате .docx через тег (программа сама соберёт настоящий Word-документ из Markdown):
-[PC_FILE path="Desktop/Название.docx" open="${office.installed ? "true" : "false"}"]
-# Заголовок
-Текст документа...
+- Кодинг и скрипты: пиши чистый, полностью рабочий код без заглушек («...», «остальной код»), кратко поясняй запуск и зависимости.
+- Создание файлов и папок на ПК (ТОЛЬКО если пользователь просит создать/сохранить файл или папку): используй тег [PC_FILE] — промежуточные папки создаются автоматически!
+Пример (создать папку «Тест» на рабочем столе и в ней файл 123.txt с текстом 321):
+[PC_FILE path="Desktop/Тест/123.txt" open="false"]
+321
 [/PC_FILE]
-- Для российских заявлений (увольнение, отпуск и т.п.) соблюдай стандарт РФ: сверху шапка («Директору [Организация] [ФИО] / от [Должность] [ФИО]»), заголовок **ЗАЯВЛЕНИЕ**, формулировка по ТК РФ, актуальная дата (${todayStr} или «__» _______ ${yyyy} г.), строка для подписи. Не пиши западных «Уважаемый / С уважением» и прошлых лет (2023/2024).
-- Для таблиц используй [PC_FILE path="Desktop/Таблица.xlsx" open="false"] с Markdown-таблицей.
-- Для обычных вопросов и бесед отвечай сразу текстом без тегов [PC_FILE].`;
+- Документы (заявление, договор, письмо, отчёт): создавай через [PC_FILE path="Desktop/Название.docx" open="${office.installed ? "true" : "false"}"] с Markdown внутри (программа сама соберёт Word .docx). Российские заявления оформляй по стандарту РФ: шапка («Директору [Организация] [ФИО] / от [Должность] [ФИО]»), заголовок **ЗАЯВЛЕНИЕ**, текст по ТК РФ, актуальная дата (${todayStr} или «__» _______ ${yyyy} г.) и подпись.
+- Таблицы: [PC_FILE path="Desktop/Таблица.xlsx" open="false"] с Markdown-таблицей.
+- Обычные вопросы и код «просто показать» — отвечай текстом и блоками \`\`\`язык ... \`\`\` без тега [PC_FILE].`;
 }
 
 function buildPcAgentSystemPrompt() {
@@ -1386,7 +1386,11 @@ function loadConfig() {
         },
         favoriteModels: Array.isArray(parsed.favoriteModels)
           ? sanitizeFavoriteModels(parsed.favoriteModels)
-          : [`routerai:${DEFAULT_DEEPSEEK_MODEL}`]
+          : [`routerai:${DEFAULT_DEEPSEEK_MODEL}`],
+        ultraChatOnlyMode: Boolean(parsed.ultraChatOnlyMode),
+        deleteChatNoConfirm: Boolean(parsed.deleteChatNoConfirm),
+        remoteOptProfile: (parsed.remoteOptProfile && typeof parsed.remoteOptProfile === "object") ? parsed.remoteOptProfile : null,
+        remoteOptApplied: Boolean(parsed.remoteOptApplied)
       };
       // Автосброс не-чат моделей (decisions/tts/transcribe/embeddings), если пользователь случайно выбрал их ранее
       if (typeof appConfig.agentModel === "string" && /decisions?\b|embedding|whisper|transcribe|\btts\b|speechify/i.test(appConfig.agentModel)) {
@@ -1842,7 +1846,7 @@ async function uploadLogFileToGitHub(filePath, kind = "error") {
     const remotePath = `logs/${machineTag}/${baseName}`;
     const apiUrl = `https://api.github.com/repos/${GITHUB_LOGS_REPO}/contents/${remotePath.split("/").map(encodeURIComponent).join("/")}`;
     const headers = {
-      "User-Agent": `DeepSeekAssistant/${app.getVersion()}`,
+      "User-Agent": `VektorAI/${app.getVersion()}`,
       "Accept": "application/vnd.github+json",
       "Authorization": `Bearer ${token}`,
       "Content-Type": "application/json"
@@ -1928,7 +1932,7 @@ async function pullTesterLogsToDesktop(manual = false) {
   pullingTesterLogs = true;
   try {
     const headers = {
-      "User-Agent": `DeepSeekAssistant/${app.getVersion()}`,
+      "User-Agent": `VektorAI/${app.getVersion()}`,
       "Accept": "application/vnd.github+json",
       "Authorization": `Bearer ${token}`
     };
@@ -2112,7 +2116,7 @@ async function ghReadJsonFile(remotePath) {
     const r = await fetch(url, {
       cache: "no-store",
       headers: {
-        "User-Agent": `DeepSeekAssistant/${app.getVersion()}`,
+        "User-Agent": `VektorAI/${app.getVersion()}`,
         "Accept": "application/vnd.github+json",
         "Authorization": `Bearer ${token}`
       },
@@ -2138,7 +2142,7 @@ async function ghWriteJsonFile(remotePath, dataObj, commitMessage, knownSha = ""
   const encPath = remotePath.split("/").map(encodeURIComponent).join("/");
   const url = `https://api.github.com/repos/${GITHUB_LOGS_REPO}/contents/${encPath}`;
   const headers = {
-    "User-Agent": `DeepSeekAssistant/${app.getVersion()}`,
+    "User-Agent": `VektorAI/${app.getVersion()}`,
     "Accept": "application/vnd.github+json",
     "Authorization": `Bearer ${token}`,
     "Content-Type": "application/json"
@@ -2178,7 +2182,7 @@ async function ghDeleteFile(remotePath, commitMessage, knownSha = "") {
   const encPath = remotePath.split("/").map(encodeURIComponent).join("/");
   const url = `https://api.github.com/repos/${GITHUB_LOGS_REPO}/contents/${encPath}`;
   const headers = {
-    "User-Agent": `DeepSeekAssistant/${app.getVersion()}`,
+    "User-Agent": `VektorAI/${app.getVersion()}`,
     "Accept": "application/vnd.github+json",
     "Authorization": `Bearer ${token}`,
     "Content-Type": "application/json"
@@ -2220,7 +2224,7 @@ async function ghWriteBinaryFile(remotePath, base64Content, commitMessage) {
     const r = await fetch(url, {
       method: "PUT",
       headers: {
-        "User-Agent": `DeepSeekAssistant/${app.getVersion()}`,
+        "User-Agent": `VektorAI/${app.getVersion()}`,
         "Accept": "application/vnd.github+json",
         "Authorization": `Bearer ${token}`,
         "Content-Type": "application/json"
@@ -2252,7 +2256,7 @@ async function ghReadBinaryFile(remotePath) {
   const encPath = remotePath.split("/").map(encodeURIComponent).join("/");
   const url = `https://api.github.com/repos/${GITHUB_LOGS_REPO}/contents/${encPath}`;
   const headers = {
-    "User-Agent": `DeepSeekAssistant/${app.getVersion()}`,
+    "User-Agent": `VektorAI/${app.getVersion()}`,
     "Accept": "application/vnd.github+json",
     "Authorization": `Bearer ${token}`
   };
@@ -2299,7 +2303,7 @@ async function deleteTesterFromRemote(testerId) {
     const rDir = await fetch(`https://api.github.com/repos/${GITHUB_LOGS_REPO}/contents/${encDir}`, {
       cache: "no-store",
       headers: {
-        "User-Agent": `DeepSeekAssistant/${app.getVersion()}`,
+        "User-Agent": `VektorAI/${app.getVersion()}`,
         "Accept": "application/vnd.github+json",
         "Authorization": `Bearer ${token}`
       },
@@ -2353,7 +2357,7 @@ async function getLatestPublishedVersion(force = false) {
     const tm = setTimeout(() => ctrl.abort(), 7000);
     const resp = await fetch(`https://api.github.com/repos/${GITHUB_RELEASES_REPO}/releases/latest`, {
       cache: "no-store",
-      headers: { "User-Agent": `DeepSeekAssistant/${app.getVersion()}`, "Accept": "application/vnd.github+json" },
+      headers: { "User-Agent": `VektorAI/${app.getVersion()}`, "Accept": "application/vnd.github+json" },
       signal: ctrl.signal
     });
     clearTimeout(tm);
@@ -2635,7 +2639,7 @@ async function fetchAllTestersOverview(forceRelease = false) {
     appConfig.testerNicknames = mergedNicks;
 
     const headers = {
-      "User-Agent": `DeepSeekAssistant/${app.getVersion()}`,
+      "User-Agent": `VektorAI/${app.getVersion()}`,
       "Accept": "application/vnd.github+json",
       "Authorization": `Bearer ${token}`
     };
@@ -3165,7 +3169,7 @@ async function checkRouterAiPrices({ manual = false } = {}) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 12000);
     const resp = await fetch("https://routerai.ru/api/v1/models", {
-      headers: { "User-Agent": `DeepSeekAssistant/${app.getVersion()}` },
+      headers: { "User-Agent": `VektorAI/${app.getVersion()}` },
       signal: ctrl.signal
     });
     clearTimeout(timer);
@@ -3634,7 +3638,7 @@ async function checkForAppUpdates({ manual = false } = {}) {
     const tm = setTimeout(() => ctrl.abort(), 8000);
     const resp = await fetch(`https://api.github.com/repos/${GITHUB_RELEASES_REPO}/releases/latest`, {
       headers: {
-        "User-Agent": `DeepSeekAssistant/${app.getVersion()}`,
+        "User-Agent": `VektorAI/${app.getVersion()}`,
         "Accept": "application/vnd.github+json"
       },
       signal: ctrl.signal
@@ -5722,7 +5726,85 @@ function handlePostInstallSetupMove() {
   } catch (_) {}
 }
 
+function getEffectiveFeatureCaps() {
+  const ultra = Boolean(appConfig.ultraChatOnlyMode);
+  const remoteActive = Boolean(appConfig.remoteOptApplied && appConfig.remoteOptProfile && typeof appConfig.remoteOptProfile === "object");
+  const rp = remoteActive ? appConfig.remoteOptProfile : null;
+  if (ultra) {
+    return {
+      ultra: true,
+      remoteApplied: false,
+      allowModelSelect: rp ? rp.allowModelSelect !== false : true,
+      allowF2: false,
+      allowAltQ: false,
+      allowPtt: false,
+      allowAmbient: false,
+      allowDock: false,
+      allowBrowserAutoSelect: false,
+      allowPcAgent: true,
+      allowLocalScripts: false,
+      disableAnimations: true
+    };
+  }
+  if (rp) {
+    return {
+      ultra: false,
+      remoteApplied: true,
+      allowModelSelect: rp.allowModelSelect !== false,
+      allowF2: rp.allowF2 !== false,
+      allowAltQ: rp.allowAltQ !== false,
+      allowPtt: rp.allowPtt !== false,
+      allowAmbient: rp.allowAmbient !== false,
+      allowDock: rp.allowAmbient !== false,
+      allowBrowserAutoSelect: rp.allowAltQ !== false,
+      allowPcAgent: rp.allowPcAgent !== false,
+      allowLocalScripts: rp.allowLocalScripts !== false,
+      disableAnimations: Boolean(rp.disableAnimations)
+    };
+  }
+  return {
+    ultra: false,
+    remoteApplied: false,
+    allowModelSelect: true,
+    allowF2: true,
+    allowAltQ: true,
+    allowPtt: true,
+    allowAmbient: true,
+    allowDock: true,
+    allowBrowserAutoSelect: true,
+    allowPcAgent: true,
+    allowLocalScripts: true,
+    disableAnimations: false
+  };
+}
+
+function applyOptimizationCapsRuntime() {
+  const caps = getEffectiveFeatureCaps();
+  if (!caps.allowBrowserAutoSelect) {
+    try { stopBrowserSelectWatcher(); } catch (_) {}
+  } else if (appConfig.browserAutoSelectMenu) {
+    try { startBrowserSelectWatcher(); } catch (_) {}
+  }
+  if (!caps.allowAmbient) {
+    try { stopSystemAudioMonitor(); } catch (_) {}
+    try {
+      if (ambientWin && !ambientWin.isDestroyed()) ambientWin.close();
+    } catch (_) {}
+    try {
+      if (dockWin && !dockWin.isDestroyed()) dockWin.close();
+    } catch (_) {}
+  }
+  if (!caps.allowModelSelect) {
+    appConfig.agentModel = DEFAULT_GEMINI_MODEL;
+    appConfig.previousAgentModel = "";
+  }
+  try { registerAllGlobalShortcuts(); } catch (_) {}
+  try { updateTrayMenu(); } catch (_) {}
+  return caps;
+}
+
 function buildTrayMenuState() {
+  const caps = getEffectiveFeatureCaps();
   const amb = appConfig.ambient || {};
   const ambientStatus = !amb.enabled
     ? "Пауза"
@@ -5751,7 +5833,8 @@ function buildTrayMenuState() {
     devUnread: Number(devUnreadCountTotal) || 0,
     testerUnread: Number(testerUnreadCount) || 0,
     priceSuffix,
-    priceAlert
+    priceAlert,
+    caps
   };
 }
 
@@ -8373,7 +8456,14 @@ function setupIpc() {
     broadcastApiLimits(modelId);
     return { ok: true, snapshot };
   });
-  ipcMain.handle("get-config", () => ({ ...appConfig }));
+  ipcMain.handle("get-config", () => {
+    try { pruneLocalOllamaProviders([], { ollamaRunning: false }); } catch (_) {}
+    syncInstalledOllamaCustomProviders(false).catch(() => {});
+    return {
+      ...appConfig,
+      effectiveCaps: getEffectiveFeatureCaps()
+    };
+  });
   ipcMain.handle("save-config", (_ev, patch) => {
     if (patch && typeof patch === "object") {
       if (typeof patch.agentModel === "string") {
@@ -8437,19 +8527,40 @@ function setupIpc() {
         appConfig.toolbarButtons = { ...getToolbarButtonsConfig(), ...patch.toolbarButtons };
       }
       if (Array.isArray(patch.favoriteModels)) appConfig.favoriteModels = sanitizeFavoriteModels(patch.favoriteModels);
+      let optChanged = false;
+      if (typeof patch.ultraChatOnlyMode === "boolean") {
+        appConfig.ultraChatOnlyMode = patch.ultraChatOnlyMode;
+        // Объединяем безопасный графический режим с оптимизацией
+        appConfig.disableHardwareAcceleration = patch.ultraChatOnlyMode;
+        optChanged = true;
+      }
+      if (typeof patch.deleteChatNoConfirm === "boolean") {
+        appConfig.deleteChatNoConfirm = patch.deleteChatNoConfirm;
+      }
+      if (typeof patch.remoteOptApplied === "boolean") {
+        appConfig.remoteOptApplied = patch.remoteOptApplied && Boolean(appConfig.remoteOptProfile);
+        if (appConfig.remoteOptApplied && appConfig.remoteOptProfile && appConfig.remoteOptProfile.disableHardwareAcceleration) {
+          appConfig.disableHardwareAcceleration = true;
+        }
+        optChanged = true;
+      }
+      if (optChanged) {
+        applyOptimizationCapsRuntime();
+      }
       saveConfig();
       if (typeof patch.agentModel === "string") syncPriceMonitorOnModelChange();
+      const effCaps = getEffectiveFeatureCaps();
       broadcastToAllWindows("config-updated", {
         agentModel: appConfig.agentModel || DEFAULT_GEMINI_MODEL,
         previousAgentModel: appConfig.previousAgentModel || "",
         hasGoogleKey: Boolean((appConfig.geminiApiKey || "").trim()),
         hasRouterKey: Boolean((appConfig.deepseekApiKey || "").trim() || DEFAULT_DEEPSEEK_KEY),
         googleModels: getEnabledGoogleModelsForUi(),
-        pcAgentEnabled: appConfig.pcAgentEnabled !== false,
-        localScriptsEnabled: appConfig.localScriptsEnabled !== false,
+        pcAgentEnabled: effCaps.allowPcAgent && appConfig.pcAgentEnabled !== false,
+        localScriptsEnabled: effCaps.allowLocalScripts && appConfig.localScriptsEnabled !== false,
         autoOpenCreatedFiles: Boolean(appConfig.autoOpenCreatedFiles),
         f8StartFullscreen: Boolean(appConfig.f8StartFullscreen),
-        showPomodoroNotes: appConfig.showPomodoroNotes !== false,
+        showPomodoroNotes: effCaps.allowDock && appConfig.showPomodoroNotes !== false,
       dockOpacity: typeof appConfig.dockOpacity === "number" ? appConfig.dockOpacity : 0.64,
         quickNotes: appConfig.quickNotes || "",
         pttTarget: appConfig.pttTarget || "paste",
@@ -8459,7 +8570,7 @@ function setupIpc() {
         voiceInputMode: appConfig.voiceInputMode || "routerai",
         voiceIntroSeen: Boolean(appConfig.voiceIntroSeen),
         theme: appConfig.theme || "aurora",
-        browserAutoSelectMenu: appConfig.browserAutoSelectMenu !== false,
+        browserAutoSelectMenu: effCaps.allowBrowserAutoSelect && appConfig.browserAutoSelectMenu !== false,
         toolbarStyle: appConfig.toolbarStyle || "list",
         toolbarFadeEnabled: appConfig.toolbarFadeEnabled !== false,
         toolbarAutoCloseFar: appConfig.toolbarAutoCloseFar !== false,
@@ -8468,6 +8579,11 @@ function setupIpc() {
         toolbarShowBalance: appConfig.toolbarShowBalance !== false,
         toolbarButtons: getToolbarButtonsConfig(),
         favoriteModels: getFavoriteModelsList(),
+        ultraChatOnlyMode: Boolean(appConfig.ultraChatOnlyMode),
+        deleteChatNoConfirm: Boolean(appConfig.deleteChatNoConfirm),
+        remoteOptProfile: appConfig.remoteOptProfile || null,
+        remoteOptApplied: Boolean(appConfig.remoteOptApplied),
+        effectiveCaps: effCaps,
         customProviders: (appConfig.customProviders || []).map((c) => ({ id: c.id, name: c.name, model: c.model, apiUrl: c.apiUrl }))
       });
       updateTrayMenu();
@@ -8549,7 +8665,10 @@ function setupIpc() {
     };
   }
 
-  ipcMain.handle("api-keys-get", () => buildApiKeysState());
+  ipcMain.handle("api-keys-get", async () => {
+    await syncInstalledOllamaCustomProviders(false);
+    return buildApiKeysState();
+  });
 
   ipcMain.handle("google-models-refresh", async () => {
     const res = await fetchGoogleAvailableModels();
@@ -8843,6 +8962,109 @@ function setupIpc() {
     };
   });
 
+  ipcMain.handle("collect-full-sysinfo", async () => {
+    const cpus = os.cpus() || [];
+    const cpuModel = (cpus[0] && cpus[0].model ? String(cpus[0].model).replace(/\s+/g, " ").trim() : "Неизвестно");
+    const cpuSpeedMhz = cpus[0] && cpus[0].speed ? Number(cpus[0].speed) : 0;
+    const cpuCores = cpus.length || 0;
+    const ramTotalGb = +(os.totalmem() / (1024 ** 3)).toFixed(1);
+    const ramFreeGb = +(os.freemem() / (1024 ** 3)).toFixed(1);
+    let dispTxt = "—";
+    try {
+      const pd = screen.getPrimaryDisplay();
+      if (pd && pd.size) dispTxt = `${pd.size.width}x${pd.size.height} (${Math.round((pd.scaleFactor || 1) * 100)}% DPI)`;
+    } catch (_) {}
+
+    const runPs = (cmd, ms = 3500) => new Promise((resolve) => {
+      try {
+        execFile("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", cmd], { windowsHide: true, timeout: ms, maxBuffer: 256 * 1024 }, (err, out) => {
+          resolve(err ? "" : String(out || "").trim());
+        });
+      } catch (_) { resolve(""); }
+    });
+
+    const gpuCmd = [
+      "$out=@()",
+      "$reg=Get-ItemProperty 'HKLM:\\SYSTEM\\ControlSet001\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0*' -ErrorAction SilentlyContinue",
+      "foreach($r in $reg){$n=$r.'HardwareInformation.AdapterString';if(-not $n){$n=$r.DriverDesc};$m=$r.'HardwareInformation.qwMemorySize';if($n -and $m -and [double]$m -gt 0){$out+=\"$n ($([math]::Round([double]$m/1GB,1)) ГБ)\"}}",
+      "if($out.Count -eq 0){Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | ForEach-Object {$out+=\"$($_.Name) ($([math]::Round([double]$_.AdapterRAM/1GB,1)) ГБ)\"}}",
+      "$out -join '; '"
+    ].join("; ");
+    const diskCmd = [
+      "$d=Get-PhysicalDisk -ErrorAction SilentlyContinue | Select-Object -First 2 | ForEach-Object {\"$($_.MediaType) $([math]::Round($_.Size/1GB)) ГБ\"};",
+      "$c=Get-PSDrive C -ErrorAction SilentlyContinue;",
+      "$cf=if($c){[math]::Round($c.Free/1GB,1)}else{0};",
+      "\"$($d -join ', ') | Свободно на C: $cf ГБ\""
+    ].join(" ");
+    const [gpuStr, diskStr] = await Promise.all([runPs(gpuCmd, 3500), runPs(diskCmd, 3000)]);
+
+    return {
+      ok: true,
+      reportText: [
+        `CPU: ${cpuModel} (${cpuCores} пот., ${cpuSpeedMhz} МГц)`,
+        `ОЗУ: ${ramTotalGb} ГБ (свободно ${ramFreeGb} ГБ)`,
+        `GPU: ${gpuStr || "Не определена"}`,
+        `Диск: ${diskStr || "Не определён"}`,
+        `ОС: Windows ${os.release()} (${process.arch})`,
+        `Экран: ${dispTxt}`,
+        `Vektor AI: v${app.getVersion()} · GPU-режим: ${appConfig.disableHardwareAcceleration ? "Безопасный (без GPU)" : "Обычный"}`
+      ].join("\n")
+    };
+  });
+
+  ipcMain.handle("save-remote-opt-profile", (_ev, profile) => {
+    if (!profile || typeof profile !== "object") return { ok: false };
+    appConfig.remoteOptProfile = {
+      allowModelSelect: profile.allowModelSelect !== false,
+      allowF2: profile.allowF2 !== false,
+      allowAltQ: profile.allowAltQ !== false,
+      allowPtt: profile.allowPtt !== false,
+      allowAmbient: profile.allowAmbient !== false,
+      allowPcAgent: profile.allowPcAgent !== false,
+      allowLocalScripts: profile.allowLocalScripts !== false,
+      disableAnimations: Boolean(profile.disableAnimations),
+      disableHardwareAcceleration: Boolean(profile.disableHardwareAcceleration),
+      note: String(profile.note || "").slice(0, 180),
+      receivedAt: new Date().toISOString()
+    };
+    saveConfig();
+    broadcastToAllWindows("config-updated", {
+      remoteOptProfile: appConfig.remoteOptProfile,
+      remoteOptApplied: Boolean(appConfig.remoteOptApplied),
+      effectiveCaps: getEffectiveFeatureCaps()
+    });
+    return { ok: true, profile: appConfig.remoteOptProfile };
+  });
+
+  ipcMain.handle("windows-ocr-image", async (_ev, { dataUrl } = {}) => {
+    const raw = String(dataUrl || "");
+    const m = raw.match(/^data:image\/([a-zA-Z0-9+.-]+);base64,(.+)$/);
+    if (!m) return { ok: false, error: "Некорректное изображение" };
+    const ext = m[1].toLowerCase().includes("png") ? "png" : "jpg";
+    const tmpImg = path.join(os.tmpdir(), `vektor_ocr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}.${ext}`);
+    try {
+      fs.writeFileSync(tmpImg, Buffer.from(m[2], "base64"));
+      const psScript = getHelperPath("win-ocr.ps1");
+      if (!fs.existsSync(psScript)) return { ok: false, error: "Модуль Windows OCR не найден" };
+      const text = await new Promise((resolve, reject) => {
+        execFile(
+          "powershell.exe",
+          ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", psScript, "-ImagePath", tmpImg],
+          { windowsHide: true, timeout: 12000, maxBuffer: 1024 * 1024 },
+          (err, stdout, stderr) => {
+            if (err) reject(new Error(String(stderr || err.message || "Windows OCR error")));
+            else resolve(String(stdout || "").trim());
+          }
+        );
+      });
+      return { ok: true, text };
+    } catch (e) {
+      return { ok: false, error: (e && e.message) || "Не удалось распознать через Windows OCR" };
+    } finally {
+      try { if (fs.existsSync(tmpImg)) fs.unlinkSync(tmpImg); } catch (_) {}
+    }
+  });
+
   // ==================== ЖИВАЯ НАГРУЗКА ПК ДЛЯ ЛОКАЛЬНЫХ ИИ ====================
   let prevCpuTotals = null;
   let nvidiaSmiAvailable = null;
@@ -8935,6 +9157,77 @@ function setupIpc() {
       .replace(/&nbsp;/g, " ");
   }
 
+  function isLocalOllamaUrl(url) {
+    return /127\.0\.0\.1:11434|localhost:11434/i.test(String(url || ""));
+  }
+
+  function isValidOllamaModelTag(tag) {
+    const s = String(tag || "").trim();
+    if (!s || s.length > 120) return false;
+    return /^[a-z0-9][a-z0-9._:/-]*$/i.test(s);
+  }
+
+  function ollamaTagMatches(a, b) {
+    const x = String(a || "").trim().toLowerCase();
+    const y = String(b || "").trim().toLowerCase();
+    if (!x || !y) return false;
+    return x === y || `${x}:latest` === y || x === `${y}:latest`;
+  }
+
+  function pruneLocalOllamaProviders(installedList = [], { ollamaRunning = false } = {}) {
+    const before = Array.isArray(appConfig.customProviders) ? appConfig.customProviders : [];
+    if (!before.length) return false;
+    const installedNames = Array.isArray(installedList)
+      ? installedList.map((m) => (typeof m === "string" ? m : String((m && m.name) || ""))).filter(Boolean)
+      : [];
+    const removedIds = new Set();
+    const after = before.filter((p) => {
+      if (!p || !isLocalOllamaUrl(p.apiUrl)) return true;
+      const m = String(p.model || "").trim();
+      // Явно невалидные строки (пробелы, кириллица, "ollama run ...") удаляем всегда
+      if (!isValidOllamaModelTag(m)) {
+        removedIds.add(`custom:${p.id}`);
+        return false;
+      }
+      // Если Ollama запущена — оставляем только реально скачанные модели
+      if (ollamaRunning) {
+        const exists = installedNames.some((inst) => ollamaTagMatches(inst, m));
+        if (!exists) {
+          removedIds.add(`custom:${p.id}`);
+          return false;
+        }
+      }
+      return true;
+    });
+    if (removedIds.size === 0) return false;
+    appConfig.customProviders = after;
+    if (Array.isArray(appConfig.favoriteModels)) {
+      appConfig.favoriteModels = appConfig.favoriteModels.filter((fid) => !removedIds.has(String(fid || "")));
+    }
+    if (removedIds.has(String(appConfig.agentModel || ""))) {
+      appConfig.agentModel = DEFAULT_GEMINI_MODEL;
+    }
+    if (removedIds.has(String(appConfig.previousAgentModel || ""))) {
+      appConfig.previousAgentModel = "";
+    }
+    saveConfig();
+    broadcastConfigSnap();
+    return true;
+  }
+
+  let _ollamaSyncCache = { at: 0, running: false, installed: [] };
+  async function syncInstalledOllamaCustomProviders(force = false) {
+    const now = Date.now();
+    let local = _ollamaSyncCache;
+    if (force || (now - _ollamaSyncCache.at > 4000)) {
+      const fresh = await fetchLocalOllamaTags();
+      _ollamaSyncCache = { at: Date.now(), running: fresh.running, installed: fresh.installed };
+      local = _ollamaSyncCache;
+    }
+    pruneLocalOllamaProviders(local.installed, { ollamaRunning: local.running });
+    return { running: local.running, installed: local.installed };
+  }
+
   async function fetchLocalOllamaTags() {
     let running = false;
     const installed = [];
@@ -8962,6 +9255,87 @@ function setupIpc() {
     } catch (_) {}
     return { running, installed };
   }
+
+  ipcMain.handle("ollama-get-installed", async (_ev, { force } = {}) => {
+    const local = await syncInstalledOllamaCustomProviders(Boolean(force));
+    return { ok: true, running: local.running, installed: local.installed };
+  });
+
+  async function findOllamaExecutable() {
+    const localApp = process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
+    const progFiles = process.env.ProgramFiles || "C:\\Program Files";
+    const guiCandidates = [
+      path.join(localApp, "Programs", "Ollama", "ollama app.exe"),
+      path.join(progFiles, "Ollama", "ollama app.exe")
+    ];
+    for (const p of guiCandidates) {
+      try { if (fs.existsSync(p)) return { exe: p, args: [], isGui: true }; } catch (_) {}
+    }
+    const cliCandidates = [
+      path.join(localApp, "Programs", "Ollama", "ollama.exe"),
+      path.join(progFiles, "Ollama", "ollama.exe")
+    ];
+    for (const p of cliCandidates) {
+      try { if (fs.existsSync(p)) return { exe: p, args: ["serve"], isGui: false }; } catch (_) {}
+    }
+    // Попробуем найти через where ollama (если установлена в нестандартную папку и прописана в PATH)
+    try {
+      const found = await new Promise((resolve) => {
+        execFile("where.exe", ["ollama"], { windowsHide: true, timeout: 3000 }, (err, stdout) => {
+          if (err || !stdout) return resolve("");
+          const first = String(stdout).split(/\r?\n/).map((s) => s.trim()).find((s) => s && fs.existsSync(s));
+          resolve(first || "");
+        });
+      });
+      if (found) {
+        const guiSibling = path.join(path.dirname(found), "ollama app.exe");
+        if (fs.existsSync(guiSibling)) return { exe: guiSibling, args: [], isGui: true };
+        return { exe: found, args: ["serve"], isGui: false };
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  ipcMain.handle("ollama-start-service", async () => {
+    const pre = await fetchLocalOllamaTags();
+    if (pre.running) {
+      _ollamaSyncCache = { at: Date.now(), running: true, installed: pre.installed };
+      pruneLocalOllamaProviders(pre.installed, { ollamaRunning: true });
+      return { ok: true, alreadyRunning: true, running: true, installed: pre.installed };
+    }
+    const bin = await findOllamaExecutable();
+    if (!bin) {
+      return {
+        ok: false,
+        notInstalled: true,
+        error: "Ollama не найдена на компьютере. Скачайте и установите её с ollama.com/download"
+      };
+    }
+    try {
+      const child = spawn(bin.exe, bin.args, {
+        detached: true,
+        stdio: "ignore",
+        windowsHide: !bin.isGui
+      });
+      child.unref();
+    } catch (e) {
+      return { ok: false, error: `Не удалось запустить Ollama: ${(e && e.message) || e}` };
+    }
+    // Ждём до 10 секунд, пока локальный сервер 127.0.0.1:11434 поднимется
+    for (let i = 0; i < 20; i++) {
+      await new Promise((r) => setTimeout(r, 500));
+      const cur = await fetchLocalOllamaTags();
+      if (cur.running) {
+        _ollamaSyncCache = { at: Date.now(), running: true, installed: cur.installed };
+        pruneLocalOllamaProviders(cur.installed, { ollamaRunning: true });
+        return { ok: true, running: true, installed: cur.installed };
+      }
+    }
+    return {
+      ok: false,
+      error: "Ollama запускается слишком долго. Проверьте иконку 🦙 в трее и нажмите «Обновить» через пару секунд."
+    };
+  });
 
   ipcMain.on("open-ollama-library", () => {
     openOllamaLibraryWindow();
@@ -9016,6 +9390,8 @@ function setupIpc() {
     }
 
     const local = await localPromise;
+    _ollamaSyncCache = { at: Date.now(), running: local.running, installed: local.installed };
+    pruneLocalOllamaProviders(local.installed, { ollamaRunning: local.running });
     return {
       ok: true,
       items,
@@ -9127,15 +9503,31 @@ function setupIpc() {
         const t = await resp.text().catch(() => "");
         throw new Error(t || `HTTP ${resp.status}`);
       }
-      // Убираем удалённую модель из привязанных customProviders (если была подключена)
+      // Убираем удалённую модель из привязанных customProviders, звёздочек (favoriteModels) и активного выбора
       const before = Array.isArray(appConfig.customProviders) ? appConfig.customProviders : [];
+      const removedIds = new Set();
       const after = before.filter((p) => {
         const isLocal = /127\.0\.0\.1:11434|localhost:11434/i.test(String(p.apiUrl || ""));
-        const same = String(p.model || "").trim().toLowerCase() === tag.toLowerCase();
-        return !(isLocal && same);
+        const mLow = String(p.model || "").trim().toLowerCase();
+        const tagLow = tag.toLowerCase();
+        const same = mLow === tagLow || `${mLow}:latest` === tagLow || mLow === `${tagLow}:latest`;
+        if (isLocal && same) {
+          removedIds.add(`custom:${p.id}`);
+          return false;
+        }
+        return true;
       });
-      if (after.length !== before.length) {
+      if (removedIds.size > 0) {
         appConfig.customProviders = after;
+        if (Array.isArray(appConfig.favoriteModels)) {
+          appConfig.favoriteModels = appConfig.favoriteModels.filter((fid) => !removedIds.has(String(fid || "")));
+        }
+        if (removedIds.has(String(appConfig.agentModel || ""))) {
+          appConfig.agentModel = DEFAULT_GEMINI_MODEL;
+        }
+        if (removedIds.has(String(appConfig.previousAgentModel || ""))) {
+          appConfig.previousAgentModel = "";
+        }
         saveConfig();
         broadcastConfigSnap();
       }
@@ -9204,13 +9596,38 @@ function setupIpc() {
     }
   });
 
-  ipcMain.handle("api-keys-upsert-custom", (_ev, payload = {}) => {
+  ipcMain.handle("api-keys-upsert-custom", async (_ev, payload = {}) => {
     const name = String(payload.name || "").trim();
     const apiUrl = String(payload.apiUrl || "").trim();
-    const model = String(payload.model || "").trim();
+    let model = String(payload.model || "").trim();
     const apiKey = String(payload.apiKey || "").trim();
     if (!name || !apiUrl || !model) {
       return { ok: false, error: "Заполните название, URL API и ID модели." };
+    }
+    if (isLocalOllamaUrl(apiUrl)) {
+      if (!isValidOllamaModelTag(model)) {
+        return {
+          ok: false,
+          error: "Некорректное имя модели Ollama. Выберите реально скачанную модель из списка (без «ollama run» и кириллицы)."
+        };
+      }
+      const local = await fetchLocalOllamaTags();
+      _ollamaSyncCache = { at: Date.now(), running: local.running, installed: local.installed };
+      pruneLocalOllamaProviders(local.installed, { ollamaRunning: local.running });
+      if (!local.running) {
+        return {
+          ok: false,
+          error: "Ollama не запущена. Запустите Ollama и сначала скачайте модель через «📚 Посмотреть модели»."
+        };
+      }
+      const matched = (local.installed || []).find((m) => ollamaTagMatches(m.name, model));
+      if (!matched) {
+        return {
+          ok: false,
+          error: `Модель «${model}» не скачана в Ollama. Выберите установленную модель или скачайте её в «📚 Посмотреть модели».`
+        };
+      }
+      model = matched.name;
     }
     const list = dedupeCustomProvidersList(appConfig.customProviders);
     const normUrl = apiUrl.replace(/\/+$/, "").toLowerCase();
@@ -9248,8 +9665,15 @@ function setupIpc() {
       }
       list.splice(idx, 1);
       appConfig.customProviders = list;
-      if (appConfig.agentModel === `custom:${id}`) {
+      const deadId = `custom:${id}`;
+      if (Array.isArray(appConfig.favoriteModels)) {
+        appConfig.favoriteModels = appConfig.favoriteModels.filter((fid) => String(fid || "") !== deadId);
+      }
+      if (appConfig.agentModel === deadId) {
         appConfig.agentModel = DEFAULT_GEMINI_MODEL;
+      }
+      if (appConfig.previousAgentModel === deadId) {
+        appConfig.previousAgentModel = "";
       }
       saveConfig();
       broadcastConfigSnap();
@@ -9342,7 +9766,11 @@ function setupIpc() {
   ipcMain.handle("uninstall-app", async (_ev, { mode = "wipe" } = {}) => uninstallApplication(mode));
 
   ipcMain.handle("get-models-catalog", async (_ev, { force } = {}) => {
-    return await fetchRouterModelsCatalog(Boolean(force));
+    const [, catalog] = await Promise.all([
+      syncInstalledOllamaCustomProviders(Boolean(force)),
+      fetchRouterModelsCatalog(Boolean(force))
+    ]);
+    return catalog;
   });
 
   ipcMain.handle("select-agent-model", (_ev, { modelId } = {}) => {
@@ -9764,11 +10192,28 @@ public class WinHDict {
       const fileName = `${ts.datePart}_${ts.timePart}_v${safeVer}_chat.log`;
       const filePath = path.join(dir, fileName);
 
+      const rawModelId = String(payload.model || "?");
+      let modelDesc = rawModelId;
+      let activeCustomInfo = null;
+      if (rawModelId.startsWith("custom:")) {
+        const cid = rawModelId.slice(7);
+        const cp = (Array.isArray(appConfig.customProviders) ? appConfig.customProviders : []).find((p) => p && p.id === cid);
+        if (cp) {
+          modelDesc = `${rawModelId} (${cp.name || "Свой API"} · ${cp.model || "?"} @ ${cp.apiUrl || "?"})`;
+          activeCustomInfo = {
+            name: cp.name || "",
+            model: cp.model || "",
+            apiUrl: cp.apiUrl || "",
+            isLocalOllama: isLocalOllamaUrl(cp.apiUrl)
+          };
+        }
+      }
+
       const header = [
         `=== Vektor AI Chat Log ===`,
         `Time: ${ts.iso}`,
         `AppVersion: v${app.getVersion()} | OS: ${os.platform()} ${os.release()} (${os.arch()}) | Electron: ${process.versions.electron}`,
-        `Tab: ${payload.tabTitle || "Чат"} | Model: ${payload.model || "?"} | PcAgent: ${Boolean(payload.pcAgentEnabled)}`,
+        `Tab: ${payload.tabTitle || "Чат"} | Model: ${modelDesc} | PcAgent: ${Boolean(payload.pcAgentEnabled)}`,
         `============================================================`,
         ""
       ];
@@ -9787,6 +10232,17 @@ public class WinHDict {
       });
 
       const snap = collectDiagnosticSnapshot();
+      snap.activeModel = activeCustomInfo || { id: rawModelId, isLocalOllama: false };
+      snap.ultraChatOnlyMode = Boolean(appConfig.ultraChatOnlyMode);
+      snap.disableHardwareAcceleration = Boolean(appConfig.disableHardwareAcceleration);
+      if (activeCustomInfo && activeCustomInfo.isLocalOllama) {
+        try {
+          const ol = await fetchLocalOllamaTags();
+          snap.ollama = { running: ol.running, installedCount: ol.installed.length, installed: ol.installed.map((m) => m.name) };
+        } catch (_) {
+          snap.ollama = { running: false, installedCount: 0, installed: [] };
+        }
+      }
       const fullText = [
         ...header,
         ...body,
@@ -11257,6 +11713,14 @@ public class WinHDict {
       }
     };
 
+    const isLocalOllamaEarly = (() => {
+      const rm = String(requestedModel || "");
+      if (!rm.startsWith("custom:")) return false;
+      const cid = rm.slice("custom:".length);
+      const cp = (Array.isArray(appConfig.customProviders) ? appConfig.customProviders : []).find((p) => p && p.id === cid);
+      return Boolean(cp && /127\.0\.0\.1:11434|localhost:11434/i.test(String(cp.apiUrl || "")));
+    })();
+
     try {
       const isCustomProvider =
         mode === "agent" &&
@@ -11269,13 +11733,6 @@ public class WinHDict {
         !String(requestedModel).startsWith("routerai:") &&
         !isCustomProvider;
 
-      const isLocalOllamaEarly = (() => {
-        const rm = String(requestedModel || "");
-        if (!rm.startsWith("custom:")) return false;
-        const cid = rm.slice("custom:".length);
-        const cp = (Array.isArray(appConfig.customProviders) ? appConfig.customProviders : []).find((p) => p && p.id === cid);
-        return Boolean(cp && /127\.0\.0\.1:11434|localhost:11434/i.test(String(cp.apiUrl || "")));
-      })();
       const nowSysDt = new Date();
       const todaySysStr = `${String(nowSysDt.getDate()).padStart(2, "0")}.${String(nowSysDt.getMonth() + 1).padStart(2, "0")}.${nowSysDt.getFullYear()}`;
       const agentSysPrompt = mode === "agent" && pcAgentEnabled
@@ -11694,14 +12151,31 @@ public class WinHDict {
       if (controller.signal.aborted) {
         sendEv({ type: "aborted", fullText: "" });
       } else {
+        const errMsgRaw = (err && err.message) ? String(err.message) : "Сетевая ошибка";
+        const causeCode = (err && err.cause && err.cause.code) ? String(err.cause.code) : "";
+        const isOllamaConnErr = Boolean(isLocalOllamaEarly) && (
+          /fetch failed|ECONNREFUSED|ECONNRESET|ENOTFOUND|network/i.test(errMsgRaw) ||
+          /ECONNREFUSED|ECONNRESET|ENOTFOUND/i.test(causeCode)
+        );
+        try {
+          addBreadcrumb("stream:error", `${requestedModel || appConfig.deepseekModel}: ${errMsgRaw}${causeCode ? ` (${causeCode})` : ""}`);
+        } catch (_) {}
         writeErrorLog({
           source: "desktop",
           context: `stream:${mode || "chat"}`,
-          message: err.message || "Сетевая ошибка",
+          message: `${errMsgRaw}${causeCode ? ` (${causeCode})` : ""}`,
           stack: err && err.stack ? err.stack : "",
-          extra: { model: requestedModel || appConfig.deepseekModel }
+          extra: { model: requestedModel || appConfig.deepseekModel, isLocalOllama: Boolean(isLocalOllamaEarly) }
         });
-        sendEv({ type: "error", error: err.message || "Сетевая ошибка" });
+        if (isOllamaConnErr) {
+          sendEv({
+            type: "error",
+            errorCode: "OLLAMA_NOT_RUNNING",
+            error: "Ollama сейчас не запущена на компьютере. Нажмите «▶ Запустить Ollama» ниже (или запустите Ollama вручную) и отправьте сообщение снова."
+          });
+        } else {
+          sendEv({ type: "error", error: errMsgRaw });
+        }
       }
     } finally {
       activeStreams.delete(streamId);
@@ -11793,11 +12267,44 @@ function registerAllGlobalShortcuts(overrideMap = null) {
     if (!ok) failed.push({ key: keyName, accelerator: clean });
   };
 
-  tryReg("capture", hk.capture, () => { addBreadcrumb(`hotkey:${hk.capture}`); startScreenCapture(); });
+  const notifyOptBlocked = (label) => {
+    try {
+      if (Notification.isSupported()) {
+        const n = new Notification({
+          title: `⚡ ${label} отключено режимом оптимизации`,
+          body: "Отключите оптимизацию в Настройках → Основные, чтобы снова использовать эту функцию.",
+          icon: getAssetPath("icon.png")
+        });
+        n.on("click", () => openSettingsWindow("general"));
+        n.show();
+      } else if (tray && typeof tray.displayBalloon === "function") {
+        tray.displayBalloon({
+          iconType: "info",
+          title: `⚡ ${label} отключено`,
+          content: "Отключите оптимизацию в Настройках → Основные."
+        });
+      }
+    } catch (_) {}
+  };
+
+  const caps = getEffectiveFeatureCaps();
+  tryReg("capture", hk.capture, () => {
+    if (!caps.allowF2) { notifyOptBlocked("Захват экрана (F2)"); return; }
+    addBreadcrumb(`hotkey:${hk.capture}`);
+    startScreenCapture();
+  });
   tryReg("agent", hk.agent, () => handleGlobalF8());
-  tryReg("textPrimary", hk.textPrimary, () => { addBreadcrumb(`hotkey:${hk.textPrimary}`); triggerTextSelectionMenu(); });
-  tryReg("textSecondary", hk.textSecondary, () => { addBreadcrumb(`hotkey:${hk.textSecondary}`); triggerTextSelectionMenu(); });
-  tryReg("ptt", hk.ptt, () => { addBreadcrumb(`hotkey:${hk.ptt}`); triggerPushToTalk(); });
+  tryReg("textPrimary", hk.textPrimary, () => {
+    if (!caps.allowAltQ) { notifyOptBlocked("Меню для текста (Alt+Q)"); return; }
+    addBreadcrumb(`hotkey:${hk.textPrimary}`);
+    triggerTextSelectionMenu();
+  });
+  tryReg("textSecondary", hk.textSecondary, () => {
+    if (!caps.allowAltQ) { notifyOptBlocked("Меню для текста"); return; }
+    addBreadcrumb(`hotkey:${hk.textSecondary}`);
+    triggerTextSelectionMenu();
+  });
+  if (caps.allowPtt) tryReg("ptt", hk.ptt, () => { addBreadcrumb(`hotkey:${hk.ptt}`); triggerPushToTalk(); });
 
   if (tray && !tray.isDestroyed()) {
     try {
@@ -14150,6 +14657,7 @@ app.on("render-process-gone", (_ev, wc, details) => {
   }
 });
 
+let gpuCrashTimestamps = [];
 app.on("child-process-gone", (_ev, details) => {
   if (!isQuitting && details && details.reason && !isExternalProcessTermination(details)) {
     writeErrorLog({
@@ -14158,8 +14666,19 @@ app.on("child-process-gone", (_ev, details) => {
       message: `Child process gone: ${details.type || "?"} (${details.reason})`,
       extra: { ...details, gpuSafeModeBootActive }
     });
-    if (!gpuSafeModeBootActive && String(details.type || "").toUpperCase() === "GPU") {
-      enableGpuSafeModeAndNotify("Сбой GPU-процесса видеодрайвера");
+    // Авто-включение безопасного графического режима ТОЛЬКО при повторяющихся реальных крашах GPU
+    // (на слабых ПК >= 2 раза за 5 мин, на остальных >= 3 раза за 2 мин — никогда от 1 случайного сбоя драйвера/VRAM!)
+    if (!gpuSafeModeBootActive && String(details.type || "").toUpperCase() === "GPU" && String(details.reason || "").toLowerCase() === "crashed") {
+      const now = Date.now();
+      const totalRamGb = os.totalmem() / (1024 ** 3);
+      const isWeakSys = totalRamGb <= 8.5 || (os.cpus() || []).length < 8;
+      const winMs = isWeakSys ? 5 * 60 * 1000 : 2 * 60 * 1000;
+      const threshold = isWeakSys ? 2 : 3;
+      gpuCrashTimestamps = gpuCrashTimestamps.filter((t) => now - t < winMs);
+      gpuCrashTimestamps.push(now);
+      if (gpuCrashTimestamps.length >= threshold) {
+        enableGpuSafeModeAndNotify("Повторяющийся сбой GPU-процесса видеодрайвера");
+      }
     }
   }
 });
@@ -14214,7 +14733,7 @@ app.whenReady().then(() => {
   // Регистрируем глобальные горячие клавиши на всю систему Windows
   addBreadcrumb("app:ready", `v${app.getVersion()}`);
   registerAllGlobalShortcuts();
-  if (!process.argv.includes("--smoke-test") && appConfig.browserAutoSelectMenu !== false) {
+  if (!process.argv.includes("--smoke-test") && appConfig.browserAutoSelectMenu !== false && getEffectiveFeatureCaps().allowBrowserAutoSelect) {
     setTimeout(() => startBrowserSelectWatcher(), 1200);
   }
 

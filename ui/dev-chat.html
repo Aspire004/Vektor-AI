@@ -383,7 +383,49 @@
               const durTxt = m.attachment.kind === "video" && m.attachment.durationSec ? ` · ${m.attachment.durationSec}с` : "";
               attHtml = `<div class="msg-att">${icon} <span>${esc(m.attachment.name)}</span> <span style="opacity:.75;">(${esc(fmtBytes(m.attachment.size))}${durTxt})</span></div>`;
             }
-            const txtPart = m.text ? `<div>${esc(m.text)}</div>` : "";
+            const rawText = String(m.text || "");
+            let txtPart = "";
+            const optMatch = m.from === "dev" && rawText.match(/\[OPT_PROFILE\]([\s\S]*?)\[\/OPT_PROFILE\]/);
+            if (m.from === "dev" && rawText.trim() === "[SYSINFO_REQUEST]") {
+              txtPart = `<div style="display:flex;flex-direction:column;gap:6px;">
+                <div><b>🖥 Разработчик запрашивает характеристики вашего ПК</b> (чтобы подобрать оптимальные настройки под ваш компьютер).</div>
+                <div style="font-size:11.2px;opacity:.9;line-height:1.45;"><b>Будут отправлены только технические данные:</b><br>• Модель процессора, число потоков и частота<br>• Объём оперативной памяти (всего / свободно)<br>• Видеокарта и объём VRAM<br>• Тип системного диска (SSD/HDD) и свободное место<br>• Версия Windows, разрешение экрана, DPI и режим GPU<br><i>Никаких личных файлов, имени ПК, паролей или API-ключей не передаётся.</i></div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:2px;">
+                  <button type="button" class="send-btn" data-sysinfo-send="1" style="padding:5px 10px;font-size:11.5px;">✓ Отправить характеристики</button>
+                  <button type="button" class="x-btn" data-sysinfo-decline="1" style="width:auto;padding:0 10px;font-size:11.5px;">✕ Отказаться</button>
+                </div>
+              </div>`;
+            } else if (optMatch) {
+              let prof = null;
+              try { prof = JSON.parse(optMatch[1]); } catch (_) {}
+              if (prof && window.desktopAI.saveRemoteOptProfile && !m._optSaved) {
+                m._optSaved = true;
+                window.desktopAI.saveRemoteOptProfile(prof).catch(() => {});
+              }
+              const items = prof ? [
+                prof.allowModelSelect === false ? "• Чат F8: только DeepSeek V4.1 (без списка моделей)" : "• Чат F8: с выбором моделей",
+                prof.allowF2 === false ? "• F2 (захват экрана): отключено" : "• F2 (захват экрана): включено",
+                prof.allowAltQ === false ? "• Alt+Q / меню текста: отключено" : "• Alt+Q / меню текста: включено",
+                prof.allowAmbient === false ? "• Фоновая музыка и виджет: отключено" : "• Фоновая музыка и виджет: включено",
+                prof.disableAnimations ? "• Анимации интерфейса: отключены" : "",
+                prof.disableHardwareAcceleration ? "• GPU-ускорение: отключено (безопасный режим)" : "",
+                prof.note ? `• Комментарий: ${esc(prof.note)}` : ""
+              ].filter(Boolean).join("<br>") : "";
+              txtPart = `<div style="display:flex;flex-direction:column;gap:6px;">
+                <div><b>🚀 Разработчик подготовил для вас профиль оптимизации!</b></div>
+                <div style="font-size:11.3px;line-height:1.45;">${items}</div>
+                <div style="font-size:11px;opacity:.85;">В <b>Настройках → Основные</b> открыт пункт <b>«🚀 Оптимизировать приложение»</b>.</div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <button type="button" class="send-btn" data-apply-opt-now="1" style="padding:5px 10px;font-size:11.5px;">🚀 Применить сейчас</button>
+                  <button type="button" class="x-btn" data-open-opt-settings="1" style="width:auto;padding:0 10px;font-size:11.5px;">⚙️ Открыть в Настройках</button>
+                </div>
+              </div>`;
+            } else if (rawText.startsWith("[SYSINFO_REPORT]")) {
+              const body = rawText.replace(/^\[SYSINFO_REPORT\]\s*/, "");
+              txtPart = `<div><b>🖥 Отправленные характеристики ПК:</b><pre style="margin-top:4px;white-space:pre-wrap;font-family:Consolas,monospace;font-size:11px;opacity:.92;">${esc(body)}</pre></div>`;
+            } else {
+              txtPart = rawText ? `<div>${esc(rawText)}</div>` : "";
+            }
             b.innerHTML = `${txtPart}${attHtml}<span class="msg-time">${m.from === "dev" ? "Разработчик" : "Вы"} · ${esc(fmtTime(m.at))}</span>`;
             msgsEl.appendChild(b);
           }
@@ -514,6 +556,54 @@
 
       inpEl.addEventListener("input", updateCharCounter);
       sendBtn.addEventListener("click", send);
+
+      msgsEl.addEventListener("click", async (ev) => {
+        const t = ev.target;
+        if (!t || !t.closest) return;
+        const sendSys = t.closest("[data-sysinfo-send]");
+        if (sendSys && window.desktopAI.collectFullSysinfo) {
+          sendSys.disabled = true;
+          sendSys.textContent = "⏳ Собираю...";
+          try {
+            const info = await window.desktopAI.collectFullSysinfo();
+            if (info && info.ok && info.reportText) {
+              const res = await window.desktopAI.sendTesterDevMessage(`[SYSINFO_REPORT]\n${info.reportText}`, null);
+              if (res && res.ok) {
+                messages = res.messages || messages;
+                renderMessages();
+                msgsEl.scrollTop = msgsEl.scrollHeight;
+              } else {
+                showError((res && res.error) || "Не удалось отправить характеристики");
+              }
+            }
+          } finally {
+            sendSys.disabled = false;
+            sendSys.textContent = "✓ Отправить характеристики";
+          }
+          return;
+        }
+        const declSys = t.closest("[data-sysinfo-decline]");
+        if (declSys) {
+          declSys.disabled = true;
+          const res = await window.desktopAI.sendTesterDevMessage("Отказался от отправки характеристик ПК.", null);
+          if (res && res.ok) {
+            messages = res.messages || messages;
+            renderMessages();
+          }
+          return;
+        }
+        const applyOpt = t.closest("[data-apply-opt-now]");
+        if (applyOpt && window.desktopAI.saveConfig) {
+          await window.desktopAI.saveConfig({ remoteOptApplied: true });
+          applyOpt.textContent = "✓ Профиль применён!";
+          applyOpt.disabled = true;
+          return;
+        }
+        const openOpt = t.closest("[data-open-opt-settings]");
+        if (openOpt && window.desktopAI.openSettings) {
+          window.desktopAI.openSettings("general");
+        }
+      });
       inpEl.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); send(); } });
       refBtn.addEventListener("click", loadChat);
 

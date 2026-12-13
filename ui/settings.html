@@ -672,19 +672,33 @@
               <button type="button" class="seg-btn" data-f8fs="1">⛶ Всегда на весь экран</button>
             </div>
           </div>
+          <div class="row" style="background:rgba(16,185,129,0.08);border-radius:9px;padding:8px 10px;">
+            <div class="row-info">
+              <b>⚡ Ультра-оптимизация (только чат F8 + Агент ПК + безопасный GPU-режим)</b>
+              <small>Выгружает все лишние модули и фоновые процессы (выделение в браузере, F2, Alt+Q, F9, фоновую музыку, виджет, скрипты, анимации) и включает безопасный графический режим без GPU-ускорения — остаётся быстрый чат на <b>F8</b> с Агентом ПК и настройки. <button type="button" id="btnGpuRestartNow" style="display:none;margin-left:6px;padding:2px 8px;border-radius:6px;border:1px solid var(--accent-border);background:var(--accent-bg);color:var(--accent-text);font-size:11px;font-weight:600;cursor:pointer;">🔄 Перезапустить сейчас</button></small>
+            </div>
+            <label class="sw"><input type="checkbox" id="optUltraChatOnly" /><span class="sw-track"></span></label>
+          </div>
+          <div class="row" id="remoteOptBox" style="display:none;background:rgba(99,102,241,0.12);border:1px solid rgba(129,140,248,0.45);border-radius:9px;padding:8px 10px;">
+            <div class="row-info">
+              <b>🚀 Оптимизировать приложение (персональный профиль от разработчика)</b>
+              <small id="remoteOptSummary">Персональный набор функций, подобранный под характеристики вашего ПК.</small>
+            </div>
+            <label class="sw"><input type="checkbox" id="optRemoteApply" /><span class="sw-track"></span></label>
+          </div>
+          <div class="row">
+            <div class="row-info">
+              <b>🗑 Удалять чаты в F8 без подтверждения</b>
+              <small>При нажатии на крестик удаления диалога чат будет удаляться сразу, без всплывающего окна</small>
+            </div>
+            <label class="sw"><input type="checkbox" id="optDeleteChatNoConfirm" /><span class="sw-track"></span></label>
+          </div>
           <div class="row">
             <div class="row-info">
               <b>👋 Показывать приветственное окно при запуске</b>
               <small>Удобно включить, если хотите снова увидеть инструкцию при старте</small>
             </div>
             <label class="sw"><input type="checkbox" id="optShowOnb" /><span class="sw-track"></span></label>
-          </div>
-          <div class="row">
-            <div class="row-info">
-              <b>🛡 Безопасный графический режим (откл. GPU-ускорение)</b>
-              <small>Рекомендуется для слабых ПК (Intel Core i3 / встроенная графика Intel HD) при вылетах или долгой загрузке окон. Применяется после перезапуска. <button type="button" id="btnGpuRestartNow" style="display:none;margin-left:6px;padding:2px 8px;border-radius:6px;border:1px solid var(--accent-border);background:var(--accent-bg);color:var(--accent-text);font-size:11px;font-weight:600;cursor:pointer;">🔄 Перезапустить сейчас</button></small>
-            </div>
-            <label class="sw"><input type="checkbox" id="optDisableGpu" /><span class="sw-track"></span></label>
           </div>
           <div class="row">
             <div class="row-info">
@@ -1531,7 +1545,44 @@
   const optAutoOpenFiles = document.getElementById("optAutoOpenFiles");
   const optShowOnb = document.getElementById("optShowOnb");
   const optDisableGpu = document.getElementById("optDisableGpu");
+  const optUltraChatOnly = document.getElementById("optUltraChatOnly");
+  const remoteOptBox = document.getElementById("remoteOptBox");
+  const remoteOptSummary = document.getElementById("remoteOptSummary");
+  const optRemoteApply = document.getElementById("optRemoteApply");
+  const optDeleteChatNoConfirm = document.getElementById("optDeleteChatNoConfirm");
   const optF2ColorRuler = document.getElementById("optF2ColorRuler");
+
+  function applySettingsUltraUi(ultra, remoteProfile, remoteApplied) {
+    // В режиме Ультра-оптимизации скрываем вкладки и пункты, которые не относятся к чату F8
+    document.querySelectorAll('.tab-btn[data-tab="popup-menu"], .tab-btn[data-tab="scripts"]').forEach((b) => {
+      b.style.display = ultra ? "none" : "";
+    });
+    const hideIds = ["optScripts", "optF2ColorRuler", "optPomodoroNotes"];
+    for (const id of hideIds) {
+      const el = document.getElementById(id);
+      const row = el && el.closest && el.closest(".row");
+      if (row) row.style.display = ultra ? "none" : "";
+    }
+    if (remoteOptBox) {
+      if (remoteProfile && typeof remoteProfile === "object") {
+        remoteOptBox.style.display = "flex";
+        if (optRemoteApply) optRemoteApply.checked = Boolean(remoteApplied);
+        if (remoteOptSummary) {
+          const parts = [
+            remoteProfile.allowModelSelect === false ? "Чат: только DeepSeek V4.1" : "Чат: с выбором моделей",
+            remoteProfile.allowF2 === false ? "F2 выкл." : "F2 вкл.",
+            remoteProfile.allowAltQ === false ? "Alt+Q выкл." : "Alt+Q вкл.",
+            remoteProfile.allowAmbient === false ? "Музыка/виджет выкл." : "Музыка вкл.",
+            remoteProfile.disableAnimations ? "без анимаций" : ""
+          ].filter(Boolean);
+          const note = remoteProfile.note ? ` · ${remoteProfile.note}` : "";
+          remoteOptSummary.textContent = `${parts.join(" · ")}${note}`;
+        }
+      } else {
+        remoteOptBox.style.display = "none";
+      }
+    }
+  }
   const optAutoLogs = document.getElementById("optAutoLogs");
   const btnGpuRestartNow = document.getElementById("btnGpuRestartNow");
   const btnCheckUpd = document.getElementById("btnCheckUpd");
@@ -1584,6 +1635,9 @@
       document.querySelectorAll("[data-f8fs]").forEach((b) => b.classList.toggle("active", b.dataset.f8fs === fsMode));
       optShowOnb.checked = Boolean(cfg.showOnboardingOnStart);
       if (optDisableGpu) optDisableGpu.checked = Boolean(cfg.disableHardwareAcceleration);
+      if (optUltraChatOnly) optUltraChatOnly.checked = Boolean(cfg.ultraChatOnlyMode);
+      if (optDeleteChatNoConfirm) optDeleteChatNoConfirm.checked = Boolean(cfg.deleteChatNoConfirm);
+      applySettingsUltraUi(Boolean(cfg.ultraChatOnlyMode), cfg.remoteOptProfile || null, Boolean(cfg.remoteOptApplied));
       const optBrowserAutoSel = document.getElementById("optBrowserAutoSel");
       if (optBrowserAutoSel) optBrowserAutoSel.checked = cfg.browserAutoSelectMenu !== false;
       const tbStyle = ["list", "radial", "compact"].includes(cfg.toolbarStyle) ? cfg.toolbarStyle : "list";
@@ -1670,6 +1724,23 @@
     });
   });
   optShowOnb.addEventListener("change", () => window.desktopAI.saveConfig({ showOnboardingOnStart: optShowOnb.checked }));
+  if (optUltraChatOnly) {
+    optUltraChatOnly.addEventListener("change", () => {
+      window.desktopAI.saveConfig({ ultraChatOnlyMode: optUltraChatOnly.checked });
+      if (btnGpuRestartNow) btnGpuRestartNow.style.display = "inline-block";
+      applySettingsUltraUi(optUltraChatOnly.checked, null, false);
+    });
+  }
+  if (optRemoteApply) {
+    optRemoteApply.addEventListener("change", () => {
+      window.desktopAI.saveConfig({ remoteOptApplied: optRemoteApply.checked });
+    });
+  }
+  if (optDeleteChatNoConfirm) {
+    optDeleteChatNoConfirm.addEventListener("change", () => {
+      window.desktopAI.saveConfig({ deleteChatNoConfirm: optDeleteChatNoConfirm.checked });
+    });
+  }
   if (optDisableGpu) {
     optDisableGpu.addEventListener("change", () => {
       window.desktopAI.saveConfig({ disableHardwareAcceleration: optDisableGpu.checked });

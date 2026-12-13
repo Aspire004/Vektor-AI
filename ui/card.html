@@ -73,6 +73,10 @@
       <div class="chat-cfm-box">
         <div class="chat-cfm-title" id="chatCfmTitle">Удалить чат?</div>
         <div class="chat-cfm-desc" id="chatCfmDesc">Начатые чаты сохраняются на компьютере, пока вы сами их не удалите. Можно сначала сохранить переписку в Блокнот.</div>
+        <label style="display:flex;align-items:center;gap:7px;font-size:11.8px;color:#cbd5e1;margin:2px 0 6px;cursor:pointer;user-select:none;">
+          <input type="checkbox" id="chatCfmNoAskChk" />
+          <span>Удалять без подтверждения</span>
+        </label>
         <div class="chat-cfm-actions">
           <button type="button" class="chat-cfm-btn is-save" id="chatCfmSaveDel">💾 Сохранить в Блокнот и удалить</button>
           <button type="button" class="chat-cfm-btn is-danger" id="chatCfmDel">🗑 Удалить чат</button>
@@ -204,6 +208,10 @@
             <span class="pc-agent-pill"></span>
           </label>
         </div>
+      </div>
+      <div class="tgl-row" style="border-top:1px solid rgba(148,163,184,0.18);padding-top:8px;margin-top:4px;display:flex;gap:6px;">
+        <button type="button" class="ocr-chip-btn" id="popCopyChatBtn" style="flex:1;justify-content:center;" title="Скопировать всю переписку текущего чата в буфер обмена">📋 Скопировать чат</button>
+        <button type="button" class="ocr-chip-btn" id="popTransferAiBtn" style="flex:1;justify-content:center;" title="Сохранить чат с промптом-переносом в Блокнот для продолжения в другом ИИ">🔄 Чат в другой ИИ</button>
       </div>
     </div>
 
@@ -834,6 +842,19 @@
       /(^|\b)401(\b|$)|unauthori[zs]ed|api-?ключ\s+routerai/i.test(raw);
     const looksBalance = code === "ROUTERAI_LOW_BALANCE";
 
+    if (code === "OLLAMA_NOT_RUNNING") {
+      return `
+        <div class="router-auth-box" style="border-color:rgba(52,211,153,0.45);background:rgba(16,185,129,0.10);">
+          <div class="router-auth-title">🦙 Ollama не запущена</div>
+          <div class="router-auth-desc">${esc(raw)}</div>
+          <div class="router-auth-actions">
+            <button type="button" class="router-auth-btn" data-start-ollama-inline="1" style="background:linear-gradient(135deg,#10b981,#059669);">▶ Запустить Ollama</button>
+            <button type="button" class="router-auth-btn is-sec" data-open-ollama-lib-inline="1">📚 Модели Ollama</button>
+          </div>
+        </div>
+      `;
+    }
+
     if (looksAuth || looksBalance) {
       const title = looksBalance
         ? "💰 Недостаточно средств на балансе RouterAI"
@@ -859,7 +880,38 @@
     return `<div class="error-text">${esc(raw)}</div>`;
   }
 
-  document.addEventListener("click", (ev) => {
+  document.addEventListener("click", async (ev) => {
+    const startOl = ev.target && ev.target.closest ? ev.target.closest("[data-start-ollama-inline]") : null;
+    if (startOl) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (!window.desktopAI || !window.desktopAI.startOllama || startOl.disabled) return;
+      startOl.disabled = true;
+      startOl.textContent = "⏳ Запускаю Ollama...";
+      try {
+        const res = await window.desktopAI.startOllama();
+        if (res && res.ok) {
+          startOl.textContent = "✓ Ollama запущена — повторите запрос";
+        } else {
+          startOl.disabled = false;
+          startOl.textContent = "▶ Запустить Ollama";
+          const box = startOl.closest(".router-auth-box");
+          const desc = box && box.querySelector(".router-auth-desc");
+          if (desc && res && res.error) desc.textContent = res.error;
+        }
+      } catch (e) {
+        startOl.disabled = false;
+        startOl.textContent = "▶ Запустить Ollama";
+      }
+      return;
+    }
+    const openOlLib = ev.target && ev.target.closest ? ev.target.closest("[data-open-ollama-lib-inline]") : null;
+    if (openOlLib) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (window.desktopAI && window.desktopAI.openOllamaLibrary) window.desktopAI.openOllamaLibrary();
+      return;
+    }
     const btn = ev.target && ev.target.closest ? ev.target.closest("[data-open-onboarding]") : null;
     if (!btn) return;
     ev.preventDefault();
@@ -951,12 +1003,23 @@
     };
   }
 
-  function renderOcrTranslate(el, raw, streaming) {
+  function renderOcrTranslate(el, raw, streaming, opts = {}) {
     const p = parseOcrBlocks(raw);
     const srcText = p ? p.text : (!streaming && !/не найден/i.test(String(raw || "")) ? String(raw || "").trim() : "");
     if (!srcText) {
       if (streaming) {
         el.innerHTML = `<div class="loading-row"><div class="spinner"></div><span>Распознаю текст со скриншота...</span></div>`;
+      } else if (opts.isFreeWinOcr && typeof opts.onUseAi === "function") {
+        el.innerHTML = `
+          <div class="ocr-block">
+            <div class="ocr-head">
+              <span class="ocr-label">🆓 Windows OCR · 0 ₽</span>
+              <button type="button" class="ocr-chip-btn" id="ocrUseAiBtn" style="border-color:rgba(129,140,248,0.6);color:#c7d2fe;">✨ Задействовать ИИ</button>
+            </div>
+            <div style="opacity:.85;">Встроенный Windows OCR не смог распознать текст на этом фрагменте. Нажмите <b>«✨ Задействовать ИИ»</b>, чтобы распознать через нейросеть.</div>
+          </div>`;
+        const aiBtn = el.querySelector("#ocrUseAiBtn");
+        if (aiBtn) aiBtn.addEventListener("click", () => opts.onUseAi());
       } else {
         el.innerHTML = formatMd(raw, false);
       }
@@ -974,11 +1037,18 @@
     }
 
     let currentTranslation = "";
+    const ocrHeadLabel = opts.isFreeWinOcr ? "Текст · Windows OCR (0 ₽)" : "Текст · ИИ";
+    const aiFallbackBtnHtml = (opts.isFreeWinOcr && typeof opts.onUseAi === "function")
+      ? `<button type="button" class="ocr-chip-btn" id="ocrUseAiBtn" title="Неточно распозналось? Перераспознать этот фрагмент через ИИ" style="border-color:rgba(129,140,248,0.6);color:#c7d2fe;">✨ Задействовать ИИ</button>`
+      : "";
     el.innerHTML = `
       <div class="ocr-block">
         <div class="ocr-head">
-          <span class="ocr-label">Текст</span>
-          <button class="ocr-chip-btn" id="ocrCopySrcBtn">${COPY_SVG}<span>Копировать</span></button>
+          <span class="ocr-label">${ocrHeadLabel}</span>
+          <div style="display:flex;align-items:center;gap:5px;">
+            ${aiFallbackBtnHtml}
+            <button class="ocr-chip-btn" id="ocrCopySrcBtn">${COPY_SVG}<span>Копировать</span></button>
+          </div>
         </div>
         <div>${esc(srcText).replace(/\n/g, "<br>")}</div>
       </div>
@@ -990,6 +1060,11 @@
         <div id="ocrTrMount"></div>
       </div>
     `;
+
+    const aiFallbackBtn = el.querySelector("#ocrUseAiBtn");
+    if (aiFallbackBtn && typeof opts.onUseAi === "function") {
+      aiFallbackBtn.addEventListener("click", () => opts.onUseAi());
+    }
 
     const bindCp = (btn, getter) => {
       if (!btn) return;
@@ -1433,7 +1508,40 @@
     if (isExplain) {
       sendTurn({ text: `Объясни значение или суть: "${p.text}"` }, null, `Объяснить «${shortS}»`);
     } else if (mode === "ocr_translate") {
-      sendTurn({ text: "Распознай весь текст на изображении строго в формате [TEXT]...[/TEXT] без перевода.", imageDataUrl: p.croppedDataUrl }, null, "Текст и перевод (F2)");
+      const runAiOcr = () => {
+        sendTurn({ text: "Распознай весь текст на изображении строго в формате [TEXT]...[/TEXT] без перевода.", imageDataUrl: p.croppedDataUrl }, null, "Текст и перевод (ИИ)");
+      };
+      if (window.desktopAI.runWindowsOcr && p.croppedDataUrl) {
+        const freeBubble = document.createElement("div");
+        freeBubble.className = "msg-bubble msg-assistant";
+        freeBubble.innerHTML = `<div class="loading-row"><div class="spinner"></div><span>🆓 Распознаю текст через Windows OCR (0 ₽)...</span></div>`;
+        bodyArea.appendChild(freeBubble);
+        window.desktopAI.runWindowsOcr(p.croppedDataUrl).then((res) => {
+          const ocrTxt = (res && res.ok && res.text) ? String(res.text).trim() : "";
+          renderOcrTranslate(
+            freeBubble,
+            ocrTxt ? `[TEXT]\n${ocrTxt}\n[/TEXT]` : "",
+            false,
+            {
+              isFreeWinOcr: true,
+              onUseAi: () => {
+                try { freeBubble.remove(); } catch (_) {}
+                runAiOcr();
+              }
+            }
+          );
+        }).catch(() => {
+          renderOcrTranslate(freeBubble, "", false, {
+            isFreeWinOcr: true,
+            onUseAi: () => {
+              try { freeBubble.remove(); } catch (_) {}
+              runAiOcr();
+            }
+          });
+        });
+      } else {
+        runAiOcr();
+      }
     } else if (mode === "ocr_explain") {
       sendTurn({ text: "Объясни простыми словами, что показано или написано на этом фрагменте экрана.", imageDataUrl: p.croppedDataUrl }, null, "Объяснение с экрана (F2)");
     } else if (mode === "ocr_ask") {
@@ -1859,7 +1967,10 @@
               </span>
             </button>
             <button type="button" class="ocr-chip-btn" id="chatLogBtn" title="Сохранить и скопировать подробный лог этого чата для отправки на доработку">📋 Лог</button>
-            <button type="button" class="ocr-chip-btn transfer-chat-btn" id="transferChatBtn" title="Сохранить чат в файл на ПК и открыть в Блокноте с пояснением для переноса в другой ИИ">💾 Перенести чат</button>
+            <button type="button" class="ocr-chip-btn log-folder-btn" id="openLogsFolderBtn" style="display:none;border-color:rgba(52,211,153,0.35);color:#6ee7b7;" title="Открыть папку с сохранёнными логами">
+              <span>📂 Папка логов</span>
+              <svg class="log-folder-ring" viewBox="0 0 100 30" preserveAspectRatio="none"><rect x="1" y="1" width="98" height="28" rx="7" ry="7" pathLength="100" /></svg>
+            </button>
           </div>
           <span id="agentBalHost" class="agent-bal-host">
             <button type="button" class="api-xp-mini-pill" id="apiXpMiniPill" style="display:none;" title="Развернуть шкалу лимитов API"></button>
@@ -1873,12 +1984,12 @@
             </div>
             <div class="local-ai-acts">
               <span id="localAiRateHint" style="font-size:10px;color:#94a3b8;"></span>
-              <button type="button" class="local-ai-btn" id="localAiUnloadBtn" title="Остановить модель и освободить видеопамять (VRAM)" style="border-color:rgba(248,113,113,0.45);color:#fecaca;">⏹ Выгрузить VRAM</button>
+              <button type="button" class="local-ai-btn" id="localAiUnloadBtn" title="Остановить модель и освободить память" style="border-color:rgba(248,113,113,0.45);color:#fecaca;">⏹ Выгрузить модель</button>
               <button type="button" class="local-ai-btn" id="localAiLibBtn" title="Открыть каталог моделей Ollama">📚 Модели</button>
               <button type="button" class="local-ai-btn" id="localAiFoldBtn" title="Свернуть / развернуть панель">▾</button>
             </div>
           </div>
-          <div class="local-ai-body" style="display:flex;flex-direction:column;gap:5px;">
+          <div class="local-ai-body">
             <div class="local-ai-stats">
               <div style="display:flex;flex-direction:column;gap:2px;">
                 <span id="localAiForecast">⚡ Прогноз: вычисляю для вашего ПК...</span>
@@ -2551,7 +2662,7 @@
         try {
           const res = await window.desktopAI.unloadOllamaModel(cp.model);
           if (res && res.ok) {
-            localAiUnloadBtn.textContent = "✓ VRAM очищена";
+            localAiUnloadBtn.textContent = "✓ Выгружена";
             setTimeout(() => pollLocalPcLoadOnce(), 450);
           } else {
             localAiUnloadBtn.textContent = "⚠️ Ошибка";
@@ -2561,7 +2672,7 @@
         }
         setTimeout(() => {
           localAiUnloadBtn.disabled = false;
-          localAiUnloadBtn.textContent = "⏹ Выгрузить VRAM";
+          localAiUnloadBtn.textContent = "⏹ Выгрузить модель";
         }, 1600);
       });
     }
@@ -2761,20 +2872,86 @@
         window.desktopAI.openSettings("scripts");
       });
     }
+    const openLogsFolderBtn = document.getElementById("openLogsFolderBtn");
+    let openLogsHideTimer = null;
+    if (openLogsFolderBtn) {
+      openLogsFolderBtn.addEventListener("click", () => {
+        if (window.desktopAI.openLogsFolder) window.desktopAI.openLogsFolder();
+      });
+    }
+
+    // Кнопки «Скопировать чат» и «Чат в другой ИИ» внизу поповера «Переключатели»
+    const popCopyChatBtn = document.getElementById("popCopyChatBtn");
+    const popTransferAiBtn = document.getElementById("popTransferAiBtn");
+    if (popCopyChatBtn) {
+      popCopyChatBtn.addEventListener("click", () => {
+        const t = getActiveTab();
+        if (!t) return;
+        const lines = (t.messages || []).map((m) => `${m.role === "user" ? "Пользователь" : "Ассистент"}:\n${String(m.text || "").trim()}`).filter(Boolean);
+        const txt = lines.join("\n\n---\n\n");
+        if (!txt) {
+          popCopyChatBtn.textContent = "Чат пуст";
+          setTimeout(() => { popCopyChatBtn.textContent = "📋 Скопировать чат"; }, 1400);
+          return;
+        }
+        window.desktopAI.copyText(txt);
+        popCopyChatBtn.textContent = "✓ Скопировано";
+        setTimeout(() => { popCopyChatBtn.textContent = "📋 Скопировать чат"; }, 1600);
+      });
+    }
+    if (popTransferAiBtn) {
+      popTransferAiBtn.addEventListener("click", async () => {
+        const t = getActiveTab();
+        if (!t) return;
+        closeTogglesPopover();
+        await exportTabToNotepad(t, popTransferAiBtn);
+      });
+    }
+
+    function showOpenLogsFolderBtnWithTimer() {
+      if (!openLogsFolderBtn) return;
+      openLogsFolderBtn.style.display = "inline-flex";
+      openLogsFolderBtn.classList.remove("is-counting");
+      void openLogsFolderBtn.offsetWidth;
+      openLogsFolderBtn.classList.add("is-counting");
+      clearTimeout(openLogsHideTimer);
+      openLogsHideTimer = setTimeout(() => {
+        openLogsFolderBtn.classList.remove("is-counting");
+        openLogsFolderBtn.style.display = "none";
+      }, 8000);
+    }
+
     if (chatLogBtn) {
       chatLogBtn.addEventListener("click", async () => {
         const t = getActiveTab();
         if (!t) return;
+        const entries = t.logEntries || [];
+        const lastEnt = entries.length ? entries[entries.length - 1] : null;
+        const sig = `${t.title}|${activeModel}|${entries.length}|${lastEnt ? (lastEnt.at || "") + ":" + String(lastEnt.text || "").length : ""}`;
+        if (t._lastLogSig === sig && t._lastLogPath) {
+          chatLogBtn.classList.add("is-copied");
+          chatLogBtn.textContent = "✓ Уже сохранён";
+          chatLogBtn.title = `Изменений не было — файл: ${t._lastLogPath}`;
+          showOpenLogsFolderBtnWithTimer();
+          setTimeout(() => {
+            chatLogBtn.classList.remove("is-copied");
+            chatLogBtn.textContent = "📋 Лог";
+          }, 2200);
+          return;
+        }
         const res = await window.desktopAI.saveChatLog({
           tabTitle: t.title,
           model: activeModel,
           pcAgentEnabled,
-          entries: t.logEntries || []
+          entries
         });
         if (res && res.ok) {
+          t._lastLogSig = sig;
+          t._lastLogPath = res.filePath || "";
           chatLogBtn.classList.add("is-copied");
           chatLogBtn.textContent = res.uploadedToDev ? "✓ Отправлен разработчику" : "✓ Лог скопирован";
           chatLogBtn.title = `Сохранено в ${res.filePath} и скопировано в буфер`;
+          showOpenLogsFolderBtnWithTimer();
           setTimeout(() => {
             chatLogBtn.classList.remove("is-copied");
             chatLogBtn.textContent = "📋 Лог";
@@ -4041,15 +4218,54 @@
       }
     }
 
+    const chatCfmNoAskChk = document.getElementById("chatCfmNoAskChk");
+    let deleteChatNoConfirm = Boolean(p.deleteChatNoConfirm);
+
+    function applyEffectiveCapsToChatUi(caps) {
+      if (!caps || typeof caps !== "object") return;
+      document.documentElement.classList.toggle("ultra-lite", Boolean(caps.disableAnimations || caps.ultra));
+      const hidePicker = caps.allowModelSelect === false;
+      if (picker) picker.style.display = hidePicker ? "none" : "";
+      const fsMWrap = document.getElementById("fsModelWrap");
+      if (fsMWrap) fsMWrap.style.display = hidePicker ? "none" : "";
+      const camWrapEl = document.getElementById("camWrap");
+      if (camWrapEl) camWrapEl.style.display = caps.allowF2 === false ? "none" : "";
+      const scrRow = document.getElementById("scriptsToggle")?.closest(".tgl-row");
+      if (scrRow) scrRow.style.display = caps.allowLocalScripts === false ? "none" : "";
+      const agRow = document.getElementById("pcAgentToggle")?.closest(".tgl-row");
+      if (agRow) agRow.style.display = caps.allowPcAgent === false ? "none" : "";
+    }
+    if (p.effectiveCaps) applyEffectiveCapsToChatUi(p.effectiveCaps);
+    if (window.desktopAI.getConfig) {
+      window.desktopAI.getConfig().then((cfg) => {
+        if (!cfg) return;
+        deleteChatNoConfirm = Boolean(cfg.deleteChatNoConfirm);
+        if (cfg.effectiveCaps) applyEffectiveCapsToChatUi(cfg.effectiveCaps);
+      }).catch(() => {});
+    }
+    if (window.desktopAI.onConfigUpdated) {
+      window.desktopAI.onConfigUpdated((d) => {
+        if (!d) return;
+        if (typeof d.deleteChatNoConfirm === "boolean") deleteChatNoConfirm = d.deleteChatNoConfirm;
+        if (d.effectiveCaps) applyEffectiveCapsToChatUi(d.effectiveCaps);
+      });
+    }
+
     function closeDeleteConfirm() {
       pendingDeleteTabId = null;
       if (chatCfmOverlay) chatCfmOverlay.style.display = "none";
     }
 
     function openDeleteConfirm(tab) {
-      if (!chatCfmOverlay || !tab) return;
+      if (!tab) return;
+      if (deleteChatNoConfirm) {
+        closeTab(tab.id, true);
+        return;
+      }
+      if (!chatCfmOverlay) return;
       pendingDeleteTabId = tab.id;
       if (chatCfmTitle) chatCfmTitle.textContent = `Удалить чат «${tab.title}»?`;
+      if (chatCfmNoAskChk) chatCfmNoAskChk.checked = false;
       chatCfmOverlay.style.display = "flex";
     }
 
@@ -4062,17 +4278,26 @@
     if (chatCfmDel) {
       chatCfmDel.addEventListener("click", () => {
         const id = pendingDeleteTabId;
+        if (chatCfmNoAskChk && chatCfmNoAskChk.checked) {
+          deleteChatNoConfirm = true;
+          window.desktopAI.saveConfig({ deleteChatNoConfirm: true });
+        }
         closeDeleteConfirm();
         if (id != null) closeTab(id, true);
+        if (tabsPopover && tabsPopover.classList.contains("open")) renderTabsPopover();
       });
     }
     if (chatCfmSaveDel) {
       chatCfmSaveDel.addEventListener("click", async () => {
         const id = pendingDeleteTabId;
         const t = tabs.find((x) => x.id === id);
+        if (chatCfmNoAskChk && chatCfmNoAskChk.checked) {
+          deleteChatNoConfirm = true;
+          window.desktopAI.saveConfig({ deleteChatNoConfirm: true });
+        }
         closeDeleteConfirm();
         if (t) {
-          await exportTabToNotepad(t, transferChatBtn);
+          await exportTabToNotepad(t, popTransferAiBtn || chatLogBtn);
           closeTab(t.id, true);
         }
       });
@@ -4080,25 +4305,23 @@
 
     function updateTabsNav() {
       if (!tabsList || isFullscreen) {
+        if (tabsList) tabsList.style.display = "";
         if (tabScrollLeft) tabScrollLeft.style.display = "none";
         if (tabScrollRight) tabScrollRight.style.display = "none";
         if (tabAllBtn) tabAllBtn.style.display = "none";
         if (tabsPopover) tabsPopover.classList.remove("open");
         return;
       }
-      const overflow = tabsList.scrollWidth > tabsList.clientWidth + 4;
-      if (tabScrollLeft) {
-        tabScrollLeft.style.display = overflow ? "inline-flex" : "none";
-        tabScrollLeft.disabled = tabsList.scrollLeft <= 2;
-      }
-      if (tabScrollRight) {
-        tabScrollRight.style.display = overflow ? "inline-flex" : "none";
-        tabScrollRight.disabled = tabsList.scrollLeft + tabsList.clientWidth >= tabsList.scrollWidth - 2;
-      }
+      // В компактном (не fullscreen) окне F8 скрываем длинную полоску названий чатов —
+      // вместо неё компактная кнопка «💬 Чаты (N) ▾» с выпадающим списком!
+      tabsList.style.display = "none";
+      if (tabScrollLeft) tabScrollLeft.style.display = "none";
+      if (tabScrollRight) tabScrollRight.style.display = "none";
       if (tabAllBtn) {
-        const showAll = overflow || tabs.length >= 4;
-        tabAllBtn.style.display = showAll ? "inline-flex" : "none";
-        tabAllBtn.textContent = `${tabs.length} ▾`;
+        const curT = getActiveTab();
+        const curName = curT && curT.title ? curT.title.slice(0, 24) : "Чат";
+        tabAllBtn.style.display = "inline-flex";
+        tabAllBtn.textContent = `💬 ${curName} (${tabs.length}) ▾`;
       }
     }
 
@@ -4120,8 +4343,10 @@
         const cl = row.querySelector(".tab-close");
         if (cl) cl.addEventListener("click", (ev) => {
           ev.stopPropagation();
-          tabsPopover.classList.remove("open");
           closeTab(t.id, false);
+          if (tabsPopover && tabsPopover.classList.contains("open")) {
+            renderTabsPopover();
+          }
         });
         tabsPopover.appendChild(row);
       });
@@ -5458,7 +5683,14 @@
         }
       } else if (ev.type === "error") {
         cancelStreamRender(tab);
+        localAiOnTurnDone(ev.streamId, "");
         if (tab.bubble) tab.bubble.innerHTML = renderFriendlyErrorHtml(ev.error || "Ошибка", ev.errorCode || "");
+        if (!Array.isArray(tab.logEntries)) tab.logEntries = [];
+        tab.logEntries.push({
+          role: "error",
+          at: new Date().toISOString(),
+          text: `${ev.errorCode ? `[${ev.errorCode}] ` : ""}${ev.error || "Ошибка"}`
+        });
         recordSpendCost(ev.streamId, 0, "ошибка");
         tab.messages.pop();
         tab.streaming = false; tab.bubble = null; tab.streamId = null;

@@ -298,33 +298,34 @@
       </div>
     `;
 
+    const caps = st.caps || { allowF2: true, allowAltQ: true, allowAmbient: true, allowModelSelect: true, ultra: false };
     html += `
       <button type="button" class="item" data-act="open-agent">
         <span class="item-l"><span class="item-ico">✨</span><span class="item-lbl">Открыть ИИ-чат</span></span>
         ${hk.agent ? `<span class="item-kbd">${esc(hk.agent)}</span>` : ""}
       </button>
-      <button type="button" class="item" data-act="capture-screen">
+      ${caps.allowF2 ? `<button type="button" class="item" data-act="capture-screen">
         <span class="item-l"><span class="item-ico">🖼</span><span class="item-lbl">Выделить экран</span></span>
         ${hk.capture ? `<span class="item-kbd">${esc(hk.capture)}</span>` : ""}
-      </button>
-      <button type="button" class="item" data-act="text-menu">
+      </button>` : ""}
+      ${caps.allowAltQ ? `<button type="button" class="item" data-act="text-menu">
         <span class="item-l"><span class="item-ico">🔍</span><span class="item-lbl">Меню для текста</span></span>
         ${(hk.textPrimary || hk.textSecondary) ? `<span class="item-kbd">${esc(hk.textPrimary || hk.textSecondary)}</span>` : ""}
-      </button>
+      </button>` : ""}
       <div class="sep"></div>
-      <button type="button" class="item" data-act="models">
+      ${caps.allowModelSelect ? `<button type="button" class="item" data-act="models">
         <span class="item-l"><span class="item-ico">🧠</span><span class="item-lbl">Модели и API-ключи</span></span>
-      </button>
+      </button>` : ""}
       <button type="button" class="item" data-act="connect-keys">
         <span class="item-l"><span class="item-ico">🔑</span><span class="item-lbl">Подключение API-ключей</span></span>
       </button>
-      <button type="button" class="item" data-act="balance">
+      ${!caps.ultra ? `<button type="button" class="item" data-act="balance">
         <span class="item-l"><span class="item-ico">💰</span><span class="item-lbl">Траты и пополнения</span></span>
-      </button>
-      <button type="button" class="item" data-act="toggle-ambient">
+      </button>` : ""}
+      ${caps.allowAmbient ? `<button type="button" class="item" data-act="toggle-ambient">
         <span class="item-l"><span class="item-ico">🎵</span><span class="item-lbl">Фоновая музыка</span></span>
         <span class="music-pill ${st.ambientEnabled ? "on" : ""}">${esc(st.ambientStatus || "Пауза")}</span>
-      </button>
+      </button>` : ""}
       <div class="sep"></div>
       <button type="button" class="item" data-act="settings">
         <span class="item-l"><span class="item-ico">⚙️</span><span class="item-lbl">Настройки, темы и данные</span></span>

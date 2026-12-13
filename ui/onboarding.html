@@ -560,6 +560,9 @@
       user-select: text;
     }
     .key-inp:focus { border-color: rgba(125, 211, 252, 0.65); }
+    select.key-inp { cursor: pointer; }
+    select.key-inp option { background: #141726; color: #f1f5f9; }
+    html[data-theme="windows"] select.key-inp option { background: #ffffff; color: #0f172a; }
     .save-btn {
       border-radius: 9px;
       border: 1px solid rgba(125, 211, 252, 0.5);
@@ -877,7 +880,7 @@
         <span class="head-ico">📖</span>
         <div>
           <div class="head-title">Добро пожаловать в Vektor AI</div>
-          <div class="head-sub">ранее DeepSeek Assistant · Подключение API-ключей и обзор возможностей</div>
+          <div class="head-sub">Подключение API-ключей и обзор возможностей</div>
         </div>
       </div>
       <div class="head-actions">
@@ -1287,7 +1290,7 @@
                 <li>Откройте официальный каталог <button type="button" class="smart-link" data-url="https://ollama.com/library" data-label="Каталог моделей Ollama">📚 ollama.com/library</button> или поиск с фильтрами <button type="button" class="smart-link" data-url="https://ollama.com/search" data-label="Поиск моделей Ollama по тегам">🔎 ollama.com/search</button> (там есть теги: <b>Vision</b> — для картинок, <b>Thinking</b> — рассуждения, <b>Tools</b> — для Агента ПК).</li>
                 <li>Откройте любую понравившуюся модель и выберите размер под вашу видеокарту (например <code>3b</code>, <code>7b</code>, <code>14b</code> или <code>32b</code> — смотрите проверку ПК выше).</li>
                 <li>Скопируйте команду вида <code>ollama run имя:размер</code>, замените <code>run</code> на <code>pull</code> (например <code>ollama pull qwen2.5-coder:14b</code>) и выполните в терминале.</li>
-                <li>Затем введите точное имя модели (<code>qwen2.5-coder:14b</code>) в поле ниже и нажмите <b>«Подключить»</b> — повторное нажатие просто обновит модель без дублей!</li>
+                <li>После скачивания выберите модель в списке ниже (при необходимости нажмите <b>🔄</b>) и нажмите <b>«Подключить»</b> — повторное нажатие просто обновит модель без дублей!</li>
               </ul>
             </div>
           </div>
@@ -1296,10 +1299,14 @@
             <div class="key-head"><span class="key-title">4. Подключить локальную Ollama к Vektor AI</span></div>
             <div class="gw-meta-row"><span>URL: <button type="button" class="copy-chip" data-copy="http://127.0.0.1:11434/v1/chat/completions" title="Нажмите, чтобы скопировать">📋 http://127.0.0.1:11434/v1/chat/completions</button> · ключ не нужен</span></div>
             <div class="key-row">
-              <input type="text" class="key-inp" id="gwOllamaModel" value="qwen2.5:7b" placeholder="Имя скачанной модели (например qwen2.5:7b или llama3.2:3b)" />
-              <button type="button" class="save-btn gw-connect-btn" data-gw-connect="ollama">Подключить</button>
+              <select class="key-inp" id="gwOllamaModel" disabled>
+                <option value="">Загрузка списка скачанных моделей...</option>
+              </select>
+              <button type="button" class="btn-sec" id="gwOllamaStartBtn" style="display:none;border-color:rgba(52,211,153,0.6);background:rgba(16,185,129,0.2);color:#a7f3d0;white-space:nowrap;">▶ Запустить Ollama</button>
+              <button type="button" class="btn-sec" id="gwOllamaRefreshBtn" title="Обновить список скачанных моделей" style="padding:0 10px;min-width:36px;">🔄</button>
+              <button type="button" class="save-btn gw-connect-btn" id="gwOllamaConnectBtn" data-gw-connect="ollama" disabled>Подключить</button>
             </div>
-            <div class="key-status" id="gwOllamaStatus">Добавится в список моделей F8 и в «Модели и API-ключи».</div>
+            <div class="key-status" id="gwOllamaStatus">Показываются только реально скачанные модели Ollama. Чтобы добавить новую — нажмите «📚 Посмотреть модели» выше.</div>
           </div>
         </div>
       </div>
@@ -1498,6 +1505,23 @@
 
       <!-- ВКЛАДКА 4: ЧТО НОВОГО -->
       <div class="pane" id="pane-changelog">
+        <div class="step" style="border-color:rgba(16,185,129,0.58);background:rgba(16,185,129,0.13);">
+          <div class="step-text">
+            <div class="feat-head">
+              <b>🚀 Vektor AI v4.1.0 — Бесплатный OCR (0 ₽), Ультра-оптимизация, умные скрипты и локальные ИИ (бета)</b>
+              <span class="cl-ver">v4.1.0</span>
+            </div>
+            <ul class="cl-list">
+              <li><b>🖼 Бесплатное распознавание текста с экрана (0 ₽):</b> в <b>F2 → «Перевести / В текст»</b> текст с картинки теперь распознаётся мгновенно и бесплатно силами Windows OCR (без траты баланса и API-ключей). Если качество не устроило — рядом есть кнопка <b>«✨ Задействовать ИИ»</b> для перераспознавания через нейросеть.</li>
+              <li><b>🪶 Ультра-оптимизация в 1 галочку (для слабых ПК):</b> в <code>Настройки → Основные</code> добавлен режим, выгружающий все фоновые модули и анимации (остаются только чат F8 + Агент ПК и Настройки, объединён с безопасным графическим режимом). Также исправлено ложное автовключение безопасного GPU-режима на мощных ПК.</li>
+              <li><b>💬 Удобный компактный F8:</b> в неполноэкранном F8 вкладки чатов убраны в аккуратную кнопку-список (при удалении чата список не закрывается), добавлена галочка «Удалять без подтверждения», кнопка «Перенести чат» разделена на «Скопировать чат» и «Чат в другой ИИ» внутри <code>🎛 Переключателей</code>, а у кнопки «Лог» появилась «Папка логов» с таймером и защитой от дублей.</li>
+              <li><b>⚡ Умные бесплатные скрипты (+38 программ):</b> расширен каталог быстрой установки через <code>winget</code>, добавлен живой поиск любых программ с пошаговым сопровождением установки, а сложные многошаговые команды на создание папок и файлов теперь корректно передаются ИИ-агенту.</li>
+              <li><b>🦙 Локальные нейросети Ollama (бета-тестирование):</b> кнопка <b>«▶ Запустить Ollama»</b> в 1 клик (в каталоге, настройках и прямо в чате), строгий выбор только реально скачанных моделей, автоочистка удалённых моделей из всех списков и звёздочек, исправлено сворачивание панели телеметрии и кнопка переименована в «Выгрузить модель».</li>
+              <li><b>🧹 Чистый бренд Vektor AI и диагностика:</b> удалены последние упоминания старого названия, а в лог чата добавлена подробная диагностика (расшифровка модели, статус Ollama, коды ошибок).</li>
+            </ul>
+          </div>
+        </div>
+
         <div class="step" style="border-color:rgba(56,189,248,0.58);background:rgba(56,189,248,0.14);">
           <div class="step-text">
             <div class="feat-head">
@@ -1696,7 +1720,7 @@
               <span class="cl-ver">v3.1.4</span>
             </div>
             <ul class="cl-list">
-              <li><b>🚀 Исправлен автозапуск при перезагрузке ПК:</b> устранён баг очистки старых записей реестра, который обрезал путь по пробелу в <code>DeepSeek Assistant</code> и удалял собственную запись автозапуска.</li>
+              <li><b>🚀 Исправлен автозапуск при перезагрузке ПК:</b> устранён баг очистки старых записей реестра, который обрезал путь по пробелу и удалял собственную запись автозапуска.</li>
               <li><b>🛡 Снятие блокировки Windows:</b> при включении автозапуска автоматически очищается возможная блокировка в <code>StartupApproved\Run</code>.</li>
             </ul>
           </div>
@@ -1780,11 +1804,11 @@
         <div class="step" style="border-color:rgba(129,140,248,0.48);background:rgba(99,102,241,0.12);">
           <div class="step-text">
             <div class="feat-head">
-              <b>🚀 Большой релиз Vektor AI (ранее DeepSeek Assistant)!</b>
+              <b>🚀 Большой релиз Vektor AI!</b>
               <span class="cl-ver">v3.0.0</span>
             </div>
             <ul class="cl-list">
-              <li><b>✨ Новое имя — Vektor AI:</b> DeepSeek Assistant переименован в <b>Vektor AI</b> — приложение давно выросло далеко за пределы одной нейросети. Все ваши старые чаты, API-ключи, настройки и баланс перенеслись автоматически без потерь.</li>
+              <li><b>✨ Новый этап — Vektor AI:</b> приложение выросло далеко за пределы одной нейросети и объединило десятки ИИ-моделей. Все ваши чаты, API-ключи, настройки и баланс переносятся автоматически без потерь.</li>
               <li><b>💬 Чистое окно при открытии F8 + режим запуска:</b> нажатие <code>F8</code> теперь сразу открывает новый чистый чат (как у современных ИИ), а все прошлые диалоги бережно сохраняются во вкладках/панели слева. В <b>Настройках → Основные</b> появился выбор: открывать F8 <b>в маленьком окне</b> или <b>всегда на весь экран</b>.</li>
               <li><b>⇄ Быстрый свап на прошлую модель:</b> рядом с выбором модели в шапке <code>F8</code> появилась кнопка <b>⇄</b> — переключайтесь между двумя последними моделями в 1 клик.</li>
               <li><b>📊 Подробные лимиты RPM / TPM / RPD в XP-шкале:</b> обновлены реальные лимиты Google AI Studio Free Tier (например, <b>RPM 5 · TPM 250K · RPD 20</b> для Flash), добавлены 3 наглядные мини-шкалы как на сайте <code>ai.dev/rate-limit</code> и кнопка <b>✏️ Лимиты</b> для ручной подстройки под ваш тариф.</li>
@@ -1817,7 +1841,7 @@
               <span class="cl-ver">v2.6.10</span>
             </div>
             <ul class="cl-list">
-              <li><b>🚀 Больше никаких «исчезнувших» обновлений:</b> после скачивания окно обновления больше не закрывается в тишину — сразу открывается тёмный графический установщик DeepSeek Assistant, а в окне обновления появляются кнопки <b>«🚀 Запустить установку»</b> и <b>«📂 Показать в Загрузках»</b>.</li>
+              <li><b>🚀 Больше никаких «исчезнувших» обновлений:</b> после скачивания окно обновления больше не закрывается в тишину — сразу открывается тёмный графический установщик Vektor AI, а в окне обновления появляются кнопки <b>«🚀 Запустить установку»</b> и <b>«📂 Показать в Загрузках»</b>.</li>
               <li><b>🔧 Исправлен тихий режим установщика:</b> при обновлении со старых версий установщик теперь гарантированно запускает обновлённое приложение (а при любой ошибке сам открывает графическое окно мастера).</li>
             </ul>
           </div>
@@ -1887,7 +1911,7 @@
               <li><b>🎨 Новые темы оформления (6 тем всего):</b> в <b>Настройки → Оформление</b> добавлены <b>Изумруд</b>, <b>Рубин</b> и <b>OLED Чёрный</b> — мгновенно применяются ко всем окнам программы.</li>
               <li><b>⚡ Быстрая вставка скриптов в новый чат:</b> в <b>Настройки → Скрипты (0 ₽)</b> двойной клик по любой примерной фразе или карточке скрипта сразу открывает <code>F8</code>, создаёт новый чат и вставляет фразу в поле ввода (1 клик по-прежнему копирует в буфер).</li>
               <li><b>📑 Удобная навигация по чатам в мини-версии F8:</b> прокрутка вкладок колёсиком мыши в одну строку, стрелки ‹ / › и кнопка-список всех чатов <code>N ▾</code>.</li>
-              <li><b>✨ Полировка Настроек и тёмный фирменный установщик:</b> исправлены лишние переносы строк в описаниях, заменены «квадратные» иконки и внедрён полностью тёмный фирменный установщик DeepSeek Assistant.</li>
+              <li><b>✨ Полировка Настроек и тёмный фирменный установщик:</b> исправлены лишние переносы строк в описаниях, заменены «квадратные» иконки и внедрён полностью тёмный фирменный установщик Vektor AI.</li>
             </ul>
           </div>
         </div>
@@ -1940,7 +1964,7 @@
               <span class="cl-ver">v2.6.0</span>
             </div>
             <ul class="cl-list">
-              <li><b>🚀 Установщик DeepSeek Assistant (без прав администратора):</b> программа теперь ставится один раз в папку пользователя — повторный запуск и автостарт Windows работают за доли секунды (без распаковки сотен мегабайт в <code>%TEMP%</code> при каждом открытии), а будущие обновления ставятся автоматически в фоне.</li>
+              <li><b>🚀 Установщик Vektor AI (без прав администратора):</b> программа теперь ставится один раз в папку пользователя — повторный запуск и автостарт Windows работают за доли секунды (без распаковки сотен мегабайт в <code>%TEMP%</code> при каждом открытии), а будущие обновления ставятся автоматически в фоне.</li>
               <li><b>🪶 Облегчённая сборка (−82 МБ) и экономия ОЗУ:</b> удалены 53 неиспользуемых языка Chromium, <code>LICENSES.chromium.html</code> и WebGPU-компилятор <code>dxcompiler.dll</code>; мини-виджет музыки больше не занимает память, если музыка выключена (при этом окно <code>F8</code> по-прежнему всегда готово мгновенно).</li>
               <li><b>⚙️ Плавный интерфейс и чистый поиск в сети:</b> сохранение чатов и настроек переведено на асинхронную запись (без микрофризов), стрим длинного кода в <code>F8</code> оптимизирован через <code>requestAnimationFrame</code>, а <code>fetch_url</code> теперь вырезает боковые меню и подвалы сайтов (документация читается с первого раза).</li>
             </ul>
@@ -2241,9 +2265,113 @@
     const clean = gw || "routerai";
     document.querySelectorAll(".gw-btn").forEach((b) => b.classList.toggle("active", b.dataset.gw === clean));
     document.querySelectorAll(".gw-pane").forEach((p) => p.classList.toggle("active", p.id === `gw-${clean}`));
+    if (clean === "ollama") refreshInstalledOllamaSelect(true);
     const bodyEl = document.querySelector(".body");
     if (bodyEl) bodyEl.scrollTop = 0;
   }
+
+  // Загрузка списка РЕАЛЬНО скачанных моделей Ollama в выпадающий список шага 4
+  async function refreshInstalledOllamaSelect(force = false) {
+    const sel = document.getElementById("gwOllamaModel");
+    const btn = document.getElementById("gwOllamaConnectBtn");
+    const startBtn = document.getElementById("gwOllamaStartBtn");
+    const statusEl = document.getElementById("gwOllamaStatus");
+    if (!sel || !window.desktopAI.getInstalledOllamaModels) return;
+    const prevVal = sel.value;
+    try {
+      const r = await window.desktopAI.getInstalledOllamaModels(force);
+      sel.innerHTML = "";
+      if (!r || !r.running) {
+        const opt = document.createElement("option");
+        opt.value = "";
+        opt.textContent = "Ollama не запущена";
+        sel.appendChild(opt);
+        sel.disabled = true;
+        if (btn) btn.disabled = true;
+        if (startBtn) startBtn.style.display = "inline-flex";
+        if (statusEl) {
+          statusEl.textContent = "Нажмите «▶ Запустить Ollama» (если установлена) или установите её по шагам выше.";
+          statusEl.className = "key-status";
+        }
+        return;
+      }
+      if (startBtn) startBtn.style.display = "none";
+      const list = Array.isArray(r.installed) ? r.installed : [];
+      if (!list.length) {
+        const opt = document.createElement("option");
+        opt.value = "";
+        opt.textContent = "Нет скачанных моделей — скачайте через «📚 Посмотреть модели»";
+        sel.appendChild(opt);
+        sel.disabled = true;
+        if (btn) btn.disabled = true;
+        if (statusEl) {
+          statusEl.textContent = "Скачайте хотя бы одну модель через «📚 Посмотреть модели» выше, и она появится здесь.";
+          statusEl.className = "key-status";
+        }
+        return;
+      }
+      for (const m of list) {
+        const opt = document.createElement("option");
+        opt.value = m.name;
+        opt.textContent = m.sizeGb > 0 ? `${m.name} (${m.sizeGb} ГБ)` : m.name;
+        sel.appendChild(opt);
+      }
+      if (prevVal && list.some((m) => m.name === prevVal)) {
+        sel.value = prevVal;
+      }
+      sel.disabled = false;
+      if (btn) btn.disabled = false;
+      if (statusEl && !statusEl.classList.contains("ok")) {
+        statusEl.textContent = `Найдено скачанных моделей: ${list.length}. Выберите нужную и нажмите «Подключить».`;
+        statusEl.className = "key-status";
+      }
+    } catch (_) {
+      sel.innerHTML = '<option value="">Не удалось проверить Ollama</option>';
+      sel.disabled = true;
+      if (btn) btn.disabled = true;
+    }
+  }
+  const gwOllamaStartBtn = document.getElementById("gwOllamaStartBtn");
+  if (gwOllamaStartBtn && window.desktopAI.startOllama) {
+    gwOllamaStartBtn.addEventListener("click", async () => {
+      gwOllamaStartBtn.disabled = true;
+      gwOllamaStartBtn.textContent = "⏳ Запускаю...";
+      try {
+        const res = await window.desktopAI.startOllama();
+        if (res && res.ok) {
+          showToast("Ollama запущена ✓");
+          await refreshInstalledOllamaSelect(true);
+        } else {
+          const st = document.getElementById("gwOllamaStatus");
+          if (st) {
+            st.textContent = (res && res.error) || "Не удалось запустить Ollama.";
+            st.className = "key-status err";
+          }
+          showToast((res && res.error) || "Ollama не найдена");
+        }
+      } catch (e) {
+        showToast((e && e.message) || "Ошибка запуска Ollama");
+      } finally {
+        gwOllamaStartBtn.disabled = false;
+        gwOllamaStartBtn.textContent = "▶ Запустить Ollama";
+      }
+    });
+  }
+  const gwOllamaRefreshBtn = document.getElementById("gwOllamaRefreshBtn");
+  if (gwOllamaRefreshBtn) {
+    gwOllamaRefreshBtn.addEventListener("click", async () => {
+      gwOllamaRefreshBtn.disabled = true;
+      await refreshInstalledOllamaSelect(true);
+      gwOllamaRefreshBtn.disabled = false;
+      showToast("Список моделей Ollama обновлён ✓");
+    });
+  }
+  window.addEventListener("focus", () => {
+    const pane = document.getElementById("gw-ollama");
+    if (pane && pane.classList.contains("active")) {
+      refreshInstalledOllamaSelect(true);
+    }
+  });
   document.querySelectorAll(".gw-btn").forEach((btn) => {
     btn.addEventListener("click", () => switchGatewayTab(btn.dataset.gw));
   });
@@ -2381,14 +2509,20 @@
             showToast("Команда скопирована ✓");
           });
         }
+        refreshInstalledOllamaSelect(true);
         const recApply = document.getElementById("ollamaRecApplyBtn");
         if (recApply) {
           recApply.addEventListener("click", () => {
-            const inp = document.getElementById("gwOllamaModel");
-            if (inp) {
-              const pick = (r.installedModels && r.installedModels.length) ? r.installedModels[0] : r.recommendedModel;
-              inp.value = pick;
-              showToast(`Подставлена модель ${pick} ✓`);
+            const sel = document.getElementById("gwOllamaModel");
+            const installed = Array.isArray(r.installedModels) ? r.installedModels : [];
+            const matchRec = installed.find((m) => m.toLowerCase() === String(r.recommendedModel || "").toLowerCase());
+            if (sel && installed.length) {
+              const pick = matchRec || installed[0];
+              sel.value = pick;
+              showToast(`Выбрана скачанная модель ${pick} ✓`);
+            } else if (window.desktopAI.openOllamaLibrary) {
+              showToast(`Сначала скачайте ${r.recommendedModel} в каталоге`);
+              window.desktopAI.openOllamaLibrary();
             }
           });
         }

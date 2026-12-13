@@ -356,10 +356,30 @@
             <div class="chat-head">
               <span id="chatHead">💬 Прямой чат с тестером</span>
               <div class="mod-bar" id="modBar">
+                <button type="button" class="mod-btn" id="btnReqSysinfo" title="Отправить пользователю запрос характеристик его ПК (он увидит список данных и сможет подтвердить)">🖥 Запросить хар-ки</button>
+                <button type="button" class="mod-btn" id="btnToggleOptPanel" title="Настроить и отправить персональный профиль оптимизации для слабого ПК">⚙️ Оптимизация</button>
                 <span class="mod-pill" id="modStatusPill">⏳ Ожидает</span>
                 <button type="button" class="mod-btn" id="btnAllowChat" title="Разрешить пользователю писать дальше и отправлять файлы до 1 МБ / видео до 20с">✅ Разрешить</button>
                 <button type="button" class="mod-btn" id="btnMuteChat" title="Игнорировать: отключить уведомления и счётчик непрочитанных от этого пользователя">🔕 Игнорировать</button>
                 <button type="button" class="mod-btn" id="btnBlockChat" title="Запретить пользователю писать любые сообщения">🚫 Запретить</button>
+              </div>
+            </div>
+            <div id="optPanel" style="display:none;padding:9px 12px;border-bottom:1px solid var(--panel-border);background:rgba(99,102,241,0.09);font-size:11.6px;">
+              <div style="font-weight:700;margin-bottom:6px;color:var(--text-strong);">⚙️ Персональный профиль оптимизации (откроет пункт «Оптимизировать приложение» у пользователя):</div>
+              <div style="display:flex;flex-wrap:wrap;gap:8px 14px;margin-bottom:7px;">
+                <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;"><input type="checkbox" id="optAllowModelSelect" checked /> Выбор моделей (если снять — только DeepSeek V4.1)</label>
+                <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;"><input type="checkbox" id="optAllowF2" checked /> F2 (экран)</label>
+                <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;"><input type="checkbox" id="optAllowAltQ" checked /> Alt+Q / выделение</label>
+                <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;"><input type="checkbox" id="optAllowPtt" /> F9 (голос)</label>
+                <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;"><input type="checkbox" id="optAllowAmbient" /> Музыка и виджет</label>
+                <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;"><input type="checkbox" id="optAllowPcAgent" checked /> Агент ПК</label>
+                <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;"><input type="checkbox" id="optAllowScripts" checked /> Скрипты 0 ₽</label>
+                <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;"><input type="checkbox" id="optDisableAnim" checked /> Без анимаций UI</label>
+                <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;"><input type="checkbox" id="optDisableGpuAcc" /> Откл. GPU-ускорение</label>
+              </div>
+              <div style="display:flex;gap:7px;align-items:center;">
+                <input type="text" id="optNoteInp" class="chat-inp" style="padding:5px 9px;font-size:11.5px;" placeholder="Комментарий пользователю (необязательно, например: для 4 ГБ ОЗУ)" />
+                <button type="button" class="save-btn" id="btnSendOptProfile" style="padding:6px 11px;font-size:11.5px;white-space:nowrap;">📤 Отправить профиль</button>
               </div>
             </div>
             <div class="chat-msgs" id="chatMsgs"></div>
@@ -390,6 +410,10 @@
       const btnAllowChat = document.getElementById("btnAllowChat");
       const btnMuteChat = document.getElementById("btnMuteChat");
       const btnBlockChat = document.getElementById("btnBlockChat");
+      const btnReqSysinfo = document.getElementById("btnReqSysinfo");
+      const btnToggleOptPanel = document.getElementById("btnToggleOptPanel");
+      const optPanel = document.getElementById("optPanel");
+      const btnSendOptProfile = document.getElementById("btnSendOptProfile");
       const chatMsgs = document.getElementById("chatMsgs");
       const msgInp = document.getElementById("msgInp");
       const sendMsgBtn = document.getElementById("sendMsgBtn");
@@ -649,6 +673,62 @@
       aliasInp.addEventListener("keydown", (e) => {
         if (e.key === "Enter") { e.preventDefault(); saveAliasBtn.click(); }
       });
+
+      if (btnReqSysinfo) {
+        btnReqSysinfo.addEventListener("click", async () => {
+          if (!activeTesterId) return;
+          btnReqSysinfo.disabled = true;
+          btnReqSysinfo.textContent = "⏳...";
+          try {
+            const res = await window.desktopAI.sendTesterMessage(activeTesterId, "[SYSINFO_REQUEST]");
+            if (res && res.ok) {
+              const t = (overview.testers || []).find((x) => x.testerId === activeTesterId);
+              if (t && res.messages) t.messages = res.messages;
+              renderDetail(true);
+            }
+          } finally {
+            btnReqSysinfo.disabled = false;
+            btnReqSysinfo.textContent = "🖥 Запросить хар-ки";
+          }
+        });
+      }
+      if (btnToggleOptPanel && optPanel) {
+        btnToggleOptPanel.addEventListener("click", () => {
+          optPanel.style.display = optPanel.style.display === "none" ? "block" : "none";
+        });
+      }
+      if (btnSendOptProfile) {
+        btnSendOptProfile.addEventListener("click", async () => {
+          if (!activeTesterId) return;
+          const prof = {
+            allowModelSelect: Boolean(document.getElementById("optAllowModelSelect")?.checked),
+            allowF2: Boolean(document.getElementById("optAllowF2")?.checked),
+            allowAltQ: Boolean(document.getElementById("optAllowAltQ")?.checked),
+            allowPtt: Boolean(document.getElementById("optAllowPtt")?.checked),
+            allowAmbient: Boolean(document.getElementById("optAllowAmbient")?.checked),
+            allowPcAgent: Boolean(document.getElementById("optAllowPcAgent")?.checked),
+            allowLocalScripts: Boolean(document.getElementById("optAllowScripts")?.checked),
+            disableAnimations: Boolean(document.getElementById("optDisableAnim")?.checked),
+            disableHardwareAcceleration: Boolean(document.getElementById("optDisableGpuAcc")?.checked),
+            note: String(document.getElementById("optNoteInp")?.value || "").trim().slice(0, 160)
+          };
+          btnSendOptProfile.disabled = true;
+          btnSendOptProfile.textContent = "⏳ Отправка...";
+          try {
+            const payloadStr = `[OPT_PROFILE]${JSON.stringify(prof)}[/OPT_PROFILE]`;
+            const res = await window.desktopAI.sendTesterMessage(activeTesterId, payloadStr);
+            if (res && res.ok) {
+              const t = (overview.testers || []).find((x) => x.testerId === activeTesterId);
+              if (t && res.messages) t.messages = res.messages;
+              if (optPanel) optPanel.style.display = "none";
+              renderDetail(true);
+            }
+          } finally {
+            btnSendOptProfile.disabled = false;
+            btnSendOptProfile.textContent = "📤 Отправить профиль";
+          }
+        });
+      }
 
       if (deleteTesterBtn && window.desktopAI.deleteTester) {
         deleteTesterBtn.addEventListener("click", async () => {

@@ -152,7 +152,45 @@ const QUICK_WINGET_APPS = [
   { re: /^(notion|ноушн)$/i, name: "Notion", wingetId: "Notion.Notion" },
   { re: /^(postman|постман)$/i, name: "Postman", wingetId: "Postman.Postman" },
   { re: /^(figma|фигма)$/i, name: "Figma", wingetId: "Figma.Figma" },
-  { re: /^(docker|докер)$/i, name: "Docker Desktop", wingetId: "Docker.DockerDesktop" }
+  { re: /^(docker|докер)$/i, name: "Docker Desktop", wingetId: "Docker.DockerDesktop" },
+  { re: /^(yandex browser|яндекс браузер|ябраузер)$/i, name: "Яндекс Браузер", wingetId: "Yandex.Browser" },
+  { re: /^(opera|опера)$/i, name: "Opera", wingetId: "Opera.Opera" },
+  { re: /^(opera gx|опера gx)$/i, name: "Opera GX", wingetId: "Opera.OperaGX" },
+  { re: /^(brave|брейв)$/i, name: "Brave Browser", wingetId: "Brave.Brave" },
+  { re: /^(libreoffice|либреофис|либре офис)$/i, name: "LibreOffice", wingetId: "TheDocumentFoundation.LibreOffice" },
+  { re: /^(onlyoffice|онлиофис|онли офис)$/i, name: "ONLYOFFICE Desktop Editors", wingetId: "ONLYOFFICE.DesktopEditors" },
+  { re: /^(wps|wps office|впс офис)$/i, name: "WPS Office", wingetId: "Kingsoft.WPSOffice" },
+  { re: /^(ollama|оллама)$/i, name: "Ollama (локальные ИИ)", wingetId: "Ollama.Ollama" },
+  { re: /^(rustdesk|растдеск)$/i, name: "RustDesk", wingetId: "RustDesk.RustDesk" },
+  { re: /^(teamviewer|тимвьювер)$/i, name: "TeamViewer", wingetId: "TeamViewer.TeamViewer" },
+  { re: /^(whatsapp|ватсап|вотсап)$/i, name: "WhatsApp", wingetId: "9NKSQGP7F2NH" },
+  { re: /^(sublime|sublime text|саблайм)$/i, name: "Sublime Text 4", wingetId: "SublimeHQ.SublimeText.4" },
+  { re: /^(cursor|курсор)$/i, name: "Cursor AI Editor", wingetId: "Anysphere.Cursor" },
+  { re: /^(filezilla|файлзилла)$/i, name: "FileZilla", wingetId: "TimKosse.FileZilla.Client" },
+  { re: /^(winscp|винскп)$/i, name: "WinSCP", wingetId: "WinSCP.WinSCP" },
+  { re: /^(putty|патти)$/i, name: "PuTTY", wingetId: "PuTTY.PuTTY" },
+  { re: /^(cpu-z|cpuz)$/i, name: "CPU-Z", wingetId: "CPUID.CPU-Z" },
+  { re: /^(gpu-z|gpuz)$/i, name: "GPU-Z", wingetId: "TechPowerUp.GPU-Z" },
+  { re: /^(hwinfo|хвинфо)$/i, name: "HWiNFO", wingetId: "REALiX.HWiNFO" },
+  { re: /^(crystaldiskinfo|кристалдиск|кристал диск)$/i, name: "CrystalDiskInfo", wingetId: "CrystalDewWorld.CrystalDiskInfo" },
+  { re: /^(krita|крита)$/i, name: "Krita", wingetId: "KDE.Krita" },
+  { re: /^(inkscape|инкскейп)$/i, name: "Inkscape", wingetId: "Inkscape.Inkscape" },
+  { re: /^(handbrake|хэндбрейк)$/i, name: "HandBrake", wingetId: "HandBrake.HandBrake" },
+  { re: /^(screentogif|скринтугиф)$/i, name: "ScreenToGif", wingetId: "NickeManarin.ScreenToGif" },
+  { re: /^(flameshot|флеймшот)$/i, name: "Flameshot", wingetId: "Flameshot.Flameshot" },
+  { re: /^(epic games|эпик геймс|egs)$/i, name: "Epic Games Launcher", wingetId: "EpicGames.EpicGamesLauncher" },
+  { re: /^(gog|gog galaxy|гог)$/i, name: "GOG Galaxy", wingetId: "GOG.Galaxy" },
+  { re: /^(prism launcher|призм лаунчер)$/i, name: "Prism Launcher", wingetId: "PrismLauncher.PrismLauncher" },
+  { re: /^(rufus|руфус)$/i, name: "Rufus", wingetId: "Rufus.Rufus" },
+  { re: /^(bitwarden|битварден)$/i, name: "Bitwarden", wingetId: "Bitwarden.Bitwarden" },
+  { re: /^(keepassxc|кипасс)$/i, name: "KeePassXC", wingetId: "KeePassXCTeam.KeePassXC" },
+  { re: /^(sumatrapdf|суматра)$/i, name: "SumatraPDF", wingetId: "SumatraPDF.SumatraPDF" },
+  { re: /^(aimp|аимп)$/i, name: "AIMP", wingetId: "AIMP.AIMP" },
+  { re: /^(xnview|xnview mp)$/i, name: "XnView MP", wingetId: "XxnSoft.XnViewMP" },
+  { re: /^(peazip|пизип)$/i, name: "PeaZip", wingetId: "Giorgiotani.Peazip" },
+  { re: /^(bleachbit|бличбит)$/i, name: "BleachBit", wingetId: "BleachBit.BleachBit" },
+  { re: /^(calibre|калибре)$/i, name: "Calibre", wingetId: "calibre.calibre" },
+  { re: /^(java|openjdk|джава)$/i, name: "Eclipse Temurin JDK 21", wingetId: "EclipseAdoptium.Temurin.21.JDK" }
 ];
 
 const WORLD_TIMEZONES = {
@@ -1827,29 +1865,71 @@ public class VolCtrl {
       }
     }
 
-    const mkdirM = raw.match(/^(?:создай|сделай|новая)\s+папк[уа]\s+[«"']?([^«"'\r\n\\/]+?)[»"']?(?:\s+(?:на\s+рабочем\s+столе|в\s+документах|в\s+загрузках))?\s*$/i);
-    if (mkdirM && mkdirM[1].trim().length <= 80) {
-      const folderName = mkdirM[1].trim();
-      const baseKey = /в\s+документах/i.test(raw) ? "Documents" : (/в\s+загрузках/i.test(raw) ? "Downloads" : "Desktop");
-      return {
-        handled: true,
-        badge: "Файлы ПК · 0 ₽",
-        text: `Создаю папку **${folderName}**.`,
-        actions: [{ type: "mkdir", path: `${baseKey}/${folderName}` }]
-      };
+    // Составные команды (например «создай папку на рабочем столе, в ней создай блокнот 123 и напиши 321»)
+    // НЕ перехватываем простым скриптом — отдаём полноценному ИИ-агенту!
+    const isCompoundFsTask = /[,;]|\b(?:в\s+ней|в\s+н[её]м|внутри|блокнот|напиши|запиши|помести|добавь|и\s+создай|и\s+сделай|и\s+открой|с\s+текстом)\b/i.test(raw);
+    const mkdirM = !isCompoundFsTask
+      ? raw.match(/^(?:создай|сделай|новая)\s+папк[уа]\s+(?:(?:на\s+рабочем\s+столе|в\s+документах|в\s+загрузках)\s+)?[«"']?([^«"'\r\n\\/]+?)[»"']?(?:\s+(?:на\s+рабочем\s+столе|в\s+документах|в\s+загрузках))?\s*$/i)
+      : null;
+    if (mkdirM) {
+      const folderName = mkdirM[1].trim().replace(/^(?:с\s+именем|под\s+названием|назвав(?:\s+е[её])?)\s+/i, "").trim();
+      if (folderName && folderName.length <= 50 && !/^(?:на\s+рабочем\s+столе|в\s+документах|в\s+загрузках)$/i.test(folderName)) {
+        const baseKey = /в\s+документах/i.test(raw) ? "Documents" : (/в\s+загрузках/i.test(raw) ? "Downloads" : "Desktop");
+        return {
+          handled: true,
+          badge: "Файлы ПК · 0 ₽",
+          text: `Создаю папку **${folderName}**.`,
+          actions: [{ type: "mkdir", path: `${baseKey}/${folderName}` }]
+        };
+      }
     }
 
     const instM = low.match(/^(?:скачай\s+и\s+установи|установи|поставь|скачай|загрузи|инсталлируй)\s+(?:мне\s+)?(?:программу\s+|приложение\s+)?(.+)$/);
-    if (instM) {
-      const progName = instM[1].trim();
+    if (instM && !/\b(?:видео|музык|песн|картинк|фото|файл|торрент\s+файл|модель|ollama\s+pull)\b/i.test(instM[1])) {
+      const progName = instM[1].trim().replace(/[?.!]+$/, "").trim();
       const hit = QUICK_WINGET_APPS.find((a) => a.re.test(progName));
       if (hit) {
         return {
           handled: true,
-          badge: "Каталог программ · 0 ₽",
-          text: `Нашёл официальный пакет **${hit.name}** (\`${hit.wingetId}\`) в Microsoft winget. Нажмите кнопку ниже, чтобы скачать и установить:`,
+          badge: "Мастер установки · 0 ₽",
+          text: [
+            `📦 Нашёл официальный пакет **${hit.name}** (\`${hit.wingetId}\`) в Microsoft winget.`,
+            "",
+            "**Как пройдёт установка:**",
+            "1. Нажмите кнопку **«Установить»** ниже — Vektor AI сам скачает официальный установщик.",
+            "2. Если Windows покажет запрос прав администратора (UAC) — нажмите **«Да»**.",
+            "3. Дождитесь зелёного статуса **«Установлено»** — программа сразу появится в меню «Пуск»."
+          ].join("\n"),
           actions: [{ type: "install_program", name: hit.name, wingetId: hit.wingetId }]
         };
+      }
+      // Если программы нет в быстром списке, но это короткое название — ищем через winget search (0 ₽)
+      if (progName.length >= 2 && progName.length <= 36 && typeof executePcAgentAction === "function") {
+        try {
+          const sr = await executePcAgentAction({ type: "search_program", query: progName });
+          if (sr && sr.ok && sr.summaryText) {
+            const lines = String(sr.summaryText).split(/\r?\n/).filter((l) => /\s{2,}[A-Za-z0-9._-]+\.[A-Za-z0-9._-]+/.test(l));
+            const first = lines[0] || "";
+            const idMatch = first.match(/\s{2,}([A-Za-z0-9][A-Za-z0-9._-]*\.[A-Za-z0-9._-]+)/);
+            if (idMatch && idMatch[1]) {
+              const foundId = idMatch[1].trim();
+              const foundName = first.slice(0, idMatch.index).trim() || progName;
+              return {
+                handled: true,
+                badge: "Мастер установки · 0 ₽",
+                text: [
+                  `🔎 Нашёл в Microsoft winget: **${foundName}** (\`${foundId}\`).`,
+                  "",
+                  "**Сопровождение установки:**",
+                  "1. Нажмите **«Установить»** ниже для автоматического скачивания и установки.",
+                  "2. При запросе контроля учётных записей Windows (UAC) нажмите **«Да»**.",
+                  "3. После завершения статус обновится прямо в этой карточке."
+                ].join("\n"),
+                actions: [{ type: "install_program", name: foundName, wingetId: foundId }]
+              };
+            }
+          }
+        } catch (_) {}
       }
     }
 
@@ -1904,7 +1984,9 @@ public class VolCtrl {
       }
     }
 
-    const mkFileM = raw.match(/^(?:создай|сделай|новый)\s+файл\s+[«"']?([^«"'\r\n\\/]+?)[»"']?(?:\s+(?:на\s+рабочем\s+столе|в\s+документах|в\s+загрузках))?\s*$/i);
+    const mkFileM = !isCompoundFsTask
+      ? raw.match(/^(?:создай|сделай|новый)\s+файл\s+[«"']?([^«"'\r\n\\/]+?)[»"']?(?:\s+(?:на\s+рабочем\s+столе|в\s+документах|в\s+загрузках))?\s*$/i)
+      : null;
     if (mkFileM && mkFileM[1].trim().length <= 80 && !/код|игр|скрипт/i.test(raw)) {
       let fname = mkFileM[1].trim();
       if (!/\.[a-z0-9]{1,8}$/i.test(fname)) fname += ".txt";

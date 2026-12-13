@@ -2593,7 +2593,12 @@ html[data-theme="oled"] .toggles-popover { background: #06080b; border-color: rg
 }
 .local-ai-mfill.is-warn { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
 .local-ai-mfill.is-hot { background: linear-gradient(90deg, #ef4444, #f97316); }
-.local-ai-wrap.is-collapsed .local-ai-body { display: none; }
+.local-ai-body {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.local-ai-wrap.is-collapsed .local-ai-body { display: none !important; }
 html[data-theme="windows"] .local-ai-wrap {
   background: #ffffff;
   border-color: #6cc99e;
@@ -2604,6 +2609,44 @@ html[data-theme="windows"] .local-ai-stats b,
 html[data-theme="windows"] .local-ai-mrow b { color: #0f172a; }
 html[data-theme="windows"] .local-ai-badge { background: #e6f6ee; border-color: #34d399; color: #065f46; }
 html[data-theme="windows"] .local-ai-btn { background: #f1f5f9; border-color: #cbd5e1; color: #1e293b; }
+
+/* Ультра-оптимизация: отключаем все анимации и размытия на слабых ПК */
+html.ultra-lite *,
+html.ultra-lite *::before,
+html.ultra-lite *::after {
+  animation: none !important;
+  transition: none !important;
+  backdrop-filter: none !important;
+}
+
+/* Кнопка «Папка логов» с контурным таймером исчезания */
+.log-folder-btn {
+  position: relative;
+  overflow: visible !important;
+}
+.log-folder-ring {
+  position: absolute;
+  inset: -1px;
+  width: calc(100% + 2px);
+  height: calc(100% + 2px);
+  pointer-events: none;
+  overflow: visible;
+}
+.log-folder-ring rect {
+  fill: none;
+  stroke: #34d399;
+  stroke-width: 1.8;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 0;
+  vector-effect: non-scaling-stroke;
+}
+.log-folder-btn.is-counting .log-folder-ring rect {
+  animation: logRingDrain 8s linear forwards !important;
+}
+@keyframes logRingDrain {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: 100; }
+}
 
 .code-block-wrap {
   margin: 8px 0;
@@ -2928,7 +2971,7 @@ html[data-theme="windows"] .choice-other-wrap {
 }
 html[data-theme="windows"] .choice-other-inp { color: #0f172a !important; }
 
-/* ==================== ПОЛНОЭКРАННЫЙ СТУДИЙНЫЙ РЕЖИМ DEEPSEEK АГЕНТА ==================== */
+/* ==================== ПОЛНОЭКРАННЫЙ СТУДИЙНЫЙ РЕЖИМ VEKTOR AI ==================== */
 body.is-fullscreen {
   padding: 0;
 }
