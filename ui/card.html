@@ -3066,12 +3066,19 @@
           }, 2200);
           return;
         }
-        const res = await window.desktopAI.saveChatLog({
-          tabTitle: t.title,
-          model: activeModel,
-          pcAgentEnabled,
-          entries
-        });
+        chatLogBtn.disabled = true;
+        chatLogBtn.textContent = "⏳ Сохраняю...";
+        let res = null;
+        try {
+          res = await window.desktopAI.saveChatLog({
+            tabTitle: t.title,
+            model: activeModel,
+            pcAgentEnabled,
+            entries
+          });
+        } finally {
+          chatLogBtn.disabled = false;
+        }
         if (res && res.ok) {
           t._lastLogSig = sig;
           t._lastLogPath = res.filePath || "";

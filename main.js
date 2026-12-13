@@ -12,7 +12,8 @@ const {
   nativeImage,
   dialog,
   Notification,
-  session
+  session,
+  net
 } = require("electron");
 const path = require("path");
 const fs = require("fs");
@@ -1839,9 +1840,14 @@ async function uploadLogFileToGitHub(filePath, kind = "error") {
 
     const relayUrl = !IS_DEV_LOG_RECEIVER ? getRelayApiUrl() : "";
     if (relayUrl) {
+      let relayContent = raw;
+      if (relayContent.length > 62 * 1024) {
+        relayContent = relayContent.slice(0, 12 * 1024) + "\n\n... [середина лога сокращена для быстрой отправки] ...\n\n" + relayContent.slice(-48 * 1024);
+      }
       const res = await relayFetchJson("/v1/logs", {
         method: "POST",
-        body: { testerId: machineTag, fileName: baseName, content: raw.slice(0, 62 * 1024) }
+        body: { testerId: machineTag, fileName: baseName, content: relayContent },
+        timeoutMs: 20000
       });
       return Boolean(res && res.ok);
     }
