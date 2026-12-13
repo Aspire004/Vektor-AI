@@ -64,15 +64,48 @@
     }
     .sel-rect {
       position: fixed;
-      z-index: 15;
+      z-index: 52;
       display: none;
-      border: 2px solid rgba(96, 165, 250, 0.96);
-      border-radius: 4px;
+      border: 2px solid #38bdf8;
+      outline: 1px solid rgba(0, 0, 0, 0.78);
+      border-radius: 3px;
       background: transparent;
-      box-shadow: 0 0 0 9999px rgba(8, 10, 18, 0.36), 0 0 0 1px rgba(255,255,255,0.2) inset;
+      box-shadow: 0 0 0 9999px rgba(8, 10, 18, 0.46), 0 0 0 1px rgba(255, 255, 255, 0.72) inset;
       pointer-events: none;
       transition: opacity 0.08s linear;
     }
+    .sel-handle {
+      position: absolute;
+      width: 10px;
+      height: 10px;
+      border-radius: 2px;
+      background: #ffffff;
+      border: 2px solid #38bdf8;
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.78), 0 2px 6px rgba(0, 0, 0, 0.45);
+      display: none;
+      pointer-events: auto;
+      z-index: 54;
+    }
+    .sel-handle::after {
+      content: "";
+      position: absolute;
+      inset: -5px;
+    }
+    .sel-rect.can-adjust .sel-handle {
+      display: block;
+    }
+    .sel-handle:hover {
+      background: #e0f2fe;
+      border-color: #0284c7;
+    }
+    .sel-handle[data-dir="nw"] { left: -5px; top: -5px; cursor: nwse-resize; }
+    .sel-handle[data-dir="n"]  { left: 50%; top: -5px; transform: translateX(-50%); cursor: ns-resize; }
+    .sel-handle[data-dir="ne"] { right: -5px; top: -5px; cursor: nesw-resize; }
+    .sel-handle[data-dir="e"]  { right: -5px; top: 50%; transform: translateY(-50%); cursor: ew-resize; }
+    .sel-handle[data-dir="se"] { right: -5px; bottom: -5px; cursor: nwse-resize; }
+    .sel-handle[data-dir="s"]  { left: 50%; bottom: -5px; transform: translateX(-50%); cursor: ns-resize; }
+    .sel-handle[data-dir="sw"] { left: -5px; bottom: -5px; cursor: nesw-resize; }
+    .sel-handle[data-dir="w"]  { left: -5px; top: 50%; transform: translateY(-50%); cursor: ew-resize; }
     .size-tag {
       position: absolute;
       bottom: -22px;
@@ -386,7 +419,17 @@
       </div>
     </div>
   </div>
-  <div class="sel-rect" id="selRect"><span class="size-tag" id="sizeTag"></span></div>
+  <div class="sel-rect" id="selRect">
+    <span class="size-tag" id="sizeTag"></span>
+    <span class="sel-handle" data-dir="nw" title="Изменить размер"></span>
+    <span class="sel-handle" data-dir="n" title="Изменить размер"></span>
+    <span class="sel-handle" data-dir="ne" title="Изменить размер"></span>
+    <span class="sel-handle" data-dir="e" title="Изменить размер"></span>
+    <span class="sel-handle" data-dir="se" title="Изменить размер"></span>
+    <span class="sel-handle" data-dir="s" title="Изменить размер"></span>
+    <span class="sel-handle" data-dir="sw" title="Изменить размер"></span>
+    <span class="sel-handle" data-dir="w" title="Изменить размер"></span>
+  </div>
   <canvas class="annot-canvas" id="annotCanvas"></canvas>
   <div class="annot-bar" id="annotBar">
     <button type="button" class="ab-btn" data-tool="blur" title="Замазать / размыть область (пароли, телефоны)">🌫 Замазать</button>
@@ -400,6 +443,10 @@
     <button type="button" class="ab-col" data-col="#38bdf8" style="background:#38bdf8;" title="Голубой"></button>
     <span class="ab-sep"></span>
     <button type="button" class="ab-btn" id="abUndo" title="Отменить последний элемент (Ctrl+Z)">↩</button>
+    <span class="ab-sep"></span>
+    <button type="button" class="ab-btn" id="abPin" title="Прикрепить на экран поверх всех окон" style="display:inline-flex;align-items:center;justify-content:center;padding:4px 7px;">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
+    </button>
   </div>
 
   <div class="menu" id="menu">
@@ -489,14 +536,21 @@
   let sx = 0, sy = 0;
   let curRect = null;
   let releasePt = null;
+  let fullShotDataUrl = "";
+  let fullShotImg = null;
   let croppedDataUrl = "";
   let baseCropImg = null;
   let activeTool = "";
   let activeColor = "#ef4444";
   let annotations = [];
+  let hoveredAnnotIdx = -1;
   let annotDrawing = false;
   let annotStart = null;
   let annotPreview = null;
+  let boxAdjustMode = ""; // "" | "move" | "resize"
+  let adjustDir = "";
+  let adjustStart = null;
+  let adjustMoved = false;
 
   function initColorSampler(dataUrl) {
     if (!dataUrl || !colorRulerEnabled || agentRegionMode) return;
@@ -632,33 +686,40 @@
   }
 
   function cropFromFullShot(fullDataUrl, rect) {
+    const doCrop = (img) => {
+      // Точные координаты с учётом реального смещения окна относительно дисплея
+      const offX = (winBounds.x || 0) - (displayBounds.x || 0);
+      const offY = (winBounds.y || 0) - (displayBounds.y || 0);
+      const scaleX = img.naturalWidth / (displayBounds.width || window.innerWidth);
+      const scaleY = img.naturalHeight / (displayBounds.height || window.innerHeight);
+      const cx = Math.max(0, Math.round((rect.left + offX) * scaleX));
+      const cy = Math.max(0, Math.round((rect.top + offY) * scaleY));
+      const cw = Math.min(img.naturalWidth - cx, Math.max(1, Math.round(rect.width * scaleX)));
+      const ch = Math.min(img.naturalHeight - cy, Math.max(1, Math.round(rect.height * scaleY)));
+      const maxD = 1600;
+      let ow = cw, oh = ch;
+      if (ow > maxD || oh > maxD) {
+        const k = Math.min(maxD / ow, maxD / oh);
+        ow = Math.round(ow * k);
+        oh = Math.round(oh * k);
+      }
+      const canvas = document.createElement("canvas");
+      canvas.width = ow;
+      canvas.height = oh;
+      const ctx = canvas.getContext("2d");
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(img, cx, cy, cw, ch, 0, 0, ow, oh);
+      return canvas.toDataURL("image/png");
+    };
+    if (fullShotImg && fullShotDataUrl === fullDataUrl && fullShotImg.complete && fullShotImg.naturalWidth > 0) {
+      return Promise.resolve(doCrop(fullShotImg));
+    }
     return new Promise((resolve) => {
       const img = new Image();
       img.onload = () => {
-        // Точные координаты с учётом реального смещения окна относительно дисплея
-        const offX = (winBounds.x || 0) - (displayBounds.x || 0);
-        const offY = (winBounds.y || 0) - (displayBounds.y || 0);
-        const scaleX = img.naturalWidth / (displayBounds.width || window.innerWidth);
-        const scaleY = img.naturalHeight / (displayBounds.height || window.innerHeight);
-        const cx = Math.max(0, Math.round((rect.left + offX) * scaleX));
-        const cy = Math.max(0, Math.round((rect.top + offY) * scaleY));
-        const cw = Math.min(img.naturalWidth - cx, Math.max(1, Math.round(rect.width * scaleX)));
-        const ch = Math.min(img.naturalHeight - cy, Math.max(1, Math.round(rect.height * scaleY)));
-        const maxD = 1600;
-        let ow = cw, oh = ch;
-        if (ow > maxD || oh > maxD) {
-          const k = Math.min(maxD / ow, maxD / oh);
-          ow = Math.round(ow * k);
-          oh = Math.round(oh * k);
-        }
-        const canvas = document.createElement("canvas");
-        canvas.width = ow;
-        canvas.height = oh;
-        const ctx = canvas.getContext("2d");
-        ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = "high";
-        ctx.drawImage(img, cx, cy, cw, ch, 0, 0, ow, oh);
-        resolve(canvas.toDataURL("image/png"));
+        fullShotImg = img;
+        resolve(doCrop(img));
       };
       img.onerror = () => resolve("");
       img.src = fullDataUrl;
@@ -687,7 +748,7 @@
   let activePointerId = null;
   let finalizingSelection = false;
 
-  function placeMenuAtCursor(cx, cy) {
+  function placeMenuAtCursor(cx, cy, withFlash = true) {
     menu.style.display = "flex";
     menu.style.opacity = "1";
     menu.style.pointerEvents = "auto";
@@ -724,10 +785,25 @@
 
     menu.style.left = Math.round(left) + "px";
     menu.style.top = Math.round(top) + "px";
-    menu.classList.remove("flash-twice");
-    void menu.offsetWidth;
-    menu.classList.add("flash-twice");
+    if (withFlash) {
+      menu.classList.remove("flash-twice");
+      void menu.offsetWidth;
+      menu.classList.add("flash-twice");
+    }
     menuShownAt = Date.now();
+  }
+
+  function positionAnnotBar() {
+    if (!annotBar || !curRect) return;
+    annotBar.style.display = "flex";
+    annotBar.style.opacity = "1";
+    annotBar.style.pointerEvents = "auto";
+    const bw = annotBar.offsetWidth || 380;
+    const bh = annotBar.offsetHeight || 34;
+    const bx = Math.max(10, Math.min(curRect.left, window.innerWidth - bw - 10));
+    const by = curRect.top - bh - 10 >= 10 ? curRect.top - bh - 10 : Math.min(window.innerHeight - bh - 10, curRect.bottom + 10);
+    annotBar.style.left = Math.round(bx) + "px";
+    annotBar.style.top = Math.round(by) + "px";
   }
 
   async function finalizeDrag(relX, relY) {
@@ -760,7 +836,8 @@
       window.desktopAI.cancelCapture();
       return;
     }
-    croppedDataUrl = await cropFromFullShot(shot.dataUrl, curRect);
+    fullShotDataUrl = shot.dataUrl;
+    croppedDataUrl = await cropFromFullShot(fullShotDataUrl, curRect);
     finalizingSelection = false;
     if (!croppedDataUrl) {
       window.desktopAI.cancelCapture();
@@ -776,7 +853,7 @@
     }
     menuShown = true;
     setupAnnotator();
-    placeMenuAtCursor(releasePt.x, releasePt.y);
+    placeMenuAtCursor(releasePt.x, releasePt.y, true);
   }
 
   function setupAnnotator() {
@@ -795,21 +872,16 @@
       annotCanvas.style.width = Math.round(curRect.width) + "px";
       annotCanvas.style.height = Math.round(curRect.height) + "px";
       annotCanvas.style.display = "block";
-      annotCanvas.style.pointerEvents = "none";
+      annotCanvas.style.visibility = "visible";
       redrawAnnotations(false);
     };
     img.src = croppedDataUrl;
 
-    annotBar.style.display = "flex";
-    const bw = annotBar.offsetWidth || 380;
-    const bh = annotBar.offsetHeight || 34;
-    const bx = Math.max(10, Math.min(curRect.left, window.innerWidth - bw - 10));
-    const by = curRect.top - bh - 8 >= 10 ? curRect.top - bh - 8 : Math.min(window.innerHeight - bh - 10, curRect.bottom + 8);
-    annotBar.style.left = Math.round(bx) + "px";
-    annotBar.style.top = Math.round(by) + "px";
+    positionAnnotBar();
+    syncAnnotPointer();
   }
 
-  function drawSingleAnnotation(ctx, a, sxScale, syScale, srcImg) {
+  function drawSingleAnnotation(ctx, a, sxScale, syScale, srcImg, opts = {}) {
     const x1 = a.x1 * sxScale, y1 = a.y1 * syScale, x2 = a.x2 * sxScale, y2 = a.y2 * syScale;
     const rx = Math.min(x1, x2), ry = Math.min(y1, y2);
     const rw = Math.max(1, Math.abs(x2 - x1)), rh = Math.max(1, Math.abs(y2 - y1));
@@ -825,9 +897,16 @@
       tctx.drawImage(ctx.canvas, rx, ry, rw, rh, 0, 0, tmp.width, tmp.height);
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(tmp, 0, 0, tmp.width, tmp.height, rx, ry, rw, rh);
-      ctx.strokeStyle = "rgba(255,255,255,0.28)";
-      ctx.lineWidth = 1;
-      ctx.strokeRect(rx, ry, rw, rh);
+      if (!opts.forExport) {
+        // На экране предпросмотра показываем чёткую контрастную рамку (в итоговый скриншот она не попадает)
+        ctx.strokeStyle = "rgba(0, 0, 0, 0.82)";
+        ctx.lineWidth = opts.isPreview ? 3 : 2;
+        ctx.strokeRect(rx, ry, rw, rh);
+        ctx.strokeStyle = opts.isPreview ? "#38bdf8" : "rgba(255, 255, 255, 0.85)";
+        ctx.lineWidth = opts.isPreview ? 2 : 1.2;
+        if (opts.isPreview) ctx.setLineDash([6, 4]);
+        ctx.strokeRect(rx, ry, rw, rh);
+      }
     } else if (a.tool === "rect") {
       ctx.strokeStyle = a.color;
       ctx.lineWidth = Math.max(2.5, 3 * ((sxScale + syScale) / 2));
@@ -855,7 +934,66 @@
       ctx.closePath();
       ctx.fill();
     }
+    if (opts.isHovered && !opts.forExport) {
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = "#f43f5e";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 3]);
+      if (a.tool === "arrow") {
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+      } else {
+        ctx.strokeRect(rx - 3, ry - 3, rw + 6, rh + 6);
+      }
+    }
     ctx.restore();
+  }
+
+  function distToSegment(px, py, x1, y1, x2, y2) {
+    const dx = x2 - x1, dy = y2 - y1;
+    const len2 = dx * dx + dy * dy;
+    if (len2 <= 0.001) return Math.hypot(px - x1, py - y1);
+    const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / len2));
+    return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+  }
+
+  function findAnnotationAt(px, py) {
+    for (let i = annotations.length - 1; i >= 0; i--) {
+      const a = annotations[i];
+      const rx = Math.min(a.x1, a.x2), ry = Math.min(a.y1, a.y2);
+      const rw = Math.abs(a.x2 - a.x1), rh = Math.abs(a.y2 - a.y1);
+      if (a.tool === "arrow") {
+        if (distToSegment(px, py, a.x1, a.y1, a.x2, a.y2) <= 11) return i;
+      } else if (a.tool === "rect") {
+        const pad = 9;
+        const inOuter = px >= rx - pad && px <= rx + rw + pad && py >= ry - pad && py <= ry + rh + pad;
+        const inInner = rw > pad * 2 && rh > pad * 2 && px >= rx + pad && px <= rx + rw - pad && py >= ry + pad && py <= ry + rh - pad;
+        if (inOuter && !inInner) return i;
+      } else {
+        // blur / marker
+        if (px >= rx - 5 && px <= rx + rw + 5 && py >= ry - 5 && py <= ry + rh + 5) return i;
+      }
+    }
+    return -1;
+  }
+
+  function syncAnnotPointer() {
+    if (!annotCanvas) return;
+    annotCanvas.style.pointerEvents = menuShown ? "auto" : "none";
+    if (selRectEl) {
+      selRectEl.classList.toggle("can-adjust", Boolean(menuShown && !activeTool));
+    }
+    if (activeTool) {
+      annotCanvas.style.cursor = "crosshair";
+    } else if (boxAdjustMode === "move") {
+      annotCanvas.style.cursor = "grabbing";
+    } else if (hoveredAnnotIdx >= 0) {
+      annotCanvas.style.cursor = "pointer";
+    } else {
+      annotCanvas.style.cursor = "move";
+    }
   }
 
   function redrawAnnotations(commitToExport = true) {
@@ -863,8 +1001,9 @@
     const ctx = annotCanvas.getContext("2d");
     ctx.clearRect(0, 0, annotCanvas.width, annotCanvas.height);
     ctx.drawImage(baseCropImg, 0, 0, annotCanvas.width, annotCanvas.height);
-    const list = annotPreview ? [...annotations, annotPreview] : annotations;
-    for (const a of list) drawSingleAnnotation(ctx, a, 1, 1, baseCropImg);
+    annotations.forEach((a, idx) => drawSingleAnnotation(ctx, a, 1, 1, baseCropImg, { isPreview: false, forExport: false, isHovered: idx === hoveredAnnotIdx }));
+    if (annotPreview) drawSingleAnnotation(ctx, annotPreview, 1, 1, baseCropImg, { isPreview: true, forExport: false });
+    syncAnnotPointer();
 
     if (commitToExport && annotations.length > 0) {
       const exp = document.createElement("canvas");
@@ -874,7 +1013,7 @@
       ectx.drawImage(baseCropImg, 0, 0);
       const sxS = exp.width / Math.max(1, annotCanvas.width);
       const syS = exp.height / Math.max(1, annotCanvas.height);
-      for (const a of annotations) drawSingleAnnotation(ectx, a, sxS, syS, baseCropImg);
+      for (const a of annotations) drawSingleAnnotation(ectx, a, sxS, syS, baseCropImg, { isPreview: false, forExport: true });
       croppedDataUrl = exp.toDataURL("image/png");
     } else if (commitToExport && annotations.length === 0) {
       croppedDataUrl = baseCropImg.src;
@@ -889,7 +1028,7 @@
         const t = btn.dataset.tool;
         activeTool = activeTool === t ? "" : t;
         annotBar.querySelectorAll("[data-tool]").forEach((b) => b.classList.toggle("active", b.dataset.tool === activeTool));
-        if (annotCanvas) annotCanvas.style.pointerEvents = activeTool ? "auto" : "none";
+        syncAnnotPointer();
         menu.style.opacity = "1";
         menu.style.pointerEvents = "auto";
       });
@@ -910,31 +1049,83 @@
         }
       });
     }
+    const abPin = document.getElementById("abPin");
+    if (abPin) {
+      abPin.addEventListener("click", (e) => {
+        e.stopPropagation();
+        finish("pin_region", null);
+      });
+    }
   }
 
   if (annotCanvas) {
+    annotCanvas.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+    });
     annotCanvas.addEventListener("pointerdown", (e) => {
       e.stopPropagation();
-      if (!activeTool || e.button !== 0) return;
       const r = annotCanvas.getBoundingClientRect();
+      const px = e.clientX - r.left;
+      const py = e.clientY - r.top;
+      if (e.button === 2) {
+        // ПКМ по наведённому элементу (стрелка / рамка / маркер / замазывание) — удаляет именно его!
+        const hitIdx = findAnnotationAt(px, py);
+        if (hitIdx >= 0) {
+          annotations.splice(hitIdx, 1);
+          hoveredAnnotIdx = findAnnotationAt(px, py);
+          redrawAnnotations(true);
+        } else if (activeTool) {
+          activeTool = "";
+          annotBar.querySelectorAll("[data-tool]").forEach((b) => b.classList.remove("active"));
+          syncAnnotPointer();
+        }
+        return;
+      }
+      if (e.button !== 0) return;
+      if (!activeTool) {
+        // Перемещение уже выделенной рамки перетаскиванием внутри неё
+        if (!curRect || !fullShotDataUrl) return;
+        boxAdjustMode = "move";
+        adjustDir = "";
+        adjustStart = { x: e.clientX, y: e.clientY, rect: { ...curRect } };
+        adjustMoved = false;
+        syncAnnotPointer();
+        return;
+      }
       annotDrawing = true;
-      annotStart = { x: e.clientX - r.left, y: e.clientY - r.top };
+      annotStart = { x: px, y: py };
       annotPreview = { tool: activeTool, color: activeColor, x1: annotStart.x, y1: annotStart.y, x2: annotStart.x, y2: annotStart.y };
       try { annotCanvas.setPointerCapture(e.pointerId); } catch (_) {}
     });
     annotCanvas.addEventListener("pointermove", (e) => {
-      if (!annotDrawing || !annotStart) return;
-      e.stopPropagation();
       const r = annotCanvas.getBoundingClientRect();
+      const px = Math.max(0, Math.min(r.width, e.clientX - r.left));
+      const py = Math.max(0, Math.min(r.height, e.clientY - r.top));
+      if (!annotDrawing || !annotStart) {
+        const nextHover = findAnnotationAt(px, py);
+        if (nextHover !== hoveredAnnotIdx) {
+          hoveredAnnotIdx = nextHover;
+          redrawAnnotations(false);
+        }
+        return;
+      }
+      e.stopPropagation();
       annotPreview = {
         tool: activeTool,
         color: activeColor,
         x1: annotStart.x,
         y1: annotStart.y,
-        x2: Math.max(0, Math.min(r.width, e.clientX - r.left)),
-        y2: Math.max(0, Math.min(r.height, e.clientY - r.top))
+        x2: px,
+        y2: py
       };
       redrawAnnotations(false);
+    });
+    annotCanvas.addEventListener("pointerleave", () => {
+      if (hoveredAnnotIdx !== -1) {
+        hoveredAnnotIdx = -1;
+        redrawAnnotations(false);
+      }
     });
     const finishStroke = () => {
       if (!annotDrawing) return;
@@ -948,6 +1139,92 @@
     };
     annotCanvas.addEventListener("pointerup", finishStroke);
     annotCanvas.addEventListener("pointercancel", finishStroke);
+  }
+
+  // Изменение размера выделенной рамки за 8 маркеров (углы и стороны)
+  selRectEl.querySelectorAll(".sel-handle").forEach((h) => {
+    h.addEventListener("pointerdown", (e) => {
+      if (!menuShown || activeTool || e.button !== 0 || !curRect || !fullShotDataUrl) return;
+      e.stopPropagation();
+      e.preventDefault();
+      boxAdjustMode = "resize";
+      adjustDir = h.dataset.dir || "";
+      adjustStart = { x: e.clientX, y: e.clientY, rect: { ...curRect } };
+      adjustMoved = false;
+    });
+  });
+
+  async function finishBoxAdjust() {
+    if (!boxAdjustMode) return;
+    const oldRect = adjustStart ? adjustStart.rect : null;
+    const moved = adjustMoved;
+    boxAdjustMode = "";
+    adjustDir = "";
+    adjustStart = null;
+    adjustMoved = false;
+    sizeTag.style.display = "none";
+    syncAnnotPointer();
+
+    if (!moved || !curRect || !fullShotDataUrl) {
+      if (annotCanvas) annotCanvas.style.visibility = "visible";
+      menu.style.opacity = "1";
+      menu.style.pointerEvents = "auto";
+      if (annotBar) {
+        annotBar.style.opacity = "1";
+        annotBar.style.pointerEvents = "auto";
+      }
+      return;
+    }
+
+    // Сохраняем уже нарисованные аннотации на тех же пикселях экрана при сдвиге/изменении рамки
+    if (oldRect && annotations.length) {
+      const shiftX = oldRect.left - curRect.left;
+      const shiftY = oldRect.top - curRect.top;
+      annotations = annotations
+        .map((a) => ({
+          ...a,
+          x1: a.x1 + shiftX,
+          y1: a.y1 + shiftY,
+          x2: a.x2 + shiftX,
+          y2: a.y2 + shiftY
+        }))
+        .filter((a) => {
+          const minX = Math.min(a.x1, a.x2), maxX = Math.max(a.x1, a.x2);
+          const minY = Math.min(a.y1, a.y2), maxY = Math.max(a.y1, a.y2);
+          return maxX > 0 && minX < curRect.width && maxY > 0 && minY < curRect.height;
+        });
+    }
+
+    const newCrop = await cropFromFullShot(fullShotDataUrl, curRect);
+    if (newCrop) {
+      croppedDataUrl = newCrop;
+      await new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          baseCropImg = img;
+          annotCanvas.width = Math.max(1, Math.round(curRect.width));
+          annotCanvas.height = Math.max(1, Math.round(curRect.height));
+          annotCanvas.style.left = Math.round(curRect.left) + "px";
+          annotCanvas.style.top = Math.round(curRect.top) + "px";
+          annotCanvas.style.width = Math.round(curRect.width) + "px";
+          annotCanvas.style.height = Math.round(curRect.height) + "px";
+          annotCanvas.style.visibility = "visible";
+          redrawAnnotations(true);
+          resolve();
+        };
+        img.onerror = () => {
+          annotCanvas.style.visibility = "visible";
+          resolve();
+        };
+        img.src = newCrop;
+      });
+    } else if (annotCanvas) {
+      annotCanvas.style.visibility = "visible";
+    }
+
+    positionAnnotBar();
+    releasePt = { x: curRect.right, y: curRect.bottom };
+    placeMenuAtCursor(releasePt.x, releasePt.y, false);
   }
 
   veil.addEventListener("pointerdown", (e) => {
@@ -986,22 +1263,64 @@
       updateColorRulerHud(e.clientX, e.clientY);
       return;
     }
+    if (boxAdjustMode && adjustStart) {
+      const dx = e.clientX - adjustStart.x;
+      const dy = e.clientY - adjustStart.y;
+      if (!adjustMoved && Math.hypot(dx, dy) > 2) {
+        adjustMoved = true;
+        if (annotCanvas) annotCanvas.style.visibility = "hidden";
+        sizeTag.style.display = "block";
+        menu.style.opacity = "0.15";
+        menu.style.pointerEvents = "none";
+        if (annotBar) {
+          annotBar.style.opacity = "0.15";
+          annotBar.style.pointerEvents = "none";
+        }
+        selRectEl.style.opacity = "1";
+      }
+      if (!adjustMoved) return;
+      const st = adjustStart.rect;
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      if (boxAdjustMode === "move") {
+        const nl = Math.max(0, Math.min(vw - st.width, st.left + dx));
+        const nt = Math.max(0, Math.min(vh - st.height, st.top + dy));
+        updateBox(nl, nt, nl + st.width, nt + st.height);
+      } else if (boxAdjustMode === "resize") {
+        const minSz = 20;
+        let l = st.left, t = st.top, r = st.right, b = st.bottom;
+        if (adjustDir.includes("w")) l = Math.max(0, Math.min(st.right - minSz, st.left + dx));
+        if (adjustDir.includes("e")) r = Math.min(vw, Math.max(st.left + minSz, st.right + dx));
+        if (adjustDir.includes("n")) t = Math.max(0, Math.min(st.bottom - minSz, st.top + dy));
+        if (adjustDir.includes("s")) b = Math.min(vh, Math.max(st.top + minSz, st.bottom + dy));
+        updateBox(l, t, r, b);
+      }
+      return;
+    }
     if (!menuShown) {
       updateColorRulerHud(e.clientX, e.clientY);
       return;
     }
     if (menuShown) {
-      // Пока пользователь вводит вопрос, рисует разметку или в первые 700 мс — не скрываем меню
-      if (askingQuestion || activeTool || annotDrawing || Date.now() - menuShownAt < 700) {
+      // Пока пользователь вводит вопрос, рисует разметку, двигает рамку или в первые 700 мс — не скрываем меню
+      if (askingQuestion || activeTool || annotDrawing || boxAdjustMode || Date.now() - menuShownAt < 700) {
         menu.style.opacity = "1";
         menu.style.pointerEvents = "auto";
         selRectEl.style.opacity = "1";
         return;
       }
-      const r = menu.getBoundingClientRect();
-      const dx = Math.max(r.left - e.clientX, 0, e.clientX - r.right);
-      const dy = Math.max(r.top - e.clientY, 0, e.clientY - r.bottom);
-      const dist = Math.hypot(dx, dy);
+      const distToRect = (r, pad = 0) => {
+        const dx = Math.max((r.left - pad) - e.clientX, 0, e.clientX - (r.right + pad));
+        const dy = Math.max((r.top - pad) - e.clientY, 0, e.clientY - (r.bottom + pad));
+        return Math.hypot(dx, dy);
+      };
+      let dist = distToRect(menu.getBoundingClientRect(), 0);
+      if (curRect) {
+        dist = Math.min(dist, distToRect(selRectEl.getBoundingClientRect(), 22));
+      }
+      if (annotBar && annotBar.style.display !== "none") {
+        dist = Math.min(dist, distToRect(annotBar.getBoundingClientRect(), 12));
+      }
       const fadeStart = 115;
       const dismissDist = 480;
       if (dist <= fadeStart) {
@@ -1023,11 +1342,13 @@
 
   window.addEventListener("pointerup", (e) => {
     if (isDragging) finalizeDrag(e.clientX, e.clientY);
+    if (boxAdjustMode) finishBoxAdjust();
   });
   window.addEventListener("pointercancel", () => {
     if (isDragging && curRect && curRect.width >= 12 && curRect.height >= 12) {
       finalizeDrag(curRect.right, curRect.bottom);
     }
+    if (boxAdjustMode) finishBoxAdjust();
   });
   window.addEventListener("blur", () => {
     // Если игра (например Half-Life 1) перехватила фокус во время выделения — всё равно показываем меню!
@@ -1113,7 +1434,13 @@
     });
   }
   document.addEventListener("pointerdown", (e) => {
-    if (menuShown && !menu.contains(e.target) && !(annotBar && annotBar.contains(e.target)) && !(annotCanvas && annotCanvas.contains(e.target))) {
+    if (
+      menuShown &&
+      !menu.contains(e.target) &&
+      !(annotBar && annotBar.contains(e.target)) &&
+      !(annotCanvas && annotCanvas.contains(e.target)) &&
+      !(selRectEl && selRectEl.contains(e.target))
+    ) {
       window.desktopAI.cancelCapture();
     }
   });

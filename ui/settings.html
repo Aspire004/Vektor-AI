@@ -875,6 +875,23 @@
           </div>
           <div class="row">
             <div class="row-info">
+              <b>📌 Синяя рамка вокруг прикреплённого фрагмента (F2)</b>
+              <small>Показывать тонкую синюю обводку вокруг закреплённого на экране скриншота (по умолчанию фрагмент крепится без рамки)</small>
+            </div>
+            <label class="sw"><input type="checkbox" id="optPinnedShotBorder" /><span class="sw-track"></span></label>
+          </div>
+          <div class="row">
+            <div class="row-info">
+              <b>💰 Лимит расходов ИИ на одно окно «Живого перевода» (₽)</b>
+              <small>При выборе режима <b>✨ ИИ (Vision)</b> в живом переводе окно автоматически встанет на паузу при достижении лимита (<b>0</b> — без лимита). Бесплатные Google/Яндекс работают без ограничений.</small>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <input type="number" id="optLiveAiLimit" min="0" max="500" step="1" value="5" style="width:72px;padding:5px 8px;border-radius:8px;border:1px solid rgba(148,163,184,0.35);background:rgba(15,23,42,0.85);color:#f1f5f9;font-size:13px;font-weight:700;text-align:center;outline:none;" />
+              <span style="font-size:12.5px;color:#94a3b8;font-weight:600;">₽</span>
+            </div>
+          </div>
+          <div class="row">
+            <div class="row-info">
               <b>📤 Отправлять обезличенную диагностику и логи ошибок разработчику</b>
               <small>Передаётся только: анонимный ID установки (без имени Windows/ПК), версия Vektor AI и Windows, тема, режим GPU и стек ошибок (все API-ключи вырезаются). Если выключить — ничего не отправляется.</small>
             </div>
@@ -1805,13 +1822,15 @@
   const optRemoteApply = document.getElementById("optRemoteApply");
   const optDeleteChatNoConfirm = document.getElementById("optDeleteChatNoConfirm");
   const optF2ColorRuler = document.getElementById("optF2ColorRuler");
+  const optPinnedShotBorder = document.getElementById("optPinnedShotBorder");
+  const optLiveAiLimit = document.getElementById("optLiveAiLimit");
 
   function applySettingsUltraUi(ultra, remoteProfile, remoteApplied) {
     // В режиме Ультра-оптимизации скрываем вкладки и пункты, которые не относятся к чату F8
     document.querySelectorAll('.tab-btn[data-tab="popup-menu"], .tab-btn[data-tab="scripts"]').forEach((b) => {
       b.style.display = ultra ? "none" : "";
     });
-    const hideIds = ["optScripts", "optF2ColorRuler", "optPomodoroNotes"];
+    const hideIds = ["optScripts", "optF2ColorRuler", "optPinnedShotBorder", "optLiveAiLimit", "optPomodoroNotes"];
     for (const id of hideIds) {
       const el = document.getElementById(id);
       const row = el && el.closest && el.closest(".row");
@@ -1914,6 +1933,11 @@
         cb.checked = tbCfg[cb.dataset.tbOpt] !== false;
       });
       if (optF2ColorRuler) optF2ColorRuler.checked = cfg.f2ColorRulerEnabled !== false;
+      if (optPinnedShotBorder) optPinnedShotBorder.checked = Boolean(cfg.pinnedShotBorder);
+      if (optLiveAiLimit) {
+        const lim = (typeof cfg.liveTranslateAiLimitRub === "number" && isFinite(cfg.liveTranslateAiLimitRub)) ? cfg.liveTranslateAiLimitRub : 5;
+        optLiveAiLimit.value = String(Math.max(0, lim));
+      }
       if (optAutoLogs) optAutoLogs.checked = cfg.autoSendErrorLogs !== false;
       const vMode = cfg.voiceInputMode === "windows" ? "windows" : "routerai";
       syncVoiceModeUi(vMode, false);
@@ -2006,6 +2030,16 @@
   }
   if (optF2ColorRuler) {
     optF2ColorRuler.addEventListener("change", () => window.desktopAI.saveConfig({ f2ColorRulerEnabled: optF2ColorRuler.checked }));
+  }
+  if (optPinnedShotBorder) {
+    optPinnedShotBorder.addEventListener("change", () => window.desktopAI.saveConfig({ pinnedShotBorder: optPinnedShotBorder.checked }));
+  }
+  if (optLiveAiLimit) {
+    optLiveAiLimit.addEventListener("change", () => {
+      const v = Math.max(0, Math.min(500, Number(optLiveAiLimit.value) || 0));
+      optLiveAiLimit.value = String(v);
+      window.desktopAI.saveConfig({ liveTranslateAiLimitRub: v });
+    });
   }
   const optBrowserAutoSelEl = document.getElementById("optBrowserAutoSel");
   if (optBrowserAutoSelEl) {

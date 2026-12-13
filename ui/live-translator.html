@@ -10,161 +10,268 @@
       background: transparent;
       overflow: hidden;
       font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
-      color: #f1f5f9;
+      color: #f8fafc;
       -webkit-font-smoothing: antialiased;
     }
     .shell {
+      position: relative;
       width: 100%; height: 100%;
       display: flex; flex-direction: column;
-      border-radius: 14px;
-      background: linear-gradient(155deg, rgba(16, 20, 36, 0.96), rgba(10, 12, 22, 0.98));
-      border: 1px solid rgba(129, 140, 248, 0.44);
+      border-radius: 12px;
+      background: rgba(11, 14, 24, var(--lt-bg-alpha, 0.62));
+      border: 1px solid rgba(148, 163, 184, var(--lt-bd-alpha, 0.22));
       overflow: hidden;
-      transition: opacity 0.14s ease;
+      transition: background-color 0.14s ease, border-color 0.14s ease;
     }
+    .shell.is-hovered {
+      border-color: rgba(129, 140, 248, 0.55);
+    }
+
+    /* Плавающая компактная панель поверх текста — НЕ сдвигает вёрстку и НЕ мерцает */
+    .chrome {
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      z-index: 12;
+      opacity: 0;
+      transform: translateY(-4px);
+      pointer-events: none;
+      background: rgba(10, 13, 24, 0.94);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+      transition: opacity 0.15s ease, transform 0.15s ease;
+    }
+    .shell.is-hovered .chrome {
+      opacity: 1;
+      transform: translateY(0);
+      pointer-events: auto;
+    }
+
     .head {
-      display: flex; align-items: center; justify-content: space-between; gap: 6px;
-      padding: 7px 10px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-      -webkit-app-region: drag;
+      display: flex; align-items: center; justify-content: space-between; gap: 5px;
+      padding: 5px 8px 4px;
+      cursor: grab;
       user-select: none;
-      flex-shrink: 0;
     }
-    .head button, .head select, .head input { -webkit-app-region: no-drag; }
+    .head.dragging { cursor: grabbing; }
     .head-l { display: flex; align-items: center; gap: 6px; min-width: 0; }
     .status-dot {
-      width: 8px; height: 8px; border-radius: 50%;
-      background: #10b981; box-shadow: 0 0 8px rgba(16, 185, 129, 0.75);
+      width: 7px; height: 7px; border-radius: 50%;
+      background: #10b981; box-shadow: 0 0 7px rgba(16, 185, 129, 0.8);
       flex-shrink: 0;
     }
     .status-dot.paused { background: #f59e0b; box-shadow: 0 0 6px rgba(245, 158, 11, 0.6); }
-    .status-dot.busy { background: #38bdf8; box-shadow: 0 0 8px rgba(56, 189, 248, 0.8); }
-    .head-title { font-size: 12px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .badge-free {
-      font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 999px;
-      background: rgba(16, 185, 129, 0.18); border: 1px solid rgba(52, 211, 153, 0.45); color: #6ee7b7;
-      white-space: nowrap;
+    .status-dot.busy { background: #38bdf8; box-shadow: 0 0 8px rgba(56, 189, 248, 0.85); }
+    .head-title {
+      font-size: 11px; font-weight: 700; color: #cbd5e1;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
-    .acts { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+    .acts { display: flex; align-items: center; gap: 3px; flex-shrink: 0; }
     .btn {
-      padding: 3px 7px; border-radius: 7px;
-      border: 1px solid rgba(255, 255, 255, 0.16);
+      padding: 2px 6px; border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
       background: rgba(255, 255, 255, 0.06);
-      color: #e2e8f0; font-size: 11px; font-weight: 600;
-      cursor: pointer; font-family: inherit;
+      color: #e2e8f0; font-size: 10.8px; font-weight: 600;
+      cursor: pointer; font-family: inherit; line-height: 1.3;
     }
-    .btn:hover { background: rgba(255, 255, 255, 0.14); color: #fff; }
-    .btn.active { background: rgba(99, 102, 241, 0.34); border-color: rgba(129, 140, 248, 0.7); color: #fff; }
-    .btn.is-close:hover { background: rgba(239, 68, 68, 0.3); border-color: rgba(248, 113, 113, 0.6); color: #fecaca; }
+    .btn:hover { background: rgba(255, 255, 255, 0.16); color: #fff; }
+    .btn.active { background: rgba(99, 102, 241, 0.4); border-color: rgba(129, 140, 248, 0.78); color: #fff; }
+    .btn.is-close:hover { background: rgba(239, 68, 68, 0.42); border-color: rgba(248, 113, 113, 0.7); color: #fff; }
+
     .bar {
-      display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
-      padding: 5px 10px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-      font-size: 11px;
-      flex-shrink: 0;
+      display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
+      padding: 3px 8px 6px;
+      font-size: 10.5px;
     }
     .sel {
-      padding: 2px 6px; border-radius: 6px;
-      border: 1px solid rgba(255, 255, 255, 0.18);
-      background: rgba(15, 23, 42, 0.8); color: #e2e8f0;
-      font-size: 11px; font-family: inherit; outline: none; cursor: pointer;
+      padding: 2px 5px; border-radius: 5px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(15, 23, 42, 0.88); color: #e2e8f0;
+      font-size: 10.5px; font-family: inherit; outline: none; cursor: pointer;
     }
     .sel option { background: #141726; color: #f1f5f9; }
-    .op-wrap { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; font-size: 10.5px; color: #94a3b8; }
-    .op-wrap input { width: 58px; accent-color: #6366f1; cursor: pointer; }
+    .op-wrap {
+      display: inline-flex; align-items: center; gap: 4px;
+      margin-left: auto; font-size: 10px; color: #cbd5e1;
+      user-select: none;
+    }
+    .op-ico {
+      border: none; background: transparent; color: #93c5fd;
+      font-size: 12px; cursor: pointer; padding: 0 2px; line-height: 1;
+    }
+    .op-ico:hover { color: #fff; }
+    .op-range {
+      -webkit-appearance: none; appearance: none;
+      width: 56px; height: 4px; border-radius: 999px;
+      background: rgba(148, 163, 184, 0.38); outline: none; cursor: pointer;
+    }
+    .op-range::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none;
+      width: 10px; height: 10px; border-radius: 50%;
+      background: #60a5fa; border: 1.5px solid #fff; cursor: pointer;
+    }
+    .op-val { min-width: 26px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; color: #93c5fd; }
+    .ai-forecast {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 3px 8px 5px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 9.8px;
+      color: #94a3b8;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .ai-forecast.show { display: flex; }
+    .ai-forecast b { color: #fde68a; font-weight: 700; }
+
+    /* Основная область с переводом — перетаскивается за пустое место без багов -webkit-app-region */
     .body {
       flex: 1; min-height: 0; overflow-y: auto;
-      padding: 10px 12px;
-      display: flex; flex-direction: column; gap: 8px;
+      padding: 9px 11px;
+      display: flex; flex-direction: column; gap: 6px;
+      cursor: grab;
     }
+    .body.dragging { cursor: grabbing; }
+    .body::-webkit-scrollbar { width: 4px; }
+    .body::-webkit-scrollbar-track { background: transparent; }
+    .body::-webkit-scrollbar-thumb { background: transparent; border-radius: 999px; }
+    .shell.is-hovered .body::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); }
+
     .lt-box {
-      font-size: 14.5px; line-height: 1.5; font-weight: 500;
+      font-size: 14.5px; line-height: 1.44; font-weight: 600;
+      color: #ffffff;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.96), 0 0 8px rgba(0, 0, 0, 0.78);
       white-space: pre-wrap; word-break: break-word;
       user-select: text;
+      cursor: text;
     }
     .lt-orig {
       display: none;
-      padding: 7px 9px; border-radius: 8px;
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      font-size: 11.8px; line-height: 1.42; color: #94a3b8;
+      padding: 5px 8px; border-radius: 7px;
+      background: rgba(0, 0, 0, 0.42);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      font-size: 11px; line-height: 1.38; color: #cbd5e1;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
       white-space: pre-wrap; word-break: break-word;
       user-select: text;
+      cursor: text;
     }
     .lt-orig.show { display: block; }
-    .foot {
-      display: flex; align-items: center; justify-content: space-between; gap: 6px;
-      padding: 5px 10px;
-      border-top: 1px solid rgba(255, 255, 255, 0.08);
-      font-size: 10.6px; color: #94a3b8;
-      flex-shrink: 0;
+
+    /* Маленькая точка-индикатор и нативный бейдж баланса (только в режиме ✨ ИИ) */
+    .mini-dot {
+      position: absolute;
+      top: 5px; right: 6px;
+      width: 6px; height: 6px; border-radius: 50%;
+      background: #10b981;
+      opacity: 0.65;
+      pointer-events: none;
+      transition: opacity 0.14s ease;
     }
+    .mini-dot.paused { background: #f59e0b; }
+    .mini-dot.busy { background: #38bdf8; }
+    .shell.is-hovered .mini-dot { opacity: 0; }
+    .ai-bal-pill {
+      position: absolute;
+      bottom: 4px; right: 7px;
+      z-index: 6;
+      display: none;
+      align-items: center;
+      gap: 5px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: rgba(10, 14, 24, 0.72);
+      border: 1px solid rgba(52, 211, 153, 0.34);
+      color: #86efac;
+      font-size: 9.8px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      pointer-events: none;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+    }
+    .ai-bal-pill.show { display: inline-flex; }
+    .ai-bal-pill.warn { border-color: rgba(251, 191, 36, 0.55); color: #fde68a; }
+    .ai-bal-pill.hit { border-color: rgba(248, 113, 113, 0.7); color: #fca5a5; }
   </style>
-  <link rel="stylesheet" href="themes-extra.css" />
 </head>
 <body>
   <div class="shell" id="shell">
-    <div class="head">
-      <div class="head-l">
-        <span class="status-dot" id="statusDot"></span>
-        <span class="head-title">Живой перевод экрана</span>
-        <span class="badge-free">0 ₽</span>
+    <span class="mini-dot" id="miniDot"></span>
+    <span class="ai-bal-pill" id="aiBalPill"></span>
+    <div class="chrome" id="chrome">
+      <div class="head" id="dragHead">
+        <div class="head-l">
+          <span class="status-dot" id="statusDot"></span>
+          <span class="head-title" id="statusTxt">Живой перевод · 0 ₽</span>
+        </div>
+        <div class="acts">
+          <button type="button" class="btn" id="btnPause" title="Пауза / Продолжить">⏸</button>
+          <button type="button" class="btn" id="btnNow" title="Обновить сейчас">🔄</button>
+          <button type="button" class="btn" id="btnRepick" title="Выбрать другую область экрана">✂ Область</button>
+          <button type="button" class="btn" id="btnOrig" title="Показать/скрыть оригинал">👁</button>
+          <button type="button" class="btn" id="btnCopy" title="Скопировать перевод">📋</button>
+          <button type="button" class="btn is-close" id="btnClose" title="Закрыть (Esc)">&times;</button>
+        </div>
       </div>
-      <div class="acts">
-        <button type="button" class="btn" id="btnPause" title="Пауза / Продолжить автообновление">⏸</button>
-        <button type="button" class="btn" id="btnNow" title="Обновить перевод прямо сейчас">🔄</button>
-        <button type="button" class="btn" id="btnRepick" title="Выбрать другую область экрана">✂ Область</button>
-        <button type="button" class="btn is-close" id="btnClose" title="Закрыть (Esc)">&times;</button>
+
+      <div class="bar">
+        <select class="sel" id="selOcr" title="Язык текста в игре / на экране">
+          <option value="en">OCR: EN (Игры)</option>
+          <option value="auto">OCR: Авто</option>
+          <option value="ru">OCR: RU</option>
+        </select>
+        <select class="sel" id="selLang" title="Перевести на язык">
+          <option value="ru">→ RU</option>
+          <option value="en">→ EN</option>
+          <option value="uk">→ UK</option>
+          <option value="de">→ DE</option>
+        </select>
+        <select class="sel" id="selProvider" title="Движок перевода (Google/Яндекс — 0 ₽, ИИ — для сложных фонов)">
+          <option value="google">Google (0 ₽)</option>
+          <option value="yandex">Яндекс (0 ₽)</option>
+          <option value="ai">✨ ИИ (Vision)</option>
+        </select>
+        <div class="op-wrap" title="Прозрачность фона (или Ctrl + колёсико). Текст всегда остаётся чётким!">
+          <button type="button" class="op-ico" id="btnOpQuick" title="Быстро: субтитры (12%) / тёмный фон (72%)">◐</button>
+          <input type="range" class="op-range" id="opSlider" min="0" max="96" value="62" />
+          <span class="op-val" id="opVal">62%</span>
+        </div>
       </div>
+      <div class="ai-forecast" id="aiForecast" title="Прогноз автоматически пересчитывается по реальной активности чата (пока текст не меняется — 0 ₽)"></div>
     </div>
 
-    <div class="bar">
-      <select class="sel" id="selProvider" title="Движок перевода (0 ₽)">
-        <option value="google">Google (0 ₽)</option>
-        <option value="yandex">Яндекс (0 ₽)</option>
-      </select>
-      <select class="sel" id="selLang" title="Язык перевода">
-        <option value="ru">→ Русский</option>
-        <option value="en">→ English</option>
-        <option value="uk">→ Українська</option>
-        <option value="de">→ Deutsch</option>
-      </select>
-      <button type="button" class="btn" id="btnOrig" title="Показать/скрыть исходный текст">👁 Оригинал</button>
-      <button type="button" class="btn" id="btnCopy" title="Скопировать перевод">📋</button>
-      <label class="op-wrap" title="Прозрачность окна">
-        <span>◐</span>
-        <input type="range" id="opSlider" min="35" max="100" value="96" />
-      </label>
-    </div>
-
-    <div class="body">
+    <div class="body" id="bodyWrap">
       <div class="lt-orig" id="origBox"></div>
-      <div class="lt-box" id="trBox">⏳ Распознаю текст выбранной области...</div>
-    </div>
-
-    <div class="foot">
-      <span id="statusTxt">Автообновление: каждые 1.6 сек</span>
-      <span id="rectTxt"></span>
+      <div class="lt-box" id="trBox">⏳ Распознаю область...</div>
     </div>
   </div>
-  <script src="theme-sync.js"></script>
   <script>
   (() => {
     const shell = document.getElementById("shell");
+    const dragHead = document.getElementById("dragHead");
+    const bodyWrap = document.getElementById("bodyWrap");
     const statusDot = document.getElementById("statusDot");
+    const miniDot = document.getElementById("miniDot");
     const btnPause = document.getElementById("btnPause");
     const btnNow = document.getElementById("btnNow");
     const btnRepick = document.getElementById("btnRepick");
     const btnClose = document.getElementById("btnClose");
+    const selOcr = document.getElementById("selOcr");
     const selProvider = document.getElementById("selProvider");
     const selLang = document.getElementById("selLang");
     const btnOrig = document.getElementById("btnOrig");
     const btnCopy = document.getElementById("btnCopy");
     const opSlider = document.getElementById("opSlider");
+    const opVal = document.getElementById("opVal");
+    const btnOpQuick = document.getElementById("btnOpQuick");
     const origBox = document.getElementById("origBox");
     const trBox = document.getElementById("trBox");
     const statusTxt = document.getElementById("statusTxt");
-    const rectTxt = document.getElementById("rectTxt");
+    const aiBalPill = document.getElementById("aiBalPill");
+    const aiForecast = document.getElementById("aiForecast");
 
     let region = null;
     let paused = false;
@@ -172,15 +279,106 @@
     let lastOrigNorm = "";
     let lastTranslation = "";
     let timer = null;
+    let bgOpacity = 62;
+    let leaveTm = null;
+    let balanceRub = null;
+    let aiSpentRub = 0;
+    let aiLimitRub = 5;
+    let aiModeStartedAt = 0;
+    let aiModeStartSpent = 0;
+    let aiCallsCount = 0;
+
+    function fmtRub(v) {
+      return Number(v || 0).toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function updateAiBalUi() {
+      const isAi = selProvider.value === "ai";
+      selOcr.style.display = isAi ? "none" : "";
+      if (aiBalPill) {
+        aiBalPill.classList.toggle("show", isAi);
+        if (isAi) {
+          const balPart = typeof balanceRub === "number" && isFinite(balanceRub) ? `💰 ${fmtRub(balanceRub)} ₽` : "✨ ИИ";
+          const limPart = aiLimitRub > 0 ? ` · ${fmtRub(aiSpentRub)}/${aiLimitRub} ₽` : ` · ${fmtRub(aiSpentRub)} ₽`;
+          aiBalPill.textContent = balPart + limPart;
+          const ratio = aiLimitRub > 0 ? (aiSpentRub / aiLimitRub) : 0;
+          aiBalPill.classList.toggle("hit", aiLimitRub > 0 && aiSpentRub >= aiLimitRub);
+          aiBalPill.classList.toggle("warn", aiLimitRub > 0 && ratio >= 0.75 && ratio < 1);
+        }
+      }
+      if (aiForecast) {
+        aiForecast.classList.toggle("show", isAi);
+        if (isAi) {
+          const elapsedMin = aiModeStartedAt > 0 ? (Date.now() - aiModeStartedAt) / 60000 : 0;
+          const sessionDelta = Math.max(0, aiSpentRub - aiModeStartSpent);
+          let perMin = 0.08; // ориентир: ~6 обновл./мин × ~0,013 ₽
+          let label = "Прогноз";
+          if (elapsedMin >= 0.5 && sessionDelta > 0) {
+            perMin = sessionDelta / elapsedMin;
+            label = "Темп";
+          } else if (aiCallsCount > 0 && sessionDelta > 0) {
+            const avgCall = sessionDelta / aiCallsCount;
+            perMin = avgCall * 6;
+          }
+          aiForecast.innerHTML = `<span>📊 ${label}: <b>~${fmtRub(perMin)} ₽</b>/мин · <b>~${fmtRub(perMin * 10)} ₽</b>/10м · <b>~${fmtRub(perMin * 30)} ₽</b>/30м · <b>~${fmtRub(perMin * 60)} ₽</b>/ч</span>`;
+        }
+      }
+    }
+
+    try {
+      const savedOp = Number(localStorage.getItem("vektor_lt_bg_op"));
+      if (isFinite(savedOp) && savedOp >= 0 && savedOp <= 96) bgOpacity = savedOp;
+      const savedOcr = localStorage.getItem("vektor_lt_ocr");
+      if (savedOcr && ["en", "auto", "ru"].includes(savedOcr)) selOcr.value = savedOcr;
+    } catch (_) {}
+
+    function applyBgOpacity(pct) {
+      bgOpacity = Math.max(0, Math.min(96, Math.round(Number(pct) || 0)));
+      // Минимум 0.02 — визуально полностью прозрачно, но Windows не делает дырки click-through и hover работает идеально
+      const a = Math.max(0.02, bgOpacity / 100);
+      const bd = bgOpacity <= 5 ? 0 : Math.min(0.28, (bgOpacity / 100) * 0.36);
+      shell.style.setProperty("--lt-bg-alpha", a.toFixed(2));
+      shell.style.setProperty("--lt-bd-alpha", bd.toFixed(2));
+      opSlider.value = String(bgOpacity);
+      opVal.textContent = `${bgOpacity}%`;
+      try { localStorage.setItem("vektor_lt_bg_op", String(bgOpacity)); } catch (_) {}
+    }
+    applyBgOpacity(bgOpacity);
 
     function normText(s) {
-      return String(s || "").toLowerCase().replace(/\s+/g, " ").trim();
+      return String(s || "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .replace(/\s+/g, " ")
+        .trim();
     }
 
     function updateDot() {
-      statusDot.className = "status-dot" + (paused ? " paused" : busy ? " busy" : "");
+      const cls = paused ? " paused" : busy ? " busy" : "";
+      statusDot.className = "status-dot" + cls;
+      miniDot.className = "mini-dot" + cls;
       btnPause.textContent = paused ? "▶" : "⏸";
       btnPause.classList.toggle("active", paused);
+    }
+
+    function autoFitHeight() {
+      if (!window.desktopAI || !window.desktopAI.resizeCurrentWindow) return;
+      requestAnimationFrame(() => {
+        const origH = origBox.classList.contains("show") ? (origBox.scrollHeight + 8) : 0;
+        const textH = trBox.scrollHeight || 24;
+        const minH = shell.classList.contains("is-hovered") ? 96 : 68;
+        // Растём ВВЕРХ только если окно стоит НЕПОСРЕДСТВЕННО НАД переводимой областью (пересекается по X).
+        // Если пользователь утащил окно вбок (справа/слева от чата) — верхняя граница остаётся на месте!
+        const horizOverlap = Boolean(region && (window.screenX < region.x + region.width) && (window.screenX + window.outerWidth > region.x));
+        const isAboveRegion = Boolean(horizOverlap && region && (window.screenY + window.outerHeight) <= (region.y + 42));
+        const availAbove = isAboveRegion && region ? Math.max(96, Math.round(region.y - 22)) : 460;
+        const maxH = Math.min(availAbove, 460, Math.max(200, (window.screen && window.screen.availHeight ? window.screen.availHeight - 100 : 420)));
+        const targetH = Math.max(minH, Math.min(maxH, Math.ceil(textH + origH + 24)));
+        if (Math.abs(targetH - window.outerHeight) >= 6) {
+          window.desktopAI.resizeCurrentWindow(window.outerWidth, targetH, isAboveRegion);
+        }
+      });
     }
 
     async function runTick(force = false) {
@@ -193,19 +391,38 @@
           region,
           provider: selProvider.value || "google",
           targetLang: selLang.value || "ru",
+          ocrLang: selOcr.value || "en",
           prevOrigNorm: force ? "" : lastOrigNorm,
           force: Boolean(force)
         });
         if (!res) return;
-        if (res.unchanged) {
-          statusTxt.textContent = `Без изменений · ${new Date().toLocaleTimeString("ru-RU")}`;
+        if (typeof res.balance === "number" && isFinite(res.balance)) balanceRub = res.balance;
+        if (typeof res.spentRub === "number" && isFinite(res.spentRub)) {
+          if (res.provider === "ai" && res.spentRub > aiSpentRub) aiCallsCount++;
+          aiSpentRub = res.spentRub;
+        }
+        if (typeof res.limitRub === "number" && isFinite(res.limitRub)) aiLimitRub = res.limitRub;
+        updateAiBalUi();
+
+        if (res.limitReached) {
+          paused = true;
+          updateDot();
+          const limMsg = `🛑 Лимит ИИ на окно исчерпан (${fmtRub(aiSpentRub)} / ${aiLimitRub} ₽). Переключитесь на Google (0 ₽) или увеличьте лимит в Настройках.`;
+          statusTxt.textContent = `🛑 Лимит ${aiLimitRub} ₽`;
+          if (res.translation) {
+            lastTranslation = String(res.translation).trim();
+            trBox.textContent = `${lastTranslation}\n\n${limMsg}`;
+          } else {
+            trBox.textContent = lastTranslation ? `${lastTranslation}\n\n${limMsg}` : limMsg;
+          }
+          autoFitHeight();
           return;
         }
+        if (res.unchanged) return;
         if (res.empty) {
           if (!lastTranslation) {
-            trBox.textContent = "Текст в выбранной области пока не обнаружен (наведите на субтитры / диалог)...";
+            trBox.textContent = "Текст в области пока не обнаружен...";
           }
-          statusTxt.textContent = `Текст не найден · ${new Date().toLocaleTimeString("ru-RU")}`;
           return;
         }
         if (res.error) {
@@ -217,7 +434,9 @@
         lastTranslation = String(res.translation || "").trim();
         origBox.textContent = String(res.original || "").trim();
         trBox.textContent = lastTranslation || String(res.original || "");
-        statusTxt.textContent = `✓ ${res.provider === "yandex" ? "Яндекс" : "Google"} (0 ₽) · ${new Date().toLocaleTimeString("ru-RU")}`;
+        autoFitHeight();
+        const provName = res.provider === "ai" ? "✨ ИИ" : (res.provider === "yandex" ? "Яндекс" : "Google");
+        statusTxt.textContent = `${provName} · ${new Date().toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`;
       } catch (e) {
         statusTxt.textContent = `⚠️ ${(e && e.message) || "Ошибка"}`;
       } finally {
@@ -227,34 +446,143 @@
     }
 
     function startLoop() {
-      if (timer) clearInterval(timer);
-      timer = setInterval(() => runTick(false), 1150);
+      if (timer) clearTimeout(timer);
+      const step = async () => {
+        if (!paused) await runTick(false);
+        const delay = selProvider.value === "ai" ? 2100 : 1150;
+        timer = setTimeout(step, delay);
+      };
+      timer = setTimeout(step, selProvider.value === "ai" ? 2100 : 1150);
     }
 
     window.desktopAI.onInitPayload((p) => {
+      if (p) {
+        if (typeof p.balance === "number" && isFinite(p.balance)) balanceRub = p.balance;
+        if (typeof p.aiLimitRub === "number" && isFinite(p.aiLimitRub)) aiLimitRub = p.aiLimitRub;
+        if (typeof p.aiSpentRub === "number" && isFinite(p.aiSpentRub)) aiSpentRub = p.aiSpentRub;
+        updateAiBalUi();
+      }
       if (p && p.region) {
         region = p.region;
         lastOrigNorm = "";
         lastTranslation = "";
-        rectTxt.textContent = `${Math.round(region.width)}×${Math.round(region.height)} px`;
-        trBox.textContent = "⏳ Распознаю и перевожу область...";
+        trBox.textContent = "⏳ Распознаю область...";
         runTick(true);
         startLoop();
+      }
+    });
+    if (window.desktopAI && typeof window.desktopAI.onBalanceUpdated === "function") {
+      window.desktopAI.onBalanceUpdated((d) => {
+        if (d && typeof d.balance === "number" && isFinite(d.balance)) {
+          balanceRub = d.balance;
+          updateAiBalUi();
+        }
+      });
+    }
+    if (window.desktopAI && typeof window.desktopAI.onConfigUpdated === "function") {
+      window.desktopAI.onConfigUpdated((cfg) => {
+        if (cfg && typeof cfg.liveTranslateAiLimitRub === "number" && isFinite(cfg.liveTranslateAiLimitRub)) {
+          aiLimitRub = cfg.liveTranslateAiLimitRub;
+          updateAiBalUi();
+        }
+      });
+    }
+
+    // Плавный и стабильный hover без мерцания (debounce на уход мыши)
+    function showChrome() {
+      if (leaveTm) { clearTimeout(leaveTm); leaveTm = null; }
+      shell.classList.add("is-hovered");
+    }
+    function scheduleHideChrome(delayMs = 240) {
+      if (leaveTm) clearTimeout(leaveTm);
+      leaveTm = setTimeout(() => {
+        leaveTm = null;
+        if (dragging) return;
+        const ae = document.activeElement;
+        if (ae && ae.tagName === "SELECT") return;
+        shell.classList.remove("is-hovered");
+      }, delayMs);
+    }
+    document.addEventListener("mouseenter", showChrome);
+    shell.addEventListener("mouseenter", showChrome);
+    shell.addEventListener("mousemove", showChrome);
+    shell.addEventListener("mouseleave", () => scheduleHideChrome(240));
+    window.addEventListener("blur", () => scheduleHideChrome(60));
+    [selOcr, selLang, selProvider].forEach((s) => {
+      s.addEventListener("blur", () => {
+        if (!shell.matches(":hover")) scheduleHideChrome(120);
+      });
+    });
+
+    // Плавное перетаскивание окна за шапку или пустое место (без бага -webkit-app-region)
+    let dragging = false;
+    let dragStartX = 0, dragStartY = 0, winStartX = 0, winStartY = 0;
+    function startDrag(e) {
+      if (e.button !== 0) return;
+      if (e.target && e.target.closest && e.target.closest("button, select, input, .lt-box, .lt-orig")) return;
+      e.preventDefault();
+      dragging = true;
+      dragHead.classList.add("dragging");
+      bodyWrap.classList.add("dragging");
+      dragStartX = e.screenX;
+      dragStartY = e.screenY;
+      winStartX = window.screenX;
+      winStartY = window.screenY;
+    }
+    dragHead.addEventListener("mousedown", startDrag);
+    bodyWrap.addEventListener("mousedown", startDrag);
+    window.addEventListener("mousemove", (e) => {
+      if (!dragging) return;
+      if (window.desktopAI && window.desktopAI.moveCurrentWindow) {
+        window.desktopAI.moveCurrentWindow(winStartX + (e.screenX - dragStartX), winStartY + (e.screenY - dragStartY));
+      }
+    });
+    window.addEventListener("mouseup", () => {
+      if (dragging) {
+        dragging = false;
+        dragHead.classList.remove("dragging");
+        bodyWrap.classList.remove("dragging");
       }
     });
 
     btnPause.addEventListener("click", () => {
       paused = !paused;
       updateDot();
-      statusTxt.textContent = paused ? "⏸ На паузе" : "▶ Автообновление включено";
+      statusTxt.textContent = paused ? "⏸ На паузе" : "▶ Автообновление";
       if (!paused) runTick(true);
     });
     btnNow.addEventListener("click", () => runTick(true));
-    selProvider.addEventListener("change", () => runTick(true));
-    selLang.addEventListener("change", () => runTick(true));
+    selOcr.addEventListener("change", () => {
+      selOcr.blur();
+      try { localStorage.setItem("vektor_lt_ocr", selOcr.value); } catch (_) {}
+      runTick(true);
+      if (!shell.matches(":hover")) scheduleHideChrome(120);
+    });
+    selProvider.addEventListener("change", () => {
+      selProvider.blur();
+      if (selProvider.value === "ai" && !aiModeStartedAt) {
+        aiModeStartedAt = Date.now();
+        aiModeStartSpent = aiSpentRub;
+      }
+      updateAiBalUi();
+      if (paused && selProvider.value !== "ai") {
+        paused = false;
+        updateDot();
+      }
+      runTick(true);
+      if (!shell.matches(":hover")) scheduleHideChrome(120);
+    });
+    selLang.addEventListener("change", () => {
+      selLang.blur();
+      if (selLang.value === "en" && selOcr.value === "en") selOcr.value = "ru";
+      else if (selLang.value !== "en" && selOcr.value === "ru") selOcr.value = "en";
+      runTick(true);
+      if (!shell.matches(":hover")) scheduleHideChrome(120);
+    });
     btnOrig.addEventListener("click", () => {
       const shown = origBox.classList.toggle("show");
       btnOrig.classList.toggle("active", shown);
+      autoFitHeight();
     });
     btnCopy.addEventListener("click", () => {
       if (!lastTranslation) return;
@@ -262,10 +590,18 @@
       btnCopy.textContent = "✓";
       setTimeout(() => { btnCopy.textContent = "📋"; }, 1100);
     });
-    opSlider.addEventListener("input", () => {
-      const v = Math.max(35, Math.min(100, Number(opSlider.value) || 96));
-      shell.style.opacity = (v / 100).toFixed(2);
+    opSlider.addEventListener("input", () => applyBgOpacity(opSlider.value));
+    btnOpQuick.addEventListener("click", () => {
+      applyBgOpacity(bgOpacity > 30 ? 12 : 72);
     });
+    window.addEventListener("wheel", (e) => {
+      if (e.ctrlKey) {
+        e.preventDefault();
+        const dir = e.deltaY < 0 ? 8 : -8;
+        applyBgOpacity(bgOpacity + dir);
+      }
+    }, { passive: false });
+
     btnRepick.addEventListener("click", () => {
       if (window.desktopAI.startLiveTranslateRepick) window.desktopAI.startLiveTranslateRepick();
     });

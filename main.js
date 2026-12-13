@@ -1285,6 +1285,8 @@ let appConfig = {
   spellCheckAuto: false,
   autoSendErrorLogs: true,
   f2ColorRulerEnabled: true,
+  pinnedShotBorder: false,
+  liveTranslateAiLimitRub: 5,
   voiceInputMode: "routerai",
   voiceIntroSeen: false,
   theme: "aurora",
@@ -6212,10 +6214,15 @@ async function startScreenCapture(opts = {}) {
 
   // Определяем, открыт ли сейчас браузер на переднем плане (для сотрудничества F2 с кодом элемента сайта)
   captureTargetBrowserId = "";
+  captureSourceHwnd = 0;
   try {
     const fg = await getForegroundWindowInfo();
     if (fg && fg.processName && BROWSER_PROCESS_NAMES.has(fg.processName)) {
       captureTargetBrowserId = processNameToBrowserId(fg.processName);
+    }
+    if (fg && fg.hwnd && fg.processName && !["electron", "vektor ai", "vektor-ai", "deepseek desktop assistant"].includes(fg.processName)) {
+      const hNum = Number(fg.hwnd);
+      if (isFinite(hNum) && hNum > 0) captureSourceHwnd = hNum;
     }
   } catch (_) {}
 
@@ -8381,27 +8388,153 @@ async function openClipboardHistoryWindow() {
   clipboardHistoryWin.on("closed", () => { clipboardHistoryWin = null; });
 }
 
-function openLiveTranslatorWindow(region) {
+let liveRegionWin = null;
+let captureSourceHwnd = 0;
+let liveTargetHwnd = 0;
+let liveVisTimer = null;
+let liveHiddenByAppSwitch = false;
+let liveAiSessionSpentRub = 0;
+
+function getNativeHwndInt(win) {
+  try {
+    if (!win || win.isDestroyed()) return 0;
+    const buf = win.getNativeWindowHandle();
+    if (!buf || buf.length < 4) return 0;
+    return buf.length >= 8 ? Number(buf.readBigInt64LE(0)) : buf.readInt32LE(0);
+  } catch (_) {
+    return 0;
+  }
+}
+
+function stopLiveVisWatcher() {
+  if (liveVisTimer) {
+    clearInterval(liveVisTimer);
+    liveVisTimer = null;
+  }
+  liveHiddenByAppSwitch = false;
+  liveTargetHwnd = 0;
+}
+
+let liveVisInFlight = false;
+
+function startLiveVisWatcher() {
+  if (liveVisTimer) clearInterval(liveVisTimer);
+  liveHiddenByAppSwitch = false;
+  liveVisInFlight = false;
+  if (!liveTargetHwnd) return;
+  liveVisTimer = setInterval(async () => {
+    if (!liveTranslatorWin || liveTranslatorWin.isDestroyed() || !liveTargetHwnd) {
+      stopLiveVisWatcher();
+      return;
+    }
+    if (liveVisInFlight || !liveOcrReady) return;
+    liveVisInFlight = true;
+    try {
+      const ownHwnd = getNativeHwndInt(liveTranslatorWin);
+      const res = await sendLiveWorkerCmd(`VIS ${liveTargetHwnd} ${ownHwnd}\n`, 1200, false);
+      if (!res || typeof res.vis !== "boolean") return;
+      if (!res.vis && !liveHiddenByAppSwitch) {
+        liveHiddenByAppSwitch = true;
+        try { if (liveTranslatorWin && !liveTranslatorWin.isDestroyed()) liveTranslatorWin.hide(); } catch (_) {}
+        try { if (liveRegionWin && !liveRegionWin.isDestroyed()) liveRegionWin.hide(); } catch (_) {}
+      } else if (res.vis && liveHiddenByAppSwitch) {
+        liveHiddenByAppSwitch = false;
+        try { if (liveRegionWin && !liveRegionWin.isDestroyed()) liveRegionWin.showInactive(); } catch (_) {}
+        try { if (liveTranslatorWin && !liveTranslatorWin.isDestroyed()) liveTranslatorWin.showInactive(); } catch (_) {}
+      }
+    } finally {
+      liveVisInFlight = false;
+    }
+  }, 480);
+}
+
+function closeLiveRegionOutline() {
+  if (liveRegionWin && !liveRegionWin.isDestroyed()) {
+    try { liveRegionWin.close(); } catch (_) {}
+  }
+  liveRegionWin = null;
+}
+
+function showLiveRegionOutline(region) {
   if (!region || !region.width || !region.height) return;
-  if (liveTranslatorWin && !liveTranslatorWin.isDestroyed()) {
-    liveTranslatorWin.webContents.send("init-payload", { region });
-    bringWindowAboveEverything(liveTranslatorWin, true);
+  const pad = 3;
+  const bx = Math.round(region.x) - pad;
+  const by = Math.round(region.y) - pad;
+  const bw = Math.max(16, Math.round(region.width) + pad * 2);
+  const bh = Math.max(16, Math.round(region.height) + pad * 2);
+
+  if (liveRegionWin && !liveRegionWin.isDestroyed()) {
+    try {
+      liveRegionWin.setBounds({ x: bx, y: by, width: bw, height: bh });
+      liveRegionWin.showInactive();
+    } catch (_) {}
     return;
   }
+
+  liveRegionWin = new BrowserWindow({
+    x: bx, y: by, width: bw, height: bh,
+    frame: false,
+    thickFrame: false,
+    transparent: true,
+    backgroundColor: "#00000000",
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    focusable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    hasShadow: false,
+    show: false
+  });
+  liveRegionWin.setAlwaysOnTop(true, "screen-saver", 1);
+  liveRegionWin.setIgnoreMouseEvents(true, { forward: true });
+  stripNativeWindowFrame(liveRegionWin);
+  const svgHtml = `<!DOCTYPE html><html><head><meta charset="UTF-8"><style>*{margin:0;padding:0;box-sizing:border-box;}html,body{width:100%;height:100%;background:transparent;overflow:hidden;}svg{display:block;width:100%;height:100%;}</style></head><body><svg xmlns="http://www.w3.org/2000/svg"><rect x="1" y="1" width="calc(100% - 2px)" height="calc(100% - 2px)" rx="4" ry="4" fill="none" stroke="rgba(125,211,252,0.24)" stroke-width="1.2" stroke-dasharray="4 18"/></svg></body></html>`;
+  liveRegionWin.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(svgHtml));
+  liveRegionWin.webContents.once("did-finish-load", () => {
+    if (liveRegionWin && !liveRegionWin.isDestroyed()) {
+      try { liveRegionWin.showInactive(); } catch (_) {}
+    }
+  });
+  liveRegionWin.on("closed", () => { liveRegionWin = null; });
+}
+
+function openLiveTranslatorWindow(region) {
+  if (!region || !region.width || !region.height) return;
+  if (captureSourceHwnd > 0) liveTargetHwnd = captureSourceHwnd;
+  showLiveRegionOutline(region);
+  const initLimit = (typeof appConfig.liveTranslateAiLimitRub === "number" && isFinite(appConfig.liveTranslateAiLimitRub))
+    ? Math.max(0, appConfig.liveTranslateAiLimitRub)
+    : 5;
+  fetchRouterBalance(false).catch(() => {});
+  if (liveTranslatorWin && !liveTranslatorWin.isDestroyed()) {
+    liveTranslatorWin.webContents.send("init-payload", {
+      region,
+      balance: routerBalanceCache.value,
+      aiLimitRub: initLimit,
+      aiSpentRub: liveAiSessionSpentRub
+    });
+    bringWindowAboveEverything(liveTranslatorWin, true);
+    startLiveVisWatcher();
+    return;
+  }
+  liveAiSessionSpentRub = 0;
   const disp = screen.getDisplayNearestPoint({ x: Math.round(region.x + region.width / 2), y: Math.round(region.y + region.height / 2) });
   const wa = disp.workArea;
-  const w = Math.max(360, Math.min(540, Math.round(region.width + 60)));
-  const h = 235;
+  const w = Math.max(300, Math.min(480, Math.round(region.width + 24)));
+  const h = 136;
   let x = Math.max(wa.x + 8, Math.min(Math.round(region.x), wa.x + wa.width - w - 8));
-  // Ставим окно аккуратно СНИЗУ от области (или сверху, если внизу мало места), чтобы оно не перекрывало сам текст!
-  let y = Math.round(region.y + region.height + 10);
-  if (y + h > wa.y + wa.height - 8) {
-    y = Math.max(wa.y + 8, Math.round(region.y - h - 10));
+  // Ставим окно ВЫШЕ выделенной области (с запасом 16px), чтобы оно не наезжало на чат; вниз — только если сверху совсем нет места
+  let y = Math.round(region.y - h - 16);
+  if (y < wa.y + 8) {
+    y = Math.min(wa.y + wa.height - h - 8, Math.round(region.y + region.height + 14));
   }
 
   liveTranslatorWin = new BrowserWindow({
     x, y, width: w, height: h,
-    minWidth: 320, minHeight: 165,
+    minWidth: 220, minHeight: 68,
     title: "Живой перевод экрана — Vektor AI",
     frame: false,
     thickFrame: false,
@@ -8426,12 +8559,20 @@ function openLiveTranslatorWindow(region) {
   liveTranslatorWin.loadFile(path.join(__dirname, "ui", "live-translator.html"));
   liveTranslatorWin.webContents.once("did-finish-load", () => {
     if (liveTranslatorWin && !liveTranslatorWin.isDestroyed()) {
-      liveTranslatorWin.webContents.send("init-payload", { region });
+      liveTranslatorWin.webContents.send("init-payload", {
+        region,
+        balance: routerBalanceCache.value,
+        aiLimitRub: initLimit,
+        aiSpentRub: liveAiSessionSpentRub
+      });
       bringWindowAboveEverything(liveTranslatorWin, true);
+      startLiveVisWatcher();
     }
   });
   liveTranslatorWin.on("closed", () => {
     liveTranslatorWin = null;
+    stopLiveVisWatcher();
+    closeLiveRegionOutline();
     stopLiveOcrWorker();
   });
 }
@@ -8517,31 +8658,44 @@ function ensureLiveOcrWorker() {
   });
 }
 
-function queryLiveOcrWorker(physRect, force = false) {
-  return new Promise(async (resolve) => {
+let liveWorkerChain = Promise.resolve();
+
+function sendLiveWorkerCmd(cmdLine, timeoutMs = 5000, restartOnTimeout = false) {
+  const run = async () => {
     const ok = await ensureLiveOcrWorker();
     if (!ok || !liveOcrProc || liveOcrProc.killed) {
-      return resolve({ error: "Не удалось запустить модуль OCR" });
+      return { error: "Не удалось запустить модуль OCR" };
     }
-    if (liveOcrPending) return resolve({ unchanged: true });
-    const tm = setTimeout(() => {
-      if (liveOcrPending) {
+    return await new Promise((resolve) => {
+      const tm = setTimeout(() => {
+        if (liveOcrPending) {
+          liveOcrPending = null;
+          if (restartOnTimeout) stopLiveOcrWorker();
+          resolve({ error: "Таймаут распознавания области" });
+        }
+      }, timeoutMs);
+      liveOcrPending = { resolve, tm };
+      try {
+        liveOcrProc.stdin.write(cmdLine);
+      } catch (_) {
+        clearTimeout(tm);
         liveOcrPending = null;
-        stopLiveOcrWorker();
-        resolve({ error: "Таймаут распознавания области" });
+        if (restartOnTimeout) stopLiveOcrWorker();
+        resolve({ error: "Сбой канала OCR" });
       }
-    }, 6000);
-    liveOcrPending = { resolve, tm };
-    const cmd = `${Math.round(physRect.x)} ${Math.round(physRect.y)} ${Math.max(8, Math.round(physRect.width))} ${Math.max(8, Math.round(physRect.height))} ${force ? 1 : 0}\n`;
-    try {
-      liveOcrProc.stdin.write(cmd);
-    } catch (_) {
-      clearTimeout(tm);
-      liveOcrPending = null;
-      stopLiveOcrWorker();
-      resolve({ error: "Сбой канала OCR" });
-    }
-  });
+    });
+  };
+  const next = liveWorkerChain.then(run, run);
+  liveWorkerChain = next.catch(() => {});
+  return next;
+}
+
+function queryLiveOcrWorker(physRect, force = false, ocrLang = "en") {
+  const safeLang = ["en", "ru", "auto", "de", "uk"].includes(String(ocrLang || "").toLowerCase())
+    ? String(ocrLang).toLowerCase()
+    : "en";
+  const cmd = `${Math.round(physRect.x)} ${Math.round(physRect.y)} ${Math.max(8, Math.round(physRect.width))} ${Math.max(8, Math.round(physRect.height))} ${force ? 1 : 0} ${safeLang}\n`;
+  return sendLiveWorkerCmd(cmd, 6000, true);
 }
 
 async function translateTextFreeSimple(rawText, provider = "google", targetLang = "ru") {
@@ -9068,6 +9222,10 @@ function setupIpc() {
       if (typeof patch.spellCheckAuto === "boolean") appConfig.spellCheckAuto = patch.spellCheckAuto;
       if (typeof patch.autoSendErrorLogs === "boolean") appConfig.autoSendErrorLogs = patch.autoSendErrorLogs;
       if (typeof patch.f2ColorRulerEnabled === "boolean") appConfig.f2ColorRulerEnabled = patch.f2ColorRulerEnabled;
+      if (typeof patch.pinnedShotBorder === "boolean") appConfig.pinnedShotBorder = patch.pinnedShotBorder;
+      if (typeof patch.liveTranslateAiLimitRub === "number" && isFinite(patch.liveTranslateAiLimitRub)) {
+        appConfig.liveTranslateAiLimitRub = Math.max(0, Math.min(500, Math.round(patch.liveTranslateAiLimitRub * 100) / 100));
+      }
       if (typeof patch.voiceInputMode === "string" && ["routerai", "windows"].includes(patch.voiceInputMode)) {
         appConfig.voiceInputMode = patch.voiceInputMode;
       }
@@ -9148,6 +9306,8 @@ function setupIpc() {
         spellCheckEnabled: Boolean(appConfig.spellCheckEnabled),
         spellCheckAuto: Boolean(appConfig.spellCheckAuto),
         f2ColorRulerEnabled: appConfig.f2ColorRulerEnabled !== false,
+        pinnedShotBorder: Boolean(appConfig.pinnedShotBorder),
+        liveTranslateAiLimitRub: typeof appConfig.liveTranslateAiLimitRub === "number" ? appConfig.liveTranslateAiLimitRub : 5,
         voiceInputMode: appConfig.voiceInputMode || "routerai",
         voiceIntroSeen: Boolean(appConfig.voiceIntroSeen),
         theme: appConfig.theme || "aurora",
@@ -9719,8 +9879,72 @@ function setupIpc() {
     }
   });
 
-  ipcMain.handle("live-translate-tick", async (_ev, { region, provider = "google", targetLang = "ru", prevOrigNorm = "", force = false } = {}) => {
+const liveLineTranslateCache = new Map();
+
+function splitGameChatPrefix(line) {
+  const s = String(line || "").trim();
+  if (!s || /^https?:\/\//i.test(s) || /^\*{2,}/.test(s)) return { prefix: "", body: s };
+  // Ловим игровые префиксы вида "19: Korhan: текст", "0: . : Korhan: текст", "[All] Player: текст"
+  const m = s.match(/^((?:\[[^\]]{1,18}\]\s*)?(?:\d{1,3}:\s*)?(?:[^:\n]{1,22}:\s+){1,2})(.+)$/);
+  if (m && m[1] && m[2] && !/https?:$/i.test(m[1].trim())) {
+    return { prefix: m[1], body: m[2].trim() };
+  }
+  return { prefix: "", body: s };
+}
+
+async function translateLinesMultilingual(lines, provider = "google", targetLang = "ru") {
+  const results = new Array(lines.length);
+  const toFetch = [];
+  let usedProvider = provider;
+
+  for (let i = 0; i < lines.length; i++) {
+    const { prefix, body } = splitGameChatPrefix(lines[i]);
+    if (!body || !/[a-zA-Zа-яА-ЯёЁ\u00C0-\u024F\u0400-\u04FF\u0100-\u017F]/.test(body)) {
+      results[i] = prefix + body;
+      continue;
+    }
+    const cacheKey = `${provider}|${targetLang}|${body.toLowerCase()}`;
+    if (liveLineTranslateCache.has(cacheKey)) {
+      results[i] = prefix + liveLineTranslateCache.get(cacheKey);
+      continue;
+    }
+    toFetch.push({ i, prefix, body, cacheKey });
+  }
+
+  let anyOk = results.some((r) => typeof r === "string");
+  let lastErr = "";
+
+  // Переводим новые строки параллельно (по 4 за раз), чтобы переводчик сам определял язык КАЖДОЙ строки (EN/DE/TR/PL/FR/ES...)
+  for (let k = 0; k < toFetch.length; k += 4) {
+    const chunk = toFetch.slice(k, k + 4);
+    await Promise.all(chunk.map(async (item) => {
+      const tr = await translateTextFreeSimple(item.body, provider, targetLang);
+      if (tr && tr.ok && tr.translation) {
+        anyOk = true;
+        if (tr.provider) usedProvider = tr.provider;
+        const cleanTr = String(tr.translation).replace(/\r?\n+/g, " ").trim();
+        liveLineTranslateCache.set(item.cacheKey, cleanTr);
+        if (liveLineTranslateCache.size > 400) {
+          const firstKey = liveLineTranslateCache.keys().next().value;
+          liveLineTranslateCache.delete(firstKey);
+        }
+        results[item.i] = item.prefix + cleanTr;
+      } else {
+        lastErr = (tr && tr.error) || lastErr;
+        results[item.i] = item.prefix + item.body;
+      }
+    }));
+  }
+
+  if (!anyOk && toFetch.length > 0) {
+    return { ok: false, error: lastErr || "Ошибка перевода" };
+  }
+  return { ok: true, translation: results.join("\n"), provider: usedProvider };
+}
+
+  ipcMain.handle("live-translate-tick", async (_ev, { region, provider = "google", targetLang = "ru", ocrLang = "", prevOrigNorm = "", force = false } = {}) => {
     if (!region || !region.width || !region.height) return { error: "Не задана область" };
+    if (liveHiddenByAppSwitch) return { unchanged: true };
     const dipRect = {
       x: Math.round(region.x),
       y: Math.round(region.y),
@@ -9733,6 +9957,131 @@ function setupIpc() {
         physRect = screen.dipToScreenRect(null, dipRect);
       }
     } catch (_) {}
+
+    // Режим ✨ ИИ (Vision) — для любых сложных/пёстрых фонов и игрового сленга, с жёстким лимитом расходов на окно
+    if (provider === "ai") {
+      const apiKey = (appConfig.deepseekApiKey || "").trim() || DEFAULT_DEEPSEEK_KEY;
+      const apiUrl = (appConfig.deepseekApiUrl || "").trim() || DEFAULT_DEEPSEEK_URL;
+      const model = (appConfig.deepseekModel || DEFAULT_DEEPSEEK_MODEL).trim();
+      const limitRub = (typeof appConfig.liveTranslateAiLimitRub === "number" && isFinite(appConfig.liveTranslateAiLimitRub))
+        ? Math.max(0, appConfig.liveTranslateAiLimitRub)
+        : 5;
+
+      if (!apiKey) {
+        return { error: "Для ИИ-режима подключите API-ключ RouterAI в Настройках", balance: routerBalanceCache.value, spentRub: liveAiSessionSpentRub, limitRub };
+      }
+      if (limitRub > 0 && liveAiSessionSpentRub >= limitRub) {
+        return { limitReached: true, spentRub: liveAiSessionSpentRub, limitRub, balance: routerBalanceCache.value };
+      }
+
+      let hidSelfAi = false;
+      try {
+        if (liveTranslatorWin && !liveTranslatorWin.isDestroyed()) {
+          const wb = liveTranslatorWin.getBounds();
+          const overlaps = !(wb.x + wb.width < dipRect.x || wb.x > dipRect.x + dipRect.width || wb.y + wb.height < dipRect.y || wb.y > dipRect.y + dipRect.height);
+          if (overlaps) {
+            liveTranslatorWin.setOpacity(0);
+            hidSelfAi = true;
+            await new Promise((r) => setTimeout(r, 20));
+          }
+        }
+      } catch (_) {}
+
+      let capRes = null;
+      try {
+        const capCmd = `CAPTURE ${Math.round(physRect.x)} ${Math.round(physRect.y)} ${Math.max(8, Math.round(physRect.width))} ${Math.max(8, Math.round(physRect.height))} ${force ? 1 : 0}\n`;
+        capRes = await sendLiveWorkerCmd(capCmd, 5000, true);
+      } finally {
+        if (hidSelfAi && liveTranslatorWin && !liveTranslatorWin.isDestroyed()) {
+          try { liveTranslatorWin.setOpacity(1); } catch (_) {}
+        }
+      }
+
+      if (!capRes) return { error: "Нет кадра от захвата" };
+      if (capRes.unchanged) return { unchanged: true, spentRub: liveAiSessionSpentRub, limitRub, balance: routerBalanceCache.value };
+      if (capRes.error || !capRes.jpegBase64) return { error: capRes.error || "Не удалось снять кадр" };
+
+      const langMap = { ru: "русский", en: "английский", uk: "украинский", de: "немецкий" };
+      const targetName = langMap[targetLang] || "русский";
+      const beforeBal = typeof routerBalanceCache.value === "number" ? routerBalanceCache.value : null;
+
+      try {
+        const resp = await fetch(apiUrl, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${apiKey}`
+          },
+          body: JSON.stringify({
+            model,
+            stream: false,
+            temperature: 0.15,
+            max_tokens: 700,
+            ...(apiUrl.includes("routerai.ru") && /deepseek/i.test(model) ? { reasoning: { enabled: false } } : {}),
+            messages: [
+              {
+                role: "system",
+                content: `Ты переводчик игровых чатов и субтитров по скриншоту. ОБЯЗАТЕЛЬНО переведи смысл КАЖДОЙ реплики на ${targetName} язык (английский, турецкий, немецкий, польский и любые другие языки). НИКОГДА не возвращай непереведённый оригинал! Ники игроков и номера в начале строки ("12: BlockFire:") оставляй как есть, а весь текст сообщения после двоеточия переводи на ${targetName} (пример: "10: Fumo: cool" -> "10: Fumo: круто"; "24: B12: seni kucuk cocuk sanmis" -> "24: B12: принял тебя за маленького ребёнка"). Понимай сленг (gg = хорошая игра, mb = моя ошибка, calm = спокойно, bruh = братан). Выводи ТОЛЬКО перевод построчно, без пояснений. Если текста нет — ответь EMPTY.`
+              },
+              {
+                role: "user",
+                content: [
+                  { type: "text", text: `Переведи все реплики со скриншота на ${targetName} язык (не оставляй на иностранном):` },
+                  { type: "image_url", image_url: { url: `data:image/jpeg;base64,${capRes.jpegBase64}` } }
+                ]
+              }
+            ]
+          })
+        });
+        if (!resp.ok) {
+          const errTxt = await resp.text().catch(() => "");
+          return { error: `ИИ: HTTP ${resp.status}${errTxt ? " · " + errTxt.slice(0, 80) : ""}`, spentRub: liveAiSessionSpentRub, limitRub, balance: routerBalanceCache.value };
+        }
+        const data = await resp.json().catch(() => null);
+        const content = String((data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content) || "").trim();
+        const usage = (data && data.usage) || {};
+        const pTok = Number(usage.prompt_tokens) || 400;
+        const cTok = Number(usage.completion_tokens) || Math.max(20, Math.round(content.length / 3));
+
+        // Обновляем баланс и считаем точный расход за этот кадр
+        const balRes = await fetchRouterBalance(true).catch(() => null);
+        const afterBal = (balRes && typeof balRes.balance === "number") ? balRes.balance : routerBalanceCache.value;
+        let stepCost = 0;
+        if (beforeBal !== null && typeof afterBal === "number" && beforeBal - afterBal > 0.0001 && beforeBal - afterBal < 5) {
+          stepCost = beforeBal - afterBal;
+        } else {
+          stepCost = Math.max(0.01, pTok * 0.000012 + cTok * 0.000035);
+        }
+        liveAiSessionSpentRub = Math.round((liveAiSessionSpentRub + stepCost) * 10000) / 10000;
+
+        if (!content || /^EMPTY$/i.test(content)) {
+          return { empty: true, spentRub: liveAiSessionSpentRub, limitRub, balance: afterBal };
+        }
+        // Страховка: если ИИ вдруг просто переписал латинский текст без перевода на русский/украинский — допереводим бесплатно построчно!
+        let finalTr = content;
+        if (targetLang === "ru" || targetLang === "uk") {
+          const cyrCount = (content.match(/[а-яА-ЯёЁіїєґІЇЄҐ]/g) || []).length;
+          const latCount = (content.match(/[a-zA-Z]/g) || []).length;
+          if (latCount >= 12 && cyrCount < Math.max(4, latCount * 0.14)) {
+            const linesFallback = content.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+            const trFb = await translateLinesMultilingual(linesFallback, "google", targetLang).catch(() => null);
+            if (trFb && trFb.ok && trFb.translation) finalTr = trFb.translation;
+          }
+        }
+        return {
+          ok: true,
+          original: "",
+          translation: finalTr,
+          provider: "ai",
+          spentRub: liveAiSessionSpentRub,
+          limitRub,
+          balance: afterBal,
+          limitReached: limitRub > 0 && liveAiSessionSpentRub >= limitRub
+        };
+      } catch (e) {
+        return { error: `ИИ: ${(e && e.message) || "ошибка сети"}`, spentRub: liveAiSessionSpentRub, limitRub, balance: routerBalanceCache.value };
+      }
+    }
 
     // Если окно переводчика пересекается с выбранной областью — прячем его на 20мс для чистого кадра
     let hidSelf = false;
@@ -9748,9 +10097,10 @@ function setupIpc() {
       }
     } catch (_) {}
 
+    const effOcrLang = ocrLang || (targetLang === "en" ? "ru" : "en");
     let ocrRes = null;
     try {
-      ocrRes = await queryLiveOcrWorker(physRect, Boolean(force || !prevOrigNorm));
+      ocrRes = await queryLiveOcrWorker(physRect, Boolean(force || !prevOrigNorm), effOcrLang);
     } finally {
       if (hidSelf && liveTranslatorWin && !liveTranslatorWin.isDestroyed()) {
         try { liveTranslatorWin.setOpacity(1); } catch (_) {}
@@ -9761,13 +10111,40 @@ function setupIpc() {
     if (ocrRes.unchanged) return { unchanged: true };
     if (ocrRes.error) return { error: ocrRes.error };
 
-    const text = String(ocrRes.text || "").trim();
+    const rawLines = String(ocrRes.text || "")
+      .split(/\r?\n/)
+      .map((l) => l
+        .replace(/^\s*[^a-zA-Zа-яА-ЯёЁ0-9*#\[("'-]\s+/, "")
+        .replace(/^\s*[a-zA-Z]\s+(\d{1,3}:\s+)/, "$1")
+        // Частый артефакт OCR в игровых командах: "/credits" читается как "[credits" (без закрывающей скобки)
+        .replace(/(["'«])\[([a-zA-Z0-9_-]{2,24})(["'»])/g, "$1/$2$3")
+        .trim())
+      .filter(Boolean);
+    // Склеиваем переносы одного предложения (если следующая строка начинается со строчной буквы и не является новой репликой чата)
+    const mergedLines = [];
+    for (const ln of rawLines) {
+      const prev = mergedLines.length ? mergedLines[mergedLines.length - 1] : "";
+      const isNewChatLine = /^(\d{1,3}:\s|\*{2,}|\[|<|—|- )/.test(ln);
+      const prevEndsSentence = /[.!?…:]$/.test(prev);
+      const startsContinuation = /^[a-zа-яё,;)]/.test(ln);
+      if (prev && !isNewChatLine && !prevEndsSentence && startsContinuation) {
+        mergedLines[mergedLines.length - 1] = `${prev} ${ln}`;
+      } else {
+        mergedLines.push(ln);
+      }
+    }
+    const text = mergedLines.join("\n").trim();
     if (!text) return { empty: true };
 
-    const norm = text.toLowerCase().replace(/\s+/g, " ").trim();
+    const norm = text
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/\s+/g, " ")
+      .trim();
     if (!force && prevOrigNorm && norm === prevOrigNorm) return { unchanged: true };
 
-    const tr = await translateTextFreeSimple(text, provider, targetLang);
+    const tr = await translateLinesMultilingual(mergedLines, provider, targetLang);
     if (!tr || !tr.ok) return { error: (tr && tr.error) || "Ошибка перевода" };
     return { ok: true, original: text, translation: tr.translation, provider: tr.provider };
   });
@@ -11567,7 +11944,8 @@ public class WinHDict {
     const nh = Math.max(36, Math.round(height));
     const ny = anchorBottom ? b.y + (b.height - nh) : b.y;
     const isToolbar = Boolean(toolbarWin && !toolbarWin.isDestroyed() && win.id === toolbarWin.id);
-    if (isToolbar) {
+    const isLiveTr = Boolean(liveTranslatorWin && !liveTranslatorWin.isDestroyed() && win.id === liveTranslatorWin.id);
+    if (isToolbar || isLiveTr) {
       const clamped = clampBoundsToDisplay(b.x, ny, nw, nh, { x: b.x + Math.round(nw / 2), y: ny + Math.round(nh / 2) });
       win.setBounds(clamped);
     } else {
@@ -11801,7 +12179,8 @@ public class WinHDict {
             pinWin.webContents.send("init-payload", {
               dataUrl: payload.croppedDataUrl,
               width: w,
-              height: h
+              height: h,
+              showBorder: Boolean(appConfig.pinnedShotBorder)
             });
             bringWindowAboveEverything(pinWin, true);
           }
