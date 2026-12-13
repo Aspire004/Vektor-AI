@@ -32,12 +32,18 @@
       --shadow-shell: 0 4px 12px rgba(0, 0, 0, 0.36), 0 1px 3px rgba(0, 0, 0, 0.24);
     }
 
-    /* Тема 2: Aurora Квадратная */
+    /* Универсальный режим квадратных рамок для ЛЮБОЙ темы */
+    html[data-corners="square"],
     html[data-theme="sharp"] {
-      --radius-shell: 3px;
-      --radius-card: 3px;
-      --radius-btn: 3px;
-      --radius-pill: 3px;
+      --radius-shell: 2px;
+      --radius-card: 2px;
+      --radius-btn: 2px;
+      --radius-pill: 2px;
+    }
+    html[data-corners="square"] .theme-preview,
+    html[data-corners="square"] .theme-preview .tp-bar,
+    html[data-corners="square"] .theme-preview .tp-pill {
+      /* миниатюры сохраняют собственный вид, кроме активной квадратной */
     }
 
     /* Тема 3: Windows Классика (светлая Fluent) */
@@ -117,6 +123,87 @@
       --accent-border: rgba(56, 189, 248, 0.52);
       --accent-text: #bae6fd;
       --code-bg: rgba(255, 255, 255, 0.05);
+    }
+
+    /* Тема 7: Cyber Terminal (техно-сетка + неон + моно-заголовки) */
+    html[data-theme="cyber"] {
+      --bg-shell:
+        repeating-linear-gradient(0deg, rgba(34, 211, 238, 0.032) 0px, rgba(34, 211, 238, 0.032) 1px, transparent 1px, transparent 4px),
+        radial-gradient(circle at 12% 10%, rgba(34, 211, 238, 0.14), transparent 44%),
+        linear-gradient(160deg, #060b14 0%, #03070e 100%);
+      --border-shell: rgba(34, 211, 238, 0.52);
+      --surface: rgba(6, 18, 30, 0.82);
+      --surface-hover: rgba(34, 211, 238, 0.12);
+      --border: rgba(34, 211, 238, 0.24);
+      --text: #d7f9ff;
+      --text-strong: #ffffff;
+      --muted: #7cb6c4;
+      --accent: #06b6d4;
+      --accent-soft: rgba(34, 211, 238, 0.2);
+      --accent-border: rgba(34, 211, 238, 0.65);
+      --accent-text: #a5f3fc;
+      --code-bg: rgba(2, 12, 22, 0.72);
+    }
+    html[data-theme="cyber"] .head-title,
+    html[data-theme="cyber"] .section-title,
+    html[data-theme="cyber"] .tab-btn,
+    html[data-theme="cyber"] .hk-btn {
+      font-family: "Cascadia Mono", Consolas, monospace;
+    }
+
+    /* Тема 8: Paper Editorial (пергамент, тёплая бумага и антиква) */
+    html[data-theme="paper"] {
+      --bg-shell:
+        repeating-linear-gradient(90deg, rgba(120, 92, 58, 0.022) 0px, rgba(120, 92, 58, 0.022) 2px, transparent 2px, transparent 6px),
+        linear-gradient(180deg, #f8f3e8 0%, #efe6d5 100%);
+      --border-shell: #c6b69b;
+      --surface: #fdfaf3;
+      --surface-hover: #f2e8d5;
+      --border: #d7cab4;
+      --text: #2a2118;
+      --text-strong: #1f1710;
+      --muted: #6e5d49;
+      --accent: #b45309;
+      --accent-soft: rgba(180, 83, 9, 0.13);
+      --accent-border: rgba(180, 83, 9, 0.52);
+      --accent-text: #92400e;
+      --code-bg: #ede3cf;
+      --ok-bg: #e8f3e8;
+      --ok-border: #76b27b;
+      --ok-text: #1c5b25;
+      --danger-bg: #fae9e6;
+      --danger-border: #d98276;
+      --danger-text: #8c2218;
+      --shadow-shell: 0 4px 14px rgba(68, 48, 24, 0.16), 0 1px 3px rgba(68, 48, 24, 0.09);
+    }
+    html[data-theme="paper"] .head-title,
+    html[data-theme="paper"] .section-title,
+    html[data-theme="paper"] .theme-card b {
+      font-family: Georgia, Cambria, "Times New Roman", serif;
+    }
+
+    /* Тема 9: Frosted Aurora (матовое стекло и северное сияние) */
+    html[data-theme="frosted"] {
+      --bg-shell:
+        radial-gradient(ellipse at 12% 8%, rgba(56, 189, 248, 0.28), transparent 46%),
+        radial-gradient(ellipse at 86% 16%, rgba(192, 132, 252, 0.24), transparent 46%),
+        radial-gradient(ellipse at 50% 96%, rgba(45, 212, 191, 0.22), transparent 52%),
+        linear-gradient(155deg, rgba(17, 25, 45, 0.93) 0%, rgba(13, 18, 36, 0.96) 100%);
+      --border-shell: rgba(255, 255, 255, 0.28);
+      --surface: rgba(255, 255, 255, 0.085);
+      --surface-hover: rgba(255, 255, 255, 0.145);
+      --border: rgba(255, 255, 255, 0.2);
+      --text: #f0f9ff;
+      --text-strong: #ffffff;
+      --muted: #b6c8e0;
+      --accent: #8b5cf6;
+      --accent-soft: rgba(168, 85, 247, 0.24);
+      --accent-border: rgba(216, 180, 254, 0.6);
+      --accent-text: #ede9fe;
+      --code-bg: rgba(255, 255, 255, 0.08);
+    }
+    html[data-theme="frosted"] .card {
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
     }
 
     html, body {
@@ -385,16 +472,69 @@
     .theme-card:hover { transform: translateY(-1px); border-color: var(--accent-border); }
     .theme-card.active { border-color: var(--accent); background: var(--accent-soft); }
     .theme-preview {
-      height: 76px; padding: 8px;
+      position: relative;
+      height: 78px; padding: 8px;
       display: flex; flex-direction: column; justify-content: space-between;
       border: 1px solid rgba(148, 163, 184, 0.3);
+      transition: border-radius 0.15s;
+    }
+    .theme-card.is-sq-active .theme-preview { border-radius: 2px !important; }
+    .theme-card.is-sq-active .tp-bar { border-radius: 1px !important; }
+    .theme-card.is-sq-active .tp-pill { border-radius: 2px !important; }
+    .tp-sq-btn {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      width: 24px;
+      height: 24px;
+      border-radius: 3px;
+      border: 1.5px solid rgba(255, 255, 255, 0.32);
+      background: rgba(15, 23, 42, 0.58);
+      color: rgba(255, 255, 255, 0.78);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: border-color 0.14s, background 0.14s, transform 0.12s, color 0.14s;
+      z-index: 2;
+    }
+    .tp-sq-btn::before {
+      content: "";
+      width: 11px;
+      height: 11px;
+      border: 2px solid currentColor;
+      border-radius: 0;
+      display: block;
+    }
+    .tp-sq-btn:hover {
+      border-color: #ffffff;
+      background: rgba(99, 102, 241, 0.55);
+      color: #ffffff;
+      transform: scale(1.06);
+    }
+    .tp-sq-btn.is-on {
+      border-color: #ffffff;
+      background: var(--accent);
+      color: #ffffff;
+      box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.22);
+    }
+    .tp-sq-btn.is-on::before {
+      background: currentColor;
+    }
+    .tp-windows .tp-sq-btn,
+    .tp-paper .tp-sq-btn {
+      background: rgba(255, 255, 255, 0.85);
+      border-color: rgba(15, 23, 42, 0.28);
+      color: #334155;
+    }
+    .tp-windows .tp-sq-btn.is-on,
+    .tp-paper .tp-sq-btn.is-on {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
     }
     .tp-aurora {
       border-radius: 12px;
-      background: linear-gradient(145deg, #161b33, #0b0e1a);
-    }
-    .tp-sharp {
-      border-radius: 2px;
       background: linear-gradient(145deg, #161b33, #0b0e1a);
     }
     .tp-windows {
@@ -417,19 +557,45 @@
       background: #000000;
       border-color: rgba(148, 163, 184, 0.3);
     }
-    .tp-bar { height: 10px; width: 65%; border-radius: 99px; background: rgba(99, 102, 241, 0.65); }
-    .tp-sharp .tp-bar { border-radius: 1px; }
+    .tp-cyber {
+      border-radius: 10px;
+      background:
+        repeating-linear-gradient(0deg, rgba(34, 211, 238, 0.08) 0px, rgba(34, 211, 238, 0.08) 1px, transparent 1px, transparent 4px),
+        linear-gradient(145deg, #071324, #02060c);
+      border-color: rgba(34, 211, 238, 0.58);
+      box-shadow: inset 0 0 12px rgba(34, 211, 238, 0.14);
+    }
+    .tp-paper {
+      border-radius: 10px;
+      background: linear-gradient(180deg, #f8f2e6, #eadec8);
+      border-color: #c2b194;
+    }
+    .tp-frosted {
+      border-radius: 14px;
+      background:
+        radial-gradient(circle at 15% 15%, rgba(56, 189, 248, 0.45), transparent 50%),
+        radial-gradient(circle at 85% 25%, rgba(192, 132, 252, 0.4), transparent 52%),
+        linear-gradient(145deg, #162344, #0f172a);
+      border-color: rgba(255, 255, 255, 0.36);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32);
+    }
+    .tp-bar { height: 10px; width: 58%; border-radius: 99px; background: rgba(99, 102, 241, 0.65); }
     .tp-windows .tp-bar { border-radius: 3px; background: #0067c0; }
     .tp-emerald .tp-bar { background: rgba(16, 185, 129, 0.78); }
     .tp-crimson .tp-bar { background: rgba(244, 63, 94, 0.78); }
     .tp-oled .tp-bar { background: rgba(56, 189, 248, 0.78); }
+    .tp-cyber .tp-bar { background: linear-gradient(90deg, #22d3ee, #a3e635); }
+    .tp-paper .tp-bar { background: #b45309; }
+    .tp-frosted .tp-bar { background: linear-gradient(90deg, #38bdf8, #c084fc); }
     .tp-lines { display: flex; gap: 6px; }
     .tp-pill { height: 16px; flex: 1; border-radius: 8px; background: rgba(255, 255, 255, 0.12); }
-    .tp-sharp .tp-pill { border-radius: 2px; }
     .tp-windows .tp-pill { border-radius: 4px; background: #e2e8f0; border: 1px solid #cbd5e1; }
     .tp-emerald .tp-pill { background: rgba(52, 211, 153, 0.16); }
     .tp-crimson .tp-pill { background: rgba(251, 113, 133, 0.16); }
     .tp-oled .tp-pill { background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.1); }
+    .tp-cyber .tp-pill { background: rgba(34, 211, 238, 0.14); border: 1px solid rgba(34, 211, 238, 0.35); }
+    .tp-paper .tp-pill { background: #fdfaf3; border: 1px solid #d1c1a5; }
+    .tp-frosted .tp-pill { background: rgba(255, 255, 255, 0.16); border: 1px solid rgba(255, 255, 255, 0.24); }
     .theme-card b { font-size: 12.8px; color: var(--text-strong); }
     .style-cards-grid {
       display: grid;
@@ -801,6 +967,47 @@
             </div>
             <div class="hk-box">
               <button type="button" class="hk-btn" data-hk="ptt">F9</button>
+              <button type="button" class="btn hk-clr" data-hk-clear="ptt" title="Убрать комбинацию">×</button>
+            </div>
+          </div>
+          <div class="row">
+            <div class="row-info">
+              <b>🎮 Живой переводчик области экрана (0 ₽)</b>
+              <small>Выделите субтитры/диалог в игре или программе — полупрозрачное окно само обновляет перевод в реальном времени</small>
+            </div>
+            <div class="hk-box">
+              <button type="button" class="hk-btn" data-hk="liveTranslate">Alt+Shift+T</button>
+              <button type="button" class="btn hk-clr" data-hk-clear="liveTranslate" title="Убрать комбинацию">×</button>
+            </div>
+          </div>
+          <div class="row">
+            <div class="row-info">
+              <b>🎨 Пипетка цвета с экрана (0 ₽)</b>
+              <small>Лупа пикселей под курсором — клик мгновенно копирует цвет #HEX в буфер обмена</small>
+            </div>
+            <div class="hk-box">
+              <button type="button" class="hk-btn" data-hk="colorPicker">Alt+Shift+C</button>
+              <button type="button" class="btn hk-clr" data-hk-clear="colorPicker" title="Убрать комбинацию">×</button>
+            </div>
+          </div>
+          <div class="row">
+            <div class="row-info">
+              <b>📋 Умная история буфера обмена (0 ₽)</b>
+              <small>Последние 80 копирований (текст, скриншоты, ссылки) с поиском, закреплением и быстрой вставкой</small>
+            </div>
+            <div class="hk-box">
+              <button type="button" class="hk-btn" data-hk="clipboardHistory">Alt+V</button>
+              <button type="button" class="btn hk-clr" data-hk-clear="clipboardHistory" title="Убрать комбинацию">×</button>
+            </div>
+          </div>
+          <div class="row">
+            <div class="row-info">
+              <b>⌨️ Исправить раскладку текста EN ↔ RU (0 ₽)</b>
+              <small>Выделите ошибочно набранный текст («ghbdtn») и нажмите комбинацию — мгновенно исправит на «привет» в любой программе</small>
+            </div>
+            <div class="hk-box">
+              <button type="button" class="hk-btn" data-hk="fixLayout">Alt+Shift+L</button>
+              <button type="button" class="btn hk-clr" data-hk-clear="fixLayout" title="Убрать комбинацию">×</button>
             </div>
           </div>
           <div class="hk-msg" id="hkMsg"></div>
@@ -1016,57 +1223,81 @@
         <div class="card">
           <div class="row-info">
             <b>Выберите тему оформления</b>
-            <small>Тема применяется мгновенно ко всем открытым окнам программы и сохраняется автоматически.</small>
+            <small>Тема применяется мгновенно ко всем окнам. Нажмите на квадрат <b>▢</b> в правом верхнем углу любой темы, чтобы переключить её на строгие квадратные рамки (и обратно).</small>
           </div>
           <div class="themes-grid" id="themesGrid">
-            <button type="button" class="theme-card" data-theme-pick="aurora">
+            <div role="button" tabindex="0" class="theme-card" data-theme-pick="aurora">
               <div class="theme-preview tp-aurora">
+                <span class="tp-sq-btn" data-sq-pick="aurora" title="Выбрать эту тему с квадратными рамками"></span>
                 <div class="tp-bar"></div>
                 <div class="tp-lines"><div class="tp-pill"></div><div class="tp-pill"></div></div>
               </div>
               <b>Aurora Glass</b>
-              <small>Фирменная тёмная тема с мягким свечением и скруглёнными окнами (стандартная)</small>
-            </button>
-            <button type="button" class="theme-card" data-theme-pick="sharp">
-              <div class="theme-preview tp-sharp">
-                <div class="tp-bar"></div>
-                <div class="tp-lines"><div class="tp-pill"></div><div class="tp-pill"></div></div>
-              </div>
-              <b>Aurora Квадратная</b>
-              <small>Те же тёмно-синие цвета, но чёткие квадратные окна, карточки и геометричные кнопки</small>
-            </button>
-            <button type="button" class="theme-card" data-theme-pick="windows">
+              <small>Фирменная тёмная тема с мягким свечением и плавными градиентами (стандартная)</small>
+            </div>
+            <div role="button" tabindex="0" class="theme-card" data-theme-pick="windows">
               <div class="theme-preview tp-windows">
+                <span class="tp-sq-btn" data-sq-pick="windows" title="Выбрать эту тему с квадратными рамками"></span>
                 <div class="tp-bar"></div>
                 <div class="tp-lines"><div class="tp-pill"></div><div class="tp-pill"></div></div>
               </div>
               <b>Windows Классика</b>
               <small>Светлая системная палитра в стиле Windows 11/10 с высоким контрастом и синим акцентом</small>
-            </button>
-            <button type="button" class="theme-card" data-theme-pick="emerald">
+            </div>
+            <div role="button" tabindex="0" class="theme-card" data-theme-pick="emerald">
               <div class="theme-preview tp-emerald">
+                <span class="tp-sq-btn" data-sq-pick="emerald" title="Выбрать эту тему с квадратными рамками"></span>
                 <div class="tp-bar"></div>
                 <div class="tp-lines"><div class="tp-pill"></div><div class="tp-pill"></div></div>
               </div>
               <b>Изумруд</b>
               <small>Глубокий тёмно-изумрудный фон с мятными акцентами — мягкий и спокойный для глаз ночью</small>
-            </button>
-            <button type="button" class="theme-card" data-theme-pick="crimson">
+            </div>
+            <div role="button" tabindex="0" class="theme-card" data-theme-pick="crimson">
               <div class="theme-preview tp-crimson">
+                <span class="tp-sq-btn" data-sq-pick="crimson" title="Выбрать эту тему с квадратными рамками"></span>
                 <div class="tp-bar"></div>
                 <div class="tp-lines"><div class="tp-pill"></div><div class="tp-pill"></div></div>
               </div>
               <b>Рубин</b>
               <small>Тёмный винно-графитовый стиль с рубиново-розовым свечением и выразительными акцентами</small>
-            </button>
-            <button type="button" class="theme-card" data-theme-pick="oled">
+            </div>
+            <div role="button" tabindex="0" class="theme-card" data-theme-pick="oled">
               <div class="theme-preview tp-oled">
+                <span class="tp-sq-btn" data-sq-pick="oled" title="Выбрать эту тему с квадратными рамками"></span>
                 <div class="tp-bar"></div>
                 <div class="tp-lines"><div class="tp-pill"></div><div class="tp-pill"></div></div>
               </div>
               <b>OLED Чёрный</b>
               <small>Абсолютный чёрный фон без лишней подсветки с чистым голубым акцентом и максимальным контрастом</small>
-            </button>
+            </div>
+            <div role="button" tabindex="0" class="theme-card" data-theme-pick="cyber">
+              <div class="theme-preview tp-cyber">
+                <span class="tp-sq-btn" data-sq-pick="cyber" title="Выбрать эту тему с квадратными рамками"></span>
+                <div class="tp-bar"></div>
+                <div class="tp-lines"><div class="tp-pill"></div><div class="tp-pill"></div></div>
+              </div>
+              <b>👾 Cyber Terminal</b>
+              <small>Сканлайн-сетка, неоновые цианово-лаймовые рамки и техно-шрифт заголовков</small>
+            </div>
+            <div role="button" tabindex="0" class="theme-card" data-theme-pick="paper">
+              <div class="theme-preview tp-paper">
+                <span class="tp-sq-btn" data-sq-pick="paper" title="Выбрать эту тему с квадратными рамками"></span>
+                <div class="tp-bar"></div>
+                <div class="tp-lines"><div class="tp-pill"></div><div class="tp-pill"></div></div>
+              </div>
+              <b>📜 Пергамент и Чернила</b>
+              <small>Тёплая бумажная фактура, журнальная антиква в заголовках и терракотовые акценты</small>
+            </div>
+            <div role="button" tabindex="0" class="theme-card" data-theme-pick="frosted">
+              <div class="theme-preview tp-frosted">
+                <span class="tp-sq-btn" data-sq-pick="frosted" title="Выбрать эту тему с квадратными рамками"></span>
+                <div class="tp-bar"></div>
+                <div class="tp-lines"><div class="tp-pill"></div><div class="tp-pill"></div></div>
+              </div>
+              <b>🌌 Северное стекло</b>
+              <small>Многослойное матовое стекло с бликами и переливами северного сияния</small>
+            </div>
           </div>
         </div>
       </div>
@@ -1255,11 +1486,34 @@
     return d.innerHTML;
   }
 
-  function applyTheme(t) {
-    const valid = ["aurora", "sharp", "windows", "emerald", "crimson", "oled"].includes(t) ? t : "aurora";
+  const VALID_THEMES = ["aurora", "windows", "emerald", "crimson", "oled", "cyber", "paper", "frosted"];
+  let currentTheme = "aurora";
+  let currentSquare = false;
+
+  function applyTheme(t, sq) {
+    let raw = t;
+    let nextSq = typeof sq === "boolean" ? sq : currentSquare;
+    if (raw === "sharp") {
+      raw = "aurora";
+      nextSq = true;
+    }
+    const valid = VALID_THEMES.includes(raw) ? raw : currentTheme;
+    currentTheme = valid;
+    currentSquare = Boolean(nextSq);
     document.documentElement.setAttribute("data-theme", valid);
+    if (currentSquare) document.documentElement.setAttribute("data-corners", "square");
+    else document.documentElement.removeAttribute("data-corners");
+
     document.querySelectorAll("[data-theme-pick]").forEach((el) => {
-      el.classList.toggle("active", el.dataset.themePick === valid);
+      const isThis = el.dataset.themePick === valid;
+      el.classList.toggle("active", isThis);
+      el.classList.toggle("is-sq-active", isThis && currentSquare);
+      const sqBtn = el.querySelector("[data-sq-pick]");
+      if (sqBtn) {
+        const isOn = isThis && currentSquare;
+        sqBtn.classList.toggle("is-on", isOn);
+        sqBtn.title = isOn ? "Квадратные рамки включены (нажмите, чтобы вернуть скруглённые)" : "Выбрать эту тему с квадратными рамками";
+      }
     });
   }
 
@@ -1625,7 +1879,7 @@
       window.desktopAI.getAmbientState()
     ]);
     if (cfg) {
-      applyTheme(cfg.theme || "aurora");
+      applyTheme(cfg.theme || "aurora", Boolean(cfg.squareFrames || cfg.theme === "sharp"));
       optPcAgent.checked = cfg.pcAgentEnabled !== false;
       optScripts.checked = cfg.localScriptsEnabled !== false;
       if (optSpellCheck) optSpellCheck.checked = Boolean(cfg.spellCheckEnabled);
@@ -1971,11 +2225,22 @@
     });
   });
 
+  document.querySelectorAll("[data-sq-pick]").forEach((sqBtn) => {
+    sqBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      const targetTheme = sqBtn.dataset.sqPick;
+      const nextSq = (targetTheme === currentTheme) ? !currentSquare : true;
+      applyTheme(targetTheme, nextSq);
+      window.desktopAI.saveConfig({ theme: targetTheme, squareFrames: nextSq });
+    });
+  });
+
   document.querySelectorAll("[data-theme-pick]").forEach((card) => {
     card.addEventListener("click", () => {
       const nextTheme = card.dataset.themePick;
-      applyTheme(nextTheme);
-      window.desktopAI.saveConfig({ theme: nextTheme });
+      applyTheme(nextTheme, false);
+      window.desktopAI.saveConfig({ theme: nextTheme, squareFrames: false });
     });
   });
 
@@ -1993,7 +2258,9 @@
   if (window.desktopAI.onConfigUpdated) {
     window.desktopAI.onConfigUpdated((d) => {
       if (!d) return;
-      if (d.theme) applyTheme(d.theme);
+      if (d.theme || typeof d.squareFrames === "boolean") {
+        applyTheme(d.theme || currentTheme, typeof d.squareFrames === "boolean" ? d.squareFrames : currentSquare);
+      }
       if (typeof d.pcAgentEnabled === "boolean") optPcAgent.checked = d.pcAgentEnabled;
       if (typeof d.localScriptsEnabled === "boolean") optScripts.checked = d.localScriptsEnabled;
       if (typeof d.spellCheckEnabled === "boolean" && optSpellCheck) optSpellCheck.checked = d.spellCheckEnabled;
@@ -2007,7 +2274,17 @@
   }
 
   // ==================== ПЕРЕНАЗНАЧЕНИЕ ГОРЯЧИХ КЛАВИШ ====================
-  let currentHotkeys = { capture: "F2", agent: "F8", textPrimary: "Alt+Q", textSecondary: "F4", ptt: "F9" };
+  let currentHotkeys = {
+    capture: "F2",
+    agent: "F8",
+    textPrimary: "Alt+Q",
+    textSecondary: "F4",
+    ptt: "F9",
+    liveTranslate: "Alt+Shift+T",
+    colorPicker: "Alt+Shift+C",
+    clipboardHistory: "Alt+V",
+    fixLayout: "Alt+Shift+L"
+  };
   let recordingHotkeyKey = null;
   const hkMsgEl = document.getElementById("hkMsg");
   let hkMsgTimer = null;
@@ -2084,6 +2361,17 @@
       if (res && res.ok) showHkMsg("Запасная клавиша отключена.", false);
     });
   }
+  document.querySelectorAll("[data-hk-clear]").forEach((clrBtn) => {
+    clrBtn.addEventListener("click", async () => {
+      const k = clrBtn.dataset.hkClear;
+      if (!k) return;
+      cancelHotkeyRecord(true);
+      const res = await window.desktopAI.saveHotkeys({ ...currentHotkeys, [k]: "" });
+      if (res && res.hotkeys) currentHotkeys = res.hotkeys;
+      renderHotkeysUi();
+      if (res && res.ok) showHkMsg("Горячая клавиша очищена.", false);
+    });
+  });
 
   const btnResetHk = document.getElementById("btnResetHotkeys");
   if (btnResetHk) {

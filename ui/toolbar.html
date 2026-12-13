@@ -911,11 +911,81 @@
     return { kind: "currency", code, amount };
   }
 
+  const YT_URL_RE = /https?:\/\/(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?[^\s]*v=|shorts\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/i;
+  const EN_LAY = "`qwertyuiop[]asdfghjkl;'zxcvbnm,./~QWERTYUIOP{}ASDFGHJKL:\"ZXCVBNM<>?@#$^&";
+  const RU_LAY = "ёйцукенгшщзхъфывапролджэячсмитьбю.ЁЙЦУКЕНГШЩЗХЪФЫВАПРОЛДЖЭЯЧСМИТЬБЮ,\"№;:?";
+  function detectWrongLayoutHint(raw) {
+    const s = String(raw || "").trim();
+    if (s.length < 3 || s.length > 140 || /^https?:\/\//i.test(s) || /^[\w.+-]+@/.test(s)) return null;
+    const hasLat = /[a-zA-Z]{2,}/.test(s);
+    const hasCyr = /[а-яА-ЯёЁ]{2,}/.test(s);
+    const convert = (str, toRu) => {
+      let out = "";
+      for (const ch of str) {
+        const idx = toRu ? EN_LAY.indexOf(ch) : RU_LAY.indexOf(ch);
+        out += idx >= 0 ? (toRu ? RU_LAY[idx] : EN_LAY[idx]) : ch;
+      }
+      return out;
+    };
+    if (hasLat && !hasCyr) {
+      if (/[bcdfghjklmnpqrstvwxz]{4,}|[a-z][\[\];',\.][a-z]|^(ghbdtn|rfr|ltkf|cgfcb,j|gj;fkeqcnf|pltcm|njkmrj|vj;yj|xnj|rnj|ult|yf|gj)\b/i.test(s)) {
+        const conv = convert(s, true);
+        if (conv !== s && /[аеёиоуыэюяАЕЁИОУЫЭЮЯ]/.test(conv)) {
+          return { kind: "layout", icon: "⌨️", primary: conv.slice(0, 38), secondary: "Исправить раскладку (0 ₽) · клик заменит", copyValue: conv };
+        }
+      }
+    }
+    if (hasCyr && !hasLat) {
+      if (/^(руддщ|цщкдв|пщщпду|нщгегиу|знерщт)/i.test(s)) {
+        const conv = convert(s, false);
+        if (conv !== s && /[aeiouyAEIOUY]/.test(conv)) {
+          return { kind: "layout", icon: "⌨️", primary: conv.slice(0, 38), secondary: "Исправить раскладку (0 ₽) · клик заменит", copyValue: conv };
+        }
+      }
+    }
+    return null;
+  }
+
   async function renderSmartHint(text) {
     const hintEl = getActiveHintEl();
     if (!hintEl || !showSmartHints) return;
     const clean = String(text || "").trim();
-    if (!clean || clean.length > 64) return;
+    if (!clean) return;
+
+    // 1. Ссылка на YouTube -> быстрая кнопка пересказа видео в F8
+    const ytMatch = clean.match(YT_URL_RE);
+    if (ytMatch && clean.length <= 240) {
+      const ytUrl = ytMatch[0];
+      hintEl.innerHTML = `<span class="hint-ico">🎬</span><span class="hint-texts"><span class="hint-primary">Пересказать YouTube-видео</span><span class="hint-secondary">Таймкоды и главные тезисы в F8</span></span>`;
+      hintEl.style.display = "flex";
+      hintEl.onclick = () => {
+        if (window.desktopAI.insertIntoAgentChat) {
+          window.desktopAI.insertIntoAgentChat(`Перескажи это YouTube-видео кратко с кликабельными таймкодами: ${ytUrl}`);
+        }
+        window.desktopAI.closeCurrentWindow();
+      };
+      fitWindowSize();
+      return;
+    }
+
+    // 2. Ошибочная раскладка клавиатуры (0 ₽)
+    const layHint = detectWrongLayoutHint(clean);
+    if (layHint) {
+      hintEl.innerHTML = `<span class="hint-ico">⌨️</span><span class="hint-texts"><span class="hint-primary">${esc(layHint.primary)}</span><span class="hint-secondary">${esc(layHint.secondary)}</span></span>`;
+      hintEl.style.display = "flex";
+      hintEl.onclick = async () => {
+        if (window.desktopAI.fixLayoutText) {
+          await window.desktopAI.fixLayoutText({ text: clean, replaceInWindow: true, sourceHwnd: payload.sourceHwnd || "" });
+        } else {
+          window.desktopAI.copyText(layHint.copyValue);
+        }
+        window.desktopAI.closeCurrentWindow();
+      };
+      fitWindowSize();
+      return;
+    }
+
+    if (clean.length > 64) return;
     const hint = parseColorHint(clean) || parseTimeHint(clean) || parseUnitHint(clean) || parseCurrencyHint(clean);
     if (!hint) return;
 

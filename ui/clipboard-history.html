@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <title>История буфера обмена — Vektor AI</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%;
+      background: transparent;
+      overflow: hidden;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      color: #f1f5f9;
+      -webkit-font-smoothing: antialiased;
+    }
+    .shell {
+      width: 100%; height: 100%;
+      display: flex; flex-direction: column;
+      border-radius: 16px;
+      background: linear-gradient(155deg, rgba(16, 20, 36, 0.98), rgba(10, 12, 22, 0.99));
+      border: 1px solid rgba(129, 140, 248, 0.4);
+      overflow: hidden;
+    }
+    .head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 10px 14px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      -webkit-app-region: drag;
+      user-select: none;
+      flex-shrink: 0;
+    }
+    .head button { -webkit-app-region: no-drag; }
+    .head-l { display: flex; align-items: center; gap: 8px; }
+    .head-title { font-size: 13.5px; font-weight: 800; }
+    .head-sub { font-size: 11px; color: #94a3b8; }
+    .head-acts { display: flex; gap: 5px; }
+    .ico-btn {
+      width: 27px; height: 27px; border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.05);
+      color: #cbd5e1; font-size: 14px; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+    .ico-btn:hover { background: rgba(255, 255, 255, 0.13); color: #fff; }
+    .ico-btn.is-close:hover { background: rgba(239, 68, 68, 0.28); color: #fecaca; }
+
+    .controls {
+      padding: 9px 14px 7px;
+      display: flex; flex-direction: column; gap: 7px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      flex-shrink: 0;
+    }
+    .search-inp {
+      width: 100%; padding: 8px 11px; border-radius: 9px;
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      background: rgba(15, 23, 42, 0.72); color: #fff;
+      font-size: 12.6px; font-family: inherit; outline: none;
+    }
+    .search-inp:focus { border-color: rgba(129, 140, 248, 0.8); }
+    .flt-row { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+    .flt-btn {
+      padding: 4px 9px; border-radius: 999px;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      background: rgba(255, 255, 255, 0.04); color: #cbd5e1;
+      font-size: 11px; font-weight: 700; cursor: pointer; font-family: inherit;
+    }
+    .flt-btn.active { background: rgba(99, 102, 241, 0.32); border-color: rgba(129, 140, 248, 0.7); color: #fff; }
+    .flt-clear { margin-left: auto; font-size: 10.8px; color: #fca5a5; border-color: rgba(248, 113, 113, 0.35); }
+
+    .list {
+      flex: 1; min-height: 0; overflow-y: auto;
+      padding: 10px 14px 14px;
+      display: flex; flex-direction: column; gap: 7px;
+    }
+    .clip-item {
+      padding: 9px 11px; border-radius: 10px;
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      background: rgba(255, 255, 255, 0.045);
+      display: flex; flex-direction: column; gap: 6px;
+      cursor: pointer;
+      transition: border-color 0.13s, background 0.13s;
+    }
+    .clip-item:hover { border-color: rgba(129, 140, 248, 0.65); background: rgba(99, 102, 241, 0.12); }
+    .clip-item.is-pinned { border-color: rgba(251, 191, 36, 0.55); background: rgba(251, 191, 36, 0.08); }
+    .clip-top { display: flex; align-items: flex-start; gap: 8px; }
+    .clip-txt {
+      flex: 1; min-width: 0;
+      font-size: 12.4px; line-height: 1.42;
+      display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical;
+      overflow: hidden; word-break: break-word; white-space: pre-wrap;
+    }
+    .clip-img {
+      max-width: 100%; max-height: 130px; border-radius: 7px;
+      border: 1px solid rgba(255, 255, 255, 0.14); object-fit: contain;
+      background: rgba(0, 0, 0, 0.3);
+    }
+    .color-chip {
+      width: 18px; height: 18px; border-radius: 4px; flex-shrink: 0;
+      border: 1px solid rgba(255, 255, 255, 0.45); margin-top: 2px;
+    }
+    .clip-meta {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;
+      font-size: 10.5px; color: #94a3b8;
+    }
+    .clip-acts { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+    .c-btn {
+      padding: 2px 7px; border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      background: rgba(255, 255, 255, 0.05); color: #cbd5e1;
+      font-size: 10.6px; font-weight: 600; cursor: pointer; font-family: inherit;
+    }
+    .c-btn:hover { background: rgba(99, 102, 241, 0.28); color: #fff; border-color: rgba(129, 140, 248, 0.6); }
+    .c-btn.is-pin.on { background: rgba(251, 191, 36, 0.24); border-color: rgba(251, 191, 36, 0.6); color: #fde68a; }
+    .c-btn.is-del:hover { background: rgba(239, 68, 68, 0.28); border-color: rgba(248, 113, 113, 0.6); color: #fecaca; }
+    .empty { text-align: center; color: #94a3b8; font-size: 12.5px; padding: 36px 14px; line-height: 1.5; }
+    .foot {
+      padding: 6px 14px; border-top: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 10.8px; color: #94a3b8;
+      display: flex; justify-content: space-between; gap: 8px;
+      flex-shrink: 0;
+    }
+  </style>
+  <link rel="stylesheet" href="themes-extra.css" />
+</head>
+<body>
+  <div class="shell">
+    <div class="head">
+      <div class="head-l">
+        <span style="font-size:16px;">📋</span>
+        <div>
+          <div class="head-title">Умная история буфера обмена (0 ₽)</div>
+          <div class="head-sub" id="subCount">Клик по записи вставит её прямо в активное окно</div>
+        </div>
+      </div>
+      <div class="head-acts">
+        <button type="button" class="ico-btn pin-btn" id="pinBtn" title="Закрепить поверх окон">📌</button>
+        <button type="button" class="ico-btn is-close" id="closeBtn" title="Закрыть (Esc)">&times;</button>
+      </div>
+    </div>
+
+    <div class="controls">
+      <input type="text" class="search-inp" id="searchInp" placeholder="Поиск по скопированным текстам, ссылкам и цветам..." autofocus />
+      <div class="flt-row">
+        <button type="button" class="flt-btn active" data-flt="all">Все</button>
+        <button type="button" class="flt-btn" data-flt="pinned">📌 Закреплённые</button>
+        <button type="button" class="flt-btn" data-flt="text">📝 Текст</button>
+        <button type="button" class="flt-btn" data-flt="image">🖼 Картинки</button>
+        <button type="button" class="flt-btn" data-flt="link">🔗 Ссылки</button>
+        <button type="button" class="flt-btn flt-clear" id="btnClear">🧹 Очистить</button>
+      </div>
+    </div>
+
+    <div class="list" id="listEl"></div>
+
+    <div class="foot">
+      <span>Клик — вставить в окно · Esc — закрыть</span>
+      <span id="hintKey">Хоткей настраивается в Настройках</span>
+    </div>
+  </div>
+  <script src="theme-sync.js"></script>
+  <script>
+  (() => {
+    const listEl = document.getElementById("listEl");
+    const searchInp = document.getElementById("searchInp");
+    const subCount = document.getElementById("subCount");
+    const btnClear = document.getElementById("btnClear");
+    let items = [];
+    let activeFilter = "all";
+
+    function esc(s) {
+      return String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]));
+    }
+    function isUrl(t) { return /^https?:\/\/\S+/i.test(String(t || "").trim()); }
+    function isHexColor(t) { return /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(String(t || "").trim()); }
+    function fmtTime(ts) {
+      try {
+        const d = new Date(ts);
+        return d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+      } catch (_) { return ""; }
+    }
+
+    function render() {
+      const q = (searchInp.value || "").trim().toLowerCase();
+      const sorted = [...items].sort((a, b) => (Boolean(b.pinned) - Boolean(a.pinned)) || ((b.at || 0) - (a.at || 0)));
+      const filtered = sorted.filter((it) => {
+        if (activeFilter === "pinned" && !it.pinned) return false;
+        if (activeFilter === "text" && it.kind !== "text") return false;
+        if (activeFilter === "image" && it.kind !== "image") return false;
+        if (activeFilter === "link" && !(it.kind === "text" && isUrl(it.text))) return false;
+        if (q) {
+          if (it.kind === "image") return "картинка скриншот изображение image".includes(q);
+          return String(it.text || "").toLowerCase().includes(q);
+        }
+        return true;
+      });
+      subCount.textContent = `Записей: ${items.length} · Клик вставит прямо в активное окно`;
+      if (!filtered.length) {
+        listEl.innerHTML = `<div class="empty">${items.length ? "Ничего не найдено по фильтру." : "История буфера пока пуста.<br>Копируйте любой текст или скриншоты — они автоматически появятся здесь."}</div>`;
+        return;
+      }
+      listEl.innerHTML = filtered.map((it) => {
+        const isImg = it.kind === "image";
+        const hex = !isImg && isHexColor(it.text) ? it.text.trim() : "";
+        const bodyHtml = isImg
+          ? `<img class="clip-img" src="${it.thumb || it.dataUrl}" alt="Скриншот" />`
+          : `<div class="clip-top">${hex ? `<span class="color-chip" style="background:${esc(hex)}"></span>` : ""}<div class="clip-txt">${esc(it.text)}</div></div>`;
+        const extraBtns = isImg
+          ? `<button type="button" class="c-btn" data-act="f8" data-id="${esc(it.id)}">💬 В F8</button>`
+          : `
+            <button type="button" class="c-btn" data-act="translate" data-id="${esc(it.id)}">🌐 Перевести</button>
+            <button type="button" class="c-btn" data-act="explain" data-id="${esc(it.id)}">💡 Объяснить</button>
+            <button type="button" class="c-btn" data-act="f8" data-id="${esc(it.id)}">💬 В F8</button>
+          `;
+        return `
+          <div class="clip-item ${it.pinned ? "is-pinned" : ""}" data-paste-id="${esc(it.id)}">
+            ${bodyHtml}
+            <div class="clip-meta">
+              <span>${isImg ? `🖼 ${it.width || "?"}×${it.height || "?"} px` : `📝 ${String(it.text || "").length} симв.`} · ${fmtTime(it.at)}</span>
+              <div class="clip-acts">
+                <button type="button" class="c-btn is-pin ${it.pinned ? "on" : ""}" data-act="pin" data-id="${esc(it.id)}" title="Закрепить / открепить">${it.pinned ? "📌 Закреплено" : "📌"}</button>
+                ${extraBtns}
+                <button type="button" class="c-btn is-del" data-act="del" data-id="${esc(it.id)}" title="Удалить">🗑</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function load() {
+      if (!window.desktopAI || !window.desktopAI.getClipboardHistory) return;
+      const res = await window.desktopAI.getClipboardHistory();
+      if (res && Array.isArray(res.items)) {
+        items = res.items;
+        render();
+      }
+    }
+
+    listEl.addEventListener("click", async (e) => {
+      const btn = e.target.closest("[data-act]");
+      if (btn) {
+        e.stopPropagation();
+        const act = btn.dataset.act;
+        const id = btn.dataset.id;
+        if (act === "pin") {
+          const r = await window.desktopAI.pinClipboardItem(id);
+          if (r && Array.isArray(r.items)) { items = r.items; render(); }
+        } else if (act === "del") {
+          const r = await window.desktopAI.deleteClipboardItem(id);
+          if (r && Array.isArray(r.items)) { items = r.items; render(); }
+        } else {
+          window.desktopAI.runClipboardItemAction(id, act);
+        }
+        return;
+      }
+      const card = e.target.closest("[data-paste-id]");
+      if (card) {
+        window.desktopAI.pasteClipboardItem(card.dataset.pasteId);
+      }
+    });
+
+    document.querySelectorAll(".flt-btn[data-flt]").forEach((b) => {
+      b.addEventListener("click", () => {
+        activeFilter = b.dataset.flt;
+        document.querySelectorAll(".flt-btn[data-flt]").forEach((x) => x.classList.toggle("active", x === b));
+        render();
+      });
+    });
+    btnClear.addEventListener("click", async () => {
+      const r = await window.desktopAI.clearClipboardHistory();
+      if (r && Array.isArray(r.items)) { items = r.items; render(); }
+    });
+    searchInp.addEventListener("input", render);
+    document.getElementById("closeBtn").addEventListener("click", () => window.desktopAI.closeCurrentWindow());
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") window.desktopAI.closeCurrentWindow();
+    });
+    if (window.desktopAI.onClipboardHistoryUpdated) {
+      window.desktopAI.onClipboardHistoryUpdated((list) => {
+        if (Array.isArray(list)) { items = list; render(); }
+      });
+    }
+    load();
+  })();
+  </script>
+</body>
+</html>

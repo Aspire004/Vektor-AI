@@ -308,6 +308,56 @@
       color: #94a3b8;
       padding: 0 2px;
     }
+    .annot-canvas {
+      position: fixed;
+      z-index: 48;
+      display: none;
+      cursor: crosshair;
+    }
+    .annot-bar {
+      position: fixed;
+      z-index: 65;
+      display: none;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 6px;
+      border-radius: 10px;
+      background: rgba(15, 18, 30, 0.95);
+      border: 1px solid rgba(148, 163, 184, 0.34);
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55);
+    }
+    .ab-btn {
+      padding: 4px 7px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      background: rgba(255, 255, 255, 0.06);
+      color: #e2e8f0;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      font-family: inherit;
+      white-space: nowrap;
+    }
+    .ab-btn:hover { background: rgba(255, 255, 255, 0.14); }
+    .ab-btn.active {
+      background: rgba(99, 102, 241, 0.38);
+      border-color: rgba(129, 140, 248, 0.8);
+      color: #fff;
+    }
+    .ab-sep { width: 1px; height: 18px; background: rgba(255, 255, 255, 0.14); margin: 0 2px; }
+    .ab-col {
+      width: 16px; height: 16px; border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.35);
+      cursor: pointer; padding: 0;
+    }
+    .ab-col.active { border-color: #ffffff; transform: scale(1.18); }
+    .cr-loupe {
+      width: 66px; height: 66px; border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      image-rendering: pixelated;
+      background: #000;
+      display: none;
+    }
   </style>
 </head>
 <body>
@@ -321,17 +371,36 @@
   </div>
   <div class="cr-toast" id="crToast"></div>
   <div class="cr-hud" id="crHud">
-    <div class="cr-color-row">
-      <span class="cr-swatch" id="crSwatch"></span>
-      <span id="crHex">#000000</span>
-      <span class="cr-rgb" id="crRgb">rgb(0, 0, 0)</span>
-    </div>
-    <div class="cr-ruler-row">
-      <span id="crCoords">X: 0 · Y: 0 px</span>
-      <span class="cr-key-hint" id="crKeyHint">C — копировать HEX</span>
+    <div style="display:flex;align-items:center;gap:8px;">
+      <canvas class="cr-loupe" id="crLoupe" width="66" height="66"></canvas>
+      <div style="display:flex;flex-direction:column;gap:4px;">
+        <div class="cr-color-row">
+          <span class="cr-swatch" id="crSwatch"></span>
+          <span id="crHex">#000000</span>
+          <span class="cr-rgb" id="crRgb">rgb(0, 0, 0)</span>
+        </div>
+        <div class="cr-ruler-row">
+          <span id="crCoords">X: 0 · Y: 0 px</span>
+          <span class="cr-key-hint" id="crKeyHint">C — копировать HEX</span>
+        </div>
+      </div>
     </div>
   </div>
   <div class="sel-rect" id="selRect"><span class="size-tag" id="sizeTag"></span></div>
+  <canvas class="annot-canvas" id="annotCanvas"></canvas>
+  <div class="annot-bar" id="annotBar">
+    <button type="button" class="ab-btn" data-tool="blur" title="Замазать / размыть область (пароли, телефоны)">🌫 Замазать</button>
+    <button type="button" class="ab-btn" data-tool="arrow" title="Нарисовать стрелку">↗ Стрелка</button>
+    <button type="button" class="ab-btn" data-tool="rect" title="Нарисовать рамку">▭ Рамка</button>
+    <button type="button" class="ab-btn" data-tool="marker" title="Полупрозрачный маркер">🖍 Маркер</button>
+    <span class="ab-sep"></span>
+    <button type="button" class="ab-col active" data-col="#ef4444" style="background:#ef4444;" title="Красный"></button>
+    <button type="button" class="ab-col" data-col="#facc15" style="background:#facc15;" title="Жёлтый"></button>
+    <button type="button" class="ab-col" data-col="#22c55e" style="background:#22c55e;" title="Зелёный"></button>
+    <button type="button" class="ab-col" data-col="#38bdf8" style="background:#38bdf8;" title="Голубой"></button>
+    <span class="ab-sep"></span>
+    <button type="button" class="ab-btn" id="abUndo" title="Отменить последний элемент (Ctrl+Z)">↩</button>
+  </div>
 
   <div class="menu" id="menu">
     <div class="bal-bar" id="balBar" title="Текущий баланс RouterAI">
@@ -356,7 +425,15 @@
     </div>
     <button class="btn" id="btnTranslate">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#60cdff" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
-      <span>Перевести / В текст</span>
+      <span>Перевести / В текст <span style="opacity:.62;font-size:11px;font-weight:400;">(0 ₽)</span></span>
+    </button>
+    <button class="btn" id="btnLiveTranslate" title="Живой авто-перевод этой области экрана в реальном времени (0 ₽)">
+      <span style="font-size:13px;width:14px;text-align:center;">🎮</span>
+      <span>Живой перевод области <span style="opacity:.62;font-size:11px;font-weight:400;">(0 ₽)</span></span>
+    </button>
+    <button class="btn" id="btnToExcel" title="Распознать таблицу или чек и выгрузить в Excel / буфер">
+      <span style="font-size:13px;width:14px;text-align:center;">📊</span>
+      <span>Таблицу / чек в Excel</span>
     </button>
     <button class="btn" id="btnCopyRegion" title="Скопировать выделенный фрагмент в буфер обмена (Ctrl+C)">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#93c5fd" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
@@ -390,11 +467,17 @@
   const crCoordsEl = document.getElementById("crCoords");
   const crKeyHintEl = document.getElementById("crKeyHint");
   const crToast = document.getElementById("crToast");
+  const crLoupe = document.getElementById("crLoupe");
   const hintMainTxt = document.getElementById("hintMainTxt");
+  const annotCanvas = document.getElementById("annotCanvas");
+  const annotBar = document.getElementById("annotBar");
+  const abUndo = document.getElementById("abUndo");
 
   let displayBounds = { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight };
   let winBounds = { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight };
   let agentRegionMode = false;
+  let eyedropperMode = false;
+  let liveTranslateMode = false;
   let colorRulerEnabled = true;
   let sampleCtx = null;
   let sampleW = 0;
@@ -407,6 +490,13 @@
   let curRect = null;
   let releasePt = null;
   let croppedDataUrl = "";
+  let baseCropImg = null;
+  let activeTool = "";
+  let activeColor = "#ef4444";
+  let annotations = [];
+  let annotDrawing = false;
+  let annotStart = null;
+  let annotPreview = null;
 
   function initColorSampler(dataUrl) {
     if (!dataUrl || !colorRulerEnabled || agentRegionMode) return;
@@ -444,10 +534,28 @@
         crSwatch.style.background = hex;
         crHexEl.textContent = hex;
         crRgbEl.textContent = `rgb(${d[0]}, ${d[1]}, ${d[2]})`;
+        if (crLoupe && eyedropperMode) {
+          crLoupe.style.display = "block";
+          const lctx = crLoupe.getContext("2d");
+          lctx.imageSmoothingEnabled = false;
+          lctx.clearRect(0, 0, 66, 66);
+          const half = 5;
+          const sx0 = Math.max(0, px - half);
+          const sy0 = Math.max(0, py - half);
+          const sw = Math.min(11, sampleW - sx0);
+          const sh = Math.min(11, sampleH - sy0);
+          lctx.drawImage(sampleCtx.canvas, sx0, sy0, sw, sh, 0, 0, 66, 66);
+          lctx.strokeStyle = "rgba(255,255,255,0.9)";
+          lctx.lineWidth = 1.5;
+          lctx.strokeRect(30, 30, 6, 6);
+        }
       } catch (_) {}
     }
 
-    if (isDragging && curRect) {
+    if (eyedropperMode) {
+      crCoordsEl.textContent = `🎯 X: ${Math.round(clientX)} · Y: ${Math.round(clientY)} px`;
+      crKeyHintEl.textContent = "Клик ЛКМ — скопировать HEX";
+    } else if (isDragging && curRect) {
       const w = Math.round(curRect.width);
       const h = Math.round(curRect.height);
       const diag = Math.round(Math.hypot(w, h));
@@ -481,7 +589,9 @@
     displayBounds = p.displayBounds || displayBounds;
     winBounds = p.winBounds || displayBounds;
     agentRegionMode = Boolean(p.agentRegionMode);
-    colorRulerEnabled = p.colorRulerEnabled !== false;
+    eyedropperMode = p.captureMode === "eyedropper";
+    liveTranslateMode = p.captureMode === "live-translate";
+    colorRulerEnabled = eyedropperMode || (p.colorRulerEnabled !== false);
     if (p.preShotDataUrl && frozenBg) {
       const offX = (winBounds.x || 0) - (displayBounds.x || 0);
       const offY = (winBounds.y || 0) - (displayBounds.y || 0);
@@ -492,7 +602,12 @@
       frozenBg.src = p.preShotDataUrl;
       frozenBg.style.display = "block";
     }
-    if (agentRegionMode) {
+    if (eyedropperMode) {
+      hint.innerHTML = `<span class="hint-badge">🎨 Пипетка</span><span>Наведите на любой пиксель и кликните — скопирует <b>#HEX</b> · <b>Esc</b> — отмена</span>`;
+      if (p.preShotDataUrl) initColorSampler(p.preShotDataUrl);
+    } else if (liveTranslateMode) {
+      hint.innerHTML = `<span class="hint-badge">🎮 Живой перевод (0 ₽)</span><span>Выделите область экрана с текстом / субтитрами · <b>Esc</b> — отмена</span>`;
+    } else if (agentRegionMode) {
       hint.innerHTML = `<span class="hint-badge">✂ Область</span><span>Выделите нужный фрагмент для вставки в чат · <b>Esc</b> — отмена</span>`;
     } else if (colorRulerEnabled && hintMainTxt) {
       hintMainTxt.textContent = "Выделите область экрана · C — пипетка HEX";
@@ -579,10 +694,34 @@
     selRectEl.style.opacity = "1";
     const r = menu.getBoundingClientRect();
     const pad = 10;
-    let left = Math.max(pad, Math.min(cx + 8, window.innerWidth - r.width - pad));
-    let top = cy + 10 + r.height <= window.innerHeight - pad
-      ? cy + 10
-      : Math.max(pad, cy - r.height - 10);
+    let left = Math.max(pad, Math.min(cx + 10, window.innerWidth - r.width - pad));
+    let top = cy + 12 + r.height <= window.innerHeight - pad
+      ? cy + 12
+      : Math.max(pad, cy - r.height - 12);
+
+    // Защита от перекрытия с панелью разметки (#annotBar)
+    if (annotBar && annotBar.style.display !== "none") {
+      const ab = annotBar.getBoundingClientRect();
+      const overlapsAb = (lx, ty) => !(lx + r.width + 6 < ab.left || lx > ab.right + 6 || ty + r.height + 6 < ab.top || ty > ab.bottom + 6);
+      if (overlapsAb(left, top)) {
+        const belowAb = ab.bottom + 8;
+        const aboveAb = ab.top - r.height - 8;
+        const rightOfSel = curRect ? curRect.right + 10 : ab.right + 10;
+        const leftOfSel = curRect ? curRect.left - r.width - 10 : ab.left - r.width - 10;
+        if (belowAb + r.height <= window.innerHeight - pad) {
+          top = belowAb;
+        } else if (aboveAb >= pad) {
+          top = aboveAb;
+        } else if (rightOfSel + r.width <= window.innerWidth - pad) {
+          left = rightOfSel;
+          top = Math.max(pad, Math.min(curRect ? curRect.top : pad, window.innerHeight - r.height - pad));
+        } else if (leftOfSel >= pad) {
+          left = leftOfSel;
+          top = Math.max(pad, Math.min(curRect ? curRect.top : pad, window.innerHeight - r.height - pad));
+        }
+      }
+    }
+
     menu.style.left = Math.round(left) + "px";
     menu.style.top = Math.round(top) + "px";
     menu.classList.remove("flash-twice");
@@ -631,11 +770,196 @@
       finish("agent_region", null);
       return;
     }
+    if (liveTranslateMode) {
+      finish("live_translate", null);
+      return;
+    }
     menuShown = true;
+    setupAnnotator();
     placeMenuAtCursor(releasePt.x, releasePt.y);
   }
 
+  function setupAnnotator() {
+    if (!annotCanvas || !annotBar || !curRect || !croppedDataUrl) return;
+    annotations = [];
+    activeTool = "";
+    annotBar.querySelectorAll("[data-tool]").forEach((b) => b.classList.remove("active"));
+
+    const img = new Image();
+    img.onload = () => {
+      baseCropImg = img;
+      annotCanvas.width = Math.max(1, Math.round(curRect.width));
+      annotCanvas.height = Math.max(1, Math.round(curRect.height));
+      annotCanvas.style.left = Math.round(curRect.left) + "px";
+      annotCanvas.style.top = Math.round(curRect.top) + "px";
+      annotCanvas.style.width = Math.round(curRect.width) + "px";
+      annotCanvas.style.height = Math.round(curRect.height) + "px";
+      annotCanvas.style.display = "block";
+      annotCanvas.style.pointerEvents = "none";
+      redrawAnnotations(false);
+    };
+    img.src = croppedDataUrl;
+
+    annotBar.style.display = "flex";
+    const bw = annotBar.offsetWidth || 380;
+    const bh = annotBar.offsetHeight || 34;
+    const bx = Math.max(10, Math.min(curRect.left, window.innerWidth - bw - 10));
+    const by = curRect.top - bh - 8 >= 10 ? curRect.top - bh - 8 : Math.min(window.innerHeight - bh - 10, curRect.bottom + 8);
+    annotBar.style.left = Math.round(bx) + "px";
+    annotBar.style.top = Math.round(by) + "px";
+  }
+
+  function drawSingleAnnotation(ctx, a, sxScale, syScale, srcImg) {
+    const x1 = a.x1 * sxScale, y1 = a.y1 * syScale, x2 = a.x2 * sxScale, y2 = a.y2 * syScale;
+    const rx = Math.min(x1, x2), ry = Math.min(y1, y2);
+    const rw = Math.max(1, Math.abs(x2 - x1)), rh = Math.max(1, Math.abs(y2 - y1));
+    ctx.save();
+    if (a.tool === "blur") {
+      // Пикселизация области (надёжно прячет пароли, телефоны и баланс)
+      const block = Math.max(8, Math.round(Math.min(rw, rh) / 6));
+      const tmp = document.createElement("canvas");
+      tmp.width = Math.max(2, Math.round(rw / block));
+      tmp.height = Math.max(2, Math.round(rh / block));
+      const tctx = tmp.getContext("2d");
+      tctx.imageSmoothingEnabled = true;
+      tctx.drawImage(ctx.canvas, rx, ry, rw, rh, 0, 0, tmp.width, tmp.height);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(tmp, 0, 0, tmp.width, tmp.height, rx, ry, rw, rh);
+      ctx.strokeStyle = "rgba(255,255,255,0.28)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(rx, ry, rw, rh);
+    } else if (a.tool === "rect") {
+      ctx.strokeStyle = a.color;
+      ctx.lineWidth = Math.max(2.5, 3 * ((sxScale + syScale) / 2));
+      ctx.strokeRect(rx, ry, rw, rh);
+    } else if (a.tool === "marker") {
+      ctx.fillStyle = a.color;
+      ctx.globalAlpha = 0.34;
+      ctx.fillRect(rx, ry, rw, rh);
+    } else if (a.tool === "arrow") {
+      const lw = Math.max(3, 3.5 * ((sxScale + syScale) / 2));
+      ctx.strokeStyle = a.color;
+      ctx.fillStyle = a.color;
+      ctx.lineWidth = lw;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+      const ang = Math.atan2(y2 - y1, x2 - x1);
+      const head = Math.max(12, lw * 3.8);
+      ctx.beginPath();
+      ctx.moveTo(x2, y2);
+      ctx.lineTo(x2 - head * Math.cos(ang - Math.PI / 6), y2 - head * Math.sin(ang - Math.PI / 6));
+      ctx.lineTo(x2 - head * Math.cos(ang + Math.PI / 6), y2 - head * Math.sin(ang + Math.PI / 6));
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function redrawAnnotations(commitToExport = true) {
+    if (!annotCanvas || !baseCropImg) return;
+    const ctx = annotCanvas.getContext("2d");
+    ctx.clearRect(0, 0, annotCanvas.width, annotCanvas.height);
+    ctx.drawImage(baseCropImg, 0, 0, annotCanvas.width, annotCanvas.height);
+    const list = annotPreview ? [...annotations, annotPreview] : annotations;
+    for (const a of list) drawSingleAnnotation(ctx, a, 1, 1, baseCropImg);
+
+    if (commitToExport && annotations.length > 0) {
+      const exp = document.createElement("canvas");
+      exp.width = baseCropImg.naturalWidth;
+      exp.height = baseCropImg.naturalHeight;
+      const ectx = exp.getContext("2d");
+      ectx.drawImage(baseCropImg, 0, 0);
+      const sxS = exp.width / Math.max(1, annotCanvas.width);
+      const syS = exp.height / Math.max(1, annotCanvas.height);
+      for (const a of annotations) drawSingleAnnotation(ectx, a, sxS, syS, baseCropImg);
+      croppedDataUrl = exp.toDataURL("image/png");
+    } else if (commitToExport && annotations.length === 0) {
+      croppedDataUrl = baseCropImg.src;
+    }
+  }
+
+  if (annotBar) {
+    annotBar.addEventListener("pointerdown", (e) => e.stopPropagation());
+    annotBar.querySelectorAll("[data-tool]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const t = btn.dataset.tool;
+        activeTool = activeTool === t ? "" : t;
+        annotBar.querySelectorAll("[data-tool]").forEach((b) => b.classList.toggle("active", b.dataset.tool === activeTool));
+        if (annotCanvas) annotCanvas.style.pointerEvents = activeTool ? "auto" : "none";
+        menu.style.opacity = "1";
+        menu.style.pointerEvents = "auto";
+      });
+    });
+    annotBar.querySelectorAll("[data-col]").forEach((cBtn) => {
+      cBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        activeColor = cBtn.dataset.col;
+        annotBar.querySelectorAll("[data-col]").forEach((x) => x.classList.toggle("active", x === cBtn));
+      });
+    });
+    if (abUndo) {
+      abUndo.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (annotations.length) {
+          annotations.pop();
+          redrawAnnotations(true);
+        }
+      });
+    }
+  }
+
+  if (annotCanvas) {
+    annotCanvas.addEventListener("pointerdown", (e) => {
+      e.stopPropagation();
+      if (!activeTool || e.button !== 0) return;
+      const r = annotCanvas.getBoundingClientRect();
+      annotDrawing = true;
+      annotStart = { x: e.clientX - r.left, y: e.clientY - r.top };
+      annotPreview = { tool: activeTool, color: activeColor, x1: annotStart.x, y1: annotStart.y, x2: annotStart.x, y2: annotStart.y };
+      try { annotCanvas.setPointerCapture(e.pointerId); } catch (_) {}
+    });
+    annotCanvas.addEventListener("pointermove", (e) => {
+      if (!annotDrawing || !annotStart) return;
+      e.stopPropagation();
+      const r = annotCanvas.getBoundingClientRect();
+      annotPreview = {
+        tool: activeTool,
+        color: activeColor,
+        x1: annotStart.x,
+        y1: annotStart.y,
+        x2: Math.max(0, Math.min(r.width, e.clientX - r.left)),
+        y2: Math.max(0, Math.min(r.height, e.clientY - r.top))
+      };
+      redrawAnnotations(false);
+    });
+    const finishStroke = () => {
+      if (!annotDrawing) return;
+      annotDrawing = false;
+      if (annotPreview && (Math.abs(annotPreview.x2 - annotPreview.x1) > 4 || Math.abs(annotPreview.y2 - annotPreview.y1) > 4)) {
+        annotations.push(annotPreview);
+      }
+      annotPreview = null;
+      annotStart = null;
+      redrawAnnotations(true);
+    };
+    annotCanvas.addEventListener("pointerup", finishStroke);
+    annotCanvas.addEventListener("pointercancel", finishStroke);
+  }
+
   veil.addEventListener("pointerdown", (e) => {
+    if (eyedropperMode) {
+      if (e.button === 0 && lastPickedHex) {
+        window.desktopAI.copyText(lastPickedHex);
+        finish("eyedropper_picked", [lastPickedHex]);
+      } else {
+        window.desktopAI.cancelCapture();
+      }
+      return;
+    }
     if (menuShown) {
       window.desktopAI.cancelCapture();
       return;
@@ -667,8 +991,8 @@
       return;
     }
     if (menuShown) {
-      // Пока пользователь вводит вопрос по области или в первые 700 мс — не скрываем меню при движении мыши
-      if (askingQuestion || Date.now() - menuShownAt < 700) {
+      // Пока пользователь вводит вопрос, рисует разметку или в первые 700 мс — не скрываем меню
+      if (askingQuestion || activeTool || annotDrawing || Date.now() - menuShownAt < 700) {
         menu.style.opacity = "1";
         menu.style.pointerEvents = "auto";
         selRectEl.style.opacity = "1";
@@ -789,7 +1113,7 @@
     });
   }
   document.addEventListener("pointerdown", (e) => {
-    if (menuShown && !menu.contains(e.target)) {
+    if (menuShown && !menu.contains(e.target) && !(annotBar && annotBar.contains(e.target)) && !(annotCanvas && annotCanvas.contains(e.target))) {
       window.desktopAI.cancelCapture();
     }
   });
@@ -828,6 +1152,10 @@
   }
   document.getElementById("btnExplain").addEventListener("click", () => finish("ocr_explain"));
   document.getElementById("btnTranslate").addEventListener("click", () => finish("ocr_translate"));
+  const btnLiveTranslate = document.getElementById("btnLiveTranslate");
+  if (btnLiveTranslate) btnLiveTranslate.addEventListener("click", () => finish("live_translate"));
+  const btnToExcel = document.getElementById("btnToExcel");
+  if (btnToExcel) btnToExcel.addEventListener("click", () => finish("ocr_excel"));
   document.getElementById("btnLink").addEventListener("click", async () => {
     const qr = await detectQr(croppedDataUrl);
     finish("ocr_link", qr.length ? qr : null);
@@ -837,6 +1165,14 @@
     if (e.key === "Escape") {
       window.desktopAI.cancelCapture();
       return;
+    }
+    if (menuShown && (e.ctrlKey || e.metaKey) && (e.code === "KeyZ" || String(e.key || "").toLowerCase() === "z")) {
+      if (annotations.length) {
+        e.preventDefault();
+        annotations.pop();
+        redrawAnnotations(true);
+        return;
+      }
     }
     // Ctrl+C после выделения области — мгновенно копирует картинку в буфер (работает и на RU, и на EN раскладке)
     if (menuShown && croppedDataUrl && (e.ctrlKey || e.metaKey) && !e.altKey && (e.code === "KeyC" || String(e.key || "").toLowerCase() === "c")) {

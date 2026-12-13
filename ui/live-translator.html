@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <title>Живой переводчик экрана — Vektor AI</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%;
+      background: transparent;
+      overflow: hidden;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      color: #f1f5f9;
+      -webkit-font-smoothing: antialiased;
+    }
+    .shell {
+      width: 100%; height: 100%;
+      display: flex; flex-direction: column;
+      border-radius: 14px;
+      background: linear-gradient(155deg, rgba(16, 20, 36, 0.96), rgba(10, 12, 22, 0.98));
+      border: 1px solid rgba(129, 140, 248, 0.44);
+      overflow: hidden;
+      transition: opacity 0.14s ease;
+    }
+    .head {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      padding: 7px 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      -webkit-app-region: drag;
+      user-select: none;
+      flex-shrink: 0;
+    }
+    .head button, .head select, .head input { -webkit-app-region: no-drag; }
+    .head-l { display: flex; align-items: center; gap: 6px; min-width: 0; }
+    .status-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: #10b981; box-shadow: 0 0 8px rgba(16, 185, 129, 0.75);
+      flex-shrink: 0;
+    }
+    .status-dot.paused { background: #f59e0b; box-shadow: 0 0 6px rgba(245, 158, 11, 0.6); }
+    .status-dot.busy { background: #38bdf8; box-shadow: 0 0 8px rgba(56, 189, 248, 0.8); }
+    .head-title { font-size: 12px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .badge-free {
+      font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 999px;
+      background: rgba(16, 185, 129, 0.18); border: 1px solid rgba(52, 211, 153, 0.45); color: #6ee7b7;
+      white-space: nowrap;
+    }
+    .acts { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+    .btn {
+      padding: 3px 7px; border-radius: 7px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.06);
+      color: #e2e8f0; font-size: 11px; font-weight: 600;
+      cursor: pointer; font-family: inherit;
+    }
+    .btn:hover { background: rgba(255, 255, 255, 0.14); color: #fff; }
+    .btn.active { background: rgba(99, 102, 241, 0.34); border-color: rgba(129, 140, 248, 0.7); color: #fff; }
+    .btn.is-close:hover { background: rgba(239, 68, 68, 0.3); border-color: rgba(248, 113, 113, 0.6); color: #fecaca; }
+    .bar {
+      display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+      padding: 5px 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 11px;
+      flex-shrink: 0;
+    }
+    .sel {
+      padding: 2px 6px; border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(15, 23, 42, 0.8); color: #e2e8f0;
+      font-size: 11px; font-family: inherit; outline: none; cursor: pointer;
+    }
+    .sel option { background: #141726; color: #f1f5f9; }
+    .op-wrap { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; font-size: 10.5px; color: #94a3b8; }
+    .op-wrap input { width: 58px; accent-color: #6366f1; cursor: pointer; }
+    .body {
+      flex: 1; min-height: 0; overflow-y: auto;
+      padding: 10px 12px;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .lt-box {
+      font-size: 14.5px; line-height: 1.5; font-weight: 500;
+      white-space: pre-wrap; word-break: break-word;
+      user-select: text;
+    }
+    .lt-orig {
+      display: none;
+      padding: 7px 9px; border-radius: 8px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      font-size: 11.8px; line-height: 1.42; color: #94a3b8;
+      white-space: pre-wrap; word-break: break-word;
+      user-select: text;
+    }
+    .lt-orig.show { display: block; }
+    .foot {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      padding: 5px 10px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 10.6px; color: #94a3b8;
+      flex-shrink: 0;
+    }
+  </style>
+  <link rel="stylesheet" href="themes-extra.css" />
+</head>
+<body>
+  <div class="shell" id="shell">
+    <div class="head">
+      <div class="head-l">
+        <span class="status-dot" id="statusDot"></span>
+        <span class="head-title">Живой перевод экрана</span>
+        <span class="badge-free">0 ₽</span>
+      </div>
+      <div class="acts">
+        <button type="button" class="btn" id="btnPause" title="Пауза / Продолжить автообновление">⏸</button>
+        <button type="button" class="btn" id="btnNow" title="Обновить перевод прямо сейчас">🔄</button>
+        <button type="button" class="btn" id="btnRepick" title="Выбрать другую область экрана">✂ Область</button>
+        <button type="button" class="btn is-close" id="btnClose" title="Закрыть (Esc)">&times;</button>
+      </div>
+    </div>
+
+    <div class="bar">
+      <select class="sel" id="selProvider" title="Движок перевода (0 ₽)">
+        <option value="google">Google (0 ₽)</option>
+        <option value="yandex">Яндекс (0 ₽)</option>
+      </select>
+      <select class="sel" id="selLang" title="Язык перевода">
+        <option value="ru">→ Русский</option>
+        <option value="en">→ English</option>
+        <option value="uk">→ Українська</option>
+        <option value="de">→ Deutsch</option>
+      </select>
+      <button type="button" class="btn" id="btnOrig" title="Показать/скрыть исходный текст">👁 Оригинал</button>
+      <button type="button" class="btn" id="btnCopy" title="Скопировать перевод">📋</button>
+      <label class="op-wrap" title="Прозрачность окна">
+        <span>◐</span>
+        <input type="range" id="opSlider" min="35" max="100" value="96" />
+      </label>
+    </div>
+
+    <div class="body">
+      <div class="lt-orig" id="origBox"></div>
+      <div class="lt-box" id="trBox">⏳ Распознаю текст выбранной области...</div>
+    </div>
+
+    <div class="foot">
+      <span id="statusTxt">Автообновление: каждые 1.6 сек</span>
+      <span id="rectTxt"></span>
+    </div>
+  </div>
+  <script src="theme-sync.js"></script>
+  <script>
+  (() => {
+    const shell = document.getElementById("shell");
+    const statusDot = document.getElementById("statusDot");
+    const btnPause = document.getElementById("btnPause");
+    const btnNow = document.getElementById("btnNow");
+    const btnRepick = document.getElementById("btnRepick");
+    const btnClose = document.getElementById("btnClose");
+    const selProvider = document.getElementById("selProvider");
+    const selLang = document.getElementById("selLang");
+    const btnOrig = document.getElementById("btnOrig");
+    const btnCopy = document.getElementById("btnCopy");
+    const opSlider = document.getElementById("opSlider");
+    const origBox = document.getElementById("origBox");
+    const trBox = document.getElementById("trBox");
+    const statusTxt = document.getElementById("statusTxt");
+    const rectTxt = document.getElementById("rectTxt");
+
+    let region = null;
+    let paused = false;
+    let busy = false;
+    let lastOrigNorm = "";
+    let lastTranslation = "";
+    let timer = null;
+
+    function normText(s) {
+      return String(s || "").toLowerCase().replace(/\s+/g, " ").trim();
+    }
+
+    function updateDot() {
+      statusDot.className = "status-dot" + (paused ? " paused" : busy ? " busy" : "");
+      btnPause.textContent = paused ? "▶" : "⏸";
+      btnPause.classList.toggle("active", paused);
+    }
+
+    async function runTick(force = false) {
+      if (!region || busy || (!force && paused)) return;
+      if (!window.desktopAI || !window.desktopAI.liveTranslateTick) return;
+      busy = true;
+      updateDot();
+      try {
+        const res = await window.desktopAI.liveTranslateTick({
+          region,
+          provider: selProvider.value || "google",
+          targetLang: selLang.value || "ru",
+          prevOrigNorm: force ? "" : lastOrigNorm,
+          force: Boolean(force)
+        });
+        if (!res) return;
+        if (res.unchanged) {
+          statusTxt.textContent = `Без изменений · ${new Date().toLocaleTimeString("ru-RU")}`;
+          return;
+        }
+        if (res.empty) {
+          if (!lastTranslation) {
+            trBox.textContent = "Текст в выбранной области пока не обнаружен (наведите на субтитры / диалог)...";
+          }
+          statusTxt.textContent = `Текст не найден · ${new Date().toLocaleTimeString("ru-RU")}`;
+          return;
+        }
+        if (res.error) {
+          statusTxt.textContent = `⚠️ ${res.error}`;
+          if (!lastTranslation) trBox.textContent = `⚠️ ${res.error}`;
+          return;
+        }
+        lastOrigNorm = normText(res.original || "");
+        lastTranslation = String(res.translation || "").trim();
+        origBox.textContent = String(res.original || "").trim();
+        trBox.textContent = lastTranslation || String(res.original || "");
+        statusTxt.textContent = `✓ ${res.provider === "yandex" ? "Яндекс" : "Google"} (0 ₽) · ${new Date().toLocaleTimeString("ru-RU")}`;
+      } catch (e) {
+        statusTxt.textContent = `⚠️ ${(e && e.message) || "Ошибка"}`;
+      } finally {
+        busy = false;
+        updateDot();
+      }
+    }
+
+    function startLoop() {
+      if (timer) clearInterval(timer);
+      timer = setInterval(() => runTick(false), 1150);
+    }
+
+    window.desktopAI.onInitPayload((p) => {
+      if (p && p.region) {
+        region = p.region;
+        lastOrigNorm = "";
+        lastTranslation = "";
+        rectTxt.textContent = `${Math.round(region.width)}×${Math.round(region.height)} px`;
+        trBox.textContent = "⏳ Распознаю и перевожу область...";
+        runTick(true);
+        startLoop();
+      }
+    });
+
+    btnPause.addEventListener("click", () => {
+      paused = !paused;
+      updateDot();
+      statusTxt.textContent = paused ? "⏸ На паузе" : "▶ Автообновление включено";
+      if (!paused) runTick(true);
+    });
+    btnNow.addEventListener("click", () => runTick(true));
+    selProvider.addEventListener("change", () => runTick(true));
+    selLang.addEventListener("change", () => runTick(true));
+    btnOrig.addEventListener("click", () => {
+      const shown = origBox.classList.toggle("show");
+      btnOrig.classList.toggle("active", shown);
+    });
+    btnCopy.addEventListener("click", () => {
+      if (!lastTranslation) return;
+      window.desktopAI.copyText(lastTranslation);
+      btnCopy.textContent = "✓";
+      setTimeout(() => { btnCopy.textContent = "📋"; }, 1100);
+    });
+    opSlider.addEventListener("input", () => {
+      const v = Math.max(35, Math.min(100, Number(opSlider.value) || 96));
+      shell.style.opacity = (v / 100).toFixed(2);
+    });
+    btnRepick.addEventListener("click", () => {
+      if (window.desktopAI.startLiveTranslateRepick) window.desktopAI.startLiveTranslateRepick();
+    });
+    btnClose.addEventListener("click", () => window.desktopAI.closeCurrentWindow());
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") window.desktopAI.closeCurrentWindow();
+    });
+  })();
+  </script>
+</body>
+</html>

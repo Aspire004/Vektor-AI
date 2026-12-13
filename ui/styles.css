@@ -5048,3 +5048,372 @@ html[data-theme="windows"] .tr-var-btn.is-cached {
   border-color: #6cc99e !important;
   color: #0b6e44 !important;
 }
+
+/* ==================== УНИВЕРСАЛЬНЫЕ КВАДРАТНЫЕ РАМКИ ДЛЯ ЛЮБОЙ ТЕМЫ ==================== */
+html[data-corners="square"] .card-shell,
+html[data-corners="square"] .card-shell.is-fullscreen,
+html[data-corners="square"] .composer-card,
+html[data-corners="square"] .msg-user,
+html[data-corners="square"] .msg-ai,
+html[data-corners="square"] .model-menu,
+html[data-corners="square"] .cam-menu,
+html[data-corners="square"] .balance-popover,
+html[data-corners="square"] .tabs-popover,
+html[data-corners="square"] .input-ctx-menu,
+html[data-corners="square"] .chat-cfm-box,
+html[data-corners="square"] .switches-popover,
+html[data-corners="square"] .local-ai-wrap,
+html[data-corners="square"] .api-xp-wrap,
+html[data-corners="square"] .fs-model-card,
+html[data-corners="square"] .pc-card,
+html[data-corners="square"] .code-block,
+html[data-corners="square"] .router-auth-box,
+html[data-corners="square"] .tr-variants-bar,
+html[data-corners="square"] .rag-bar,
+html[data-corners="square"] .yt-hint-bar {
+  border-radius: 2px !important;
+}
+html[data-corners="square"] button,
+html[data-corners="square"] input,
+html[data-corners="square"] textarea,
+html[data-corners="square"] select,
+html[data-corners="square"] .tab-item,
+html[data-corners="square"] .tab-all-btn,
+html[data-corners="square"] .tab-add,
+html[data-corners="square"] .model-trigger,
+html[data-corners="square"] .model-swap-btn,
+html[data-corners="square"] .badge-orb,
+html[data-corners="square"] .fs-brand-orb,
+html[data-corners="square"] .hero-icon,
+html[data-corners="square"] .send-btn,
+html[data-corners="square"] .icon-btn,
+html[data-corners="square"] .starter-btn,
+html[data-corners="square"] .pc-agent-toggle,
+html[data-corners="square"] .pc-agent-pill,
+html[data-corners="square"] .local-ai-badge,
+html[data-corners="square"] .local-ai-btn,
+html[data-corners="square"] .api-xp-btn,
+html[data-corners="square"] .api-xp-track,
+html[data-corners="square"] .api-xp-fill,
+html[data-corners="square"] .api-xp-mini-pill,
+html[data-corners="square"] .tr-var-btn,
+html[data-corners="square"] .scroll-bottom-btn {
+  border-radius: 2px !important;
+}
+
+/* ==================== НОВАЯ ТЕМА 6 (F8): CYBER TERMINAL ==================== */
+html[data-theme="cyber"] .card-shell,
+html[data-theme="cyber"] .card-shell.theme-gemini {
+  background:
+    repeating-linear-gradient(0deg, rgba(34, 211, 238, 0.032) 0px, rgba(34, 211, 238, 0.032) 1px, transparent 1px, transparent 4px),
+    radial-gradient(circle at 12% 10%, rgba(34, 211, 238, 0.14), transparent 44%),
+    radial-gradient(circle at 90% 90%, rgba(163, 230, 53, 0.09), transparent 48%),
+    linear-gradient(160deg, #060b14 0%, #03070e 100%) !important;
+  border: 1px solid rgba(34, 211, 238, 0.52) !important;
+  box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.14) inset, 0 10px 28px rgba(0, 0, 0, 0.68) !important;
+}
+html[data-theme="cyber"] .card-shell.is-fullscreen.is-agent-mode { background: #040912 !important; }
+html[data-theme="cyber"] .card-shell.is-fullscreen .tabs-bar {
+  background: linear-gradient(180deg, #071220 0%, #040912 100%) !important;
+  border-right: 1px solid rgba(34, 211, 238, 0.28) !important;
+}
+html[data-theme="cyber"] .card-header,
+html[data-theme="cyber"] .tabs-bar,
+html[data-theme="cyber"] .card-footer {
+  border-color: rgba(34, 211, 238, 0.24) !important;
+}
+html[data-theme="cyber"] .title-text,
+html[data-theme="cyber"] .model-trigger,
+html[data-theme="cyber"] .tab-all-btn,
+html[data-theme="cyber"] .fs-new-chat-btn {
+  font-family: "Cascadia Mono", Consolas, "Courier New", monospace !important;
+}
+html[data-theme="cyber"] .badge-orb,
+html[data-theme="cyber"] .fs-brand-orb,
+html[data-theme="cyber"] .hero-icon,
+html[data-theme="cyber"] .fs-new-chat-btn,
+html[data-theme="cyber"] .send-btn {
+  background: linear-gradient(135deg, #0891b2, #22d3ee) !important;
+  color: #02131d !important;
+  border-color: #67e8f9 !important;
+}
+html[data-theme="cyber"] .msg-user,
+html[data-theme="cyber"] .card-shell.is-fullscreen .msg-user {
+  background: linear-gradient(135deg, rgba(8, 145, 178, 0.34), rgba(6, 78, 99, 0.42)) !important;
+  border: 1px solid rgba(34, 211, 238, 0.48) !important;
+  color: #ecfeff !important;
+}
+html[data-theme="cyber"] .model-menu,
+html[data-theme="cyber"] .cam-menu,
+html[data-theme="cyber"] .balance-popover,
+html[data-theme="cyber"] .tabs-popover,
+html[data-theme="cyber"] .input-ctx-menu,
+html[data-theme="cyber"] .switches-popover,
+html[data-theme="cyber"] .chat-cfm-box {
+  background: #06111e !important;
+  border-color: rgba(34, 211, 238, 0.42) !important;
+}
+html[data-theme="cyber"] .composer-card {
+  background: rgba(5, 16, 28, 0.92) !important;
+  border-color: rgba(34, 211, 238, 0.34) !important;
+}
+html[data-theme="cyber"] .composer-card:focus-within {
+  border-color: #22d3ee !important;
+  box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.32) !important;
+}
+html[data-theme="cyber"] .tab-item.active,
+html[data-theme="cyber"] .menu-item.selected {
+  background: rgba(34, 211, 238, 0.16) !important;
+  border-color: rgba(34, 211, 238, 0.5) !important;
+  color: #a5f3fc !important;
+}
+
+/* ==================== НОВАЯ ТЕМА 7 (F8): PAPER EDITORIAL (бумага + антиква) ==================== */
+html[data-theme="paper"] .card-shell,
+html[data-theme="paper"] .card-shell.theme-gemini {
+  background:
+    repeating-linear-gradient(90deg, rgba(120, 92, 58, 0.022) 0px, rgba(120, 92, 58, 0.022) 2px, transparent 2px, transparent 6px),
+    linear-gradient(180deg, #f8f3e8 0%, #efe6d5 100%) !important;
+  border: 1px solid #c6b69b !important;
+  color: #2a2118 !important;
+  box-shadow: 0 6px 20px rgba(68, 48, 24, 0.18) !important;
+}
+html[data-theme="paper"] .card-shell::before,
+html[data-theme="paper"] .card-shell::after { display: none !important; }
+html[data-theme="paper"] .card-shell.is-fullscreen.is-agent-mode { background: #f5eee0 !important; }
+html[data-theme="paper"] .card-shell.is-fullscreen .tabs-bar {
+  background: #ede3cf !important;
+  border-right: 1px solid #d2c3a8 !important;
+}
+html[data-theme="paper"] .card-header,
+html[data-theme="paper"] .tabs-bar,
+html[data-theme="paper"] .card-footer {
+  border-color: #d7cab4 !important;
+  background: transparent !important;
+}
+html[data-theme="paper"] .title-text,
+html[data-theme="paper"] .hero-title,
+html[data-theme="paper"] .msg-ai h1,
+html[data-theme="paper"] .msg-ai h2,
+html[data-theme="paper"] .msg-ai h3 {
+  font-family: Georgia, Cambria, "Times New Roman", serif !important;
+  color: #1f1710 !important;
+}
+html[data-theme="paper"] .msg-ai,
+html[data-theme="paper"] .chat-body,
+html[data-theme="paper"] .card-body { color: #2a2118 !important; }
+html[data-theme="paper"] .msg-user,
+html[data-theme="paper"] .card-shell.is-fullscreen .msg-user {
+  background: #e9dcc4 !important;
+  border: 1px solid #c8b392 !important;
+  color: #1f1710 !important;
+}
+html[data-theme="paper"] .composer-card {
+  background: #fffdf8 !important;
+  border: 1px solid #cbbca3 !important;
+}
+html[data-theme="paper"] .chat-input { color: #1f1710 !important; }
+html[data-theme="paper"] .chat-input::placeholder { color: #8c7a64 !important; }
+html[data-theme="paper"] .badge-orb,
+html[data-theme="paper"] .fs-brand-orb,
+html[data-theme="paper"] .hero-icon,
+html[data-theme="paper"] .fs-new-chat-btn,
+html[data-theme="paper"] .send-btn {
+  background: #b45309 !important;
+  border-color: #92400e !important;
+  color: #fffaf0 !important;
+}
+html[data-theme="paper"] .model-trigger,
+html[data-theme="paper"] .tab-all-btn,
+html[data-theme="paper"] .tab-add,
+html[data-theme="paper"] .icon-btn,
+html[data-theme="paper"] .starter-btn,
+html[data-theme="paper"] .local-ai-btn,
+html[data-theme="paper"] .api-xp-btn,
+html[data-theme="paper"] .tr-var-btn,
+html[data-theme="paper"] .pc-agent-toggle {
+  background: #fdf9f0 !important;
+  border-color: #cbbca3 !important;
+  color: #2f2419 !important;
+}
+html[data-theme="paper"] .model-menu,
+html[data-theme="paper"] .cam-menu,
+html[data-theme="paper"] .balance-popover,
+html[data-theme="paper"] .tabs-popover,
+html[data-theme="paper"] .input-ctx-menu,
+html[data-theme="paper"] .switches-popover,
+html[data-theme="paper"] .chat-cfm-box {
+  background: #fdfaf3 !important;
+  border-color: #c6b69b !important;
+  color: #2a2118 !important;
+}
+html[data-theme="paper"] .menu-item,
+html[data-theme="paper"] .tabs-pop-row { color: #2a2118 !important; }
+html[data-theme="paper"] .menu-item:hover,
+html[data-theme="paper"] .tabs-pop-row:hover { background: #efe5d1 !important; }
+html[data-theme="paper"] .tab-item.active,
+html[data-theme="paper"] .menu-item.selected,
+html[data-theme="paper"] .tabs-pop-row.active {
+  background: #fef3c7 !important;
+  border-color: #b45309 !important;
+  color: #78350f !important;
+}
+html[data-theme="paper"] .local-ai-wrap,
+html[data-theme="paper"] .api-xp-wrap,
+html[data-theme="paper"] .tr-variants-bar {
+  background: #fdf9f0 !important;
+  border-color: #cbbca3 !important;
+  color: #2a2118 !important;
+}
+html[data-theme="paper"] .local-ai-title,
+html[data-theme="paper"] .local-ai-stats b,
+html[data-theme="paper"] .local-ai-mrow b { color: #1f1710 !important; }
+html[data-theme="paper"] .fs-model-card { background: #fdf9f0 !important; border-color: #cbbca3 !important; }
+html[data-theme="paper"] .fs-model-card-id { color: #92400e !important; }
+
+/* ==================== НОВАЯ ТЕМА 8 (F8): FROSTED AURORA (матовое стекло) ==================== */
+html[data-theme="frosted"] .card-shell,
+html[data-theme="frosted"] .card-shell.theme-gemini {
+  background:
+    radial-gradient(ellipse at 12% 8%, rgba(56, 189, 248, 0.28), transparent 46%),
+    radial-gradient(ellipse at 86% 16%, rgba(192, 132, 252, 0.24), transparent 46%),
+    radial-gradient(ellipse at 50% 96%, rgba(45, 212, 191, 0.22), transparent 52%),
+    linear-gradient(155deg, rgba(17, 25, 45, 0.92) 0%, rgba(13, 18, 36, 0.95) 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 12px 32px rgba(4, 9, 24, 0.58) !important;
+}
+html[data-theme="frosted"] .card-shell.is-fullscreen.is-agent-mode {
+  background:
+    radial-gradient(ellipse at 15% 15%, rgba(56, 189, 248, 0.2), transparent 48%),
+    radial-gradient(ellipse at 85% 20%, rgba(192, 132, 252, 0.18), transparent 48%),
+    linear-gradient(160deg, #0f172a 0%, #0b1120 100%) !important;
+}
+html[data-theme="frosted"] .card-shell.is-fullscreen .tabs-bar {
+  background: rgba(255, 255, 255, 0.05) !important;
+  border-right: 1px solid rgba(255, 255, 255, 0.18) !important;
+}
+html[data-theme="frosted"] .badge-orb,
+html[data-theme="frosted"] .fs-brand-orb,
+html[data-theme="frosted"] .hero-icon,
+html[data-theme="frosted"] .fs-new-chat-btn,
+html[data-theme="frosted"] .send-btn {
+  background: linear-gradient(135deg, #38bdf8, #a855f7) !important;
+  border-color: rgba(255, 255, 255, 0.42) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35) !important;
+}
+html[data-theme="frosted"] .composer-card {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.11), rgba(255, 255, 255, 0.05)) !important;
+  border: 1px solid rgba(255, 255, 255, 0.24) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
+}
+html[data-theme="frosted"] .msg-user,
+html[data-theme="frosted"] .card-shell.is-fullscreen .msg-user {
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.28), rgba(168, 85, 247, 0.28)) !important;
+  border: 1px solid rgba(255, 255, 255, 0.32) !important;
+}
+html[data-theme="frosted"] .model-menu,
+html[data-theme="frosted"] .cam-menu,
+html[data-theme="frosted"] .balance-popover,
+html[data-theme="frosted"] .tabs-popover,
+html[data-theme="frosted"] .input-ctx-menu,
+html[data-theme="frosted"] .switches-popover,
+html[data-theme="frosted"] .chat-cfm-box {
+  background: rgba(18, 26, 48, 0.96) !important;
+  border-color: rgba(255, 255, 255, 0.26) !important;
+}
+html[data-theme="frosted"] .tab-item.active,
+html[data-theme="frosted"] .menu-item.selected {
+  background: rgba(168, 85, 247, 0.22) !important;
+  border-color: rgba(216, 180, 254, 0.5) !important;
+}
+
+/* ==================== V4.2: ПЛАШКИ RAG / YOUTUBE / СОБЕСЕДНИК / EXCEL-ТАБЛИЦА ==================== */
+.rag-bar, .yt-hint-bar, .companion-bar {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  margin-bottom: 6px;
+  border-radius: 10px;
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+.rag-bar {
+  background: rgba(56, 189, 248, 0.13);
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  color: #bae6fd;
+}
+.yt-hint-bar {
+  background: rgba(239, 68, 68, 0.14);
+  border: 1px solid rgba(248, 113, 113, 0.44);
+  color: #fecaca;
+}
+.companion-bar {
+  background: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(52, 211, 153, 0.48);
+  color: #a7f3d0;
+}
+.bar-mini-btn {
+  padding: 3px 9px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.1);
+  color: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+  white-space: nowrap;
+}
+.bar-mini-btn:hover { background: rgba(255, 255, 255, 0.2); }
+.cam-btn.is-companion-on {
+  background: linear-gradient(135deg, #10b981, #059669) !important;
+  border-color: #6ee7b7 !important;
+  color: #ffffff !important;
+  box-shadow: 0 0 12px rgba(16, 185, 129, 0.45);
+}
+.ocr-excel-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ocr-excel-scroll {
+  max-height: 280px;
+  overflow: auto;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(0, 0, 0, 0.22);
+}
+.ocr-excel-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.ocr-excel-table th,
+.ocr-excel-table td {
+  padding: 5px 8px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  text-align: left;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.ocr-excel-table th {
+  background: rgba(99, 102, 241, 0.2);
+  font-weight: 700;
+}
+.ocr-excel-acts {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+html[data-theme="windows"] .rag-bar,
+html[data-theme="paper"] .rag-bar { background: #e0f2fe; border-color: #7dd3fc; color: #0c4a6e; }
+html[data-theme="windows"] .yt-hint-bar,
+html[data-theme="paper"] .yt-hint-bar { background: #fee2e2; border-color: #fca5a5; color: #7f1d1d; }
+html[data-theme="windows"] .companion-bar,
+html[data-theme="paper"] .companion-bar { background: #dcfce7; border-color: #86efac; color: #14532d; }
+html[data-theme="windows"] .ocr-excel-scroll,
+html[data-theme="paper"] .ocr-excel-scroll { background: #ffffff; border-color: #cbd5e1; }
+html[data-theme="windows"] .ocr-excel-table th,
+html[data-theme="paper"] .ocr-excel-table th { background: #eef2ff; color: #0f172a; }

@@ -1226,12 +1226,17 @@ ${docRule}
 - На обычные вопросы без ПК/Интернета отвечай простым текстом без тегов.`;
 }
 
+const VALID_THEMES = ["aurora", "windows", "emerald", "crimson", "oled", "cyber", "paper", "frosted"];
 const DEFAULT_HOTKEYS = {
   capture: "F2",
   agent: "F8",
   textPrimary: "Alt+Q",
   textSecondary: "F4",
-  ptt: "F9"
+  ptt: "F9",
+  liveTranslate: "Alt+Shift+T",
+  colorPicker: "Alt+Shift+C",
+  clipboardHistory: "Alt+V",
+  fixLayout: "Alt+Shift+L"
 };
 
 let configPath = "";
@@ -1390,7 +1395,9 @@ function loadConfig() {
         ultraChatOnlyMode: Boolean(parsed.ultraChatOnlyMode),
         deleteChatNoConfirm: Boolean(parsed.deleteChatNoConfirm),
         remoteOptProfile: (parsed.remoteOptProfile && typeof parsed.remoteOptProfile === "object") ? parsed.remoteOptProfile : null,
-        remoteOptApplied: Boolean(parsed.remoteOptApplied)
+        remoteOptApplied: Boolean(parsed.remoteOptApplied),
+        squareFrames: Boolean(parsed.squareFrames || parsed.theme === "sharp"),
+        theme: parsed.theme === "sharp" ? "aurora" : (VALID_THEMES.includes(parsed.theme) ? parsed.theme : "aurora")
       };
       // Автосброс не-чат моделей (decisions/tts/transcribe/embeddings), если пользователь случайно выбрал их ранее
       if (typeof appConfig.agentModel === "string" && /decisions?\b|embedding|whisper|transcribe|\btts\b|speechify/i.test(appConfig.agentModel)) {
@@ -2064,8 +2071,10 @@ async function relayFetchJson(endpoint, { method = "GET", body = null, timeoutMs
   const urls = getRelayApiUrls();
   if (!urls.length) return { ok: false, error: "Сервер связи не настроен" };
 
-  let lastErr = { ok: false, error: "Ошибка сети" };
-  for (const base of urls) {
+  const bodyStr = body !== null ? JSON.stringify(body) : null;
+  const useNetFetch = typeof net !== "undefined" && net && typeof net.fetch === "function";
+
+  const attemptSingle = async (base, viaNetFetch) => {
     const ctrl = new AbortController();
     const tm = setTimeout(() => ctrl.abort(), timeoutMs);
     try {
@@ -2074,29 +2083,62 @@ async function relayFetchJson(endpoint, { method = "GET", body = null, timeoutMs
         "X-User-Secret": getStableTesterSecret()
       };
       const opts = { method, cache: "no-store", headers, signal: ctrl.signal };
-      if (body !== null) {
+      if (bodyStr !== null) {
         headers["Content-Type"] = "application/json";
-        opts.body = JSON.stringify(body);
+        opts.body = bodyStr;
       }
-      const r = await fetch(buildRelayRequestUrl(base, endpoint), opts);
+      const fn = viaNetFetch ? net.fetch.bind(net) : fetch;
+      const r = await fn(buildRelayRequestUrl(base, endpoint), opts);
       clearTimeout(tm);
       const j = await r.json().catch(() => null);
-      // При сетевом 5xx пробуем резервный релей; при 2xx/4xx сервер ответил штатно — возвращаем результат
-      if (r.status >= 500) {
-        lastErr = (j && typeof j === "object") ? { ...j, status: r.status } : { ok: false, status: r.status, error: `HTTP ${r.status}` };
-        continue;
-      }
-      lastWorkingRelayUrl = base;
-      lastWorkingRelayAt = Date.now();
-      if (j && typeof j === "object") return j;
-      return { ok: r.ok, status: r.status, error: `HTTP ${r.status}` };
+      return { ok: true, status: r.status, responseOk: r.ok, json: j };
     } catch (err) {
       clearTimeout(tm);
-      lastErr = {
+      const causeCode = (err && err.cause && err.cause.code) ? String(err.cause.code) : "";
+      const rawMsg = (err && err.name === "AbortError")
+        ? "Таймаут соединения"
+        : ((err && err.message) || "Ошибка сети");
+      return {
         ok: false,
-        error: (err && err.name === "AbortError") ? "Таймаут соединения" : ((err && err.message) || "Ошибка сети")
+        error: causeCode ? `${rawMsg} (${causeCode})` : rawMsg,
+        isAbort: Boolean(err && err.name === "AbortError")
       };
     }
+  };
+
+  let lastErr = { ok: false, error: "Ошибка сети" };
+  let primaryHttpErr = null;
+
+  for (let i = 0; i < urls.length; i++) {
+    const base = urls[i];
+    // Сначала пробуем через Electron net.fetch (HTTP/2, системный прокси Windows, стабильная передача больших POST),
+    // при сетевом обрыве делаем повтор через стандартный Node fetch
+    const transports = useNetFetch ? [true, false] : [false, false];
+    for (let tIdx = 0; tIdx < transports.length; tIdx++) {
+      if (tIdx > 0) await new Promise((r) => setTimeout(r, 450));
+      const res = await attemptSingle(base, transports[tIdx]);
+      if (res.ok) {
+        if (res.status >= 500) {
+          const errObj = (res.json && typeof res.json === "object")
+            ? { ...res.json, status: res.status }
+            : { ok: false, status: res.status, error: `Ошибка сервера (HTTP ${res.status})` };
+          if (i === 0 && !primaryHttpErr) primaryHttpErr = errObj;
+          lastErr = errObj;
+          break; // переходим к резервному релею
+        }
+        lastWorkingRelayUrl = base;
+        lastWorkingRelayAt = Date.now();
+        if (res.json && typeof res.json === "object") return res.json;
+        return { ok: res.responseOk, status: res.status, error: `HTTP ${res.status}` };
+      } else {
+        lastErr = { ok: false, error: res.error || "Ошибка сети" };
+        if (res.isAbort) break;
+      }
+    }
+  }
+  // Не затираем осмысленную ошибку основного РФ-релея на "fetch failed" от заблокированного резервного релея
+  if (primaryHttpErr && /fetch failed/i.test(String(lastErr.error || ""))) {
+    return primaryHttpErr;
   }
   return lastErr;
 }
@@ -2500,7 +2542,7 @@ async function appendChatMessage(testerId, fromRole, text, attachment = null) {
           text: redactSecrets(String(text || "").trim()),
           attachment: attachment && attachment.base64 && attachment.name ? attachment : null
         },
-        timeoutMs: 25000
+        timeoutMs: 35000
       });
       if (r && r.ok && r.message && r.message.id) {
         lastTesterChatSendAt = Date.now();
@@ -2859,6 +2901,7 @@ function openTesterManagerWindow() {
     if (testerManagerWin && !testerManagerWin.isDestroyed()) {
       testerManagerWin.webContents.send("init-payload", {
         theme: appConfig.theme || "aurora",
+        squareFrames: Boolean(appConfig.squareFrames),
         appVersion: app.getVersion()
       });
       bringWindowAboveEverything(testerManagerWin, false);
@@ -2908,6 +2951,7 @@ function openDevChatWindow() {
     if (devChatWin && !devChatWin.isDestroyed()) {
       devChatWin.webContents.send("init-payload", {
         theme: appConfig.theme || "aurora",
+        squareFrames: Boolean(appConfig.squareFrames),
         appVersion: app.getVersion(),
         testerId: getStableTesterId()
       });
@@ -3403,6 +3447,7 @@ function openPriceMonitorWindow() {
     if (priceMonitorWin && !priceMonitorWin.isDestroyed()) {
       priceMonitorWin.webContents.send("init-payload", {
         theme: appConfig.theme || "aurora",
+        squareFrames: Boolean(appConfig.squareFrames),
         appVersion: app.getVersion(),
         isDevReceiver: IS_DEV_LOG_RECEIVER
       });
@@ -5399,6 +5444,7 @@ let localScriptsEngine = null;
 function getLocalScriptsEngine() {
   if (localScriptsEngine) return localScriptsEngine;
   const { createLocalScriptsEngine } = require(path.join(__dirname, "helpers", "local-scripts.js"));
+const v42Tools = require(path.join(__dirname, "helpers", "v42-tools.js"));
   localScriptsEngine = createLocalScriptsEngine({
     app,
     clipboard,
@@ -5798,6 +5844,11 @@ function applyOptimizationCapsRuntime() {
     appConfig.agentModel = DEFAULT_GEMINI_MODEL;
     appConfig.previousAgentModel = "";
   }
+  if (caps.ultra) {
+    try { stopClipboardHistoryWatcher(); } catch (_) {}
+  } else {
+    try { startClipboardHistoryWatcher(); } catch (_) {}
+  }
   try { registerAllGlobalShortcuts(); } catch (_) {}
   try { updateTrayMenu(); } catch (_) {}
   return caps;
@@ -6010,6 +6061,12 @@ function executeTrayMenuAction(action) {
     case "capture-screen":
       startScreenCapture();
       break;
+    case "live-translate":
+      startScreenCapture({ captureMode: "live-translate" });
+      break;
+    case "clipboard-history":
+      openClipboardHistoryWindow();
+      break;
     case "text-menu":
       triggerTextSelectionMenu();
       break;
@@ -6144,11 +6201,12 @@ function clampBoundsToDisplay(x, y, w, h, cursorPoint) {
 }
 
 // ==================== ГЛОБАЛЬНЫЙ F2: ВЫДЕЛЕНИЕ ОБЛАСТИ ЭКРАНА (БЕЗ ДВОЙНОГО ПУСКА) ====================
-async function startScreenCapture() {
+async function startScreenCapture(opts = {}) {
+  const captureMode = String((opts && opts.captureMode) || "");
   if (captureWin && !captureWin.isDestroyed()) {
     captureWin.close();
     captureWin = null;
-    return;
+    if (!captureMode) return;
   }
   closeToolbarWindow();
 
@@ -6216,6 +6274,7 @@ async function startScreenCapture() {
         winBounds: captureWin.getBounds(),
         balance: routerBalanceCache.value,
         colorRulerEnabled: appConfig.f2ColorRulerEnabled !== false,
+        captureMode,
         preShotDataUrl: preShot || ""
       });
       // Даём 25мс на отрисовку замороженного кадра <img id="frozenBg">, чтобы окно появилось сразу с картинкой без чёрной вспышки
@@ -6777,6 +6836,7 @@ function openCardWindow(payload, sourceWin = null) {
     ocr_explain: { w: 445, h: 470 },
     ocr_ask: { w: 455, h: 485 },
     ocr_translate: { w: 445, h: 455 },
+    ocr_excel: { w: 560, h: 495 },
     ocr_link: { w: 455, h: 400 },
     ocr_elements: { w: 465, h: 440 }
   };
@@ -7037,6 +7097,7 @@ function openAgentWindow(prewarmOnly = false, opts = {}) {
           voiceInputMode: appConfig.voiceInputMode || "routerai",
           voiceIntroSeen: Boolean(appConfig.voiceIntroSeen),
           theme: appConfig.theme || "aurora",
+        squareFrames: Boolean(appConfig.squareFrames),
           favoriteModels: getFavoriteModelsList(),
           customProviders: (appConfig.customProviders || []).map((c) => ({ id: c.id, name: c.name, model: c.model, apiUrl: c.apiUrl }))
         }
@@ -8068,6 +8129,517 @@ async function probeApiLimitsFromProvider(modelId) {
 }
 
 // ==================== IPC: ПЕРЕВОД, КАРТИНКИ, СТРИМИНГ ИИ ====================
+// ==================== V4.2: БУФЕР ОБМЕНА, ЖИВОЙ ПЕРЕВОД ЭКРАНА И РАСКЛАДКА ====================
+let clipboardHistoryWin = null;
+let clipboardWatcherTimer = null;
+let clipboardHistoryItems = [];
+let clipboardHistoryLoaded = false;
+let clipboardLastTextSig = "";
+let clipboardLastImgSig = "";
+let clipboardSaveTimer = null;
+let clipboardSourceHwnd = "";
+let liveTranslatorWin = null;
+
+function getClipboardHistoryPath() {
+  const base = process.env.LOCALAPPDATA || app.getPath("userData");
+  return path.join(base, "DeepSeekAssistant", "clipboard-history.json");
+}
+
+function loadClipboardHistory() {
+  if (clipboardHistoryLoaded) return clipboardHistoryItems;
+  clipboardHistoryLoaded = true;
+  try {
+    const p = getClipboardHistoryPath();
+    if (fs.existsSync(p)) {
+      const arr = JSON.parse(fs.readFileSync(p, "utf8"));
+      if (Array.isArray(arr)) clipboardHistoryItems = arr.slice(0, 80);
+    }
+  } catch (_) {}
+  return clipboardHistoryItems;
+}
+
+function scheduleSaveClipboardHistory() {
+  if (clipboardSaveTimer) clearTimeout(clipboardSaveTimer);
+  clipboardSaveTimer = setTimeout(() => {
+    clipboardSaveTimer = null;
+    try {
+      const p = getClipboardHistoryPath();
+      fs.mkdirSync(path.dirname(p), { recursive: true });
+      fs.writeFileSync(p, JSON.stringify(clipboardHistoryItems.slice(0, 80)), "utf8");
+    } catch (_) {}
+  }, 1500);
+}
+
+function broadcastClipboardHistory() {
+  if (clipboardHistoryWin && !clipboardHistoryWin.isDestroyed()) {
+    try { clipboardHistoryWin.webContents.send("clipboard-history-updated", clipboardHistoryItems); } catch (_) {}
+  }
+}
+
+function pushClipboardEntry(entry) {
+  loadClipboardHistory();
+  if (!entry) return;
+  if (entry.kind === "text") {
+    const txt = String(entry.text || "");
+    if (!txt.trim()) return;
+    const idx = clipboardHistoryItems.findIndex((it) => it.kind === "text" && it.text === txt);
+    if (idx >= 0) {
+      const existing = clipboardHistoryItems.splice(idx, 1)[0];
+      existing.at = Date.now();
+      clipboardHistoryItems.unshift(existing);
+    } else {
+      clipboardHistoryItems.unshift({
+        id: `cb_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        kind: "text",
+        text: txt.slice(0, 12000),
+        pinned: false,
+        at: Date.now()
+      });
+    }
+  } else if (entry.kind === "image" && entry.dataUrl) {
+    const idx = clipboardHistoryItems.findIndex((it) => it.kind === "image" && it.sig === entry.sig);
+    if (idx >= 0) {
+      const existing = clipboardHistoryItems.splice(idx, 1)[0];
+      existing.at = Date.now();
+      clipboardHistoryItems.unshift(existing);
+    } else {
+      clipboardHistoryItems.unshift({
+        id: `cb_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        kind: "image",
+        sig: entry.sig,
+        dataUrl: entry.dataUrl,
+        thumb: entry.thumb || entry.dataUrl,
+        width: entry.width || 0,
+        height: entry.height || 0,
+        pinned: false,
+        at: Date.now()
+      });
+    }
+    // Ограничиваем число незакреплённых картинок до 12
+    let imgCount = 0;
+    clipboardHistoryItems = clipboardHistoryItems.filter((it) => {
+      if (it.kind !== "image" || it.pinned) return true;
+      imgCount++;
+      return imgCount <= 12;
+    });
+  }
+  // Общий лимит 80 записей (закреплённые сохраняем)
+  const pinned = clipboardHistoryItems.filter((i) => i.pinned);
+  const regular = clipboardHistoryItems.filter((i) => !i.pinned).slice(0, Math.max(20, 80 - pinned.length));
+  clipboardHistoryItems = [...pinned, ...regular].sort((a, b) => (b.at || 0) - (a.at || 0));
+  scheduleSaveClipboardHistory();
+  broadcastClipboardHistory();
+}
+
+function pollClipboardOnce() {
+  try {
+    const txt = clipboard.readText() || "";
+    if (txt.trim() && txt !== clipboardLastTextSig) {
+      clipboardLastTextSig = txt;
+      pushClipboardEntry({ kind: "text", text: txt });
+      return;
+    }
+    const img = clipboard.readImage();
+    if (img && !img.isEmpty()) {
+      const sz = img.getSize();
+      const png = img.toPNG();
+      if (png && png.length > 0 && png.length <= 1600 * 1024) {
+        const sig = `${sz.width}x${sz.height}_${png.length}_${png[0]}_${png[Math.floor(png.length / 2)]}`;
+        if (sig !== clipboardLastImgSig) {
+          clipboardLastImgSig = sig;
+          const dataUrl = `data:image/png;base64,${png.toString("base64")}`;
+          const thumbImg = sz.width > 420 ? img.resize({ width: 420, quality: "good" }) : img;
+          const thumb = `data:image/jpeg;base64,${thumbImg.toJPEG(72).toString("base64")}`;
+          pushClipboardEntry({ kind: "image", sig, dataUrl, thumb, width: sz.width, height: sz.height });
+        }
+      }
+    }
+  } catch (_) {}
+}
+
+function startClipboardHistoryWatcher() {
+  if (clipboardWatcherTimer) return;
+  loadClipboardHistory();
+  try {
+    clipboardLastTextSig = clipboard.readText() || "";
+  } catch (_) {}
+  clipboardWatcherTimer = setInterval(pollClipboardOnce, 950);
+}
+
+function stopClipboardHistoryWatcher() {
+  if (clipboardWatcherTimer) {
+    clearInterval(clipboardWatcherTimer);
+    clipboardWatcherTimer = null;
+  }
+}
+
+function sendCtrlVToHwnd(targetHwnd = "") {
+  return new Promise((resolve) => {
+    const hwndNum = parseInt(String(targetHwnd || "").trim(), 10) || 0;
+    const ps = `
+Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public class VektorPaste {
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
+  public static void DoPaste(long hwnd) {
+    if (hwnd > 0) { SetForegroundWindow(new IntPtr(hwnd)); System.Threading.Thread.Sleep(55); }
+    keybd_event(0x11, 0, 0, UIntPtr.Zero);
+    keybd_event(0x56, 0, 0, UIntPtr.Zero);
+    System.Threading.Thread.Sleep(25);
+    keybd_event(0x56, 0, 2, UIntPtr.Zero);
+    keybd_event(0x11, 0, 2, UIntPtr.Zero);
+  }
+}
+"@
+[VektorPaste]::DoPaste(${hwndNum})
+`;
+    execFile("powershell.exe", ["-NoProfile", "-WindowStyle", "Hidden", "-Command", ps], { windowsHide: true, timeout: 5000 }, () => resolve());
+  });
+}
+
+async function triggerFixKeyboardLayout() {
+  const fg = await getForegroundWindowInfo();
+  const prevClip = clipboard.readText() || "";
+  const copyExe = getHelperPath("CopyTrigger.exe");
+  if (fs.existsSync(copyExe)) {
+    await new Promise((resolve) => {
+      execFile(copyExe, { windowsHide: true }, () => setTimeout(resolve, 120));
+    });
+  }
+  const copied = (clipboard.readText() || "").trim();
+  const target = copied || prevClip.trim();
+  if (!target) return;
+  const converted = v42Tools.convertKeyboardLayout(target);
+  if (!converted || converted === target) return;
+  clipboardLastTextSig = converted;
+  clipboard.writeText(converted);
+  await sendCtrlVToHwnd(fg && fg.hwnd ? fg.hwnd : "");
+  try {
+    if (Notification.isSupported()) {
+      new Notification({
+        title: "⌨️ Раскладка исправлена (0 ₽)",
+        body: converted.slice(0, 100),
+        icon: getAssetPath("icon.png"),
+        silent: true
+      }).show();
+    }
+  } catch (_) {}
+}
+
+async function openClipboardHistoryWindow() {
+  loadClipboardHistory();
+  pollClipboardOnce();
+  try {
+    const fg = await getForegroundWindowInfo();
+    clipboardSourceHwnd = (fg && fg.hwnd) || "";
+  } catch (_) {
+    clipboardSourceHwnd = "";
+  }
+  if (clipboardHistoryWin && !clipboardHistoryWin.isDestroyed()) {
+    broadcastClipboardHistory();
+    bringWindowAboveEverything(clipboardHistoryWin, true);
+    return;
+  }
+  const cursor = screen.getCursorScreenPoint();
+  const wa = screen.getDisplayNearestPoint(cursor).workArea;
+  const w = 470, h = 580;
+  const x = Math.max(wa.x + 12, Math.min(cursor.x - Math.round(w / 2), wa.x + wa.width - w - 12));
+  const y = Math.max(wa.y + 12, Math.min(cursor.y - 80, wa.y + wa.height - h - 12));
+
+  clipboardHistoryWin = new BrowserWindow({
+    x, y, width: w, height: h,
+    minWidth: 380, minHeight: 400,
+    title: "История буфера обмена — Vektor AI",
+    frame: false,
+    thickFrame: false,
+    transparent: true,
+    backgroundColor: "#00000000",
+    resizable: true,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: false,
+    alwaysOnTop: true,
+    hasShadow: false,
+    show: false,
+    icon: getAssetPath("icon.png"),
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+  clipboardHistoryWin.setAlwaysOnTop(true, "screen-saver", 2);
+  stripNativeWindowFrame(clipboardHistoryWin);
+  clipboardHistoryWin.loadFile(path.join(__dirname, "ui", "clipboard-history.html"));
+  clipboardHistoryWin.webContents.once("did-finish-load", () => {
+    if (clipboardHistoryWin && !clipboardHistoryWin.isDestroyed()) {
+      bringWindowAboveEverything(clipboardHistoryWin, true);
+    }
+  });
+  clipboardHistoryWin.on("closed", () => { clipboardHistoryWin = null; });
+}
+
+function openLiveTranslatorWindow(region) {
+  if (!region || !region.width || !region.height) return;
+  if (liveTranslatorWin && !liveTranslatorWin.isDestroyed()) {
+    liveTranslatorWin.webContents.send("init-payload", { region });
+    bringWindowAboveEverything(liveTranslatorWin, true);
+    return;
+  }
+  const disp = screen.getDisplayNearestPoint({ x: Math.round(region.x + region.width / 2), y: Math.round(region.y + region.height / 2) });
+  const wa = disp.workArea;
+  const w = Math.max(360, Math.min(540, Math.round(region.width + 60)));
+  const h = 235;
+  let x = Math.max(wa.x + 8, Math.min(Math.round(region.x), wa.x + wa.width - w - 8));
+  // Ставим окно аккуратно СНИЗУ от области (или сверху, если внизу мало места), чтобы оно не перекрывало сам текст!
+  let y = Math.round(region.y + region.height + 10);
+  if (y + h > wa.y + wa.height - 8) {
+    y = Math.max(wa.y + 8, Math.round(region.y - h - 10));
+  }
+
+  liveTranslatorWin = new BrowserWindow({
+    x, y, width: w, height: h,
+    minWidth: 320, minHeight: 165,
+    title: "Живой перевод экрана — Vektor AI",
+    frame: false,
+    thickFrame: false,
+    transparent: true,
+    backgroundColor: "#00000000",
+    resizable: true,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: false,
+    alwaysOnTop: true,
+    hasShadow: false,
+    show: false,
+    icon: getAssetPath("icon.png"),
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+  liveTranslatorWin.setAlwaysOnTop(true, "screen-saver", 2);
+  stripNativeWindowFrame(liveTranslatorWin);
+  liveTranslatorWin.loadFile(path.join(__dirname, "ui", "live-translator.html"));
+  liveTranslatorWin.webContents.once("did-finish-load", () => {
+    if (liveTranslatorWin && !liveTranslatorWin.isDestroyed()) {
+      liveTranslatorWin.webContents.send("init-payload", { region });
+      bringWindowAboveEverything(liveTranslatorWin, true);
+    }
+  });
+  liveTranslatorWin.on("closed", () => {
+    liveTranslatorWin = null;
+    stopLiveOcrWorker();
+  });
+}
+
+let liveOcrProc = null;
+let liveOcrReady = false;
+let liveOcrBuf = "";
+let liveOcrPending = null;
+
+function stopLiveOcrWorker() {
+  if (liveOcrPending) {
+    try { liveOcrPending.resolve({ error: "Окно закрыто" }); } catch (_) {}
+    liveOcrPending = null;
+  }
+  if (liveOcrProc) {
+    try { liveOcrProc.stdin.write("QUIT\n"); } catch (_) {}
+    try { liveOcrProc.kill(); } catch (_) {}
+    liveOcrProc = null;
+  }
+  liveOcrReady = false;
+  liveOcrBuf = "";
+}
+
+function ensureLiveOcrWorker() {
+  if (liveOcrProc && !liveOcrProc.killed && liveOcrReady) {
+    return Promise.resolve(true);
+  }
+  return new Promise((resolve) => {
+    stopLiveOcrWorker();
+    const psPath = getHelperPath("live-ocr-worker.ps1");
+    if (!fs.existsSync(psPath)) return resolve(false);
+    try {
+      const proc = spawn("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", psPath], {
+        windowsHide: true,
+        stdio: ["pipe", "pipe", "ignore"]
+      });
+      liveOcrProc = proc;
+      liveOcrBuf = "";
+      let settled = false;
+      const readyTm = setTimeout(() => {
+        if (!settled) { settled = true; resolve(false); }
+      }, 6000);
+
+      proc.stdout.on("data", (chunk) => {
+        liveOcrBuf += chunk.toString("utf8");
+        let idx;
+        while ((idx = liveOcrBuf.indexOf("\n")) >= 0) {
+          const line = liveOcrBuf.slice(0, idx).trim();
+          liveOcrBuf = liveOcrBuf.slice(idx + 1);
+          if (!line) continue;
+          let obj = null;
+          try { obj = JSON.parse(line); } catch (_) {}
+          if (!obj) continue;
+          if (obj.ready) {
+            liveOcrReady = true;
+            if (!settled) { settled = true; clearTimeout(readyTm); resolve(true); }
+            continue;
+          }
+          if (liveOcrPending) {
+            const p = liveOcrPending;
+            liveOcrPending = null;
+            clearTimeout(p.tm);
+            p.resolve(obj);
+          }
+        }
+      });
+      proc.on("exit", () => {
+        if (liveOcrProc === proc) {
+          liveOcrProc = null;
+          liveOcrReady = false;
+        }
+        if (!settled) { settled = true; clearTimeout(readyTm); resolve(false); }
+        if (liveOcrPending) {
+          const p = liveOcrPending;
+          liveOcrPending = null;
+          clearTimeout(p.tm);
+          p.resolve({ error: "Воркер OCR перезапускается..." });
+        }
+      });
+    } catch (_) {
+      resolve(false);
+    }
+  });
+}
+
+function queryLiveOcrWorker(physRect, force = false) {
+  return new Promise(async (resolve) => {
+    const ok = await ensureLiveOcrWorker();
+    if (!ok || !liveOcrProc || liveOcrProc.killed) {
+      return resolve({ error: "Не удалось запустить модуль OCR" });
+    }
+    if (liveOcrPending) return resolve({ unchanged: true });
+    const tm = setTimeout(() => {
+      if (liveOcrPending) {
+        liveOcrPending = null;
+        stopLiveOcrWorker();
+        resolve({ error: "Таймаут распознавания области" });
+      }
+    }, 6000);
+    liveOcrPending = { resolve, tm };
+    const cmd = `${Math.round(physRect.x)} ${Math.round(physRect.y)} ${Math.max(8, Math.round(physRect.width))} ${Math.max(8, Math.round(physRect.height))} ${force ? 1 : 0}\n`;
+    try {
+      liveOcrProc.stdin.write(cmd);
+    } catch (_) {
+      clearTimeout(tm);
+      liveOcrPending = null;
+      stopLiveOcrWorker();
+      resolve({ error: "Сбой канала OCR" });
+    }
+  });
+}
+
+async function translateTextFreeSimple(rawText, provider = "google", targetLang = "ru") {
+  const raw = String(rawText || "").trim();
+  if (!raw) return { ok: false, error: "Пустой текст" };
+  const tl = ["ru", "en", "uk", "de"].includes(targetLang) ? targetLang : "ru";
+  const uaHeaders = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "Accept": "application/json, text/plain, */*",
+    "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8"
+  };
+
+  const doPost = async (url, body) => {
+    const fetchFn = (typeof net !== "undefined" && net && typeof net.fetch === "function") ? net.fetch.bind(net) : fetch;
+    const ctrl = new AbortController();
+    const tm = setTimeout(() => ctrl.abort(), 7500);
+    try {
+      const r = await fetchFn(url, { method: "POST", headers: uaHeaders, body, signal: ctrl.signal });
+      clearTimeout(tm);
+      if (!r.ok) return null;
+      return await r.text();
+    } catch (_) {
+      clearTimeout(tm);
+      // Повтор через встроенный Node fetch если net.fetch не сработал
+      if (fetchFn !== fetch) {
+        try {
+          const ctrl2 = new AbortController();
+          const tm2 = setTimeout(() => ctrl2.abort(), 7000);
+          const r2 = await fetch(url, { method: "POST", headers: uaHeaders, body, signal: ctrl2.signal });
+          clearTimeout(tm2);
+          if (r2.ok) return await r2.text();
+        } catch (_2) {}
+      }
+      return null;
+    }
+  };
+
+  const tryGoogleGtx = async () => {
+    const txt = await doPost(
+      `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${tl}&dt=t`,
+      "q=" + encodeURIComponent(raw.slice(0, 4000))
+    );
+    if (!txt) return null;
+    try {
+      const j = JSON.parse(txt);
+      if (Array.isArray(j) && Array.isArray(j[0])) {
+        const tr = j[0].map((s) => (Array.isArray(s) ? s[0] : "")).join("").trim();
+        if (tr) return { ok: true, translation: tr, provider: "google" };
+      }
+    } catch (_) {}
+    return null;
+  };
+
+  const tryGoogleC5 = async () => {
+    const txt = await doPost(
+      `https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=auto&tl=${tl}`,
+      "q=" + encodeURIComponent(raw.slice(0, 4000))
+    );
+    if (!txt) return null;
+    try {
+      const j = JSON.parse(txt);
+      if (Array.isArray(j) && j.length) {
+        const tr = Array.isArray(j[0])
+          ? j.map((row) => (Array.isArray(row) ? row[0] : String(row || ""))).join("").trim()
+          : j.join("").trim();
+        if (tr) return { ok: true, translation: tr, provider: "google" };
+      }
+    } catch (_) {}
+    return null;
+  };
+
+  const tryYandex = async () => {
+    const txt = await doPost(
+      `https://translate.yandex.net/api/v1/tr.json/translate?srv=browser_video_translation&lang=${tl}`,
+      "text=" + encodeURIComponent(raw.slice(0, 4000))
+    );
+    if (!txt) return null;
+    try {
+      const j = JSON.parse(txt);
+      if (j && Array.isArray(j.text) && j.text.length) {
+        const tr = j.text.join("\n").trim();
+        if (tr) return { ok: true, translation: tr, provider: "yandex" };
+      }
+    } catch (_) {}
+    return null;
+  };
+
+  const order = provider === "yandex"
+    ? [tryYandex, tryGoogleGtx, tryGoogleC5]
+    : [tryGoogleGtx, tryGoogleC5, tryYandex];
+
+  for (const fn of order) {
+    const res = await fn();
+    if (res && res.ok) return res;
+  }
+  return { ok: false, error: "Переводчик временно недоступен (проверьте интернет)" };
+}
+
 function setupIpc() {
   ipcMain.handle("tray-menu-get-state", () => buildTrayMenuState());
   ipcMain.on("tray-menu-close", () => hideCustomTrayMenu());
@@ -8403,6 +8975,7 @@ function setupIpc() {
           spellCheckEnabled: Boolean(appConfig.spellCheckEnabled),
           spellCheckAuto: Boolean(appConfig.spellCheckAuto),
           theme: appConfig.theme || "aurora",
+        squareFrames: Boolean(appConfig.squareFrames),
           favoriteModels: getFavoriteModelsList(),
           customProviders: (appConfig.customProviders || []).map((c) => ({ id: c.id, name: c.name, model: c.model, apiUrl: c.apiUrl }))
         });
@@ -8499,8 +9072,16 @@ function setupIpc() {
         appConfig.voiceInputMode = patch.voiceInputMode;
       }
       if (typeof patch.voiceIntroSeen === "boolean") appConfig.voiceIntroSeen = patch.voiceIntroSeen;
-      if (typeof patch.theme === "string" && ["aurora", "sharp", "windows", "emerald", "crimson", "oled"].includes(patch.theme)) {
-        appConfig.theme = patch.theme;
+      if (typeof patch.theme === "string") {
+        if (patch.theme === "sharp") {
+          appConfig.theme = "aurora";
+          appConfig.squareFrames = true;
+        } else if (VALID_THEMES.includes(patch.theme)) {
+          appConfig.theme = patch.theme;
+        }
+      }
+      if (typeof patch.squareFrames === "boolean") {
+        appConfig.squareFrames = patch.squareFrames;
       }
       if (typeof patch.disableHardwareAcceleration === "boolean") {
         appConfig.disableHardwareAcceleration = patch.disableHardwareAcceleration;
@@ -8570,6 +9151,7 @@ function setupIpc() {
         voiceInputMode: appConfig.voiceInputMode || "routerai",
         voiceIntroSeen: Boolean(appConfig.voiceIntroSeen),
         theme: appConfig.theme || "aurora",
+        squareFrames: Boolean(appConfig.squareFrames),
         browserAutoSelectMenu: effCaps.allowBrowserAutoSelect && appConfig.browserAutoSelectMenu !== false,
         toolbarStyle: appConfig.toolbarStyle || "list",
         toolbarFadeEnabled: appConfig.toolbarFadeEnabled !== false,
@@ -8599,6 +9181,8 @@ function setupIpc() {
       hasRouterKey: Boolean((appConfig.deepseekApiKey || "").trim() || DEFAULT_DEEPSEEK_KEY),
       googleModels: getEnabledGoogleModelsForUi(),
       pcAgentEnabled: appConfig.pcAgentEnabled !== false,
+      theme: appConfig.theme || "aurora",
+      squareFrames: Boolean(appConfig.squareFrames),
       customProviders: (appConfig.customProviders || []).map((c) => ({ id: c.id, name: c.name, model: c.model, apiUrl: c.apiUrl }))
     });
   }
@@ -9036,7 +9620,7 @@ function setupIpc() {
     return { ok: true, profile: appConfig.remoteOptProfile };
   });
 
-  ipcMain.handle("windows-ocr-image", async (_ev, { dataUrl } = {}) => {
+  async function runWindowsOcrOnDataUrl(dataUrl) {
     const raw = String(dataUrl || "");
     const m = raw.match(/^data:image\/([a-zA-Z0-9+.-]+);base64,(.+)$/);
     if (!m) return { ok: false, error: "Некорректное изображение" };
@@ -9063,6 +9647,197 @@ function setupIpc() {
     } finally {
       try { if (fs.existsSync(tmpImg)) fs.unlinkSync(tmpImg); } catch (_) {}
     }
+  }
+
+  ipcMain.handle("windows-ocr-image", async (_ev, { dataUrl } = {}) => runWindowsOcrOnDataUrl(dataUrl));
+
+  // ==================== V4.2 IPC: БУФЕР, ЖИВОЙ ПЕРЕВОД, РАСКЛАДКА, YOUTUBE, EXCEL, RAG ====================
+  ipcMain.handle("clipboard-history-get", () => {
+    loadClipboardHistory();
+    pollClipboardOnce();
+    return { ok: true, items: clipboardHistoryItems };
+  });
+  ipcMain.handle("clipboard-history-pin", (_ev, { id } = {}) => {
+    const it = clipboardHistoryItems.find((x) => x.id === id);
+    if (it) {
+      it.pinned = !it.pinned;
+      scheduleSaveClipboardHistory();
+      broadcastClipboardHistory();
+    }
+    return { ok: true, items: clipboardHistoryItems };
+  });
+  ipcMain.handle("clipboard-history-delete", (_ev, { id } = {}) => {
+    clipboardHistoryItems = clipboardHistoryItems.filter((x) => x.id !== id);
+    scheduleSaveClipboardHistory();
+    broadcastClipboardHistory();
+    return { ok: true, items: clipboardHistoryItems };
+  });
+  ipcMain.handle("clipboard-history-clear", () => {
+    clipboardHistoryItems = clipboardHistoryItems.filter((x) => x.pinned);
+    scheduleSaveClipboardHistory();
+    broadcastClipboardHistory();
+    return { ok: true, items: clipboardHistoryItems };
+  });
+  ipcMain.on("clipboard-history-paste", async (_ev, { id } = {}) => {
+    const it = clipboardHistoryItems.find((x) => x.id === id);
+    if (!it) return;
+    if (it.kind === "text") {
+      clipboardLastTextSig = it.text;
+      clipboard.writeText(it.text);
+    } else if (it.kind === "image" && it.dataUrl) {
+      try {
+        clipboardLastImgSig = it.sig || "";
+        clipboard.writeImage(nativeImage.createFromDataURL(it.dataUrl));
+      } catch (_) {}
+    }
+    if (clipboardHistoryWin && !clipboardHistoryWin.isDestroyed()) clipboardHistoryWin.close();
+    await sendCtrlVToHwnd(clipboardSourceHwnd);
+  });
+  ipcMain.on("clipboard-history-action", (_ev, { id, action } = {}) => {
+    const it = clipboardHistoryItems.find((x) => x.id === id);
+    if (!it) return;
+    if (clipboardHistoryWin && !clipboardHistoryWin.isDestroyed()) clipboardHistoryWin.close();
+    const cursor = screen.getCursorScreenPoint();
+    if (action === "f8") {
+      const win = openAgentWindow(false, { keepCurrentTab: true });
+      if (win && !win.isDestroyed()) {
+        const sendPayload = () => {
+          if (win && !win.isDestroyed()) {
+            bringWindowAboveEverything(win, true);
+            if (it.kind === "text") win.webContents.send("agent-new-chat-insert", { text: it.text });
+            else if (it.dataUrl) win.webContents.send("agent-new-chat-insert", { text: "", imageDataUrl: it.dataUrl });
+          }
+        };
+        const meta = cardMeta.get(win.id);
+        if (meta && meta.ready) sendPayload();
+        else win.webContents.once("did-finish-load", () => setTimeout(sendPayload, 120));
+      }
+      return;
+    }
+    if (it.kind === "text" && (action === "translate" || action === "explain")) {
+      openCardWindow({ type: action, text: it.text, cursor });
+    }
+  });
+
+  ipcMain.handle("live-translate-tick", async (_ev, { region, provider = "google", targetLang = "ru", prevOrigNorm = "", force = false } = {}) => {
+    if (!region || !region.width || !region.height) return { error: "Не задана область" };
+    const dipRect = {
+      x: Math.round(region.x),
+      y: Math.round(region.y),
+      width: Math.max(8, Math.round(region.width)),
+      height: Math.max(8, Math.round(region.height))
+    };
+    let physRect = dipRect;
+    try {
+      if (typeof screen.dipToScreenRect === "function") {
+        physRect = screen.dipToScreenRect(null, dipRect);
+      }
+    } catch (_) {}
+
+    // Если окно переводчика пересекается с выбранной областью — прячем его на 20мс для чистого кадра
+    let hidSelf = false;
+    try {
+      if (liveTranslatorWin && !liveTranslatorWin.isDestroyed()) {
+        const wb = liveTranslatorWin.getBounds();
+        const overlaps = !(wb.x + wb.width < dipRect.x || wb.x > dipRect.x + dipRect.width || wb.y + wb.height < dipRect.y || wb.y > dipRect.y + dipRect.height);
+        if (overlaps) {
+          liveTranslatorWin.setOpacity(0);
+          hidSelf = true;
+          await new Promise((r) => setTimeout(r, 20));
+        }
+      }
+    } catch (_) {}
+
+    let ocrRes = null;
+    try {
+      ocrRes = await queryLiveOcrWorker(physRect, Boolean(force || !prevOrigNorm));
+    } finally {
+      if (hidSelf && liveTranslatorWin && !liveTranslatorWin.isDestroyed()) {
+        try { liveTranslatorWin.setOpacity(1); } catch (_) {}
+      }
+    }
+
+    if (!ocrRes) return { error: "Нет ответа от OCR" };
+    if (ocrRes.unchanged) return { unchanged: true };
+    if (ocrRes.error) return { error: ocrRes.error };
+
+    const text = String(ocrRes.text || "").trim();
+    if (!text) return { empty: true };
+
+    const norm = text.toLowerCase().replace(/\s+/g, " ").trim();
+    if (!force && prevOrigNorm && norm === prevOrigNorm) return { unchanged: true };
+
+    const tr = await translateTextFreeSimple(text, provider, targetLang);
+    if (!tr || !tr.ok) return { error: (tr && tr.error) || "Ошибка перевода" };
+    return { ok: true, original: text, translation: tr.translation, provider: tr.provider };
+  });
+
+  ipcMain.on("live-translate-repick", () => {
+    if (liveTranslatorWin && !liveTranslatorWin.isDestroyed()) liveTranslatorWin.close();
+    startScreenCapture({ captureMode: "live-translate" });
+  });
+
+  ipcMain.handle("fix-layout-text", async (_ev, { text, replaceInWindow = false, sourceHwnd = "" } = {}) => {
+    const converted = v42Tools.convertKeyboardLayout(text || "");
+    if (!converted) return { ok: false };
+    clipboardLastTextSig = converted;
+    clipboard.writeText(converted);
+    if (replaceInWindow) {
+      await sendCtrlVToHwnd(sourceHwnd || "");
+    }
+    return { ok: true, text: converted };
+  });
+
+  ipcMain.handle("youtube-fetch-transcript", async (_ev, { url } = {}) => {
+    return await v42Tools.fetchYoutubeTranscript(url || "");
+  });
+
+  ipcMain.handle("save-table-xlsx", async (_ev, { tsvText, suggestedName } = {}) => {
+    try {
+      const clean = String(tsvText || "").trim();
+      if (!clean) return { ok: false, error: "Таблица пуста" };
+      const buf = buildXlsxBufferFromText(clean);
+      const dt = new Date();
+      const stamp = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}_${String(dt.getHours()).padStart(2, "0")}-${String(dt.getMinutes()).padStart(2, "0")}`;
+      const defName = String(suggestedName || `Vektor_Table_${stamp}.xlsx`).replace(/[<>:"/\\|?*]/g, "_");
+      const res = await dialog.showSaveDialog({
+        title: "Сохранить таблицу в Excel (.xlsx)",
+        defaultPath: path.join(app.getPath("desktop"), defName.endsWith(".xlsx") ? defName : `${defName}.xlsx`),
+        filters: [{ name: "Таблица Excel (*.xlsx)", extensions: ["xlsx"] }]
+      });
+      if (res.canceled || !res.filePath) return { ok: false, canceled: true };
+      fs.writeFileSync(res.filePath, buf);
+      try { shell.showItemInFolder(res.filePath); } catch (_) {}
+      return { ok: true, filePath: res.filePath };
+    } catch (e) {
+      return { ok: false, error: (e && e.message) || "Ошибка сохранения .xlsx" };
+    }
+  });
+
+  ipcMain.handle("rag-pick-sources", async (_ev, { mode = "folder", sessionId = "" } = {}) => {
+    const props = mode === "folder" ? ["openDirectory"] : ["openFile", "multiSelections"];
+    const res = await dialog.showOpenDialog({
+      title: mode === "folder" ? "Выберите папку с документами / кодом для чата" : "Выберите документы (PDF, DOCX, XLSX, TXT, код)",
+      properties: props,
+      filters: mode === "folder" ? undefined : [
+        { name: "Документы и код", extensions: ["pdf", "docx", "xlsx", "txt", "md", "csv", "json", "js", "ts", "py", "html", "css", "sql", "xml", "log", "cs", "cpp", "java", "go"] },
+        { name: "Все файлы", extensions: ["*"] }
+      ]
+    });
+    if (res.canceled || !res.filePaths || !res.filePaths.length) return { ok: false, canceled: true };
+    return v42Tools.indexRagPaths(res.filePaths, sessionId);
+  });
+
+  ipcMain.handle("rag-index-paths", (_ev, { paths = [], sessionId = "" } = {}) => {
+    return v42Tools.indexRagPaths(paths, sessionId);
+  });
+
+  ipcMain.handle("rag-search", (_ev, { sessionId = "", query = "", topK = 6 } = {}) => {
+    return v42Tools.searchRagSession(sessionId, query, topK);
+  });
+
+  ipcMain.handle("rag-clear", (_ev, { sessionId = "" } = {}) => {
+    return v42Tools.clearRagSession(sessionId);
   });
 
   // ==================== ЖИВАЯ НАГРУЗКА ПК ДЛЯ ЛОКАЛЬНЫХ ИИ ====================
@@ -10041,9 +10816,10 @@ function setupIpc() {
   });
   ipcMain.handle("dev-chat-send", async (_ev, { text = "", attachment = null } = {}) => {
     const testerId = getStableTesterId();
-    // При добровольной отправке сообщения гарантируем, что чат появится в менеджере
-    pushTesterHeartbeat(true);
-    return await appendChatMessage(testerId, "tester", text, attachment);
+    const res = await appendChatMessage(testerId, "tester", text, attachment);
+    // Не создаём одновременную гонку POST-запросов на релей во время отправки вложения — обновляем статус после
+    setTimeout(() => { try { pushTesterHeartbeat(true); } catch (_) {} }, 1200);
+    return res;
   });
   ipcMain.handle("dev-chat-mark-read", (_ev, { lastMsgId = "" } = {}) => {
     if (lastMsgId) {
@@ -10424,12 +11200,11 @@ public class WinHDict {
 
   ipcMain.handle("hotkeys-save", (_ev, { hotkeys } = {}) => {
     const prev = getHotkeys();
-    const next = {
-      capture: typeof (hotkeys && hotkeys.capture) === "string" ? hotkeys.capture.trim() : prev.capture,
-      agent: typeof (hotkeys && hotkeys.agent) === "string" ? hotkeys.agent.trim() : prev.agent,
-      textPrimary: typeof (hotkeys && hotkeys.textPrimary) === "string" ? hotkeys.textPrimary.trim() : prev.textPrimary,
-      textSecondary: typeof (hotkeys && hotkeys.textSecondary) === "string" ? hotkeys.textSecondary.trim() : prev.textSecondary
-    };
+    const keysList = ["capture", "agent", "textPrimary", "textSecondary", "ptt", "liveTranslate", "colorPicker", "clipboardHistory", "fixLayout"];
+    const next = {};
+    for (const k of keysList) {
+      next[k] = typeof (hotkeys && hotkeys[k]) === "string" ? hotkeys[k].trim() : prev[k];
+    }
     // Проверяем дубликаты (без учёта регистра)
     const used = new Map();
     for (const [k, v] of Object.entries(next)) {
@@ -10968,6 +11743,23 @@ public class WinHDict {
       // иначе обработчик captureWin.on("closed") успевал перехватить и вернуть { success: false }!
       if (fn) fn({ success: Boolean(payload.croppedDataUrl), dataUrl: payload.croppedDataUrl || "" });
       if (prevCapture && !prevCapture.isDestroyed()) prevCapture.close();
+      return;
+    }
+    if (payload && payload.actionMode === "eyedropper_picked") {
+      const hex = Array.isArray(payload.preDecodedLinks) && payload.preDecodedLinks[0] ? String(payload.preDecodedLinks[0]) : "";
+      if (prevCapture && !prevCapture.isDestroyed()) prevCapture.close();
+      if (hex) {
+        try {
+          if (Notification.isSupported()) {
+            new Notification({ title: "🎨 Цвет скопирован", body: `${hex} — в буфере обмена`, icon: getAssetPath("icon.png") }).show();
+          }
+        } catch (_) {}
+      }
+      return;
+    }
+    if (payload && payload.actionMode === "live_translate") {
+      if (prevCapture && !prevCapture.isDestroyed()) prevCapture.close();
+      if (payload.screenRect) openLiveTranslatorWindow(payload.screenRect);
       return;
     }
     if (payload && payload.actionMode === "pin_region") {
@@ -12240,7 +13032,11 @@ function getHotkeys() {
     agent: typeof raw.agent === "string" ? raw.agent.trim() : DEFAULT_HOTKEYS.agent,
     textPrimary: typeof raw.textPrimary === "string" ? raw.textPrimary.trim() : DEFAULT_HOTKEYS.textPrimary,
     textSecondary: typeof raw.textSecondary === "string" ? raw.textSecondary.trim() : DEFAULT_HOTKEYS.textSecondary,
-    ptt: typeof raw.ptt === "string" ? raw.ptt.trim() : DEFAULT_HOTKEYS.ptt
+    ptt: typeof raw.ptt === "string" ? raw.ptt.trim() : DEFAULT_HOTKEYS.ptt,
+    liveTranslate: typeof raw.liveTranslate === "string" ? raw.liveTranslate.trim() : DEFAULT_HOTKEYS.liveTranslate,
+    colorPicker: typeof raw.colorPicker === "string" ? raw.colorPicker.trim() : DEFAULT_HOTKEYS.colorPicker,
+    clipboardHistory: typeof raw.clipboardHistory === "string" ? raw.clipboardHistory.trim() : DEFAULT_HOTKEYS.clipboardHistory,
+    fixLayout: typeof raw.fixLayout === "string" ? raw.fixLayout.trim() : DEFAULT_HOTKEYS.fixLayout
   };
 }
 
@@ -12305,6 +13101,26 @@ function registerAllGlobalShortcuts(overrideMap = null) {
     triggerTextSelectionMenu();
   });
   if (caps.allowPtt) tryReg("ptt", hk.ptt, () => { addBreadcrumb(`hotkey:${hk.ptt}`); triggerPushToTalk(); });
+  tryReg("liveTranslate", hk.liveTranslate, () => {
+    if (!caps.allowF2) { notifyOptBlocked("Живой перевод экрана"); return; }
+    addBreadcrumb(`hotkey:${hk.liveTranslate}`);
+    startScreenCapture({ captureMode: "live-translate" });
+  });
+  tryReg("colorPicker", hk.colorPicker, () => {
+    if (!caps.allowF2) { notifyOptBlocked("Пипетка цвета"); return; }
+    addBreadcrumb(`hotkey:${hk.colorPicker}`);
+    startScreenCapture({ captureMode: "eyedropper" });
+  });
+  tryReg("clipboardHistory", hk.clipboardHistory, () => {
+    if (caps.ultra) { notifyOptBlocked("История буфера обмена"); return; }
+    addBreadcrumb(`hotkey:${hk.clipboardHistory}`);
+    openClipboardHistoryWindow();
+  });
+  tryReg("fixLayout", hk.fixLayout, () => {
+    if (!caps.allowAltQ) { notifyOptBlocked("Исправление раскладки"); return; }
+    addBreadcrumb(`hotkey:${hk.fixLayout}`);
+    triggerFixKeyboardLayout();
+  });
 
   if (tray && !tray.isDestroyed()) {
     try {
@@ -14736,6 +15552,9 @@ app.whenReady().then(() => {
   if (!process.argv.includes("--smoke-test") && appConfig.browserAutoSelectMenu !== false && getEffectiveFeatureCaps().allowBrowserAutoSelect) {
     setTimeout(() => startBrowserSelectWatcher(), 1200);
   }
+  if (!process.argv.includes("--smoke-test") && !getEffectiveFeatureCaps().ultra) {
+    setTimeout(() => startClipboardHistoryWatcher(), 1800);
+  }
 
   // Тихий прогрев окна F8 в фоне через 2.2с после старта — чтобы первое нажатие F8 открывалось мгновенно даже на слабых ПК
   if (!process.argv.includes("--smoke-test")) {
@@ -14842,6 +15661,8 @@ app.on("window-all-closed", (ev) => {
 });
 
 app.on("will-quit", () => {
+  try { stopLiveOcrWorker(); } catch (_) {}
+  try { stopClipboardHistoryWatcher(); } catch (_) {}
   flushPendingDiskWritesSync();
   globalShortcut.unregisterAll();
   stopSystemAudioMonitor();

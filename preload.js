@@ -325,5 +325,27 @@ contextBridge.exposeInMainWorld("desktopAI", {
     const handler = (_ev, data) => cb(data);
     ipcRenderer.on("tray-menu-state", handler);
     return () => ipcRenderer.removeListener("tray-menu-state", handler);
-  }
+  },
+
+  // V4.2: История буфера обмена, живой перевод экрана, раскладка, YouTube, Excel, RAG
+  getClipboardHistory: () => ipcRenderer.invoke("clipboard-history-get"),
+  pinClipboardItem: (id) => ipcRenderer.invoke("clipboard-history-pin", { id }),
+  deleteClipboardItem: (id) => ipcRenderer.invoke("clipboard-history-delete", { id }),
+  clearClipboardHistory: () => ipcRenderer.invoke("clipboard-history-clear"),
+  pasteClipboardItem: (id) => ipcRenderer.send("clipboard-history-paste", { id }),
+  runClipboardItemAction: (id, action) => ipcRenderer.send("clipboard-history-action", { id, action }),
+  onClipboardHistoryUpdated: (cb) => {
+    const handler = (_ev, data) => cb(data);
+    ipcRenderer.on("clipboard-history-updated", handler);
+    return () => ipcRenderer.removeListener("clipboard-history-updated", handler);
+  },
+  liveTranslateTick: (payload) => ipcRenderer.invoke("live-translate-tick", payload),
+  startLiveTranslateRepick: () => ipcRenderer.send("live-translate-repick"),
+  fixLayoutText: (payload) => ipcRenderer.invoke("fix-layout-text", payload),
+  fetchYoutubeTranscript: (url) => ipcRenderer.invoke("youtube-fetch-transcript", { url }),
+  saveTableXlsx: (payload) => ipcRenderer.invoke("save-table-xlsx", payload),
+  ragPickSources: (mode = "folder", sessionId = "") => ipcRenderer.invoke("rag-pick-sources", { mode, sessionId }),
+  ragIndexPaths: (paths = [], sessionId = "") => ipcRenderer.invoke("rag-index-paths", { paths, sessionId }),
+  ragSearch: (sessionId, query, topK = 6) => ipcRenderer.invoke("rag-search", { sessionId, query, topK }),
+  ragClear: (sessionId) => ipcRenderer.invoke("rag-clear", { sessionId })
 });

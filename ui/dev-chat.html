@@ -29,7 +29,7 @@
       --radius-card: 11px;
       --radius-btn: 8px;
     }
-    html[data-theme="sharp"] { --radius-shell: 2px; --radius-card: 2px; --radius-btn: 2px; }
+    html[data-corners="square"], html[data-theme="sharp"] { --radius-shell: 2px; --radius-card: 2px; --radius-btn: 2px; }
     html[data-theme="windows"] {
       --bg-shell: linear-gradient(180deg, #f3f4f6 0%, #e9edf3 100%);
       --border: #94a3b8;
@@ -202,6 +202,42 @@
     }
     .char-cnt.warn { color: #fbbf24; font-weight: 700; }
     .char-cnt.max { color: #f87171; font-weight: 700; }
+  
+    html[data-theme="cyber"] {
+      --bg-shell: repeating-linear-gradient(0deg, rgba(34,211,238,0.032) 0px, rgba(34,211,238,0.032) 1px, transparent 1px, transparent 4px), linear-gradient(155deg, #060d18, #03070e);
+      --bg: linear-gradient(155deg, #060d18, #03070e);
+      --border-shell: rgba(34,211,238,0.52);
+      --border: rgba(34,211,238,0.34);
+      --accent: #06b6d4;
+      --accent-soft: rgba(34,211,238,0.2);
+      --accent-border: rgba(34,211,238,0.6);
+      --accent-text: #a5f3fc;
+    }
+    html[data-theme="paper"] {
+      --bg-shell: linear-gradient(180deg, #f8f3e8, #efe6d5);
+      --bg: linear-gradient(180deg, #f8f3e8, #efe6d5);
+      --border-shell: #c6b69b;
+      --surface: #fdfaf3;
+      --border: #d7cab4;
+      --text: #2a2118;
+      --text-strong: #1f1710;
+      --muted: #6e5d49;
+      --accent: #b45309;
+      --accent-soft: rgba(180,83,9,0.13);
+      --accent-border: rgba(180,83,9,0.5);
+      --accent-text: #92400e;
+    }
+    html[data-theme="frosted"] {
+      --bg-shell: radial-gradient(circle at 12% 10%, rgba(56,189,248,0.26), transparent 48%), radial-gradient(circle at 86% 20%, rgba(192,132,252,0.22), transparent 48%), linear-gradient(155deg, rgba(17,25,45,0.94), rgba(13,18,36,0.96));
+      --bg: linear-gradient(155deg, rgba(17,25,45,0.94), rgba(13,18,36,0.96));
+      --border-shell: rgba(255,255,255,0.28);
+      --border: rgba(255,255,255,0.22);
+      --accent: #8b5cf6;
+      --accent-soft: rgba(168,85,247,0.24);
+      --accent-border: rgba(216,180,254,0.58);
+      --accent-text: #ede9fe;
+    }
+
   </style>
 </head>
 <body>
@@ -276,7 +312,7 @@
       let sending = false;
 
       function applyTheme(t) {
-        document.documentElement.setAttribute("data-theme", ["aurora", "sharp", "windows", "emerald", "crimson", "oled"].includes(t) ? t : "aurora");
+        document.documentElement.setAttribute("data-theme", ["aurora", "sharp", "windows", "emerald", "crimson", "oled", "cyber", "paper", "frosted"].includes(t) ? t : "aurora");
       }
       function esc(s) {
         const d = document.createElement("div");

@@ -319,18 +319,30 @@
   const footer = document.getElementById("footer");
   const lightbox = document.getElementById("lightbox");
 
-  function applyUiTheme(themeName) {
-    const valid = ["aurora", "sharp", "windows", "emerald", "crimson", "oled"].includes(themeName) ? themeName : "aurora";
-    document.documentElement.setAttribute("data-theme", valid);
+  function applyUiTheme(themeName, squareFrames) {
+    let t = themeName;
+    let sq = squareFrames;
+    if (t === "sharp") { t = "aurora"; sq = true; }
+    if (typeof t === "string") {
+      const valid = ["aurora", "windows", "emerald", "crimson", "oled", "cyber", "paper", "frosted"].includes(t) ? t : "aurora";
+      document.documentElement.setAttribute("data-theme", valid);
+    }
+    if (typeof sq === "boolean") {
+      if (sq) document.documentElement.setAttribute("data-corners", "square");
+      else document.documentElement.removeAttribute("data-corners");
+    }
   }
   if (window.desktopAI && window.desktopAI.getConfig) {
     window.desktopAI.getConfig().then((cfg) => {
-      if (cfg && cfg.theme) applyUiTheme(cfg.theme);
+      if (cfg) applyUiTheme(cfg.theme || "aurora", Boolean(cfg.squareFrames || cfg.theme === "sharp"));
     }).catch(() => {});
   }
   if (window.desktopAI && window.desktopAI.onConfigUpdated) {
     window.desktopAI.onConfigUpdated((d) => {
-      if (d && d.theme) applyUiTheme(d.theme);
+      if (!d) return;
+      if (typeof d.theme === "string" || typeof d.squareFrames === "boolean") {
+        applyUiTheme(d.theme, typeof d.squareFrames === "boolean" ? d.squareFrames : (d.theme === "sharp" ? true : undefined));
+      }
     });
   }
 
@@ -1003,6 +1015,89 @@
     };
   }
 
+  function parseTableRowsFromAi(raw) {
+    const cleaned = String(raw || "")
+      .replace(/^```[a-z]*\s*/i, "")
+      .replace(/```\s*$/i, "")
+      .trim();
+    const lines = cleaned.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const rows = [];
+    for (const line of lines) {
+      if (/^\|?[\s:-]+\|[\s|:-]*$/.test(line)) continue; // markdown divider row
+      if (line.includes("\t")) {
+        rows.push(line.split("\t").map((c) => c.trim()));
+      } else if (line.includes("|")) {
+        const parts = line.replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
+        if (parts.some(Boolean)) rows.push(parts);
+      } else if (line.includes(";")) {
+        rows.push(line.split(";").map((c) => c.trim()));
+      } else {
+        rows.push([line]);
+      }
+    }
+    return rows;
+  }
+
+  function renderOcrExcel(el, raw, streaming) {
+    if (!el) return;
+    if (streaming) {
+      el.innerHTML = `<div class="loading-row"><div class="spinner"></div><span>📊 Распознаю структуру таблицы / чека...</span></div>`;
+      return;
+    }
+    const rows = parseTableRowsFromAi(raw);
+    if (!rows.length) {
+      el.innerHTML = `<div class="error-text">⚠️ Не удалось найти таблицу или чек на изображении.</div>`;
+      return;
+    }
+    const tsv = rows.map((r) => r.map((c) => String(c || "").replace(/\t|\r|\n/g, " ")).join("\t")).join("\n");
+    const maxCols = Math.max(...rows.map((r) => r.length));
+    const headRow = rows[0] || [];
+    const bodyRows = rows.slice(1);
+    const thHtml = Array.from({ length: maxCols }, (_, i) => `<th>${esc(headRow[i] || "")}</th>`).join("");
+    const trHtml = bodyRows.map((r) => `<tr>${Array.from({ length: maxCols }, (_, i) => `<td>${esc(r[i] || "")}</td>`).join("")}</tr>`).join("");
+
+    el.innerHTML = `
+      <div class="ocr-excel-wrap">
+        <div style="font-size:11.5px;color:#94a3b8;">📊 Распознано строк: <b>${rows.length}</b> · столбцов: <b>${maxCols}</b></div>
+        <div class="ocr-excel-scroll">
+          <table class="ocr-excel-table">
+            <thead><tr>${thHtml}</tr></thead>
+            <tbody>${trHtml}</tbody>
+          </table>
+        </div>
+        <div class="ocr-excel-acts">
+          <button type="button" class="tr-var-btn is-active" data-excel-copy="1">📋 Копировать для Excel (Ctrl+V)</button>
+          <button type="button" class="tr-var-btn" data-excel-save="1">📥 Сохранить .xlsx</button>
+        </div>
+      </div>
+    `;
+    const copyBtn = el.querySelector("[data-excel-copy]");
+    if (copyBtn) {
+      copyBtn.addEventListener("click", () => {
+        window.desktopAI.copyText(tsv);
+        copyBtn.textContent = "✓ Скопировано — жмите Ctrl+V в Excel!";
+        setTimeout(() => { copyBtn.textContent = "📋 Копировать для Excel (Ctrl+V)"; }, 2200);
+      });
+    }
+    const saveBtn = el.querySelector("[data-excel-save]");
+    if (saveBtn && window.desktopAI.saveTableXlsx) {
+      saveBtn.addEventListener("click", async () => {
+        saveBtn.disabled = true;
+        saveBtn.textContent = "⏳ Сохраняю...";
+        try {
+          const r = await window.desktopAI.saveTableXlsx({ tsvText: tsv });
+          if (r && r.ok) saveBtn.textContent = "✓ Файл .xlsx сохранён";
+          else if (r && r.canceled) saveBtn.textContent = "📥 Сохранить .xlsx";
+          else saveBtn.textContent = "⚠️ Ошибка сохранения";
+        } catch (_) {
+          saveBtn.textContent = "⚠️ Ошибка";
+        } finally {
+          setTimeout(() => { saveBtn.disabled = false; saveBtn.textContent = "📥 Сохранить .xlsx"; }, 2200);
+        }
+      });
+    }
+  }
+
   function renderOcrTranslate(el, raw, streaming, opts = {}) {
     const p = parseOcrBlocks(raw);
     const srcText = p ? p.text : (!streaming && !/не найден/i.test(String(raw || "")) ? String(raw || "").trim() : "");
@@ -1279,6 +1374,7 @@
       ocr_explain: "DeepSeek · Объяснение с экрана",
       ocr_ask: "DeepSeek · Вопрос по области",
       ocr_translate: "Vektor AI · Текст и перевод",
+      ocr_excel: "Vektor AI · Таблица / чек в Excel",
       ocr_link: "Ссылка / QR-код",
       ocr_elements: "Детали кнопок на сайте"
     };
@@ -1432,6 +1528,8 @@
         if (activeBubble) {
           if (activeTurnMode === "ocr_translate") {
             renderOcrTranslate(activeBubble, activeRaw, true);
+          } else if (activeTurnMode === "ocr_excel") {
+            renderOcrExcel(activeBubble, activeRaw, true);
           } else if (activeTurnMode === "ocr_explain") {
             const sp = splitImgQueryTag(activeRaw);
             activeBubble.innerHTML = formatMd(sp.clean, true);
@@ -1462,6 +1560,7 @@
         }
         if (activeBubble) {
           if (activeTurnMode === "ocr_translate") renderOcrTranslate(activeBubble, finalTxt, false);
+          else if (activeTurnMode === "ocr_excel") renderOcrExcel(activeBubble, finalTxt, false);
           else if (activeTurnMode === "ocr_link") renderOcrLinks(activeBubble, finalTxt, false);
           else activeBubble.innerHTML = formatMd(finalTxt || "Готово.", false);
         }
@@ -1542,6 +1641,11 @@
       } else {
         runAiOcr();
       }
+    } else if (mode === "ocr_excel") {
+      sendTurn({
+        text: "Извлеки ВСЕ строки и столбцы таблицы или чека с изображения. Верни ТОЛЬКО чистую таблицу в формате TSV (разделитель столбцов — символ табуляции \\t, каждая строка с новой строки, первая строка — заголовки столбцов). Без markdown-рамок, без пояснений и без лишнего текста до или после таблицы.",
+        imageDataUrl: p.croppedDataUrl
+      }, null, "Таблица / чек в Excel (F2)");
     } else if (mode === "ocr_explain") {
       sendTurn({ text: "Объясни простыми словами, что показано или написано на этом фрагменте экрана.", imageDataUrl: p.croppedDataUrl }, null, "Объяснение с экрана (F2)");
     } else if (mode === "ocr_ask") {
@@ -2064,6 +2168,21 @@
             <button type="button" class="api-xp-portal-link" id="apiXpPortalBtn" style="display:none;">↗ Кабинет</button>
           </div>
         </div>
+        <div class="rag-bar" id="ragBar">
+          <span id="ragBarTxt">📚 База знаний подключена</span>
+          <div style="display:flex;gap:5px;flex-shrink:0;">
+            <button type="button" class="bar-mini-btn" id="ragAddMoreBtn" title="Добавить ещё файлы/папку">+ Ещё</button>
+            <button type="button" class="bar-mini-btn" id="ragClearBtn" title="Отключить базу знаний от этого чата">✕</button>
+          </div>
+        </div>
+        <div class="yt-hint-bar" id="ytHintBar">
+          <span id="ytHintTxt">🎬 Найдена ссылка YouTube</span>
+          <button type="button" class="bar-mini-btn" id="ytSummarizeBtn">▶ Пересказать с таймкодами</button>
+        </div>
+        <div class="companion-bar" id="companionBar">
+          <span id="companionStatusTxt">🗣 Режим «Собеседник» активен · Говорите вопрос</span>
+          <button type="button" class="bar-mini-btn" id="companionStopBtn">⏹ Остановить</button>
+        </div>
         <div class="composer-row">
           <div class="cam-wrap" id="camWrap">
             <button type="button" class="cam-btn" id="camBtn" title="Скриншот: выбрать область или весь экран">${CAM_SVG}</button>
@@ -2073,8 +2192,16 @@
             </div>
           </div>
           <button type="button" class="cam-btn" id="clipBtn" title="Прикрепить файл или изображение с компьютера">${CLIP_SVG}</button>
+          <div class="cam-wrap" id="ragWrap">
+            <button type="button" class="cam-btn" id="ragBtn" title="Чат с папкой или документами (PDF, DOCX, XLSX, код — экономия токенов)" style="font-size:14px;">📚</button>
+            <div class="cam-menu" id="ragMenu" style="display:none;">
+              <button type="button" class="cam-menu-item" id="ragPickFolderOpt">📂 Выбрать папку (доки / код)</button>
+              <button type="button" class="cam-menu-item" id="ragPickFilesOpt">📄 Выбрать файлы (PDF, DOCX, XLSX...)</button>
+            </div>
+          </div>
           <button type="button" class="cam-btn mic-btn" id="micBtn" title="Голосовой ввод">${MIC_SVG}</button>
-          <textarea class="chat-input chat-textarea" id="agentInput" rows="1" placeholder="Напиши задачу или вставь скрин/файл (Ctrl+V)..."></textarea>
+          <button type="button" class="cam-btn" id="companionBtn" title="Голосовой режим «Собеседник» (Hands-Free: говоришь → ИИ отвечает голосом)" style="font-size:14px;">🗣</button>
+          <textarea class="chat-input chat-textarea" id="agentInput" rows="1" placeholder="Напиши задачу, вставь YouTube-ссылку или скрин/файл (Ctrl+V)..."></textarea>
           <button type="button" class="send-btn" id="agentSend">${SEND_SVG}</button>
         </div>
       </div>
@@ -3974,9 +4101,21 @@
         }
         const res = await window.desktopAI.transcribeVoiceAudio({ audioBase64: b64, durationSec });
         if (res && res.ok && res.text) {
-          insertTextIntoAgentInput(res.text);
+          if (voiceCompanionActive) {
+            setCompanionStatus("🧠 ИИ думает над ответом...");
+            const actTab = getActiveTab();
+            if (actTab && !actTab.streaming) {
+              sendAgentMsg(actTab, res.text, false, []);
+            }
+          } else {
+            insertTextIntoAgentInput(res.text);
+          }
         } else {
           showVoiceNoticeInline("⚠️ " + ((res && res.error) || "Не удалось распознать речь"), true);
+          if (voiceCompanionActive) {
+            setCompanionStatus("🎙 Не расслышал — скажите ещё раз...");
+            setTimeout(() => { if (voiceCompanionActive && !voiceRecording) startVoiceInputNow(); }, 900);
+          }
         }
       } catch (err) {
         showVoiceNoticeInline("⚠️ Ошибка распознавания: " + ((err && err.message) || ""), true);
@@ -4022,10 +4161,33 @@
         const src = voiceAudioCtx.createMediaStreamSource(voiceStream);
         voiceProc = voiceAudioCtx.createScriptProcessor(4096, 1, 1);
         voiceChunks = [];
+        let companionHadSpeech = false;
+        let companionSilenceMs = 0;
+        let companionLastFrameAt = Date.now();
         voiceProc.onaudioprocess = (ev) => {
           if (!voiceRecording) return;
           const ch = ev.inputBuffer.getChannelData(0);
           voiceChunks.push(new Float32Array(ch));
+          if (voiceCompanionActive) {
+            let sum = 0;
+            for (let i = 0; i < ch.length; i += 8) sum += ch[i] * ch[i];
+            const rms = Math.sqrt(sum / Math.max(1, ch.length / 8));
+            const now = Date.now();
+            const dt = now - companionLastFrameAt;
+            companionLastFrameAt = now;
+            if (rms > 0.018) {
+              companionHadSpeech = true;
+              companionSilenceMs = 0;
+              setCompanionStatus("🎙 Слышу вас... (пауза 1.7с отправит вопрос)");
+            } else if (companionHadSpeech) {
+              companionSilenceMs += dt;
+              if (companionSilenceMs >= 1700 && (now - voiceStartMs) > 900) {
+                companionHadSpeech = false;
+                setCompanionStatus("⏳ Распознаю речь...");
+                stopVoiceRecordingAndTranscribe();
+              }
+            }
+          }
         };
         src.connect(voiceProc);
         voiceProc.connect(voiceAudioCtx.destination);
@@ -4053,6 +4215,192 @@
       voiceMaxTimer = setTimeout(() => {
         if (voiceRecording) stopVoiceRecordingAndTranscribe();
       }, 60000);
+    }
+
+    // ==================== V4.2: RAG (ПАПКА / ДОКУМЕНТЫ), YOUTUBE И «СОБЕСЕДНИК» ====================
+    const YT_LINK_RE = /https?:\/\/(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?[^\s]*v=|shorts\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/i;
+    const ragBtn = document.getElementById("ragBtn");
+    const ragMenu = document.getElementById("ragMenu");
+    const ragPickFolderOpt = document.getElementById("ragPickFolderOpt");
+    const ragPickFilesOpt = document.getElementById("ragPickFilesOpt");
+    const ragBar = document.getElementById("ragBar");
+    const ragBarTxt = document.getElementById("ragBarTxt");
+    const ragAddMoreBtn = document.getElementById("ragAddMoreBtn");
+    const ragClearBtn = document.getElementById("ragClearBtn");
+    const ytHintBar = document.getElementById("ytHintBar");
+    const ytSummarizeBtn = document.getElementById("ytSummarizeBtn");
+    const companionBtn = document.getElementById("companionBtn");
+    const companionBar = document.getElementById("companionBar");
+    const companionStatusTxt = document.getElementById("companionStatusTxt");
+    const companionStopBtn = document.getElementById("companionStopBtn");
+
+    let voiceCompanionActive = false;
+    let companionUtter = null;
+
+    function setCompanionStatus(txt) {
+      if (companionStatusTxt) companionStatusTxt.textContent = txt;
+    }
+
+    function stopVoiceCompanion() {
+      voiceCompanionActive = false;
+      if (companionBtn) companionBtn.classList.remove("is-companion-on");
+      if (companionBar) companionBar.style.display = "none";
+      try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (_) {}
+      companionUtter = null;
+      if (voiceRecording) {
+        try {
+          voiceRecording = false;
+          if (voiceTickTimer) { clearInterval(voiceTickTimer); voiceTickTimer = null; }
+          if (voiceMaxTimer) { clearTimeout(voiceMaxTimer); voiceMaxTimer = null; }
+          if (voiceProc) { voiceProc.disconnect(); voiceProc = null; }
+          if (voiceAudioCtx) { voiceAudioCtx.close().catch(() => {}); voiceAudioCtx = null; }
+          if (voiceStream) { voiceStream.getTracks().forEach((tr) => tr.stop()); voiceStream = null; }
+          if (micBtn) { micBtn.classList.remove("is-recording"); micBtn.innerHTML = MIC_SVG; micBtn.disabled = false; }
+        } catch (_) {}
+      }
+    }
+
+    function speakForCompanion(rawText) {
+      if (!voiceCompanionActive) return;
+      const clean = String(rawText || "")
+        .replace(/```[\s\S]*?```/g, " (фрагмент кода) ")
+        .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+        .replace(/[#*_`~>|]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 1600);
+      if (!clean || !window.speechSynthesis) {
+        setCompanionStatus("🎙 Слушаю следующий вопрос...");
+        setTimeout(() => { if (voiceCompanionActive && !voiceRecording) startVoiceInputNow(); }, 600);
+        return;
+      }
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(clean);
+        u.lang = /[а-яА-ЯёЁ]/.test(clean) ? "ru-RU" : "en-US";
+        u.rate = 1.04;
+        companionUtter = u;
+        setCompanionStatus("🔊 Озвучиваю ответ... (нажмите ⏹ чтобы прервать)");
+        u.onend = () => {
+          companionUtter = null;
+          if (voiceCompanionActive) {
+            setCompanionStatus("🎙 Слушаю следующий вопрос...");
+            setTimeout(() => { if (voiceCompanionActive && !voiceRecording) startVoiceInputNow(); }, 500);
+          }
+        };
+        u.onerror = () => {
+          companionUtter = null;
+          if (voiceCompanionActive) {
+            setCompanionStatus("🎙 Слушаю следующий вопрос...");
+            setTimeout(() => { if (voiceCompanionActive && !voiceRecording) startVoiceInputNow(); }, 600);
+          }
+        };
+        window.speechSynthesis.speak(u);
+      } catch (_) {
+        if (voiceCompanionActive) {
+          setTimeout(() => { if (voiceCompanionActive && !voiceRecording) startVoiceInputNow(); }, 600);
+        }
+      }
+    }
+
+    if (companionBtn) {
+      companionBtn.addEventListener("click", () => {
+        if (voiceCompanionActive) {
+          stopVoiceCompanion();
+          return;
+        }
+        if (voiceInputMode === "windows") {
+          showVoiceNoticeInline("⚠️ Для «Собеседника» переключите голосовой ввод на RouterAI в Настройках → Голос.", true);
+          return;
+        }
+        voiceCompanionActive = true;
+        companionBtn.classList.add("is-companion-on");
+        if (companionBar) companionBar.style.display = "flex";
+        setCompanionStatus("🎙 Режим «Собеседник» активен · Говорите вопрос...");
+        if (!voiceRecording) startVoiceInputNow();
+      });
+    }
+    if (companionStopBtn) companionStopBtn.addEventListener("click", stopVoiceCompanion);
+
+    function syncRagBarUi() {
+      const tab = getActiveTab();
+      if (!ragBar || !ragBarTxt) return;
+      if (tab && tab.ragSessionId && tab.ragFilesCount > 0) {
+        ragBar.style.display = "flex";
+        ragBarTxt.textContent = `📚 База знаний: ${tab.ragFilesCount} файл(ов) · ${tab.ragChunksCount} фрагм. (автопоиск по смыслу)`;
+        if (ragBtn) ragBtn.classList.add("active");
+      } else {
+        ragBar.style.display = "none";
+        if (ragBtn) ragBtn.classList.remove("active");
+      }
+    }
+
+    async function pickRagSource(mode) {
+      if (ragMenu) ragMenu.style.display = "none";
+      const tab = getActiveTab();
+      if (!tab || !window.desktopAI.ragPickSources) return;
+      if (ragBtn) ragBtn.disabled = true;
+      try {
+        const res = await window.desktopAI.ragPickSources(mode, tab.ragSessionId || "");
+        if (res && res.ok && res.filesCount > 0) {
+          tab.ragSessionId = res.sessionId;
+          tab.ragFilesCount = res.filesCount;
+          tab.ragChunksCount = res.chunksCount;
+          syncRagBarUi();
+          showVoiceNoticeInline(`📚 Проиндексировано: ${res.filesCount} файл(ов), ${res.chunksCount} фрагм.`);
+        } else if (res && !res.canceled) {
+          showVoiceNoticeInline("⚠️ В выбранном источнике не найдено поддерживаемых текстовых/PDF/DOCX/XLSX файлов.", true);
+        }
+      } catch (e) {
+        showVoiceNoticeInline("⚠️ Ошибка индексации документов", true);
+      } finally {
+        if (ragBtn) ragBtn.disabled = false;
+      }
+    }
+
+    if (ragBtn && ragMenu) {
+      ragBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const show = ragMenu.style.display === "none";
+        ragMenu.style.display = show ? "flex" : "none";
+      });
+      document.addEventListener("click", () => { if (ragMenu) ragMenu.style.display = "none"; });
+    }
+    if (ragPickFolderOpt) ragPickFolderOpt.addEventListener("click", (e) => { e.stopPropagation(); pickRagSource("folder"); });
+    if (ragPickFilesOpt) ragPickFilesOpt.addEventListener("click", (e) => { e.stopPropagation(); pickRagSource("files"); });
+    if (ragAddMoreBtn) ragAddMoreBtn.addEventListener("click", () => pickRagSource("files"));
+    if (ragClearBtn) {
+      ragClearBtn.addEventListener("click", () => {
+        const tab = getActiveTab();
+        if (tab && tab.ragSessionId) {
+          if (window.desktopAI.ragClear) window.desktopAI.ragClear(tab.ragSessionId);
+          tab.ragSessionId = "";
+          tab.ragFilesCount = 0;
+          tab.ragChunksCount = 0;
+          syncRagBarUi();
+        }
+      });
+    }
+
+    function updateYoutubeHintBar() {
+      if (!ytHintBar || !agentInput) return;
+      const val = String(agentInput.value || "");
+      const m = val.match(YT_LINK_RE);
+      ytHintBar.style.display = m ? "flex" : "none";
+    }
+    if (agentInput) agentInput.addEventListener("input", updateYoutubeHintBar);
+    if (ytSummarizeBtn) {
+      ytSummarizeBtn.addEventListener("click", () => {
+        const tab = getActiveTab();
+        const val = String((agentInput && agentInput.value) || "").trim();
+        const m = val.match(YT_LINK_RE);
+        if (!tab || !m) return;
+        const promptText = val.length <= m[0].length + 5 ? `Перескажи это YouTube-видео кратко с кликабельными таймкодами: ${m[0]}` : val;
+        agentInput.value = "";
+        autoSizeInput();
+        updateYoutubeHintBar();
+        sendAgentMsg(tab, promptText, false, []);
+      });
     }
 
     if (voiceGuideToggle && voiceGuideBox) {
@@ -4596,6 +4944,7 @@
       });
       renderTabs();
       syncInput();
+      syncRagBarUi();
       syncScrollBottomBtn();
       persistChats(false);
       if (!agentInput.disabled) agentInput.focus();
@@ -4611,6 +4960,7 @@
         return;
       }
       const [rem] = tabs.splice(idx, 1);
+      if (rem.ragSessionId && window.desktopAI.ragClear) window.desktopAI.ragClear(rem.ragSessionId);
       if (rem.streaming && rem.streamId) window.desktopAI.abortStream(rem.streamId);
       rem.pane.remove();
       if (!tabs.length) createTab();
@@ -5557,10 +5907,58 @@
         }
         return `[Прикреплённый ${fi.isDir ? "каталог" : "файл"} на ПК: ${fi.name}${fi.path ? ` (${fi.path})` : ""}, ${fi.sizeText || ""}]`;
       });
+
+      // V4.2: Автоматическое извлечение субтитров YouTube по ссылке (0 ₽)
+      let ytContextBlock = "";
+      const ytM = text ? text.match(YT_LINK_RE) : null;
+      if (ytM && window.desktopAI.fetchYoutubeTranscript) {
+        const ytNote = document.createElement("div");
+        ytNote.className = "fast-script-badge";
+        ytNote.textContent = "🎬 Загружаю субтитры YouTube-видео (0 ₽)...";
+        tab.pane.appendChild(ytNote);
+        tab.pane.scrollTop = tab.pane.scrollHeight;
+        try {
+          const ytRes = await window.desktopAI.fetchYoutubeTranscript(ytM[0]);
+          if (ytRes && ytRes.ok && ytRes.transcript) {
+            ytNote.textContent = `🎬 Субтитры загружены: «${ytRes.title}» (${ytRes.durationLabel || "?"})`;
+            ytContextBlock = [
+              `[СУБТИТРЫ YOUTUBE-ВИДЕО]`,
+              `Название: ${ytRes.title}`,
+              ytRes.author ? `Канал: ${ytRes.author}` : "",
+              `Ссылка: https://youtu.be/${ytRes.videoId}`,
+              `Длительность: ${ytRes.durationLabel || "?"}`,
+              `ИНСТРУКЦИЯ: Ответь на русском языке. Дай краткую суть, ключевые тезисы и сделай кликабельные таймкоды в формате Markdown-ссылок [ММ:СС](https://youtu.be/${ytRes.videoId}?t=СЕКУНДЫ) (пересчитай ММ:СС в секунды).`,
+              `ТЕКСТ СУБТИТРОВ:\n${ytRes.transcript}`
+            ].filter(Boolean).join("\n");
+          } else {
+            ytNote.textContent = `⚠️ ${(ytRes && ytRes.error) || "Не удалось загрузить субтитры YouTube"}`;
+          }
+        } catch (_) {
+          ytNote.textContent = "⚠️ Ошибка загрузки субтитров YouTube";
+        }
+      }
+
+      // V4.2: Автоматический локальный RAG-поиск по подключённой папке / документам
+      let ragContextBlock = "";
+      if (tab.ragSessionId && text && window.desktopAI.ragSearch) {
+        try {
+          const ragRes = await window.desktopAI.ragSearch(tab.ragSessionId, text, 6);
+          if (ragRes && ragRes.ok && ragRes.contextText) {
+            ragContextBlock = `[НАЙДЕННЫЕ ФРАГМЕНТЫ ИЗ БАЗЫ ЗНАНИЙ ПОЛЬЗОВАТЕЛЯ (${ragRes.filesCount} файл.) — опирайся на них и указывай названия файлов]\n${ragRes.contextText}`;
+            const ragBadge = document.createElement("div");
+            ragBadge.className = "fast-script-badge";
+            ragBadge.textContent = `📚 Использовано фрагментов из базы знаний: ${(ragRes.results || []).length}`;
+            tab.pane.appendChild(ragBadge);
+          }
+        } catch (_) {}
+      }
+
       const promptForModel = [
         text || (imgItems.length ? "Посмотри на прикреплённые изображения и помоги разобраться." : "Проанализируй прикреплённые файлы."),
+        ytContextBlock,
+        ragContextBlock,
         ...fileBlocks
-      ].join("\n\n");
+      ].filter(Boolean).join("\n\n");
 
       startAgentTurn(tab, promptForModel, imgItems.map((im) => im.dataUrl), false);
     }
@@ -5680,6 +6078,9 @@
         }
         if (ev.type === "done" && pRes.choices && pRes.choices.length && targetBubble) {
           renderChoicesInBubble(tab, targetBubble, pRes.choices);
+        }
+        if (ev.type === "done" && voiceCompanionActive && tab === getActiveTab()) {
+          speakForCompanion(pRes.cleanText || "");
         }
       } else if (ev.type === "error") {
         cancelStreamRender(tab);
@@ -6135,7 +6536,7 @@
       });
     }
 
-    agentReadyInsertHandler = (txt, autoSend = false) => {
+    agentReadyInsertHandler = (txt, autoSend = false, imageDataUrl = "") => {
       const cur = getActiveTab();
       const canReuseEmpty = cur && !cur.streaming && cur.messages.length === 0
         && (!cur.displayItems || cur.displayItems.length === 0)
@@ -6143,11 +6544,22 @@
       if (!canReuseEmpty && tabs.length < 30) {
         createTab();
       }
-      agentInput.value = txt;
+      if (imageDataUrl) {
+        pendingAttachments.push({
+          kind: "image",
+          name: "Изображение из буфера",
+          sizeText: `${Math.round(imageDataUrl.length * 0.75 / 1024)} КБ`,
+          dataUrl: imageDataUrl,
+          isScreenshot: true
+        });
+        renderAttachmentTray();
+      }
+      if (txt) agentInput.value = txt;
       autoSizeInput();
+      updateYoutubeHintBar();
       syncInput();
       agentInput.focus();
-      try { agentInput.setSelectionRange(txt.length, txt.length); } catch (_) {}
+      try { agentInput.setSelectionRange(agentInput.value.length, agentInput.value.length); } catch (_) {}
       if (autoSend) {
         setTimeout(() => submit(), 60);
       }
@@ -6155,7 +6567,7 @@
     if (pendingScriptInsertPayload) {
       const queued = pendingScriptInsertPayload;
       pendingScriptInsertPayload = null;
-      agentReadyInsertHandler(queued.text, queued.autoSend);
+      agentReadyInsertHandler(queued.text, queued.autoSend, queued.imageDataUrl || "");
     }
   }
 
@@ -6165,10 +6577,11 @@
   if (window.desktopAI && window.desktopAI.onAgentNewChatInsert) {
     window.desktopAI.onAgentNewChatInsert((d) => {
       const clean = String((d && d.text) || "").trim();
-      if (!clean) return;
+      const imgUrl = String((d && d.imageDataUrl) || "").trim();
+      if (!clean && !imgUrl) return;
       const autoSend = Boolean(d && d.autoSend);
-      if (agentReadyInsertHandler) agentReadyInsertHandler(clean, autoSend);
-      else pendingScriptInsertPayload = { text: clean, autoSend };
+      if (agentReadyInsertHandler) agentReadyInsertHandler(clean, autoSend, imgUrl);
+      else pendingScriptInsertPayload = { text: clean, autoSend, imageDataUrl: imgUrl };
     });
   }
 
