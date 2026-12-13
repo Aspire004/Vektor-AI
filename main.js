@@ -2760,7 +2760,7 @@ async function fetchAllTestersOverview(forceRelease = false) {
       totalUnread += unread;
 
       const ver = (st && st.version) || "?";
-      const targetLatest = compareSemver(latestRelease, app.getVersion()) >= 0 ? latestRelease : app.getVersion();
+      const targetLatest = latestRelease || app.getVersion();
       const isUpToDate = ver !== "?" && compareSemver(ver, targetLatest) >= 0;
       const customName = String(mergedNicks[entry.testerId] || "").trim();
       const defaultName = (st && st.defaultName) || entry.testerId;
@@ -2808,7 +2808,7 @@ async function fetchAllTestersOverview(forceRelease = false) {
 
     return {
       ok: true,
-      latestRelease: compareSemver(latestRelease, app.getVersion()) >= 0 ? latestRelease : app.getVersion(),
+      latestRelease: latestRelease || app.getVersion(),
       publishedRelease: latestRelease,
       githubReleaseOk: Boolean(latestPublishedReleaseCache && latestPublishedReleaseCache.fromGithub),
       devVersion: app.getVersion(),
@@ -9226,7 +9226,13 @@ function setupIpc() {
       if (typeof patch.pttTarget === "string" && ["paste", "agent"].includes(patch.pttTarget)) appConfig.pttTarget = patch.pttTarget;
       if (typeof patch.spellCheckEnabled === "boolean") appConfig.spellCheckEnabled = patch.spellCheckEnabled;
       if (typeof patch.spellCheckAuto === "boolean") appConfig.spellCheckAuto = patch.spellCheckAuto;
-      if (typeof patch.autoSendErrorLogs === "boolean") appConfig.autoSendErrorLogs = patch.autoSendErrorLogs;
+      if (typeof patch.autoSendErrorLogs === "boolean") {
+        const wasOff = appConfig.autoSendErrorLogs === false;
+        appConfig.autoSendErrorLogs = patch.autoSendErrorLogs;
+        if (wasOff && patch.autoSendErrorLogs && !IS_DEV_LOG_RECEIVER) {
+          setTimeout(() => { try { pushTesterHeartbeat(true, { resetRetry: true }); } catch (_) {} }, 500);
+        }
+      }
       if (typeof patch.f2ColorRulerEnabled === "boolean") appConfig.f2ColorRulerEnabled = patch.f2ColorRulerEnabled;
       if (typeof patch.pinnedShotBorder === "boolean") appConfig.pinnedShotBorder = patch.pinnedShotBorder;
       if (typeof patch.liveTranslateAiLimitRub === "number" && isFinite(patch.liveTranslateAiLimitRub)) {

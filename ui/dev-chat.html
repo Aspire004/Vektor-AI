@@ -603,7 +603,7 @@
           try {
             const info = await window.desktopAI.collectFullSysinfo();
             if (info && info.ok && info.reportText) {
-              const res = await window.desktopAI.sendTesterDevMessage(`[SYSINFO_REPORT]\n${info.reportText}`, null);
+              const res = await window.desktopAI.sendTesterToDevMessage(`[SYSINFO_REPORT]\n${info.reportText}`, null);
               if (res && res.ok) {
                 messages = res.messages || messages;
                 renderMessages();
@@ -611,7 +611,11 @@
               } else {
                 showError((res && res.error) || "Не удалось отправить характеристики");
               }
+            } else {
+              showError((info && info.error) || "Не удалось собрать характеристики ПК");
             }
+          } catch (err) {
+            showError((err && err.message) || "Ошибка отправки характеристик");
           } finally {
             sendSys.disabled = false;
             sendSys.textContent = "✓ Отправить характеристики";
@@ -621,10 +625,18 @@
         const declSys = t.closest("[data-sysinfo-decline]");
         if (declSys) {
           declSys.disabled = true;
-          const res = await window.desktopAI.sendTesterDevMessage("Отказался от отправки характеристик ПК.", null);
-          if (res && res.ok) {
-            messages = res.messages || messages;
-            renderMessages();
+          try {
+            const res = await window.desktopAI.sendTesterToDevMessage("Отказался от отправки характеристик ПК.", null);
+            if (res && res.ok) {
+              messages = res.messages || messages;
+              renderMessages();
+            } else {
+              showError((res && res.error) || "Не удалось отправить ответ");
+              declSys.disabled = false;
+            }
+          } catch (err) {
+            showError((err && err.message) || "Ошибка отправки");
+            declSys.disabled = false;
           }
           return;
         }

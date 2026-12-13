@@ -716,7 +716,7 @@
           btnReqSysinfo.disabled = true;
           btnReqSysinfo.textContent = "⏳...";
           try {
-            const res = await window.desktopAI.sendTesterMessage(activeTesterId, "[SYSINFO_REQUEST]");
+            const res = await window.desktopAI.sendDevToTesterMessage(activeTesterId, "[SYSINFO_REQUEST]");
             if (res && res.ok) {
               const t = (overview.testers || []).find((x) => x.testerId === activeTesterId);
               if (t && res.messages) t.messages = res.messages;
@@ -752,7 +752,7 @@
           btnSendOptProfile.textContent = "⏳ Отправка...";
           try {
             const payloadStr = `[OPT_PROFILE]${JSON.stringify(prof)}[/OPT_PROFILE]`;
-            const res = await window.desktopAI.sendTesterMessage(activeTesterId, payloadStr);
+            const res = await window.desktopAI.sendDevToTesterMessage(activeTesterId, payloadStr);
             if (res && res.ok) {
               const t = (overview.testers || []).find((x) => x.testerId === activeTesterId);
               if (t && res.messages) t.messages = res.messages;
