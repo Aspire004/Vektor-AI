@@ -642,6 +642,12 @@
   window.desktopAI.onInitPayload((p) => {
     displayBounds = p.displayBounds || displayBounds;
     winBounds = p.winBounds || displayBounds;
+    if (p.activeDisplayBounds && hint) {
+      const centerX = (p.activeDisplayBounds.x - (winBounds.x || 0)) + (p.activeDisplayBounds.width / 2);
+      const topY = (p.activeDisplayBounds.y - (winBounds.y || 0)) + 18;
+      hint.style.left = `${Math.round(centerX)}px`;
+      hint.style.top = `${Math.round(topY)}px`;
+    }
     agentRegionMode = Boolean(p.agentRegionMode);
     eyedropperMode = p.captureMode === "eyedropper";
     liveTranslateMode = p.captureMode === "live-translate";

@@ -1237,7 +1237,8 @@ const DEFAULT_HOTKEYS = {
   liveTranslate: "Alt+Shift+T",
   colorPicker: "Alt+Shift+C",
   clipboardHistory: "Alt+V",
-  fixLayout: "Alt+Shift+L"
+  fixLayout: "Alt+Shift+L",
+  fullScreenshot: "CommandOrControl+PrintScreen"
 };
 
 let configPath = "";
@@ -1287,6 +1288,7 @@ let appConfig = {
   autoSendErrorLogs: true,
   f2ColorRulerEnabled: true,
   pinnedShotBorder: false,
+  fullScreenshotToastEnabled: true,
   liveTranslateAiLimitRub: 5,
   voiceInputMode: "routerai",
   voiceIntroSeen: false,
@@ -3682,6 +3684,9 @@ async function downloadAndStageSilentHotfix(remoteVer, downloadUrl) {
 }
 
 async function checkForAppUpdates({ manual = false } = {}) {
+  if (IS_DEV_LOG_RECEIVER && !manual) {
+    return { ok: true, hasUpdate: false, currentVersion: app.getVersion() };
+  }
   if (updateCheckRunning || !GITHUB_RELEASES_REPO) {
     return { ok: false, hasUpdate: Boolean(latestAvailableUpdate), update: latestAvailableUpdate };
   }
@@ -5891,6 +5896,7 @@ function buildTrayMenuState() {
     isDev: Boolean(IS_DEV_LOG_RECEIVER),
     devUnread: Number(devUnreadCountTotal) || 0,
     testerUnread: Number(testerUnreadCount) || 0,
+    autoSendErrorLogs: appConfig.autoSendErrorLogs !== false,
     priceSuffix,
     priceAlert,
     caps
@@ -6218,31 +6224,35 @@ async function startScreenCapture(opts = {}) {
   }
   closeToolbarWindow();
 
-  // Определяем, открыт ли сейчас браузер на переднем плане (для сотрудничества F2 с кодом элемента сайта)
+  const cursor = screen.getCursorScreenPoint();
+  const activeDisplay = screen.getDisplayNearestPoint(cursor);
+  const allDisplays = screen.getAllDisplays();
+  const virtualBounds = getVirtualDesktopBounds(allDisplays.length ? allDisplays : [activeDisplay]);
+  captureDisplayScale = activeDisplay.scaleFactor || 1;
+  const { x, y, width, height } = virtualBounds;
+
+  // Запускаем определение активного окна, захват ВСЕХ мониторов И загрузку скрытого окна capture.html ПАРАЛЛЕЛЬНО!
   captureTargetBrowserId = "";
   captureSourceHwnd = 0;
-  try {
-    const fg = await getForegroundWindowInfo();
-    if (fg && fg.processName && BROWSER_PROCESS_NAMES.has(fg.processName)) {
-      captureTargetBrowserId = processNameToBrowserId(fg.processName);
-    }
-    if (fg && fg.hwnd && fg.processName && !["electron", "vektor ai", "vektor-ai", "deepseek desktop assistant"].includes(fg.processName)) {
-      const hNum = Number(fg.hwnd);
-      if (isFinite(hNum) && hNum > 0) captureSourceHwnd = hNum;
-    }
-  } catch (_) {}
+  const fgPromise = getForegroundWindowInfo()
+    .then((fg) => {
+      if (fg && fg.processName && BROWSER_PROCESS_NAMES.has(fg.processName)) {
+        captureTargetBrowserId = processNameToBrowserId(fg.processName);
+      }
+      if (fg && fg.hwnd && fg.processName && !["electron", "vektor ai", "vektor-ai", "deepseek desktop assistant"].includes(fg.processName)) {
+        const hNum = Number(fg.hwnd);
+        if (isFinite(hNum) && hNum > 0) captureSourceHwnd = hNum;
+      }
+    })
+    .catch(() => {});
 
-  const cursor = screen.getCursorScreenPoint();
-  const display = screen.getDisplayNearestPoint(cursor);
-  captureDisplayScale = display.scaleFactor || 1;
-  const { x, y, width, height } = display.bounds;
+  const shotPromise = captureAllDisplaysClean(allDisplays.length ? allDisplays : [activeDisplay]).then((res) => {
+    if (!res || !res.image || res.image.isEmpty()) return "";
+    const jpg = res.image.toJPEG(95);
+    if (jpg && jpg.length) return `data:image/jpeg;base64,${jpg.toString("base64")}`;
+    return res.image.toDataURL();
+  }).catch(() => "");
 
-  // Снимаем чистый кадр экрана ДО появления окна F2 — это:
-  // 1) не мигает и не отдаёт фокус обратно в игры (Half-Life 1, CS и др.) при отпускании мыши,
-  // 2) фиксирует ровно тот кадр/субтитры, на котором нажали F2, и открывает меню действий за 0 мс!
-  const preShot = await captureDisplayClean(display);
-
-  const hasFrozen = Boolean(preShot);
   captureWin = new BrowserWindow({
     x,
     y,
@@ -6251,8 +6261,8 @@ async function startScreenCapture(opts = {}) {
     title: "Vektor AI",
     frame: false,
     thickFrame: false,
-    transparent: !hasFrozen,
-    backgroundColor: hasFrozen ? "#0b0d14" : "#00000000",
+    transparent: false,
+    backgroundColor: "#0b0d14",
     resizable: false,
     maximizable: false,
     movable: false,
@@ -6271,65 +6281,220 @@ async function startScreenCapture(opts = {}) {
   captureWin.setAlwaysOnTop(true, "screen-saver", 1);
   stripNativeWindowFrame(captureWin);
   captureWin.setBounds({ x, y, width, height });
-  captureWin._display = display;
-  captureWin._preShotDataUrl = preShot || "";
+  captureWin._display = activeDisplay;
+  captureWin._virtualBounds = virtualBounds;
+  captureWin._preShotDataUrl = "";
+
+  const winLoadedPromise = new Promise((resolve) => {
+    captureWin.webContents.once("did-finish-load", resolve);
+  });
   captureWin.loadFile(path.join(__dirname, "ui", "capture.html"));
   captureWin.webContents.on("before-input-event", (_e, input) => {
     if (input && input.type === "keyDown" && input.key === "Escape") {
       if (captureWin && !captureWin.isDestroyed()) captureWin.close();
     }
   });
-
-  captureWin.webContents.once("did-finish-load", () => {
-    if (captureWin && !captureWin.isDestroyed()) {
-      captureWin.webContents.send("init-payload", {
-        displayBounds: display.bounds,
-        winBounds: captureWin.getBounds(),
-        balance: routerBalanceCache.value,
-        colorRulerEnabled: appConfig.f2ColorRulerEnabled !== false,
-        captureMode,
-        preShotDataUrl: preShot || ""
-      });
-      // Даём 25мс на отрисовку замороженного кадра <img id="frozenBg">, чтобы окно появилось сразу с картинкой без чёрной вспышки
-      setTimeout(() => {
-        if (captureWin && !captureWin.isDestroyed()) {
-          bringWindowAboveEverything(captureWin, true);
-        }
-      }, hasFrozen ? 28 : 0);
-      fetchRouterBalance(false);
-    }
-  });
-
   captureWin.on("closed", () => {
     captureWin = null;
   });
+
+  const [preShot] = await Promise.all([shotPromise, winLoadedPromise, fgPromise]);
+  if (!captureWin || captureWin.isDestroyed()) return;
+  captureWin._preShotDataUrl = preShot || "";
+  // Повторно применяем multi-monitor bounds после загрузки (на некоторых системах Windows первый setBounds обрезает окно под 1 экран)
+  try { captureWin.setBounds({ x, y, width, height }); } catch (_) {}
+  captureWin.webContents.send("init-payload", {
+    displayBounds: virtualBounds,
+    activeDisplayBounds: activeDisplay.bounds,
+    winBounds: captureWin.getBounds(),
+    balance: routerBalanceCache.value,
+    colorRulerEnabled: appConfig.f2ColorRulerEnabled !== false,
+    captureMode,
+    preShotDataUrl: preShot || ""
+  });
+  setTimeout(() => {
+    if (captureWin && !captureWin.isDestroyed()) {
+      bringWindowAboveEverything(captureWin, true);
+      try { captureWin.setBounds({ x, y, width, height }); } catch (_) {}
+    }
+  }, preShot ? 16 : 0);
+  fetchRouterBalance(false);
 }
 
-async function captureDisplayClean(display) {
-  const { width, height } = display.bounds;
-  const scale = display.scaleFactor || 1;
+function getVirtualDesktopBounds(displays) {
+  const list = Array.isArray(displays) && displays.length ? displays : [screen.getPrimaryDisplay()];
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const d of list) {
+    if (!d || !d.bounds) continue;
+    minX = Math.min(minX, d.bounds.x);
+    minY = Math.min(minY, d.bounds.y);
+    maxX = Math.max(maxX, d.bounds.x + d.bounds.width);
+    maxY = Math.max(maxY, d.bounds.y + d.bounds.height);
+  }
+  if (!isFinite(minX)) return { x: 0, y: 0, width: 1920, height: 1080 };
+  return { x: minX, y: minY, width: Math.max(1, maxX - minX), height: Math.max(1, maxY - minY) };
+}
+
+async function captureAllDisplaysClean(displays) {
+  const list = Array.isArray(displays) && displays.length ? displays : screen.getAllDisplays();
+  const virtualBounds = getVirtualDesktopBounds(list);
 
   const capWasVisible = captureWin && !captureWin.isDestroyed() && captureWin.isVisible();
   const dockWasVisible = dockWin && !dockWin.isDestroyed() && dockWin.isVisible();
   if (capWasVisible) try { captureWin.hide(); } catch (_) {}
   if (dockWasVisible) try { dockWin.hide(); } catch (_) {}
+  if (capWasVisible || dockWasVisible) {
+    await new Promise((r) => setTimeout(r, 45));
+  }
 
-  await new Promise((r) => setTimeout(r, 75));
-
-  let dataUrl = "";
+  let resultImage = null;
   try {
-    const sources = await desktopCapturer.getSources({
-      types: ["screen"],
-      thumbnailSize: { width: Math.round(width * scale), height: Math.round(height * scale) }
-    });
-    const matched =
-      sources.find((s) => String(s.display_id) === String(display.id)) || sources[0];
-    if (matched) dataUrl = matched.thumbnail.toDataURL();
+    if (list.length === 1) {
+      const d = list[0];
+      const scale = d.scaleFactor || 1;
+      const sources = await desktopCapturer.getSources({
+        types: ["screen"],
+        thumbnailSize: { width: Math.round(d.bounds.width * scale), height: Math.round(d.bounds.height * scale) }
+      });
+      const matched = sources.find((s) => String(s.display_id) === String(d.id)) || sources[0];
+      if (matched && matched.thumbnail && !matched.thumbnail.isEmpty()) {
+        resultImage = matched.thumbnail;
+      }
+    } else {
+      // Несколько мониторов (2, 3+): снимаем все экраны за один вызов и сшиваем их в один BGRA-буфер (~10 мс)
+      const maxScale = Math.max(...list.map((d) => d.scaleFactor || 1));
+      const targetScale = (virtualBounds.width * maxScale > 6400) ? 1 : maxScale;
+      const maxW = Math.max(...list.map((d) => Math.round(d.bounds.width * targetScale)));
+      const maxH = Math.max(...list.map((d) => Math.round(d.bounds.height * targetScale)));
+      const sources = await desktopCapturer.getSources({
+        types: ["screen"],
+        thumbnailSize: { width: maxW, height: maxH }
+      });
+
+      const totalW = Math.max(1, Math.round(virtualBounds.width * targetScale));
+      const totalH = Math.max(1, Math.round(virtualBounds.height * targetScale));
+      const outBuf = Buffer.alloc(totalW * totalH * 4);
+      // Заполняем альфа-канал = 255 (чистый чёрный для пустых зазоров при разной высоте мониторов)
+      for (let p = 3; p < outBuf.length; p += 4) outBuf[p] = 255;
+
+      const usedSrcIdx = new Set();
+      for (let di = 0; di < list.length; di++) {
+        const d = list[di];
+        let sIdx = sources.findIndex((s, i) => !usedSrcIdx.has(i) && String(s.display_id) === String(d.id));
+        if (sIdx < 0) sIdx = sources.findIndex((_s, i) => !usedSrcIdx.has(i));
+        if (sIdx < 0) continue;
+        usedSrcIdx.add(sIdx);
+        const src = sources[sIdx];
+        if (!src || !src.thumbnail || src.thumbnail.isEmpty()) continue;
+
+        const dw = Math.max(1, Math.round(d.bounds.width * targetScale));
+        const dh = Math.max(1, Math.round(d.bounds.height * targetScale));
+        const tSz = src.thumbnail.getSize();
+        const img = (tSz.width === dw && tSz.height === dh)
+          ? src.thumbnail
+          : src.thumbnail.resize({ width: dw, height: dh, quality: "good" });
+        const bmp = img.toBitmap();
+        if (!bmp || bmp.length < dw * dh * 4) continue;
+
+        const dstX = Math.max(0, Math.round((d.bounds.x - virtualBounds.x) * targetScale));
+        const dstY = Math.max(0, Math.round((d.bounds.y - virtualBounds.y) * targetScale));
+        const copyW = Math.min(dw, totalW - dstX);
+        const copyH = Math.min(dh, totalH - dstY);
+        const rowBytes = copyW * 4;
+        for (let row = 0; row < copyH; row++) {
+          const srcOff = row * dw * 4;
+          const dstOff = ((dstY + row) * totalW + dstX) * 4;
+          bmp.copy(outBuf, dstOff, srcOff, srcOff + rowBytes);
+        }
+      }
+      resultImage = nativeImage.createFromBitmap(outBuf, { width: totalW, height: totalH });
+    }
   } catch (_) {}
 
   if (capWasVisible && captureWin && !captureWin.isDestroyed()) try { captureWin.showInactive(); } catch (_) {}
   if (dockWasVisible && dockWin && !dockWin.isDestroyed()) try { dockWin.showInactive(); } catch (_) {}
-  return dataUrl;
+  return { image: resultImage, virtualBounds };
+}
+
+let shotToastWin = null;
+let shotToastTm = null;
+
+function showSilentScreenshotToast(display) {
+  if (appConfig.fullScreenshotToastEnabled === false) return;
+  try {
+    if (shotToastTm) { clearTimeout(shotToastTm); shotToastTm = null; }
+    if (shotToastWin && !shotToastWin.isDestroyed()) {
+      try { shotToastWin.close(); } catch (_) {}
+    }
+    const d = display || screen.getPrimaryDisplay();
+    const wa = d.workArea || d.bounds;
+    const tw = 196;
+    const th = 38;
+    const tx = Math.round(wa.x + wa.width - tw - 16);
+    const ty = Math.round(wa.y + wa.height - th - 16);
+    shotToastWin = new BrowserWindow({
+      x: tx, y: ty, width: tw, height: th,
+      frame: false,
+      thickFrame: false,
+      transparent: true,
+      backgroundColor: "#00000000",
+      resizable: false,
+      movable: false,
+      minimizable: false,
+      maximizable: false,
+      fullscreenable: false,
+      focusable: false,
+      skipTaskbar: true,
+      alwaysOnTop: true,
+      hasShadow: false,
+      show: false
+    });
+    shotToastWin.setAlwaysOnTop(true, "screen-saver", 2);
+    shotToastWin.setIgnoreMouseEvents(true);
+    stripNativeWindowFrame(shotToastWin);
+    const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><style>*{margin:0;padding:0;box-sizing:border-box;}html,body{width:100%;height:100%;background:transparent;overflow:hidden;font-family:"Segoe UI",system-ui,sans-serif;}@keyframes toastLife{0%{opacity:0;transform:translateY(6px)}14%{opacity:1;transform:translateY(0)}82%{opacity:1;transform:translateY(0)}100%{opacity:0;transform:translateY(4px)}}.pill{width:100%;height:100%;display:flex;align-items:center;justify-content:center;gap:7px;border-radius:10px;background:rgba(13,17,28,0.92);border:1px solid rgba(56,189,248,0.45);color:#f1f5f9;font-size:12.5px;font-weight:600;animation:toastLife 1.15s ease forwards;}.dot{width:7px;height:7px;border-radius:50%;background:#34d399;}</style></head><body><div class="pill"><span class="dot"></span><span>Скриншот сделан</span></div></body></html>`;
+    shotToastWin.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(html));
+    shotToastWin.webContents.once("did-finish-load", () => {
+      if (shotToastWin && !shotToastWin.isDestroyed()) {
+        try { shotToastWin.showInactive(); } catch (_) {}
+      }
+    });
+    const curToast = shotToastWin;
+    shotToastTm = setTimeout(() => {
+      shotToastTm = null;
+      if (curToast && !curToast.isDestroyed()) {
+        try { curToast.close(); } catch (_) {}
+      }
+      if (shotToastWin === curToast) shotToastWin = null;
+    }, 1220);
+  } catch (_) {}
+}
+
+let fullShotBusy = false;
+async function triggerFullVirtualScreenshot() {
+  if (fullShotBusy) return;
+  fullShotBusy = true;
+  try {
+    const cursor = screen.getCursorScreenPoint();
+    const activeDisp = screen.getDisplayNearestPoint(cursor);
+    const allDisplays = screen.getAllDisplays();
+    const res = await captureAllDisplaysClean(allDisplays.length ? allDisplays : [activeDisp]);
+    if (res && res.image && !res.image.isEmpty()) {
+      clipboard.writeImage(res.image);
+      showSilentScreenshotToast(activeDisp);
+    }
+  } catch (_) {}
+  finally {
+    fullShotBusy = false;
+  }
+}
+
+async function captureDisplayClean(display) {
+  const res = await captureAllDisplaysClean(display ? [display] : screen.getAllDisplays());
+  if (!res || !res.image || res.image.isEmpty()) return "";
+  const jpg = res.image.toJPEG(95);
+  if (jpg && jpg.length) return `data:image/jpeg;base64,${jpg.toString("base64")}`;
+  return res.image.toDataURL();
 }
 
 // ==================== ГЛОБАЛЬНЫЙ ALT+Q / F4: ВЫДЕЛЕННЫЙ ТЕКСТ В ЛЮБОЙ ПРОГРАММЕ ====================
@@ -8244,22 +8409,52 @@ function pushClipboardEntry(entry) {
   broadcastClipboardHistory();
 }
 
+function computeFastImageSig(img) {
+  try {
+    const sz = img.getSize();
+    if (!sz || !sz.width || !sz.height) return "";
+    // Миниатюра 16x16 (~1 КБ, <1 мс) вместо тяжёлого img.toPNG() каждую секунду!
+    const tiny = img.resize({ width: 16, height: 16, quality: "good" });
+    const bmp = tiny.toBitmap();
+    if (!bmp || !bmp.length) return `${sz.width}x${sz.height}`;
+    let h1 = 2166136261 >>> 0;
+    for (let i = 0; i < bmp.length; i += 4) {
+      h1 ^= bmp[i];
+      h1 = Math.imul(h1, 16777619) >>> 0;
+      h1 ^= bmp[i + 1];
+      h1 = Math.imul(h1, 16777619) >>> 0;
+      h1 ^= bmp[i + 2];
+      h1 = Math.imul(h1, 16777619) >>> 0;
+    }
+    return `${sz.width}x${sz.height}_${h1.toString(16)}`;
+  } catch (_) {
+    return "";
+  }
+}
+
 function pollClipboardOnce() {
   try {
-    const txt = clipboard.readText() || "";
-    if (txt.trim() && txt !== clipboardLastTextSig) {
-      clipboardLastTextSig = txt;
-      pushClipboardEntry({ kind: "text", text: txt });
-      return;
+    const fmts = clipboard.availableFormats();
+    if (!Array.isArray(fmts) || !fmts.length) return;
+    const hasText = fmts.some((f) => /text\/plain/i.test(f));
+    if (hasText) {
+      const txt = clipboard.readText() || "";
+      if (txt.trim() && txt !== clipboardLastTextSig) {
+        clipboardLastTextSig = txt;
+        pushClipboardEntry({ kind: "text", text: txt });
+        return;
+      }
     }
+    const hasImg = fmts.some((f) => /^image\//i.test(f));
+    if (!hasImg) return;
     const img = clipboard.readImage();
     if (img && !img.isEmpty()) {
-      const sz = img.getSize();
-      const png = img.toPNG();
-      if (png && png.length > 0 && png.length <= 1600 * 1024) {
-        const sig = `${sz.width}x${sz.height}_${png.length}_${png[0]}_${png[Math.floor(png.length / 2)]}`;
-        if (sig !== clipboardLastImgSig) {
-          clipboardLastImgSig = sig;
+      const sig = computeFastImageSig(img);
+      if (sig && sig !== clipboardLastImgSig) {
+        clipboardLastImgSig = sig;
+        const sz = img.getSize();
+        const png = img.toPNG();
+        if (png && png.length > 0 && png.length <= 1600 * 1024) {
           const dataUrl = `data:image/png;base64,${png.toString("base64")}`;
           const thumbImg = sz.width > 420 ? img.resize({ width: 420, quality: "good" }) : img;
           const thumb = `data:image/jpeg;base64,${thumbImg.toJPEG(72).toString("base64")}`;
@@ -8275,8 +8470,13 @@ function startClipboardHistoryWatcher() {
   loadClipboardHistory();
   try {
     clipboardLastTextSig = clipboard.readText() || "";
+    const fmts = clipboard.availableFormats();
+    if (Array.isArray(fmts) && fmts.some((f) => /^image\//i.test(f))) {
+      const img = clipboard.readImage();
+      if (img && !img.isEmpty()) clipboardLastImgSig = computeFastImageSig(img);
+    }
   } catch (_) {}
-  clipboardWatcherTimer = setInterval(pollClipboardOnce, 950);
+  clipboardWatcherTimer = setInterval(pollClipboardOnce, 1400);
 }
 
 function stopClipboardHistoryWatcher() {
@@ -9229,12 +9429,14 @@ function setupIpc() {
       if (typeof patch.autoSendErrorLogs === "boolean") {
         const wasOff = appConfig.autoSendErrorLogs === false;
         appConfig.autoSendErrorLogs = patch.autoSendErrorLogs;
+        updateTrayMenu();
         if (wasOff && patch.autoSendErrorLogs && !IS_DEV_LOG_RECEIVER) {
           setTimeout(() => { try { pushTesterHeartbeat(true, { resetRetry: true }); } catch (_) {} }, 500);
         }
       }
       if (typeof patch.f2ColorRulerEnabled === "boolean") appConfig.f2ColorRulerEnabled = patch.f2ColorRulerEnabled;
       if (typeof patch.pinnedShotBorder === "boolean") appConfig.pinnedShotBorder = patch.pinnedShotBorder;
+      if (typeof patch.fullScreenshotToastEnabled === "boolean") appConfig.fullScreenshotToastEnabled = patch.fullScreenshotToastEnabled;
       if (typeof patch.liveTranslateAiLimitRub === "number" && isFinite(patch.liveTranslateAiLimitRub)) {
         appConfig.liveTranslateAiLimitRub = Math.max(0, Math.min(500, Math.round(patch.liveTranslateAiLimitRub * 100) / 100));
       }
@@ -9319,6 +9521,7 @@ function setupIpc() {
         spellCheckAuto: Boolean(appConfig.spellCheckAuto),
         f2ColorRulerEnabled: appConfig.f2ColorRulerEnabled !== false,
         pinnedShotBorder: Boolean(appConfig.pinnedShotBorder),
+        fullScreenshotToastEnabled: appConfig.fullScreenshotToastEnabled !== false,
         liveTranslateAiLimitRub: typeof appConfig.liveTranslateAiLimitRub === "number" ? appConfig.liveTranslateAiLimitRub : 5,
         voiceInputMode: appConfig.voiceInputMode || "routerai",
         voiceIntroSeen: Boolean(appConfig.voiceIntroSeen),
@@ -9733,7 +9936,8 @@ function setupIpc() {
 
     const runPs = (cmd, ms = 3500) => new Promise((resolve) => {
       try {
-        execFile("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", cmd], { windowsHide: true, timeout: ms, maxBuffer: 256 * 1024 }, (err, out) => {
+        const wrapped = `[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; ${cmd}`;
+        execFile("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", wrapped], { windowsHide: true, timeout: ms, maxBuffer: 256 * 1024 }, (err, out) => {
           resolve(err ? "" : String(out || "").trim());
         });
       } catch (_) { resolve(""); }
@@ -9742,17 +9946,19 @@ function setupIpc() {
     const gpuCmd = [
       "$out=@()",
       "$reg=Get-ItemProperty 'HKLM:\\SYSTEM\\ControlSet001\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0*' -ErrorAction SilentlyContinue",
-      "foreach($r in $reg){$n=$r.'HardwareInformation.AdapterString';if(-not $n){$n=$r.DriverDesc};$m=$r.'HardwareInformation.qwMemorySize';if($n -and $m -and [double]$m -gt 0){$out+=\"$n ($([math]::Round([double]$m/1GB,1)) ГБ)\"}}",
-      "if($out.Count -eq 0){Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | ForEach-Object {$out+=\"$($_.Name) ($([math]::Round([double]$_.AdapterRAM/1GB,1)) ГБ)\"}}",
+      "foreach($r in $reg){$n=$r.'HardwareInformation.AdapterString';if(-not $n){$n=$r.DriverDesc};$m=$r.'HardwareInformation.qwMemorySize';if($n -and $m -and [double]$m -gt 0){$out+=\"$n ($([math]::Round([double]$m/1GB,1)) GB)\"}}",
+      "if($out.Count -eq 0){Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | ForEach-Object {$out+=\"$($_.Name) ($([math]::Round([double]$_.AdapterRAM/1GB,1)) GB)\"}}",
       "$out -join '; '"
     ].join("; ");
     const diskCmd = [
-      "$d=Get-PhysicalDisk -ErrorAction SilentlyContinue | Select-Object -First 2 | ForEach-Object {\"$($_.MediaType) $([math]::Round($_.Size/1GB)) ГБ\"};",
+      "$d=Get-PhysicalDisk -ErrorAction SilentlyContinue | Select-Object -First 2 | ForEach-Object {\"$($_.MediaType) $([math]::Round($_.Size/1GB)) GB\"};",
       "$c=Get-PSDrive C -ErrorAction SilentlyContinue;",
       "$cf=if($c){[math]::Round($c.Free/1GB,1)}else{0};",
-      "\"$($d -join ', ') | Свободно на C: $cf ГБ\""
+      "\"$($d -join ', ') | FREE_C:$cf GB\""
     ].join(" ");
-    const [gpuStr, diskStr] = await Promise.all([runPs(gpuCmd, 3500), runPs(diskCmd, 3000)]);
+    const [gpuRaw, diskRaw] = await Promise.all([runPs(gpuCmd, 3500), runPs(diskCmd, 3000)]);
+    const gpuStr = gpuRaw.replace(/\bGB\b/g, "ГБ");
+    const diskStr = diskRaw.replace("FREE_C:", "Свободно на C: ").replace(/\bGB\b/g, "ГБ");
 
     return {
       ok: true,
@@ -11084,7 +11290,10 @@ async function translateLinesMultilingual(lines, provider = "google", targetLang
   }));
 
   ipcMain.on("open-tester-manager", () => openTesterManagerWindow());
-  ipcMain.on("open-dev-chat", () => openDevChatWindow());
+  ipcMain.on("open-dev-chat", () => {
+    if (!IS_DEV_LOG_RECEIVER && appConfig.autoSendErrorLogs === false) return;
+    openDevChatWindow();
+  });
   ipcMain.on("open-price-monitor", () => openPriceMonitorWindow());
   ipcMain.handle("price-monitor-get", async () => {
     const st = loadDevPriceMonitorState();
@@ -11204,6 +11413,9 @@ async function translateLinesMultilingual(lines, provider = "google", targetLang
     return { ok: Boolean(loaded.ok), testerId, chatStatus, messages, error: loaded.error };
   });
   ipcMain.handle("dev-chat-send", async (_ev, { text = "", attachment = null } = {}) => {
+    if (!IS_DEV_LOG_RECEIVER && appConfig.autoSendErrorLogs === false) {
+      return { ok: false, error: "Включите функцию «Отправлять обезличенную диагностику и логи ошибок разработчику» в Настройках → Основные, чтобы писать разработчику." };
+    }
     const testerId = getStableTesterId();
     const res = await appendChatMessage(testerId, "tester", text, attachment);
     // Не создаём одновременную гонку POST-запросов на релей во время отправки вложения — обновляем статус после
@@ -11589,7 +11801,7 @@ public class WinHDict {
 
   ipcMain.handle("hotkeys-save", (_ev, { hotkeys } = {}) => {
     const prev = getHotkeys();
-    const keysList = ["capture", "agent", "textPrimary", "textSecondary", "ptt", "liveTranslate", "colorPicker", "clipboardHistory", "fixLayout"];
+    const keysList = ["capture", "agent", "textPrimary", "textSecondary", "ptt", "liveTranslate", "colorPicker", "clipboardHistory", "fixLayout", "fullScreenshot"];
     const next = {};
     for (const k of keysList) {
       next[k] = typeof (hotkeys && hotkeys[k]) === "string" ? hotkeys[k].trim() : prev[k];
@@ -13427,7 +13639,8 @@ function getHotkeys() {
     liveTranslate: typeof raw.liveTranslate === "string" ? raw.liveTranslate.trim() : DEFAULT_HOTKEYS.liveTranslate,
     colorPicker: typeof raw.colorPicker === "string" ? raw.colorPicker.trim() : DEFAULT_HOTKEYS.colorPicker,
     clipboardHistory: typeof raw.clipboardHistory === "string" ? raw.clipboardHistory.trim() : DEFAULT_HOTKEYS.clipboardHistory,
-    fixLayout: typeof raw.fixLayout === "string" ? raw.fixLayout.trim() : DEFAULT_HOTKEYS.fixLayout
+    fixLayout: typeof raw.fixLayout === "string" ? raw.fixLayout.trim() : DEFAULT_HOTKEYS.fixLayout,
+    fullScreenshot: typeof raw.fullScreenshot === "string" ? raw.fullScreenshot.trim() : DEFAULT_HOTKEYS.fullScreenshot
   };
 }
 
@@ -13511,6 +13724,11 @@ function registerAllGlobalShortcuts(overrideMap = null) {
     if (!caps.allowAltQ) { notifyOptBlocked("Исправление раскладки"); return; }
     addBreadcrumb(`hotkey:${hk.fixLayout}`);
     triggerFixKeyboardLayout();
+  });
+  tryReg("fullScreenshot", hk.fullScreenshot, () => {
+    if (!caps.allowF2) { notifyOptBlocked("Скриншот всех экранов"); return; }
+    addBreadcrumb(`hotkey:${hk.fullScreenshot}`);
+    triggerFullVirtualScreenshot();
   });
 
   if (tray && !tray.isDestroyed()) {

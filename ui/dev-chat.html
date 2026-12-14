@@ -410,7 +410,8 @@
         if (!Array.isArray(messages) || !messages.length) {
           msgsEl.innerHTML = `<div class="empty"><b>Пока нет сообщений</b>Напишите одно короткое сообщение (до 200 символов), чтобы связаться с разработчиком напрямую.</div>`;
         } else {
-          for (const m of messages) {
+          for (let idx = 0; idx < messages.length; idx++) {
+            const m = messages[idx];
             const b = document.createElement("div");
             b.className = "msg " + (m.from === "dev" ? "from-dev" : "from-tester");
             let attHtml = "";
@@ -423,13 +424,28 @@
             let txtPart = "";
             const optMatch = m.from === "dev" && rawText.match(/\[OPT_PROFILE\]([\s\S]*?)\[\/OPT_PROFILE\]/);
             if (m.from === "dev" && rawText.trim() === "[SYSINFO_REQUEST]") {
+              // Проверяем, ответил ли уже пользователь на этот запрос (отправил характеристики или отказался)
+              let answeredKind = "";
+              for (let j = idx + 1; j < messages.length; j++) {
+                const nm = messages[j];
+                if (!nm) continue;
+                const nt = String(nm.text || "").trim();
+                if (nm.from === "dev" && nt === "[SYSINFO_REQUEST]") break;
+                if (nm.from === "tester" && nt.startsWith("[SYSINFO_REPORT]")) { answeredKind = "sent"; break; }
+                if (nm.from === "tester" && nt.startsWith("Отказался от отправки характеристик")) { answeredKind = "declined"; break; }
+              }
+              const actionBlock = answeredKind === "sent"
+                ? `<div style="font-size:11px;color:#86efac;font-weight:600;margin-top:2px;">✓ Характеристики отправлены</div>`
+                : answeredKind === "declined"
+                  ? `<div style="font-size:11px;color:#94a3b8;font-weight:600;margin-top:2px;">✕ Вы отказались от отправки</div>`
+                  : `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:2px;">
+                      <button type="button" class="send-btn" data-sysinfo-send="1" style="padding:5px 10px;font-size:11.5px;">✓ Отправить характеристики</button>
+                      <button type="button" class="x-btn" data-sysinfo-decline="1" style="width:auto;padding:0 10px;font-size:11.5px;">✕ Отказаться</button>
+                    </div>`;
               txtPart = `<div style="display:flex;flex-direction:column;gap:6px;">
                 <div><b>🖥 Разработчик запрашивает характеристики вашего ПК</b> (чтобы подобрать оптимальные настройки под ваш компьютер).</div>
                 <div style="font-size:11.2px;opacity:.9;line-height:1.45;"><b>Будут отправлены только технические данные:</b><br>• Модель процессора, число потоков и частота<br>• Объём оперативной памяти (всего / свободно)<br>• Видеокарта и объём VRAM<br>• Тип системного диска (SSD/HDD) и свободное место<br>• Версия Windows, разрешение экрана, DPI и режим GPU<br><i>Никаких личных файлов, имени ПК, паролей или API-ключей не передаётся.</i></div>
-                <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:2px;">
-                  <button type="button" class="send-btn" data-sysinfo-send="1" style="padding:5px 10px;font-size:11.5px;">✓ Отправить характеристики</button>
-                  <button type="button" class="x-btn" data-sysinfo-decline="1" style="width:auto;padding:0 10px;font-size:11.5px;">✕ Отказаться</button>
-                </div>
+                ${actionBlock}
               </div>`;
             } else if (optMatch) {
               let prof = null;

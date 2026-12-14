@@ -494,10 +494,47 @@
         return { text: `${Math.floor(diffSec / 86400)} дн назад`, online: false };
       }
 
+      let showInactiveTesters = false;
+
+      function isTesterInactive(t) {
+        if (!t) return true;
+        if ((t.unread || 0) > 0) return false;
+        const tsStr = t.lastSeenAt || t.updatedAt || "";
+        const ts = tsStr ? Date.parse(tsStr) : NaN;
+        if (!isFinite(ts)) return true;
+        return (Date.now() - ts) > (3 * 24 * 60 * 60 * 1000);
+      }
+
+      function renderTesterCard(t, isInactive = false) {
+        const ago = fmtAgo(t.lastSeenAt);
+        const card = document.createElement("button");
+        card.type = "button";
+        card.className = "t-card" + (t.testerId === activeTesterId ? " active" : "");
+        if (isInactive) card.style.opacity = "0.72";
+        const stIcon = t.chatStatus === "allowed" ? " ✅" : (t.chatStatus === "muted" ? " 🔕" : (t.chatStatus === "blocked" ? " 🚫" : ""));
+        card.innerHTML = `
+          <div class="t-top">
+            <span class="t-name" title="${esc(t.displayName)}">${esc(t.displayName)}${stIcon}</span>
+            ${t.unread > 0 ? `<span class="t-unread">${t.unread}</span>` : ""}
+          </div>
+          <div class="t-meta">
+            <span class="v-badge ${t.isUpToDate ? "" : "outdated"}">${t.isUpToDate ? "✓" : "⬆"} v${esc(t.version)}</span>
+            <span><span class="online-dot ${ago.online ? "on" : ""}"></span>${esc(ago.text)}</span>
+          </div>
+          <div class="t-meta" style="font-size:10.4px;opacity:.8;">
+            <span>Обновлён: ${esc(fmtDateTime(t.updatedAt))}</span>
+          </div>
+        `;
+        card.addEventListener("click", () => selectTester(t.testerId));
+        return card;
+      }
+
       function renderList() {
         const list = overview.testers || [];
-        sideCount.textContent = String(list.length);
-        const upCount = list.filter((t) => t.isUpToDate).length;
+        const activeList = list.filter((t) => !isTesterInactive(t));
+        const inactiveList = list.filter((t) => isTesterInactive(t));
+        sideCount.textContent = String(activeList.length);
+        const upCount = activeList.filter((t) => t.isUpToDate).length;
         const ghVer = overview.publishedRelease || overview.latestRelease || "?";
         const devVer = overview.devVersion || "";
         const devSuffix = devVer && ghVer && devVer !== ghVer ? ` <span style="opacity:.72;">· у вас v${esc(devVer)}</span>` : "";
@@ -505,36 +542,34 @@
         relPill.title = overview.githubReleaseOk
           ? `Актуальный релиз на GitHub: v${ghVer}${devVer ? ` (ваша локальная версия: v${devVer})` : ""}`
           : `Не удалось получить релиз с GitHub, показана версия v${ghVer}`;
-        statsPill.textContent = list.length
-          ? `На актуальной: ${upCount} из ${list.length}`
-          : "Тестеры ещё не выходили на связь";
+        statsPill.textContent = activeList.length
+          ? `На актуальной: ${upCount} из ${activeList.length}`
+          : (list.length ? `Активных: 0 (скрытых: ${inactiveList.length})` : "Тестеры ещё не выходили на связь");
 
         testerList.innerHTML = "";
         if (!list.length) {
           testerList.innerHTML = `<div style="padding:14px;font-size:12px;color:var(--muted);text-align:center;">Пока пусто.<br>После запуска тестером v2.5.0+ он появится здесь.</div>`;
           return;
         }
-        for (const t of list) {
-          const ago = fmtAgo(t.lastSeenAt);
-          const card = document.createElement("button");
-          card.type = "button";
-          card.className = "t-card" + (t.testerId === activeTesterId ? " active" : "");
-          const stIcon = t.chatStatus === "allowed" ? " ✅" : (t.chatStatus === "muted" ? " 🔕" : (t.chatStatus === "blocked" ? " 🚫" : ""));
-          card.innerHTML = `
-            <div class="t-top">
-              <span class="t-name" title="${esc(t.displayName)}">${esc(t.displayName)}${stIcon}</span>
-              ${t.unread > 0 ? `<span class="t-unread">${t.unread}</span>` : ""}
-            </div>
-            <div class="t-meta">
-              <span class="v-badge ${t.isUpToDate ? "" : "outdated"}">${t.isUpToDate ? "✓" : "⬆"} v${esc(t.version)}</span>
-              <span><span class="online-dot ${ago.online ? "on" : ""}"></span>${esc(ago.text)}</span>
-            </div>
-            <div class="t-meta" style="font-size:10.4px;opacity:.8;">
-              <span>Обновлён: ${esc(fmtDateTime(t.updatedAt))}</span>
-            </div>
-          `;
-          card.addEventListener("click", () => selectTester(t.testerId));
-          testerList.appendChild(card);
+        for (const t of activeList) {
+          testerList.appendChild(renderTesterCard(t, false));
+        }
+        if (inactiveList.length > 0) {
+          const toggleBtn = document.createElement("button");
+          toggleBtn.type = "button";
+          toggleBtn.style.cssText = "width:100%;margin-top:8px;padding:7px 10px;border-radius:9px;border:1px dashed rgba(148,163,184,0.28);background:rgba(255,255,255,0.03);color:var(--muted);font-size:11.3px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:space-between;font-family:inherit;";
+          toggleBtn.innerHTML = `<span>😴 Неактивные / скрытые (${inactiveList.length})</span><span>${showInactiveTesters ? "▴" : "▾"}</span>`;
+          toggleBtn.title = "Пользователи, не выходившие на связь более 3 дней или отключившие диагностику";
+          toggleBtn.addEventListener("click", () => {
+            showInactiveTesters = !showInactiveTesters;
+            renderList();
+          });
+          testerList.appendChild(toggleBtn);
+          if (showInactiveTesters) {
+            for (const t of inactiveList) {
+              testerList.appendChild(renderTesterCard(t, true));
+            }
+          }
         }
       }
 

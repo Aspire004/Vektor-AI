@@ -882,6 +882,13 @@
           </div>
           <div class="row">
             <div class="row-info">
+              <b>📸 Тихое уведомление «Скриншот сделан» в углу экрана</b>
+              <small>После нажатия горячей клавиши скриншота всего экрана (по умолчанию <b>Ctrl+PrtScr</b>) на 1 секунду появляется беззвучное уведомление в углу</small>
+            </div>
+            <label class="sw"><input type="checkbox" id="optFullShotToast" /><span class="sw-track"></span></label>
+          </div>
+          <div class="row">
+            <div class="row-info">
               <b>💰 Лимит расходов ИИ на одно окно «Живого перевода» (₽)</b>
               <small>При выборе режима <b>✨ ИИ (Vision)</b> в живом переводе окно автоматически встанет на паузу при достижении лимита (<b>0</b> — без лимита). Бесплатные Google/Яндекс работают без ограничений.</small>
             </div>
@@ -1025,6 +1032,16 @@
             <div class="hk-box">
               <button type="button" class="hk-btn" data-hk="fixLayout">Alt+Shift+L</button>
               <button type="button" class="btn hk-clr" data-hk-clear="fixLayout" title="Убрать комбинацию">×</button>
+            </div>
+          </div>
+          <div class="row">
+            <div class="row-info">
+              <b>📸 Скриншот всего экрана (всех мониторов) в буфер (0 ₽)</b>
+              <small>Молча делает снимок всех подключённых мониторов сразу и копирует его в буфер обмена</small>
+            </div>
+            <div class="hk-box">
+              <button type="button" class="hk-btn" data-hk="fullScreenshot">Ctrl+PrintScreen</button>
+              <button type="button" class="btn hk-clr" data-hk-clear="fullScreenshot" title="Убрать комбинацию">×</button>
             </div>
           </div>
           <div class="hk-msg" id="hkMsg"></div>
@@ -1823,6 +1840,7 @@
   const optDeleteChatNoConfirm = document.getElementById("optDeleteChatNoConfirm");
   const optF2ColorRuler = document.getElementById("optF2ColorRuler");
   const optPinnedShotBorder = document.getElementById("optPinnedShotBorder");
+  const optFullShotToast = document.getElementById("optFullShotToast");
   const optLiveAiLimit = document.getElementById("optLiveAiLimit");
 
   function applySettingsUltraUi(ultra, remoteProfile, remoteApplied) {
@@ -1830,7 +1848,7 @@
     document.querySelectorAll('.tab-btn[data-tab="popup-menu"], .tab-btn[data-tab="scripts"]').forEach((b) => {
       b.style.display = ultra ? "none" : "";
     });
-    const hideIds = ["optScripts", "optF2ColorRuler", "optPinnedShotBorder", "optLiveAiLimit", "optPomodoroNotes"];
+    const hideIds = ["optScripts", "optF2ColorRuler", "optPinnedShotBorder", "optFullShotToast", "optLiveAiLimit", "optPomodoroNotes"];
     for (const id of hideIds) {
       const el = document.getElementById(id);
       const row = el && el.closest && el.closest(".row");
@@ -1934,11 +1952,13 @@
       });
       if (optF2ColorRuler) optF2ColorRuler.checked = cfg.f2ColorRulerEnabled !== false;
       if (optPinnedShotBorder) optPinnedShotBorder.checked = Boolean(cfg.pinnedShotBorder);
+      if (optFullShotToast) optFullShotToast.checked = cfg.fullScreenshotToastEnabled !== false;
       if (optLiveAiLimit) {
         const lim = (typeof cfg.liveTranslateAiLimitRub === "number" && isFinite(cfg.liveTranslateAiLimitRub)) ? cfg.liveTranslateAiLimitRub : 5;
         optLiveAiLimit.value = String(Math.max(0, lim));
       }
       if (optAutoLogs) optAutoLogs.checked = cfg.autoSendErrorLogs !== false;
+      syncDevChatLockUi(cfg.autoSendErrorLogs !== false);
       const vMode = cfg.voiceInputMode === "windows" ? "windows" : "routerai";
       syncVoiceModeUi(vMode, false);
       if (cfg.hotkeys && typeof cfg.hotkeys === "object") {
@@ -2034,6 +2054,9 @@
   if (optPinnedShotBorder) {
     optPinnedShotBorder.addEventListener("change", () => window.desktopAI.saveConfig({ pinnedShotBorder: optPinnedShotBorder.checked }));
   }
+  if (optFullShotToast) {
+    optFullShotToast.addEventListener("change", () => window.desktopAI.saveConfig({ fullScreenshotToastEnabled: optFullShotToast.checked }));
+  }
   if (optLiveAiLimit) {
     optLiveAiLimit.addEventListener("change", () => {
       const v = Math.max(0, Math.min(500, Number(optLiveAiLimit.value) || 0));
@@ -2102,7 +2125,10 @@
     });
   });
   if (optAutoLogs) {
-    optAutoLogs.addEventListener("change", () => window.desktopAI.saveConfig({ autoSendErrorLogs: optAutoLogs.checked }));
+    optAutoLogs.addEventListener("change", () => {
+      window.desktopAI.saveConfig({ autoSendErrorLogs: optAutoLogs.checked });
+      syncDevChatLockUi(optAutoLogs.checked);
+    });
   }
   const voiceModeStatus = document.getElementById("voiceModeStatus");
   function syncVoiceModeUi(mode, toggleGuide = true) {
@@ -2152,8 +2178,33 @@
   document.querySelectorAll("[data-win-set]").forEach((b) => {
     b.addEventListener("click", () => window.desktopAI.openExternal(b.dataset.winSet));
   });
+  function syncDevChatLockUi(logsEnabled) {
+    if (!btnDevChat) return;
+    const locked = !logsEnabled;
+    btnDevChat.dataset.locked = locked ? "1" : "0";
+    btnDevChat.style.opacity = locked ? "0.45" : "";
+    btnDevChat.style.cursor = locked ? "not-allowed" : "";
+    btnDevChat.title = locked
+      ? "Чтобы писать разработчику, включите функцию «Отправлять обезличенную диагностику и логи ошибок разработчику» в Настройках → Основные"
+      : "Написать напрямую разработчику Vektor AI";
+  }
+
   if (btnDevChat && window.desktopAI.openDevChat) {
-    btnDevChat.addEventListener("click", () => window.desktopAI.openDevChat());
+    btnDevChat.addEventListener("click", () => {
+      if (btnDevChat.dataset.locked === "1") {
+        if (optAutoLogs) {
+          const row = optAutoLogs.closest && optAutoLogs.closest(".row");
+          if (row) {
+            row.scrollIntoView({ behavior: "smooth", block: "center" });
+            row.style.transition = "background 0.25s ease";
+            row.style.background = "rgba(251, 191, 36, 0.16)";
+            setTimeout(() => { row.style.background = ""; }, 1600);
+          }
+        }
+        return;
+      }
+      window.desktopAI.openDevChat();
+    });
   }
   if (btnTesterMgr && window.desktopAI.openTesterManager) {
     btnTesterMgr.addEventListener("click", () => window.desktopAI.openTesterManager());
@@ -2317,7 +2368,8 @@
     liveTranslate: "Alt+Shift+T",
     colorPicker: "Alt+Shift+C",
     clipboardHistory: "Alt+V",
-    fixLayout: "Alt+Shift+L"
+    fixLayout: "Alt+Shift+L",
+    fullScreenshot: "CommandOrControl+PrintScreen"
   };
   let recordingHotkeyKey = null;
   const hkMsgEl = document.getElementById("hkMsg");
@@ -2457,7 +2509,10 @@
       if (res && res.ok) {
         showHkMsg(`Сохранено: ${fmtHotkeyLabel(acc)} ✓`, false);
       } else {
-        showHkMsg((res && res.error) || "Не удалось назначить эту комбинацию.", true);
+        const extra = acc === "PrintScreen"
+          ? " (В Windows отключите «Использовать кнопку PrtScn для запуска Ножниц» в Параметрах → Специальные возможности → Клавиатура)"
+          : "";
+        showHkMsg(((res && res.error) || "Не удалось назначить эту комбинацию.") + extra, true);
       }
       return;
     }
@@ -2465,6 +2520,35 @@
     if (e.key === "Escape") {
       if (uninstModal.style.display !== "none") uninstModal.style.display = "none";
       else window.desktopAI.closeCurrentWindow();
+    }
+  }, true);
+
+  // В Windows клавиша PrintScreen не генерирует keydown, а приходит только в keyup!
+  window.addEventListener("keyup", async (e) => {
+    if (!recordingHotkeyKey) return;
+    if (e.code === "PrintScreen" || e.key === "PrintScreen") {
+      e.preventDefault();
+      e.stopPropagation();
+      const parts = [];
+      if (e.ctrlKey) parts.push("CommandOrControl");
+      if (e.altKey) parts.push("Alt");
+      if (e.shiftKey) parts.push("Shift");
+      if (e.metaKey) parts.push("Super");
+      parts.push("PrintScreen");
+      const acc = parts.join("+");
+      const targetKey = recordingHotkeyKey;
+      recordingHotkeyKey = null;
+      const res = await window.desktopAI.saveHotkeys({ ...currentHotkeys, [targetKey]: acc });
+      if (res && res.hotkeys) currentHotkeys = res.hotkeys;
+      renderHotkeysUi();
+      if (res && res.ok) {
+        showHkMsg(`Сохранено: ${fmtHotkeyLabel(acc)} ✓ (когда Vektor AI закрыт — PrtScr работает как обычно)`, false);
+      } else {
+        const extra = acc === "PrintScreen"
+          ? " (Если PrtScr занят Ножницами Windows — отключите это в Параметрах Windows → Специальные возможности → Клавиатура)"
+          : "";
+        showHkMsg(((res && res.error) || "Не удалось назначить PrintScreen.") + extra, true);
+      }
     }
   }, true);
 
