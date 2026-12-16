@@ -1,4 +1,4 @@
-# Vektor AI (v5.0.0)
+# Vektor AI (v5.0.1)
 
 Десктопный ИИ-ассистент для **Windows 10 / Windows 11 (64-bit)**:
 
