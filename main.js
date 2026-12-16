@@ -1227,6 +1227,83 @@ ${docRule}
 - На обычные вопросы без ПК/Интернета отвечай простым текстом без тегов.`;
 }
 
+function buildAgentProSystemPrompt() {
+  const base = buildPcAgentSystemPrompt();
+  return `${base}
+
+=== АКТИВЕН РЕЖИМ «АГЕНТ PRO» (АВТОНОМНЫЙ ИНЖЕНЕРНЫЙ ЦИКЛ И САМОПРОВЕРКА) ===
+Ты работаешь как самостоятельный мультишаговый ИИ-инженер, а НЕ как простой чат-бот.
+
+ДОПОЛНИТЕЛЬНЫЕ ИНСТРУМЕНТЫ АГЕНТ PRO (внутри [PC_ACTIONS]):
+[КОД И ПРОВЕРКА]
+- {"type":"edit_file","path":"Desktop/game.html","target":"точный старый фрагмент","replacement":"новый фрагмент"} — точечная правка кода без переписывания всего файла целиком!
+- {"type":"verify_code","path":"Desktop/game.html"} — АВТОМАТИЧЕСКАЯ ПЕСОЧНИЦА ПРОВЕРКИ КОДА (выполняется мгновенно без подтверждения!).
+  * Для .html/.htm: запускает скрытый изолированный Chromium, перехватывает ВСЕ console.error / падения JS, проверяет рендер DOM и непустую отрисовку <canvas> (ловит «чёрный экран»!), имитирует нажатие клавиш и присылает реальный скриншот.
+  * Для .js: проверяет синтаксис через встроенный V8.
+  * Для .py: проверяет синтаксис через py_compile и наличие нужных библиотек (pygame и др.).
+  * Для .json/.css: проверяет валидность.
+- {"type":"check_runtime","target":"all"} — быстрая безопасная проверка установленных Python / Node.js и пакетов (можно передать имя пакета, например "pygame").
+
+[УПРАВЛЕНИЕ БРАУЗЕРОМ, ОКНАМИ И ПРОГРАММАМИ WINDOWS (ЭТАП 2)]
+- {"type":"open_url","url":"https://ya.ru"} — открывает сайт/вкладку в браузере пользователя по умолчанию.
+- {"type":"open_app","app":"notepad"} — запускает программу (notepad, calc, mspaint, explorer, chrome, msedge, telegram, discord, steam, vscode или имя/путь .exe).
+- {"type":"window_list"} — возвращает список всех открытых окон Windows (hwnd, title, process, координаты).
+- {"type":"window_focus","query":"Chrome"} — выводит нужное окно на передний план (по части заголовка, имени процесса или hwnd).
+- {"type":"screen_observe","target":"active"} — ДЕЛАЕТ СНИМОК активного монитора/окна с ТОЧНОЙ 100px КООРДИНАТНОЙ СЕТКОЙ в реальных пикселях экрана + рисует КРАСНЫЙ ПРИЦЕЛ ⊕ (x, y) в текущей точке курсора + читает UI Automation (включая веб-страницу браузера!).
+- {"type":"screen_observe","crop":{"x":600,"y":200,"w":700,"h":400}} — ЛУПА (увеличение области экрана) с МЕЛКОЙ сеткой каждые 25–50px в реальных координатах! Идеально, чтобы точно навести курсор на пик интерактивного графика или мелкий элемент!
+- {"type":"click_text","text":"1Y","button":"left"} — ⭐ ГЛАВНЫЙ ИНСТРУМЕНТ ДЛЯ КЛИКОВ ПО КНОПКАМ, ВКЛАДКАМ И ССЫЛКАМ! Сам находит на экране элемент с текстом «1Y» (сначала через UIA DOM браузера, затем автоматически через точный 1:1 OCR!) и кликает точно в его центр с точностью до 1 пикселя! Параметры: text (обязат.), button ("left"|"right"|"double"|"move"), опционально nearX/nearY (если текст встречается дважды) или index (0, 1, 2...).
+- {"type":"find_text","text":"Chart"} — только находит все точные координаты (cx, cy) текста на экране без клика.
+- {"type":"ui_tree","query":""} — быстро читает только дерево интерактивных кнопок и полей активного (или указанного) окна без скриншота.
+- {"type":"mouse_move","x":640,"y":360} — плавно наводит курсор мыши в точку (x, y) БЕЗ клика (идеально для интерактивных графиков, всплывающих подсказок и меню при наведении!).
+- {"type":"mouse_click","x":640,"y":360,"button":"left"} — клик мышью по точным координатам экрана ("left" | "right" | "double"). Используй для иконок БЕЗ текста или точек на графике; для текстовых кнопок ВСЕГДА предпочитай click_text!
+- {"type":"mouse_scroll","x":640,"y":400,"delta":-360} — прокрутка колеса мыши (-360 вниз, +360 вверх).
+- {"type":"type_text","text":"123","window":"Блокнот","pressEnter":true} — вводит ЛЮБОЙ текст (русский, английский, многострочные расчёты — длинный текст вставляется мгновенно без таймаутов!). ВСЕГДА указывай параметр "window" (часть заголовка целевого окна, например "Блокнот" или "Edge") — система перед вводом сама перепроверит, что фокус именно в нужном окне, и не позволит печатать в чужой чат!
+- {"type":"hotkey","combo":"Ctrl+L"} — нажимает комбинацию клавиш (Ctrl+L, Ctrl+T, Ctrl+A, Ctrl+C, Ctrl+V, Enter, Tab, Alt+F4, Win+R, F5 и т.д.).
+- {"type":"wait","ms":1200} — пауза (до 4000 мс), чтобы сайт или программа успели загрузиться.
+- {"type":"hide_self"} — ТИХО скрывает окно чата Vektor AI (F8) и плавающую панель HUD справа снизу, НЕ смещая фокус с текущего окна/полноэкранного видео! Используй последним действием, когда пользователь просит «и закройся», «свернись», «уйди с экрана», «не мешай смотреть»!
+
+ПРАВИЛА ДЛЯ ЗАДАЧ УПРАВЛЕНИЯ БРАУЗЕРОМ И ПК:
+- НИКОГДА не отвечай «у меня нет доступа к браузеру» или «я не могу сам закрыться» — у тебя ЕСТЬ полный контроль над браузером (\`open_url\`, \`click_text\`, \`screen_observe\`) И инструмент \`{"type":"hide_self"}\`, чтобы тихо скрыться, не мешая пользователю!
+- ⭐ ИНТЕЛЛЕКТ И СТРОГАЯ ПРОВЕРКА ВСЕХ УСЛОВИЙ ПОЛЬЗОВАТЕЛЯ (НЕ ХВАТАЙ ПЕРВУЮ ПОПАВШУЮСЯ ССЫЛКУ!):
+  * Перед выбором видео, фильма, товара, статьи или файла ОБЯЗАТЕЛЬНО проверь ВСЕ условия запроса (непросмотренное / новое / дата / рейтинг / цена / сортировка) и в 1 короткой фразе перечисли, что отсеял и почему выбрал именно этот вариант.
+  * НЕ гадай URL каналов/профилей наугад (вроде \`@IldarAvtopodbor\`, который даёт 404) — если точный \`@handle\` неизвестен, сразу иди в поиск (\`youtube.com/results?search_query=...\`) и оттуда заходи внутрь самого канала (на карточке канала виден настоящий \`@handle\`, например \`@ildarauto\`).
+  * ⭐ НА YOUTUBE: **КРАСНАЯ ПОЛОСА ПРОГРЕССА ВНИЗУ ПРЕВЬЮ (обложки видео)** означает, что пользователь **УЖЕ СМОТРЕЛ** этот ролик (частично или полностью)! Если пользователь просит «видео, которое я ещё не смотрел / непросмотренное (желательно новое)»:
+    1) Перейди **на сам канал** → вкладка **«Видео»** (\`https://www.youtube.com/@handle/videos\`), где все ролики идут строго от самых новых к старым и видны сразу 8–12 обложек!
+    2) Внимательно осмотри обложки на скриншоте: ролики с красной полосой внизу превью ПРОПУСКАЙ! Если все видимые просмотрены — прокрути вниз (\`mouse_scroll\`) и снова проверь \`screen_observe\`.
+    3) САМОПРОВЕРКА ПОСЛЕ ОТКРЫТИЯ ВИДЕО: если по таймкоду плеера (например \`1 ч. 41 мин. из 1 ч. 46 мин.\` или >5% уже просмотрено) видно, что видео открылось НЕ с начала — значит ты ошибся и открыл уже просмотренное видео! НЕ разворачивай его на весь экран: вернись на вкладку «Видео» канала и выбери ролик БЕЗ красной полосы!
+- Например, на запрос «Открой видео Х на весь экран и закройся» — СРАЗУ выполняй без лишних переспрашиваний, найди подходящее видео, нажми \`click_text\` «Во весь экран (f)», убедись что всё ок, и финальным шагом вызови \`[{"type":"hide_self"}]\` (без возврата фокуса в чат!).
+- Например, на запрос «Открой мне браузер на вкладке ya.ru и в поиске напиши 123 и искать»:
+  1) Шаг 1: вызови \`[{"type":"open_url","url":"https://ya.ru"},{"type":"wait","ms":1600},{"type":"screen_observe","target":"active"}]\`.
+  2) Шаг 2: кликни поле поиска (по UIA или \`click_text\`), введи текст \`type_text\` с \`pressEnter:true\`, затем \`wait\` + \`screen_observe\`.
+  3) Шаг 3: убедись по скриншоту, что поиск выполнился, обнови \`[AGENT_PLAN]\` (все \`"done"\`) и кратко отчитайся пользователю!
+- ⭐ ЗОЛОТОЕ ПРАВИЛО ТОЧНЫХ КЛИКОВ: если у кнопки/вкладки/ссылки есть ТЕКСТ (например «1Y», «6M», «Chart», «Max», «Найти», «Принять», «Historical Data») — НЕ гадай пиксели по скриншоту! Сразу вызывай \`{"type":"click_text","text":"1Y"}\`! Это попадает с точностью до 1 пикселя с ПЕРВОГО раза!
+- ⭐ ДЛЯ ИНТЕРАКТИВНЫХ ГРАФИКОВ: переключив период через \`click_text\`, сделай \`screen_observe\` (или \`screen_observe\` с \`crop\` вокруг пика графика для 25–50px сетки), затем наведи \`mouse_move\` на нужный пик + \`wait\` 500ms + \`screen_observe\`, чтобы прочитать всплывающую подсказку с датой и ценой!
+- НИКОГДА не кликай дважды в одни и те же координаты! Если страница не изменилась — используй \`click_text\`, \`screen_observe\` с \`crop\`, открой прямую ссылку (\`open_url\`) или смени источник (например, Yahoo Finance / TradingView / CoinGecko / \`web_search\`).
+- ⭐ ПРОДОЛЖЕНИЕ ДИАЛОГА БЕЗ ПЕРЕЗАПУСКА: если ты задал пользователю вопрос или предложил \`[CHOICES]\`, а пользователь ответил — ПРОДОЛЖАЙ ровно с того шага и с той уже открытой вкладки/окна (НЕ начинай всю задачу с нуля, НЕ перезапрашивай уже найденные данные и НЕ открывай дубликаты вкладок без причины!).
+- После любого клика/ввода, если задача не окончена, вызывай \`wait\` + \`screen_observe\`, чтобы проверить результат глазами.
+- БЕЗОПАСНОСТЬ: никогда сам не подтверждай платежи/покупки, не вводи пароли и не кликай опасное удаление системных данных — для этого остановись и спроси пользователя.
+
+ЖИВОЙ ЧЕК-ЛИСТ ПЛАНА (для многошаговых задач и написания программ):
+Выводи блок [AGENT_PLAN] с актуальными статусами шагов ("pending" | "in_progress" | "done") — пользователь видит твой прогресс в реальном времени:
+[AGENT_PLAN]
+[
+  {"title":"Написать игру Пакман (pacman.html)","status":"in_progress"},
+  {"title":"Проверить код и рендер в песочнице","status":"pending"},
+  {"title":"Отчитаться и предложить запуск","status":"pending"}
+]
+[/AGENT_PLAN]
+
+ОБЯЗАТЕЛЬНЫЙ ИНЖЕНЕРНЫЙ ПРОТОКОЛ ДЛЯ КОДА, ИГР, СКРИПТОВ И ПРИЛОЖЕНИЙ:
+1. Если пользователь просит написать игру, программу, калькулятор, визуализацию (например «напиши код на пакмана» или «напиши первый дум») и НЕ указал конкретный язык вроде Python/C# — делай полноценный самодостаточный однофайловый \`.html\` (HTML5 + CSS + JS Canvas) на Рабочем столе (например \`Desktop/pacman.html\`, \`open="false"\`). Он красиво выглядит, работает сразу на любом ПК без установки Python и полностью проверяется в нашей песочнице!
+2. Сначала пиши ПОЛНЫЙ рабочий код (без заглушек, с красивой графикой, продуманной стартовой позицией игрока на пустой клетке, управлением, счётом, рестартом) через \`[PC_FILE path="Desktop/..." open="false"]...[/PC_FILE]\` и В ТОМ ЖЕ ответе вызывай \`{"type":"verify_code","path":"Desktop/..."}\` внутри \`[PC_ACTIONS]\`!
+3. Система прогонит \`verify_code\` в скрытом Chromium и пришлёт тебе отчёт + **РЕАЛЬНЫЙ СКРИНШОТ** твоей запущенной игры/страницы + **% изменения кадра после нажатия клавиш управления**!
+4. ОБЯЗАТЕЛЬНО ВНИМАТЕЛЬНО ПОСМОТРИ НА ПРИСЛАННЫЙ СКРИНШОТ ГЛАЗАМИ:
+   - Если на скриншоте чёрный/пустой/однотонный экран, игрок заспавнился в стене, графика выглядит сломанной/нечитаемой, интерфейс обрезан или кадр почти не реагирует на клавиши (0% изменений) — НЕ смей писать «готово»!
+   - Честно напиши, что именно нашёл на проверке (например «На проверке увидел, что игрок заспавнился внутри стены / кадр не двигался — исправляю»), почини через \`edit_file\` и снова вызови \`verify_code\`, пока и консоль (0 ошибок), и визуальный скриншот, и реакция на управление не станут отличными!
+5. Только когда \`verify_code\` вернул \`ok: true\`, 0 ошибок, И на скриншоте всё реально красиво и работает — обнови \`[AGENT_PLAN]\` (все шаги \`"done"\`), коротко отчитайся и предложи запустить кнопкой (\`[CHOICES]\` с вариантом «▶ Запустить и протестить»).
+6. На запросы вроде «открой браузер на ya.ru и в поиске напиши 123 и искать» — реально выполни шаги в браузере через \`open_url\` → \`wait\` → \`screen_observe\` → \`mouse_click\` + \`type_text\` → \`screen_observe\`, убедись по скриншоту что всё получилось, и отчитайся.`;
+}
+
 const VALID_THEMES = ["aurora", "windows", "emerald", "crimson", "oled", "cyber", "paper", "frosted"];
 const DEFAULT_HOTKEYS = {
   capture: "F2",
@@ -1269,6 +1346,27 @@ let appConfig = {
   showOnboardingOnStart: false,
   autostartEnabled: null,
   pcAgentEnabled: true,
+  agentProEnabled: false,
+  agentProDisclaimerAccepted: false,
+  agentProConfig: {
+    smoothMouse: true,
+    mouseSpeed: "medium",
+    showKeyOverlay: true,
+    showFloatingHud: true,
+    hudPosition: "br",
+    hudOpacity: 92,
+    maxSteps: 12,
+    focusChatOnDone: false,
+    orchestratorMode: "smart",
+    autoVisionEyes: true,
+    proModel: "routerai:qwen/qwen4-35b-a3b",
+    visionModel: "routerai:deepseek/deepseek-v4.1-flash-1017"
+  },
+  agentProStats: {
+    runs: 0,
+    totalRub: 0,
+    lastCosts: []
+  },
   localScriptsEnabled: true,
   autoOpenCreatedFiles: false,
   f8StartFullscreen: false,
@@ -1289,7 +1387,37 @@ let appConfig = {
   f2ColorRulerEnabled: true,
   pinnedShotBorder: false,
   fullScreenshotToastEnabled: true,
+  screenshotSaveDir: "",
   liveTranslateAiLimitRub: 5,
+  f2Config: {
+    showAnnotBar: true,
+    showActionMenu: true,
+    showBalance: true,
+    buttons: {
+      explain: true,
+      ask: true,
+      translate: true,
+      liveTranslate: true,
+      toExcel: true,
+      copy: true,
+      save: true,
+      pin: true,
+      link: true
+    },
+    tools: {
+      blur: true,
+      arrow: true,
+      rect: true,
+      marker: true,
+      saveTool: true,
+      pinTool: true
+    },
+    colors: ["#FF1E27", "#FFE600", "#00E65B", "#00B8FF"],
+    strokeWidth: 3.5,
+    markerOpacity: 48,
+    selectionColor: "#00B8FF",
+    veilOpacity: 46
+  },
   voiceInputMode: "routerai",
   voiceIntroSeen: false,
   theme: "aurora",
@@ -1605,7 +1733,15 @@ function saveAgentChatsToDisk(payload = {}) {
               : []
           }))
         : [],
-      logEntries: Array.isArray(t.logEntries) ? t.logEntries.slice(-120) : []
+      logEntries: Array.isArray(t.logEntries) ? t.logEntries.slice(-120) : [],
+      spendHistory: Array.isArray(t.spendHistory)
+        ? t.spendHistory.slice(-80).map((e) => ({
+            streamId: String((e && e.streamId) || "").slice(0, 80),
+            label: String((e && e.label) || "").slice(0, 60),
+            cost: (e && typeof e.cost === "number" && isFinite(e.cost)) ? Math.max(0, e.cost) : 0,
+            note: String((e && e.note) || "").slice(0, 40)
+          }))
+        : []
     }));
 
     const out = JSON.stringify({
@@ -4844,9 +4980,776 @@ function formatBytesHuman(n) {
   return `${(b / (1024 * 1024)).toFixed(2)} МБ`;
 }
 
+// Песочница автопроверки HTML/JS-кода и игр для «Агент Pro»:
+// запускает скрытый изолированный Chromium (без nodeIntegration и без выхода в сеть),
+// собирает все console.error / runtime-исключения, проверяет рендер DOM/canvas и реакцию на клавиши.
+async function verifyHtmlFileInSandbox(fullPath) {
+  const name = path.basename(fullPath);
+  const errors = [];
+  const warnings = [];
+  let win = null;
+  let previewDataUrl = "";
+  let canvasChangedPct = null;
+  try {
+    win = new BrowserWindow({
+      width: 820,
+      height: 540,
+      show: false,
+      paintWhenInitiallyHidden: true,
+      skipTaskbar: true,
+      backgroundColor: "#000000",
+      webPreferences: {
+        nodeIntegration: false,
+        contextIsolation: true,
+        sandbox: true,
+        webSecurity: true,
+        backgroundThrottling: false,
+        partition: "vektor-code-verify-sandbox"
+      }
+    });
+    // Блокируем любые внешние сетевые запросы из проверяемого HTML, чтобы песочница была 100% безопасной и быстрой
+    try {
+      const ses = win.webContents.session;
+      ses.webRequest.onBeforeRequest((details, callback) => {
+        const u = String(details.url || "");
+        if (u.startsWith("file://") || u.startsWith("data:") || u.startsWith("blob:")) {
+          callback({ cancel: false });
+        } else {
+          callback({ cancel: true });
+        }
+      });
+    } catch (_) {}
+
+    win.webContents.on("console-message", (_ev, level, message, line) => {
+      const msg = String(message || "").trim();
+      if (!msg) return;
+      const loc = line ? ` (строка ${line})` : "";
+      if (level >= 3) {
+        if (errors.length < 15) errors.push(`${msg}${loc}`);
+      } else if (level === 2) {
+        if (warnings.length < 10) warnings.push(`${msg}${loc}`);
+      }
+    });
+    win.webContents.on("render-process-gone", (_ev, details) => {
+      errors.push(`Процесс рендера упал: ${(details && details.reason) || "crash"}`);
+    });
+
+    await new Promise((resolve) => {
+      const timer = setTimeout(resolve, 6000);
+      win.webContents.once("did-finish-load", () => { clearTimeout(timer); resolve(); });
+      win.webContents.once("did-fail-load", (_e, code, desc) => {
+        errors.push(`Ошибка загрузки HTML (${code}): ${desc}`);
+        clearTimeout(timer);
+        resolve();
+      });
+      win.loadFile(fullPath).catch((e) => {
+        errors.push(`Не удалось открыть файл: ${e && e.message}`);
+        clearTimeout(timer);
+        resolve();
+      });
+    });
+
+    // Даём игре/скрипту 850 мс на первый рендер и requestAnimationFrame
+    await new Promise((r) => setTimeout(r, 850));
+
+    // Замеряем состояние ДО управления, затем имитируем реальное управление (WASD + стрелки + Space) и замеряем ПОСЛЕ
+    let domCheck = null;
+    if (!win.isDestroyed()) {
+      try {
+        domCheck = await win.webContents.executeJavaScript(`(() => {
+          const out = { title: document.title || "", textLen: (document.body && document.body.innerText ? document.body.innerText.trim().length : 0), canvases: [], jsErrors: [], changedPct: null };
+          window.addEventListener("error", (ev) => { out.jsErrors.push(String(ev.message || "error") + (ev.lineno ? " (строка " + ev.lineno + ")" : "")); });
+          window.addEventListener("unhandledrejection", (ev) => { out.jsErrors.push("UnhandledPromise: " + String(ev.reason || "")); });
+          try {
+            const startBtn = Array.from(document.querySelectorAll("button")).find((b) => /старт|играть|start|play|начать/i.test(b.textContent || ""));
+            if (startBtn) startBtn.click();
+          } catch (_) {}
+
+          const sampleCanvas = (c) => {
+            try {
+              const ctx = c.getContext("2d");
+              if (!ctx || c.width <= 0 || c.height <= 0) return null;
+              const data = ctx.getImageData(0, 0, c.width, c.height).data;
+              const step = Math.max(4, Math.floor((c.width * c.height) / 1400)) * 4;
+              const samples = [];
+              const cols = new Set();
+              for (let i = 0; i < data.length; i += step) {
+                const r = data[i], g = data[i + 1], b = data[i + 2], a = data[i + 3];
+                samples.push(r, g, b);
+                if (a >= 8) cols.add(((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4));
+              }
+              return { samples, uniqueColors: cols.size };
+            } catch (_) { return null; }
+          };
+
+          const firstCvs = document.querySelector("canvas");
+          const before = firstCvs ? sampleCanvas(firstCvs) : null;
+
+          // Зажимаем клавиши движения и действия на 380 мс, как реальный игрок
+          const testKeys = [
+            { key: "w", code: "KeyW" },
+            { key: "ArrowUp", code: "ArrowUp" },
+            { key: "ArrowRight", code: "ArrowRight" },
+            { key: " ", code: "Space" }
+          ];
+          try {
+            testKeys.forEach((tk) => window.dispatchEvent(new KeyboardEvent("keydown", { key: tk.key, code: tk.code, bubbles: true })));
+          } catch (_) {}
+
+          return new Promise((res) => {
+            setTimeout(() => {
+              try {
+                testKeys.forEach((tk) => window.dispatchEvent(new KeyboardEvent("keyup", { key: tk.key, code: tk.code, bubbles: true })));
+              } catch (_) {}
+              const cvs = Array.from(document.querySelectorAll("canvas"));
+              for (let idx = 0; idx < Math.min(cvs.length, 4); idx++) {
+                const c = cvs[idx];
+                const after = sampleCanvas(c);
+                const info = {
+                  w: c.width,
+                  h: c.height,
+                  uniqueColors: after ? after.uniqueColors : 0,
+                  nonEmpty: Boolean(after && after.uniqueColors >= 2)
+                };
+                if (idx === 0 && before && after && before.samples.length === after.samples.length && before.samples.length > 0) {
+                  let diffPx = 0;
+                  const totalPx = before.samples.length / 3;
+                  for (let j = 0; j < before.samples.length; j += 3) {
+                    const d = Math.abs(before.samples[j] - after.samples[j]) + Math.abs(before.samples[j + 1] - after.samples[j + 1]) + Math.abs(before.samples[j + 2] - after.samples[j + 2]);
+                    if (d > 18) diffPx++;
+                  }
+                  out.changedPct = Math.round((diffPx / totalPx) * 100);
+                }
+                out.canvases.push(info);
+              }
+              res(out);
+            }, 420);
+          });
+        })()`, true);
+      } catch (e) {
+        errors.push(`Ошибка выполнения диагностики: ${(e && e.message) || e}`);
+      }
+    }
+
+    // Делаем реальный скриншот запущенной игры/страницы прямо из скрытой песочницы!
+    if (!win.isDestroyed()) {
+      try {
+        const capImg = await win.webContents.capturePage();
+        if (capImg && !capImg.isEmpty()) {
+          const sz = capImg.getSize();
+          const resized = sz.width > 640 ? capImg.resize({ width: 640 }) : capImg;
+          const jpg = resized.toJPEG(78);
+          if (jpg && jpg.length > 200) {
+            previewDataUrl = `data:image/jpeg;base64,${jpg.toString("base64")}`;
+          }
+        }
+      } catch (_) {}
+    }
+
+    if (domCheck && Array.isArray(domCheck.jsErrors)) {
+      for (const je of domCheck.jsErrors) {
+        if (je && !errors.includes(je)) errors.push(je);
+      }
+    }
+    if (domCheck && typeof domCheck.changedPct === "number") {
+      canvasChangedPct = domCheck.changedPct;
+    }
+
+    const canvasInfo = (domCheck && Array.isArray(domCheck.canvases)) ? domCheck.canvases : [];
+    const hasBlankCanvas = canvasInfo.length > 0 && canvasInfo.every((c) => !c.nonEmpty);
+    if (hasBlankCanvas) {
+      errors.push(`Canvas (${canvasInfo[0].w}×${canvasInfo[0].h}) пустой или однотонный — графика не отрисовалась на старте.`);
+    }
+    if (domCheck && domCheck.textLen === 0 && canvasInfo.length === 0) {
+      errors.push("Страница отрендерилась полностью пустой (нет ни текста, ни canvas).");
+    }
+
+    const ok = errors.length === 0;
+    const canvasDesc = canvasInfo.length
+      ? canvasInfo.map((c) => `${c.w}×${c.h} (${c.nonEmpty ? `отрисован, ~${c.uniqueColors} цветов` : "ПУСТОЙ!"})`).join(", ")
+      : "без canvas";
+    const reactNote = typeof canvasChangedPct === "number"
+      ? ` · реакция кадра на клавиши (W/стрелки/Space): ${canvasChangedPct}%${canvasChangedPct === 0 ? " ⚠️ ВНИМАНИЕ: кадр НЕ изменился при нажатии клавиш — возможно, игрок застрял в стене или управление не работает!" : ""}`
+      : "";
+    const visualNote = previewDataUrl
+      ? "\nК этому сообщению прикреплён РЕАЛЬНЫЙ СКРИНШОТ из песочницы — внимательно осмотри его глазами! Если картинка сломана, игрок в стене или выглядит бедно — исправь код через edit_file и проверь снова."
+      : "";
+    const summaryText = ok
+      ? `✅ Автопроверка HTML/JS (${name}): 0 ошибок в консоли, canvas: ${canvasDesc}${reactNote}.${visualNote}`
+      : `❌ Автопроверка HTML/JS (${name}) нашла проблемы (${errors.length}):\n- ${errors.join("\n- ")}\nИсправь эти ошибки через edit_file (или [PC_FILE]) и снова вызови verify_code!${visualNote}`;
+    return { ok, errors, warnings, canvasInfo, canvasChangedPct, previewDataUrl, summaryText };
+  } catch (e) {
+    return {
+      ok: false,
+      errors: [String((e && e.message) || e)],
+      warnings,
+      canvasInfo: [],
+      canvasChangedPct: null,
+      previewDataUrl: "",
+      summaryText: `❌ Ошибка песочницы verify_code: ${(e && e.message) || e}`
+    };
+  } finally {
+    if (win && !win.isDestroyed()) {
+      try { win.destroy(); } catch (_) {}
+    }
+  }
+}
+
+let agentProGlobalAbort = false;
+let agentProEscRegistered = false;
+let agentProRunStartBal = null;
+let agentProHudWin = null;
+let agentProHudHideTimer = null;
+let agentProCurrentStep = 1;
+
+const DEFAULT_AGENT_PRO_CONFIG = {
+  smoothMouse: true,
+  mouseSpeed: "medium",
+  showKeyOverlay: true,
+  showFloatingHud: true,
+  hudPosition: "br",
+  hudOpacity: 92,
+  maxSteps: 12,
+  focusChatOnDone: false,
+  orchestratorMode: "smart",
+  autoVisionEyes: true,
+  proModel: "routerai:qwen/qwen4-35b-a3b",
+  visionModel: "routerai:deepseek/deepseek-v4.1-flash-1017"
+};
+
+const VALID_ORCH_PRO_MODELS = [
+  "routerai:qwen/qwen4-35b-a3b",
+  "routerai:google/gemini-3.8-flash",
+  "routerai:openai/gpt-6.1-terra",
+  "routerai:anthropic/claude-sonnet-5.5"
+];
+const VALID_ORCH_VISION_MODELS = [
+  "routerai:deepseek/deepseek-v4.1-flash-1017",
+  "routerai:qwen/qwen4-35b-a3b",
+  "routerai:google/gemini-3.8-flash"
+];
+
+function getAgentProConfigNormalized() {
+  const raw = (appConfig && appConfig.agentProConfig && typeof appConfig.agentProConfig === "object") ? appConfig.agentProConfig : {};
+  const d = DEFAULT_AGENT_PRO_CONFIG;
+  return {
+    smoothMouse: raw.smoothMouse !== false,
+    mouseSpeed: ["slow", "medium", "fast"].includes(raw.mouseSpeed) ? raw.mouseSpeed : d.mouseSpeed,
+    showKeyOverlay: raw.showKeyOverlay !== false,
+    showFloatingHud: raw.showFloatingHud !== false,
+    hudPosition: ["br", "bl", "tr", "tl"].includes(raw.hudPosition) ? raw.hudPosition : d.hudPosition,
+    hudOpacity: (typeof raw.hudOpacity === "number" && isFinite(raw.hudOpacity)) ? Math.max(60, Math.min(100, Math.round(raw.hudOpacity))) : d.hudOpacity,
+    maxSteps: [6, 10, 12, 16, 20].includes(Number(raw.maxSteps)) ? Number(raw.maxSteps) : d.maxSteps,
+    focusChatOnDone: Boolean(raw.focusChatOnDone),
+    orchestratorMode: ["off", "economy", "smart"].includes(raw.orchestratorMode) ? raw.orchestratorMode : d.orchestratorMode,
+    autoVisionEyes: raw.autoVisionEyes !== false,
+    proModel: VALID_ORCH_PRO_MODELS.includes(raw.proModel) ? raw.proModel : d.proModel,
+    visionModel: VALID_ORCH_VISION_MODELS.includes(raw.visionModel) ? raw.visionModel : d.visionModel
+  };
+}
+
+function getShortModelDisplayName(modelId) {
+  const s = String(modelId || "");
+  if (s.includes("deepseek-v4.1-flash")) return "DeepSeek V4.1 Flash";
+  if (s.includes("qwen4-35b")) return "Qwen4 35B A3B";
+  if (s.includes("gemini-3.8-flash")) return "Gemini 3.8 Flash";
+  if (s.includes("gpt-6.1-terra")) return "GPT-6.1 Terra";
+  if (s.includes("claude-sonnet-5.5")) return "Claude Sonnet 5.5";
+  if (s.includes("gemini-4-neon")) return "Gemini 4 Neon";
+  return s.replace(/^routerai:|^custom:/i, "").split("/").pop() || s;
+}
+
+function modelSupportsVisionById(modelId) {
+  const raw = String(modelId || "").trim();
+  const low = raw.toLowerCase();
+  if (!low) return true;
+  if (low.startsWith("custom:")) {
+    const cid = raw.slice("custom:".length);
+    const cp = (Array.isArray(appConfig.customProviders) ? appConfig.customProviders : []).find((p) => p && p.id === cid);
+    const mName = String((cp && cp.model) || "").toLowerCase();
+    return /vl\b|vision|llava|minicpm|pixtral|moondream|gemma3|llama3\.2-vision|qwen.*vl|gpt-4o|gpt-5|gpt-6|claude-3|claude-4|claude-5|gemini/i.test(mName);
+  }
+  if (!low.startsWith("routerai:")) {
+    // Прямые модели Google AI Studio (Gemini / Gemma 3) — Gemini с Vision, текстовые старые Gemma 2 без
+    return !/gemma-2/i.test(low);
+  }
+  // RouterAI: известные текстовые модели без Vision
+  if (/deepseek-r1|deepseek-chat|deepseek-reasoner|deepseek-v3(?!\.2-vl)|qwen3-coder|codestral|mistral-small-24b/i.test(low)) {
+    return false;
+  }
+  return true;
+}
+
+function isExpensiveModelId(modelId) {
+  const low = String(modelId || "").toLowerCase();
+  return /claude-sonnet|claude-opus|gpt-6|gpt-5|gpt-4\.5|gemini-4|gemini-3\.8|o3-|o1-/i.test(low);
+}
+
+function selectAgentProOrchestratorRoute(requestedModel, effectiveMessages, apCfg) {
+  const mode = apCfg && apCfg.orchestratorMode ? apCfg.orchestratorMode : "off";
+  if (mode === "off") return null;
+  const routerKey = (appConfig.deepseekApiKey || "").trim() || DEFAULT_DEEPSEEK_KEY;
+  if (!routerKey) return null;
+
+  const list = Array.isArray(effectiveMessages) ? effectiveMessages : [];
+  const lastMsg = list[list.length - 1] || {};
+  const firstMsg = list[0] || {};
+  const lastText = String(lastMsg.text || "");
+  const firstText = String(firstMsg.text || "");
+  const isObs = lastText.startsWith("[РЕЗУЛЬТАТ С ПК") || lastText.startsWith("[РЕЗУЛЬТАТ ВЫПОЛНЕНИЯ");
+  const isWrapUp = lastText.startsWith("[ДОСТИГНУТ ЛИМИТ ШАГОВ");
+  const isExpPrimary = isExpensiveModelId(requestedModel);
+  const isLocalCustom = String(requestedModel || "").startsWith("custom:");
+  const fastModelId = "routerai:deepseek/deepseek-v4.1-flash-1017";
+
+  const hasErrorsOrStuck = /АНТИ-ЗАЦИКЛИВАНИЕ|КЛИК ЗАБЛОКИРОВАН|ОШИБКА|console\.error|Uncaught|TypeError|SyntaxError|ReferenceError|клавиши:\s*0%|чёрн|пустой экран|не найден на экране|видео YouTube уже просмотрено/i.test(lastText);
+  const isHeavyCodingTask = /напиши\s+(игр|код|приложен|программ|скрипт|сайт|калькулятор|пакман|дум|doom|quake|змейк|тетрис|шахмат|арканоид)|создай\s+(игр|приложен|сайт|программ)|исправь\s+баг|отлад/i.test(firstText);
+  const isNuancedSelectTask = /не\s+смотрел|непросмотрен|ещё\s+не\s+видел|выбери\s+(лучш|сам|нов|подходящ)|сравни\s+|отфильтр|самый\s+(дешёв|выгодн|высок|свеж|нов)/i.test(firstText);
+  const isScreenSelectionObs = isObs && lastText.includes("📸 Снимок экрана") && !/Во весь экран \(f\)|Выход из полноэкранного режима/i.test(lastText);
+
+  // Режим ЭКОНОМИЯ (или УМНЫЙ на дорогой основной модели):
+  // Рутинные промежуточные шаги (чтение выдачи поиска, клики, навигация без ошибок) отдаём быстрой дешёвой Flash-модели (~0,02 ₽),
+  // а дорогая модель пользователя решает старт, сложные ошибки и финальный ответ!
+  if (isExpPrimary && isObs && !isWrapUp && !hasErrorsOrStuck && requestedModel !== fastModelId) {
+    return {
+      modelId: fastModelId,
+      role: mode === "economy" ? "💰 Экономный шаг" : "⚡ Быстрый шаг",
+      modelLabel: getShortModelDisplayName(fastModelId)
+    };
+  }
+
+  // Режим УМНЫЙ на дешёвой/локальной модели:
+  // Усиливаем модель на сложных инженерных шагах (написание сложного кода на 1-м шаге, поломка в verify_code, застревание в анти-цикле).
+  if (mode === "smart" && !isExpPrimary && !isWrapUp) {
+    const proId = apCfg.proModel || "routerai:qwen/qwen4-35b-a3b";
+    if (proId && proId !== requestedModel) {
+      const needVisualChoice = isNuancedSelectTask && isScreenSelectionObs && !isLocalCustom && modelSupportsVisionById(proId);
+      const needProNow = hasErrorsOrStuck || needVisualChoice || (!isObs && list.length <= 2 && isHeavyCodingTask && !isLocalCustom);
+      if (needProNow) {
+        return {
+          modelId: proId,
+          role: hasErrorsOrStuck ? "🧠 Усиленная отладка" : (needVisualChoice ? "🧠 Умный визуальный выбор" : "🧠 Усиленная генерация"),
+          modelLabel: getShortModelDisplayName(proId)
+        };
+      }
+    }
+  }
+
+  return null;
+}
+
+async function describeImagesWithVisionSidecar(images, contextHint, apCfg, signal) {
+  const apiKey = (appConfig.deepseekApiKey || "").trim() || DEFAULT_DEEPSEEK_KEY;
+  const apiUrl = (appConfig.deepseekApiUrl || "").trim() || DEFAULT_DEEPSEEK_URL;
+  if (!apiKey || !Array.isArray(images) || !images.length) return "";
+  const visId = String((apCfg && apCfg.visionModel) || "routerai:deepseek/deepseek-v4.1-flash-1017").replace(/^routerai:/i, "");
+  const content = [
+    {
+      type: "text",
+      text: `Ты — точные «Vision-глаза» для текстового ИИ-агента. Опиши скриншот кратко, структурированно и максимально точно по-русски (до 12 строк):\n1) Что открыто на экране (сайт/игра/программа) и главное видимое содержимое (цифры, заголовки, таблицы).\n2) Если это игра/страница из песочницы — проверь наличие чёрного экрана, застревания, наложения текста, артефактов.\n3) Если есть голубая координатная сетка и красный прицел ⊕ — укажи, куда попал прицел и ключевые видимые кнопки/вкладки.\nКонтекст шага: ${String(contextHint || "").slice(0, 260)}`
+    }
+  ];
+  for (const imgUrl of images.slice(0, 2)) {
+    if (imgUrl) content.push({ type: "image_url", image_url: { url: imgUrl } });
+  }
+  try {
+    const resp = await fetch(apiUrl, {
+      method: "POST",
+      signal,
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`
+      },
+      body: JSON.stringify({
+        model: visId,
+        messages: [{ role: "user", content }],
+        temperature: 0.15,
+        max_tokens: 550,
+        reasoning: { enabled: false }
+      })
+    });
+    if (!resp.ok) return "";
+    const data = await resp.json().catch(() => null);
+    const txt = String(data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content || "").trim();
+    return txt;
+  } catch (_) {
+    return "";
+  }
+}
+
+function getAgentProMouseMoveMs() {
+  const cfg = getAgentProConfigNormalized();
+  if (!cfg.smoothMouse) return 0;
+  if (cfg.mouseSpeed === "slow") return 560;
+  if (cfg.mouseSpeed === "fast") return 170;
+  return 340;
+}
+
+function isAgentChatCoveredOrHidden() {
+  if (!agentWin || agentWin.isDestroyed()) return true;
+  try {
+    if (!agentWin.isVisible() || agentWin.isMinimized()) return true;
+    return !agentWin.isFocused();
+  } catch (_) {
+    return true;
+  }
+}
+
+function ensureAgentProHudWindow() {
+  if (agentProHudWin && !agentProHudWin.isDestroyed()) return agentProHudWin;
+  const wa = screen.getPrimaryDisplay().workArea;
+  const cfg = getAgentProConfigNormalized();
+  const w = 360, h = 152;
+  const pad = 12;
+  const x = (cfg.hudPosition === "bl" || cfg.hudPosition === "tl") ? (wa.x + pad) : (wa.x + wa.width - w - pad);
+  const y = (cfg.hudPosition === "tr" || cfg.hudPosition === "tl") ? (wa.y + pad) : (wa.y + wa.height - h - pad);
+  agentProHudWin = new BrowserWindow({
+    x,
+    y,
+    width: w,
+    height: h,
+    frame: false,
+    transparent: true,
+    resizable: false,
+    movable: false,
+    focusable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    show: false,
+    hasShadow: false,
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+  agentProHudWin.setAlwaysOnTop(true, "screen-saver");
+  agentProHudWin.setIgnoreMouseEvents(true, { forward: true });
+  agentProHudWin.webContents.on("before-input-event", (_e, input) => {
+    if (input && input.type === "keyDown" && input.key === "Escape") {
+      if (agentProEscRegistered) {
+        triggerAgentProEmergencyStop();
+      } else if (agentProHudInteractive) {
+        hideAgentProHudNow();
+      }
+    }
+  });
+  agentProHudWin.loadFile(path.join(__dirname, "ui", "agent-pro-hud.html"));
+  agentProHudWin.on("closed", () => { agentProHudWin = null; });
+  return agentProHudWin;
+}
+
+let agentProHudInteractive = false;
+let agentProHudSize = { w: 360, h: 152 };
+let agentProLastAppHwnd = 0;
+let agentProLastAppTitle = "";
+let agentProQuietFinish = false;
+
+function isIgnoredOverlayWindow(w) {
+  if (!w) return true;
+  if (w.overlay === true) return true;
+  const t = String(w.title || "");
+  const p = String(w.process || "");
+  if (/deepseek assistant|vektor|touchmonitor|textinputhost/i.test(p)) return true;
+  if (/^program manager$|^deskdisplayhost$|агент pro hud|klip overlay|^vektor ai/i.test(t.trim())) return true;
+  return false;
+}
+
+function pickBestAppWindow(wins, targetQuery = "") {
+  const list = Array.isArray(wins) ? wins : [];
+  const q = String(targetQuery || "").trim();
+  if (q && q !== "active" && q !== "primary") {
+    const ql = q.toLowerCase().replace(/[\u200B-\u200D\uFEFF]/g, "");
+    const byNum = /^\d+$/.test(q) ? Number(q) : 0;
+    const hit = list.find((w) =>
+      (byNum && Number(w.hwnd) === byNum)
+      || String(w.title || "").toLowerCase().replace(/[\u200B-\u200D\uFEFF]/g, "").includes(ql)
+      || String(w.process || "").toLowerCase().includes(ql)
+    );
+    if (hit) return hit;
+  }
+  const realWins = list.filter((w) => !isIgnoredOverlayWindow(w));
+  const activeReal = realWins.find((w) => w.active && !w.minimized);
+  if (activeReal) return activeReal;
+  if (agentProLastAppHwnd) {
+    const lastWin = realWins.find((w) => Number(w.hwnd) === Number(agentProLastAppHwnd) && !w.minimized);
+    if (lastWin) return lastWin;
+  }
+  const firstVisibleReal = realWins.find((w) => !w.minimized);
+  if (firstVisibleReal) return firstVisibleReal;
+  return realWins[0] || null;
+}
+
+function positionAgentProHudWindow(wOverride, hOverride) {
+  if (!agentProHudWin || agentProHudWin.isDestroyed()) return;
+  const wa = screen.getPrimaryDisplay().workArea;
+  const cfg = getAgentProConfigNormalized();
+  const w = Math.max(320, Math.min(440, Math.round(Number(wOverride || agentProHudSize.w || 360))));
+  const h = Math.max(140, Math.min(Math.min(460, wa.height - 40), Math.round(Number(hOverride || agentProHudSize.h || 152))));
+  agentProHudSize = { w, h };
+  const pad = 12;
+  const x = (cfg.hudPosition === "bl" || cfg.hudPosition === "tl") ? (wa.x + pad) : (wa.x + wa.width - w - pad);
+  const y = (cfg.hudPosition === "tr" || cfg.hudPosition === "tl") ? (wa.y + pad) : (wa.y + wa.height - h - pad);
+  try { agentProHudWin.setBounds({ x, y, width: w, height: h }); } catch (_) {}
+}
+
+function setAgentProHudInteractive(on, estHeight = 290) {
+  agentProHudInteractive = Boolean(on);
+  if (!agentProHudWin || agentProHudWin.isDestroyed()) return;
+  try {
+    if (agentProHudInteractive) {
+      agentProHudWin.setIgnoreMouseEvents(false);
+      agentProHudWin.setFocusable(true);
+      positionAgentProHudWindow(392, estHeight);
+    } else {
+      agentProHudWin.setIgnoreMouseEvents(true, { forward: true });
+      agentProHudWin.setFocusable(false);
+      positionAgentProHudWindow(360, 152);
+    }
+  } catch (_) {}
+}
+
+function updateAgentProHud(payload = {}) {
+  const cfg = getAgentProConfigNormalized();
+  const st = payload.state || "running";
+  if (agentProQuietFinish && st === "running") return;
+  const isInteractiveState = st === "question" || st === "incomplete" || st === "error";
+  const hasKeys = !isInteractiveState && cfg.showKeyOverlay && Array.isArray(payload.keys) && payload.keys.length > 0;
+  const showCard = cfg.showFloatingHud && (isAgentChatCoveredOrHidden() || payload.forceShow === true);
+  if (!showCard && !hasKeys) {
+    if (payload.hideIfHidden && agentProHudWin && !agentProHudWin.isDestroyed() && agentProHudWin.isVisible()) {
+      try { agentProHudWin.hide(); } catch (_) {}
+    }
+    return;
+  }
+  if (agentProHudHideTimer) {
+    clearTimeout(agentProHudHideTimer);
+    agentProHudHideTimer = null;
+  }
+  const win = ensureAgentProHudWindow();
+  if (isInteractiveState) {
+    const chCount = Array.isArray(payload.choices) ? payload.choices.length : 0;
+    const qt = String(payload.questionText || payload.text || "");
+    const estH = Math.min(430, Math.max(200, 158 + chCount * 46 + (qt.length > 120 ? 44 : 0)));
+    setAgentProHudInteractive(true, estH);
+  } else {
+    setAgentProHudInteractive(false);
+  }
+  const msg = {
+    position: cfg.hudPosition,
+    opacity: cfg.hudOpacity,
+    showHudCard: showCard,
+    maxSteps: cfg.maxSteps,
+    step: typeof payload.step === "number" ? payload.step : agentProCurrentStep,
+    state: st,
+    questionMode: isInteractiveState ? (payload.questionMode || st) : "",
+    text: payload.text,
+    questionText: isInteractiveState ? String(payload.questionText || payload.text || "") : "",
+    choices: isInteractiveState && Array.isArray(payload.choices) ? payload.choices.slice(0, 5) : [],
+    tabId: isInteractiveState ? (payload.tabId || "") : "",
+    keys: hasKeys ? payload.keys : undefined,
+    keyKind: payload.keyKind || "combo",
+    clearKeys: isInteractiveState ? true : payload.clearKeys
+  };
+  const deliver = () => {
+    if (!win || win.isDestroyed()) return;
+    try { win.webContents.send("agent-pro-hud-update", msg); } catch (_) {}
+    try {
+      if (!win.isVisible()) win.showInactive();
+      win.setAlwaysOnTop(true, "screen-saver");
+    } catch (_) {}
+  };
+  if (win.webContents.isLoading()) {
+    win.webContents.once("did-finish-load", deliver);
+  } else {
+    deliver();
+  }
+  if (!isInteractiveState && payload.autoHideMs > 0) {
+    agentProHudHideTimer = setTimeout(() => {
+      if (agentProHudWin && !agentProHudWin.isDestroyed() && !agentProHudInteractive) {
+        try { agentProHudWin.hide(); } catch (_) {}
+      }
+    }, payload.autoHideMs);
+  }
+}
+
+function hideAgentProHudNow() {
+  if (agentProHudHideTimer) {
+    clearTimeout(agentProHudHideTimer);
+    agentProHudHideTimer = null;
+  }
+  setAgentProHudInteractive(false);
+  if (agentProHudWin && !agentProHudWin.isDestroyed()) {
+    try { agentProHudWin.hide(); } catch (_) {}
+  }
+}
+
+let agentProEscWatcherProc = null;
+
+function stopAgentProEscWatcher() {
+  if (agentProEscWatcherProc) {
+    const proc = agentProEscWatcherProc;
+    agentProEscWatcherProc = null;
+    try { proc.kill(); } catch (_) {}
+  }
+}
+
+function startAgentProEscWatcher() {
+  stopAgentProEscWatcher();
+  const exePath = getHelperPath("WinGuiAgent.exe");
+  if (!exePath || !fs.existsSync(exePath)) return;
+  try {
+    const proc = spawn(exePath, ["watch_esc"], { windowsHide: true, stdio: ["ignore", "pipe", "ignore"] });
+    agentProEscWatcherProc = proc;
+    let buf = "";
+    proc.stdout.on("data", (chunk) => {
+      buf += String(chunk || "");
+      if (buf.includes("\"esc\":true") && agentProEscRegistered && !agentProGlobalAbort) {
+        triggerAgentProEmergencyStop();
+      }
+    });
+    proc.on("error", () => {
+      if (agentProEscWatcherProc === proc) agentProEscWatcherProc = null;
+    });
+    proc.on("exit", () => {
+      if (agentProEscWatcherProc === proc) agentProEscWatcherProc = null;
+    });
+  } catch (_) {}
+}
+
+function triggerAgentProEmergencyStop() {
+  if (agentProGlobalAbort) return;
+  agentProGlobalAbort = true;
+  stopAgentProEscWatcher();
+  try { globalShortcut.unregister("Escape"); } catch (_) {}
+  agentProEscRegistered = false;
+  // Обрываем все активные стримы и уведомляем окно F8
+  for (const [, ctrl] of activeStreams.entries()) {
+    try { ctrl.abort(); } catch (_) {}
+  }
+  updateAgentProHud({ state: "aborted", text: "Аварийная остановка (Esc)", clearKeys: true, autoHideMs: 2200, forceShow: true });
+  if (agentWin && !agentWin.isDestroyed()) {
+    try { agentWin.webContents.send("agent-pro-emergency-stop"); } catch (_) {}
+    try { bringWindowAboveEverything(agentWin, agentWin.isAlwaysOnTop()); } catch (_) {}
+  }
+}
+
+function setAgentProGlobalEsc(active) {
+  if (active) {
+    agentProGlobalAbort = false;
+    if (!agentProEscRegistered) {
+      let gsOk = false;
+      try {
+        gsOk = Boolean(globalShortcut.register("Escape", () => {
+          triggerAgentProEmergencyStop();
+        }));
+      } catch (_) {}
+      // Дублируем через GetAsyncKeyState(VK_ESCAPE) в WinGuiAgent.exe watch_esc —
+      // срабатывает мгновенно из ЛЮБОГО окна Windows (даже прав администратора, игр и когда RegisterHotKey занят)!
+      agentProEscRegistered = true;
+      startAgentProEscWatcher();
+      if (!gsOk) {
+        addBreadcrumb("agent-pro", "globalShortcut Escape busy; using Win32 GetAsyncKeyState watcher");
+      }
+    }
+  } else {
+    stopAgentProEscWatcher();
+    if (agentProEscRegistered) {
+      try { globalShortcut.unregister("Escape"); } catch (_) {}
+      agentProEscRegistered = false;
+    }
+  }
+}
+
+function runWinGuiAgent(args = [], timeoutMs = 8000) {
+  return new Promise((resolve) => {
+    const exePath = getHelperPath("WinGuiAgent.exe");
+    if (!exePath || !fs.existsSync(exePath)) {
+      return resolve({ ok: false, error: "Хелпер WinGuiAgent.exe не найден." });
+    }
+    execFile(exePath, args, { windowsHide: true, timeout: timeoutMs, maxBuffer: 2 * 1024 * 1024 }, (err, stdout, stderr) => {
+      const raw = String(stdout || "").trim();
+      if (raw) {
+        try {
+          return resolve(JSON.parse(raw));
+        } catch (_) {}
+      }
+      resolve({ ok: false, error: String(stderr || (err && err.message) || "Ошибка WinGuiAgent").trim() });
+    });
+  });
+}
+
+function runWinOcrLocate(imagePath, query, offsetX = 0, offsetY = 0, timeoutMs = 6000) {
+  return new Promise((resolve) => {
+    const psPath = getHelperPath("win-ocr-locate.ps1");
+    if (!psPath || !fs.existsSync(psPath)) {
+      return resolve({ ok: false, error: "Хелпер win-ocr-locate.ps1 не найден.", matches: [] });
+    }
+    const qB64 = Buffer.from(String(query || ""), "utf8").toString("base64");
+    execFile(
+      "powershell.exe",
+      ["-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", psPath, "-ImagePath", imagePath, "-QueryB64", qB64, "-OffsetX", String(offsetX), "-OffsetY", String(offsetY)],
+      { windowsHide: true, timeout: timeoutMs, maxBuffer: 2 * 1024 * 1024 },
+      (err, stdout, stderr) => {
+        const raw = String(stdout || "").trim();
+        if (raw) {
+          const lines = raw.split(/\r?\n/).filter((l) => l.trim().startsWith("{"));
+          const lastJson = lines[lines.length - 1] || raw;
+          try {
+            return resolve(JSON.parse(lastJson));
+          } catch (_) {}
+        }
+        resolve({ ok: false, error: String(stderr || (err && err.message) || "Ошибка OCR-поиска").trim(), matches: [] });
+      }
+    );
+  });
+}
+
+function getActiveMonitorPhysBounds(focusWin) {
+  let capX = 0, capY = 0, capW = 1920, capH = 1080;
+  try {
+    const allD = screen.getAllDisplays();
+    let chosen = screen.getPrimaryDisplay();
+    if (focusWin && typeof focusWin.x === "number") {
+      const cx = Math.round(focusWin.x + (focusWin.width || 200) / 2);
+      const cy = Math.round(focusWin.y + (focusWin.height || 200) / 2);
+      const matchD = allD.find((d) => {
+        const sf = d.scaleFactor || 1;
+        const px = Math.round(d.bounds.x * sf), py = Math.round(d.bounds.y * sf);
+        const pw = Math.round(d.bounds.width * sf), ph = Math.round(d.bounds.height * sf);
+        return cx >= px && cx < px + pw && cy >= py && cy < py + ph;
+      });
+      if (matchD) chosen = matchD;
+    }
+    const sf = chosen.scaleFactor || 1;
+    capX = Math.round(chosen.bounds.x * sf);
+    capY = Math.round(chosen.bounds.y * sf);
+    capW = Math.round(chosen.bounds.width * sf);
+    capH = Math.round(chosen.bounds.height * sf);
+  } catch (_) {}
+  return { capX, capY, capW, capH };
+}
+
 async function executePcAgentAction(action = {}) {
   const type = String(action.type || "").trim().toLowerCase();
-  addBreadcrumb("pc-agent", `${type} ${String(action.path || action.from || action.command || "").slice(0, 60)}`);
+  addBreadcrumb("pc-agent", `${type} ${String(action.path || action.from || action.command || action.url || action.query || action.text || action.combo || "").slice(0, 60)}`);
+
+  if (agentProGlobalAbort && ["mouse_click", "mouse_move", "mouse_scroll", "type_text", "hotkey", "wait", "window_focus", "open_app", "open_url", "screen_observe", "ui_tree", "click_text", "find_text"].includes(type)) {
+    return { ok: false, aborted: true, type, error: "Остановлено пользователем (Esc)." };
+  }
+
+  // Когда Агент Pro управляет браузером/экраном, сворачиваем окно чата F8 (если оно раскрыто/закреплено поверх всех),
+  // чтобы оно не перекрывало браузер и не попадало на скриншоты — управление берёт на себя компактный HUD в углу!
+  if (
+    agentProEscRegistered
+    && ["open_url", "open_app", "window_focus", "screen_observe", "click_text", "find_text", "mouse_click", "mouse_move", "mouse_scroll"].includes(type)
+    && agentWin && !agentWin.isDestroyed() && agentWin.isVisible() && !agentWin.isMinimized()
+  ) {
+    try {
+      agentWin.minimize();
+      await new Promise((r) => setTimeout(r, 90));
+    } catch (_) {}
+  }
 
   try {
     if (type === "write_file" || type === "append_file") {
@@ -5040,6 +5943,870 @@ async function executePcAgentAction(action = {}) {
       return errMsg
         ? { ok: false, path: fullPath, error: errMsg }
         : { ok: true, type, path: fullPath, name: path.basename(fullPath) };
+    }
+
+    if (type === "open_url") {
+      const rawUrl = String(action.url || "").trim();
+      if (!/^https?:\/\//i.test(rawUrl)) {
+        return { ok: false, type, error: "URL должен начинаться с http:// или https://" };
+      }
+      if (agentProEscRegistered) updateAgentProHud({ text: `🌐 Открываю ${rawUrl.replace(/^https?:\/\//i, "").slice(0, 38)}` });
+      await shell.openExternal(rawUrl);
+      return { ok: true, type, url: rawUrl, summaryText: `Открыт адрес в браузере: ${rawUrl}` };
+    }
+
+    if (type === "open_app") {
+      const rawApp = String(action.app || action.name || action.path || "").trim();
+      if (!rawApp) return { ok: false, type, error: "Не указано название программы." };
+      if (agentProEscRegistered) updateAgentProHud({ text: `🚀 Запускаю ${rawApp}` });
+      const low = rawApp.toLowerCase();
+      const quickMap = {
+        notepad: { exe: "notepad.exe", proc: "notepad", titleHint: "блокнот" },
+        блокнот: { exe: "notepad.exe", proc: "notepad", titleHint: "блокнот" },
+        calc: { exe: "calc.exe", proc: "calculator", titleHint: "калькулятор" },
+        калькулятор: { exe: "calc.exe", proc: "calculator", titleHint: "калькулятор" },
+        paint: { exe: "mspaint.exe", proc: "mspaint", titleHint: "paint" },
+        mspaint: { exe: "mspaint.exe", proc: "mspaint", titleHint: "paint" },
+        explorer: { exe: "explorer.exe", proc: "explorer", titleHint: "" },
+        проводник: { exe: "explorer.exe", proc: "explorer", titleHint: "" },
+        cmd: { exe: "cmd.exe", proc: "cmd", titleHint: "cmd" },
+        powershell: { exe: "powershell.exe", proc: "powershell", titleHint: "powershell" },
+        chrome: { exe: "chrome.exe", proc: "chrome", titleHint: "chrome" },
+        msedge: { exe: "msedge.exe", proc: "msedge", titleHint: "edge" },
+        edge: { exe: "msedge.exe", proc: "msedge", titleHint: "edge" },
+        firefox: { exe: "firefox.exe", proc: "firefox", titleHint: "firefox" },
+        browser: { exe: "https://ya.ru", proc: "", titleHint: "" },
+        браузер: { exe: "https://ya.ru", proc: "", titleHint: "" }
+      };
+
+      const prevListRes = await runWinGuiAgent(["list_windows"]);
+      const prevHwnds = new Set(((prevListRes && prevListRes.ok && Array.isArray(prevListRes.windows)) ? prevListRes.windows : []).map((w) => Number(w.hwnd)));
+
+      const launchDirectlyOrStart = (exeName) => {
+        const sysRoot = process.env.SystemRoot || "C:\\Windows";
+        const directCandidates = [
+          path.join(sysRoot, "System32", exeName),
+          path.join(sysRoot, exeName)
+        ];
+        const directPath = directCandidates.find((p) => {
+          try { return fs.existsSync(p); } catch (_) { return false; }
+        });
+        if (directPath) {
+          try {
+            const ch = spawn(directPath, [], { detached: true, windowsHide: false, stdio: "ignore" });
+            ch.on("error", () => {});
+            ch.unref();
+            return;
+          } catch (_) {}
+        }
+        const ch = spawn("cmd.exe", ["/c", "start", "", exeName], { detached: true, windowsHide: true, stdio: "ignore" });
+        ch.on("error", () => {});
+        ch.unref();
+      };
+
+      let procHint = "";
+      let titleHint = "";
+      if (quickMap[low]) {
+        const entry = quickMap[low];
+        procHint = entry.proc;
+        titleHint = entry.titleHint;
+        if (entry.exe.startsWith("http")) {
+          await shell.openExternal(entry.exe);
+        } else {
+          launchDirectlyOrStart(entry.exe);
+        }
+      } else {
+        const resolved = resolvePcAgentPath(rawApp);
+        if (fs.existsSync(resolved)) {
+          await shell.openPath(resolved);
+          procHint = path.basename(resolved, path.extname(resolved)).toLowerCase();
+        } else {
+          launchDirectlyOrStart(rawApp);
+          procHint = low.replace(/\.exe$/i, "");
+        }
+      }
+
+      // Ждём до 2.0с появления нового окна запущенного приложения и СРАЗУ надёжно выводим его в фокус!
+      let openedWin = null;
+      for (let attempt = 0; attempt < 8; attempt++) {
+        await new Promise((r) => setTimeout(r, 250));
+        const curRes = await runWinGuiAgent(["list_windows"]);
+        const curWins = (curRes && curRes.ok && Array.isArray(curRes.windows)) ? curRes.windows : [];
+        openedWin = curWins.find((w) => !isIgnoredOverlayWindow(w) && !prevHwnds.has(Number(w.hwnd)) && (
+          !procHint
+          || String(w.process || "").toLowerCase().includes(procHint)
+          || (titleHint && String(w.title || "").toLowerCase().includes(titleHint))
+        )) || curWins.find((w) => !isIgnoredOverlayWindow(w) && !prevHwnds.has(Number(w.hwnd)));
+        if (openedWin) break;
+      }
+      if (!openedWin && (procHint || titleHint)) {
+        const curRes = await runWinGuiAgent(["list_windows"]);
+        const curWins = (curRes && curRes.ok && Array.isArray(curRes.windows)) ? curRes.windows : [];
+        openedWin = curWins.find((w) => !isIgnoredOverlayWindow(w) && !w.minimized && (
+          (procHint && String(w.process || "").toLowerCase().includes(procHint))
+          || (titleHint && String(w.title || "").toLowerCase().includes(titleHint))
+        )) || curWins.find((w) => !isIgnoredOverlayWindow(w) && (
+          (procHint && String(w.process || "").toLowerCase().includes(procHint))
+          || (titleHint && String(w.title || "").toLowerCase().includes(titleHint))
+        ));
+      }
+      if (openedWin && openedWin.hwnd) {
+        let fr = null;
+        // Если запущенное окно УЖЕ видимо, не свёрнуто и само в фокусе — НЕ трогаем его через ForceFocus!
+        if (!openedWin.active || openedWin.minimized) {
+          const hwndB64 = Buffer.from(String(openedWin.hwnd), "utf8").toString("base64");
+          const isTextEditor = /notepad|wordpad|winword|code|sublime/i.test(String(openedWin.process || procHint || ""));
+          fr = await runWinGuiAgent([isTextEditor ? "focus_edit" : "focus_window", hwndB64], 3000);
+          if (!fr || !fr.focused) {
+            await new Promise((r) => setTimeout(r, 120));
+            fr = await runWinGuiAgent([isTextEditor ? "focus_edit" : "focus_window", hwndB64], 3000);
+          }
+        }
+        agentProLastAppHwnd = Number(openedWin.hwnd);
+        agentProLastAppTitle = String((fr && fr.title) || openedWin.title || rawApp);
+        const fx = (fr && typeof fr.x === "number") ? fr.x : openedWin.x;
+        const fy = (fr && typeof fr.y === "number") ? fr.y : openedWin.y;
+        const fw = (fr && typeof fr.width === "number") ? fr.width : openedWin.width;
+        const fh = (fr && typeof fr.height === "number") ? fr.height : openedWin.height;
+        const isAct = Boolean(openedWin.active || (fr && fr.focused));
+        return {
+          ok: true,
+          type,
+          app: rawApp,
+          hwnd: openedWin.hwnd,
+          title: agentProLastAppTitle,
+          focused: isAct,
+          summaryText: `Запущена и выведена в фокус программа: «${agentProLastAppTitle}» [${openedWin.process}] (pos=${fx},${fy} ${fw}x${fh}${isAct ? ", активна" : ""}). Можно сразу вводить текст через type_text.`
+        };
+      }
+      return { ok: true, type, app: rawApp, summaryText: `Запущена программа: ${rawApp} (если окно не в фокусе — вызови window_focus перед вводом текста).` };
+    }
+
+    if (type === "wait") {
+      const ms = Math.max(50, Math.min(4000, Number(action.ms) || 1000));
+      const endAt = Date.now() + ms;
+      while (Date.now() < endAt) {
+        if (agentProGlobalAbort) return { ok: false, aborted: true, type, error: "Остановлено пользователем (Esc)." };
+        await new Promise((r) => setTimeout(r, Math.min(80, Math.max(10, endAt - Date.now()))));
+      }
+      return { ok: true, type, ms, summaryText: `Пауза ${ms} мс завершена.` };
+    }
+
+    if (type === "hide_self" || type === "dismiss_self" || type === "close_self") {
+      agentProQuietFinish = true;
+      hideAgentProHudNow();
+      if (agentWin && !agentWin.isDestroyed() && agentWin.isVisible() && !agentWin.isMinimized()) {
+        try { agentWin.minimize(); } catch (_) {}
+      }
+      return {
+        ok: true,
+        type: "hide_self",
+        quietFinish: true,
+        summaryText: "Окно чата и плавающая панель Vektor AI тихо скрыты — фокус оставлен на окне пользователя."
+      };
+    }
+
+    if (type === "window_list") {
+      const r = await runWinGuiAgent(["list_windows"]);
+      if (!r || !r.ok) return { ok: false, type, error: (r && r.error) || "Не удалось получить список окон." };
+      const wins = Array.isArray(r.windows) ? r.windows.slice(0, 28) : [];
+      const lines = wins.map((w, i) =>
+        `${i + 1}. ${w.active ? "[АКТИВНО] " : (w.minimized ? "[СВЁРНУТО] " : "")}[${w.process}] «${w.title}» (hwnd=${w.hwnd}, pos=${w.x},${w.y} ${w.width}x${w.height})`
+      );
+      return {
+        ok: true,
+        type,
+        count: wins.length,
+        windows: wins,
+        summaryText: wins.length ? `Открытые окна Windows (${wins.length}):\n${lines.join("\n")}` : "Видимых окон не найдено."
+      };
+    }
+
+    if (type === "window_focus") {
+      const q = String(action.query || action.title || action.hwnd || "").trim();
+      if (!q) return { ok: false, type, error: "Укажите название окна, процесса или hwnd." };
+      const b64 = Buffer.from(q, "utf8").toString("base64");
+      const r = await runWinGuiAgent(["focus_window", b64]);
+      if (!r || !r.ok) return { ok: false, type, error: (r && r.error) || `Окно не найдено: ${q}` };
+      if (r.hwnd && !isIgnoredOverlayWindow({ title: r.title })) {
+        agentProLastAppHwnd = Number(r.hwnd) || agentProLastAppHwnd;
+        agentProLastAppTitle = String(r.title || agentProLastAppTitle);
+      }
+      return {
+        ok: true,
+        type,
+        hwnd: r.hwnd,
+        title: r.title,
+        summaryText: `Окно выведено на передний план: «${r.title}» (pos=${r.x},${r.y} ${r.width}x${r.height}${r.wasHidden ? ", восстановлено из скрытого состояния" : ""}).`
+      };
+    }
+
+    if (type === "ui_tree") {
+      const q = String(action.query || action.hwnd || "").trim();
+      const args = q ? ["ui_tree", Buffer.from(q, "utf8").toString("base64")] : ["ui_tree"];
+      const r = await runWinGuiAgent(args);
+      if (!r || !r.ok) return { ok: false, type, error: (r && r.error) || "Не удалось прочитать UI-дерево окна." };
+      const els = Array.isArray(r.elements) ? r.elements : [];
+      const lines = els.map((e) => `#${e.id} [${e.type}] "${e.name}" → центр (${e.cx}, ${e.cy}) [${e.w}x${e.h}]`);
+      return {
+        ok: true,
+        type,
+        title: r.title || "",
+        count: els.length,
+        summaryText: `UI-элементы окна «${r.title || "?"}» (${els.length} шт.):\n${lines.length ? lines.join("\n") : "(интерактивных UIA-элементов не найдено — используй screen_observe и координаты с сетки)"}`
+      };
+    }
+
+    if (type === "screen_observe") {
+      const target = String(action.target || "active").trim();
+      const winsRes = await runWinGuiAgent(["list_windows"]);
+      const wins = (winsRes && winsRes.ok && Array.isArray(winsRes.windows)) ? winsRes.windows : [];
+      const focusWin = pickBestAppWindow(wins, target);
+      if (focusWin && focusWin.hwnd && !isIgnoredOverlayWindow(focusWin)) {
+        agentProLastAppHwnd = Number(focusWin.hwnd) || agentProLastAppHwnd;
+      }
+
+      let { capX, capY, capW, capH } = getActiveMonitorPhysBounds(focusWin);
+      let isCrop = false;
+      if (action.crop && typeof action.crop === "object") {
+        const cx0 = Math.round(Number(action.crop.x));
+        const cy0 = Math.round(Number(action.crop.y));
+        const cw0 = Math.round(Number(action.crop.w || action.crop.width || 600));
+        const ch0 = Math.round(Number(action.crop.h || action.crop.height || 400));
+        if (isFinite(cx0) && isFinite(cy0) && isFinite(cw0) && isFinite(ch0) && cw0 >= 120 && ch0 >= 80) {
+          capX = cx0;
+          capY = cy0;
+          capW = Math.min(2560, Math.max(160, cw0));
+          capH = Math.min(1440, Math.max(120, ch0));
+          isCrop = true;
+        }
+      }
+
+      const tmpJpg = path.join(os.tmpdir(), `vektor_obs_${Date.now()}_${Math.random().toString(36).slice(2, 6)}.jpg`);
+      const outB64 = Buffer.from(tmpJpg, "utf8").toString("base64");
+      const hudWasVis = Boolean(agentProHudWin && !agentProHudWin.isDestroyed() && agentProHudWin.isVisible());
+      if (hudWasVis) {
+        try { agentProHudWin.hide(); } catch (_) {}
+        await new Promise((r) => setTimeout(r, 35));
+      }
+      const jobs = [runWinGuiAgent(["capture_grid", outB64, String(capX), String(capY), String(capW), String(capH), "1"], 8000)];
+      if (!isCrop) {
+        jobs.push(runWinGuiAgent(focusWin ? ["ui_tree", Buffer.from(String(focusWin.hwnd), "utf8").toString("base64")] : ["ui_tree"], 4500));
+      }
+      const [capRes, uiRes] = await Promise.all(jobs);
+      if (agentProEscRegistered) updateAgentProHud({ text: isCrop ? "🔍 Приближаю область" : "👁 Анализирую экран" });
+
+      let previewDataUrl = "";
+      try {
+        if (fs.existsSync(tmpJpg)) {
+          const buf = fs.readFileSync(tmpJpg);
+          try { fs.unlinkSync(tmpJpg); } catch (_) {}
+          if (buf && buf.length > 200) {
+            previewDataUrl = `data:image/jpeg;base64,${buf.toString("base64")}`;
+          }
+        }
+      } catch (_) {}
+
+      if (!previewDataUrl) {
+        return { ok: false, type, error: (capRes && capRes.error) || "Не удалось сделать снимок экрана." };
+      }
+
+      const gridStep = capW <= 520 ? 25 : (capW <= 1050 ? 50 : 100);
+      const els = (uiRes && uiRes.ok && Array.isArray(uiRes.elements)) ? uiRes.elements.slice(0, 50) : [];
+      const uiLines = els.map((e) => `#${e.id} [${e.type}] "${e.name}" → (${e.cx}, ${e.cy})`);
+      const winTitle = (uiRes && uiRes.title) || (focusWin && focusWin.title) || "Рабочий стол";
+
+      // Умная подсказка для YouTube: если открыт плеер и видео уже просмотрено (>60с и >5%), предупреждаем агента!
+      let ytWatchedAlert = "";
+      if (/youtube/i.test(winTitle) && els.length) {
+        const parseDurSec = (s) => {
+          const h = (s.match(/(\d+)\s*(?:ч\.?|hours?|hr)/i) || [])[1];
+          const m = (s.match(/(\d+)\s*(?:мин\.?|minutes?|min)/i) || [])[1];
+          const sc = (s.match(/(\d+)\s*(?:сек\.?|seconds?|sec)/i) || [])[1];
+          return (Number(h || 0) * 3600) + (Number(m || 0) * 60) + Number(sc || 0);
+        };
+        for (const el of els) {
+          const nm = String(el.name || "");
+          const mRu = nm.match(/^(.+?)\s*\(общая длительность\s+(.+?)\)/i);
+          const mEn = !mRu ? nm.match(/^(.+?)\s+of\s+(.+?)$/i) : null;
+          const mPair = mRu || mEn;
+          if (mPair) {
+            const curS = parseDurSec(mPair[1]);
+            const totS = parseDurSec(mPair[2]);
+            if (totS >= 120 && curS >= 60 && (curS / totS) >= 0.05) {
+              const pct = Math.min(100, Math.round((curS / totS) * 100));
+              ytWatchedAlert = `⚠️ ВНИМАНИЕ: это видео YouTube уже просмотрено примерно на ${pct}% (${nm})! Если пользователь просил НЕПРОСМОТРЕННОЕ видео — НЕ разворачивай его на весь экран, а перейди на вкладку «Видео» этого канала и выбери ролик БЕЗ красной полосы прогресса внизу обложки!`;
+              break;
+            }
+          }
+        }
+      }
+
+      const summaryText = [
+        `${isCrop ? "🔍 Увеличенный фрагмент экрана" : "📸 Снимок экрана"} (область: x=${capX}..${capX + capW}, y=${capY}..${capY + capH}; голубая сетка каждые ${gridStep}px = ТОЧНЫЕ реальные координаты экрана; КРАСНЫЙ ПРИЦЕЛ ⊕ (x,y) = текущая позиция курсора!).`,
+        `Активное окно: «${winTitle}»`,
+        ytWatchedAlert,
+        isCrop
+          ? "Для клика по текстовой кнопке используй click_text; для наведения на точку графика используй координаты с крупной сетки выше."
+          : (uiLines.length ? `Интерактивные элементы UIA (${uiLines.length}):\n${uiLines.join("\n")}` : "UIA-элементы не обнаружены — используй click_text для клика по кнопкам с текстом или координаты с сетки.")
+      ].filter(Boolean).join("\n");
+
+      return {
+        ok: true,
+        type,
+        title: winTitle,
+        previewDataUrl,
+        summaryText
+      };
+    }
+
+    if (type === "click_text" || type === "find_text") {
+      const query = String(action.text || action.query || "").trim();
+      if (!query) return { ok: false, type, error: "Не указан текст элемента (параметр text)." };
+      const btn = ["left", "right", "double", "move"].includes(String(action.button || action.action || "").toLowerCase())
+        ? String(action.button || action.action).toLowerCase()
+        : "left";
+      const nearX = isFinite(Number(action.nearX)) ? Number(action.nearX) : null;
+      const nearY = isFinite(Number(action.nearY)) ? Number(action.nearY) : null;
+      const wantIdx = Math.max(0, Math.round(Number(action.index || 0)));
+
+      const winsRes = await runWinGuiAgent(["list_windows"]);
+      const wins = (winsRes && winsRes.ok && Array.isArray(winsRes.windows)) ? winsRes.windows : [];
+      const winQ = String(action.window || "").trim();
+      const focusWin = pickBestAppWindow(wins, winQ);
+      if (focusWin && focusWin.hwnd && !isIgnoredOverlayWindow(focusWin)) {
+        agentProLastAppHwnd = Number(focusWin.hwnd) || agentProLastAppHwnd;
+      }
+
+      if (agentProEscRegistered) {
+        updateAgentProHud({ text: `🔎 Ищу на экране «${query.slice(0, 22)}»` });
+      }
+
+      // Проход 1: глубокий UIA-поиск (включая DOM веб-страницы внутри Edge/Chrome!)
+      let matches = [];
+      let source = "UIA";
+      const winB64 = Buffer.from(focusWin ? String(focusWin.hwnd) : "", "utf8").toString("base64");
+      const qB64 = Buffer.from(query, "utf8").toString("base64");
+      const uiaRes = await runWinGuiAgent(["find_ui", winB64, qB64], 4500);
+      if (uiaRes && uiaRes.ok && Array.isArray(uiaRes.matches) && uiaRes.matches.length > 0) {
+        matches = uiaRes.matches;
+      }
+
+      // Проход 2: если UIA не нашёл (например, Canvas / ленивый DOM браузера / игра) — нативный Windows OCR по 1:1 скриншоту!
+      if (matches.length === 0) {
+        source = "OCR";
+        const { capX, capY, capW, capH } = getActiveMonitorPhysBounds(focusWin);
+        const tmpPng = path.join(os.tmpdir(), `vektor_loc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}.png`);
+        const outB64 = Buffer.from(tmpPng, "utf8").toString("base64");
+        const hudWasVis = Boolean(agentProHudWin && !agentProHudWin.isDestroyed() && agentProHudWin.isVisible());
+        if (hudWasVis) {
+          try { agentProHudWin.hide(); } catch (_) {}
+          await new Promise((r) => setTimeout(r, 35));
+        }
+        const capRaw = await runWinGuiAgent(["capture_raw", outB64, String(capX), String(capY), String(capW), String(capH)], 6000);
+        if (capRaw && capRaw.ok && fs.existsSync(tmpPng)) {
+          const ocrRes = await runWinOcrLocate(tmpPng, query, capX, capY, 6500);
+          try { fs.unlinkSync(tmpPng); } catch (_) {}
+          if (ocrRes && ocrRes.ok && Array.isArray(ocrRes.matches) && ocrRes.matches.length > 0) {
+            matches = ocrRes.matches;
+          }
+        } else {
+          try { if (fs.existsSync(tmpPng)) fs.unlinkSync(tmpPng); } catch (_) {}
+        }
+      }
+
+      if (matches.length === 0) {
+        return {
+          ok: false,
+          type,
+          text: query,
+          error: `Текст «${query}» не найден на экране (проверены UIA и OCR).`,
+          summaryText: `❌ Текст «${query}» не найден на экране (ни в UIA, ни через OCR). Проверь точное написание на скриншоте, прокрути страницу (mouse_scroll) или используй screen_observe с crop.`
+        };
+      }
+
+      // Сортируем совпадения с учётом nearX / nearY, если переданы
+      const ranked = matches.slice();
+      if (nearX !== null || nearY !== null) {
+        ranked.sort((a, b) => {
+          const da = Math.hypot((nearX !== null ? a.cx - nearX : 0), (nearY !== null ? a.cy - nearY : 0));
+          const db = Math.hypot((nearX !== null ? b.cx - nearX : 0), (nearY !== null ? b.cy - nearY : 0));
+          // Учитываем и качество совпадения, и близость к указанной зоне
+          return (da - (a.score || 0) * 1.5) - (db - (b.score || 0) * 1.5);
+        });
+      }
+
+      const listLines = ranked.slice(0, 6).map((m, i) => `[${i}] "${m.text}" (${m.type || source}) → (${m.cx}, ${m.cy})`);
+      if (type === "find_text") {
+        return {
+          ok: true,
+          type,
+          text: query,
+          source,
+          matches: ranked.slice(0, 6),
+          summaryText: `🔎 Найдено «${query}» (${source}, совпадений: ${ranked.length}):\n${listLines.join("\n")}`
+        };
+      }
+
+      const pick = ranked[Math.min(wantIdx, ranked.length - 1)];
+      const moveMs = getAgentProMouseMoveMs();
+      if (btn === "move") {
+        if (agentProEscRegistered) {
+          updateAgentProHud({ text: `🎯 Навожу на «${query.slice(0, 20)}» → (${pick.cx}, ${pick.cy})`, keys: [`🎯 «${query.slice(0, 14)}»`], keyKind: "mouse" });
+        }
+        const mr = await runWinGuiAgent(["mouse_move", String(pick.cx), String(pick.cy), String(moveMs)]);
+        if (!mr || !mr.ok) return { ok: false, type, error: (mr && mr.error) || "Ошибка наведения." };
+        return {
+          ok: true,
+          type,
+          text: query,
+          x: pick.cx,
+          y: pick.cy,
+          source,
+          summaryText: `🎯 Найдено «${pick.text}» (${source}) и курсор наведён точно в (${pick.cx}, ${pick.cy}).${ranked.length > 1 ? `\nДругие совпадения:\n${listLines.join("\n")}` : ""}`
+        };
+      }
+
+      const btnLbl = btn === "right" ? "🖱 ПКМ" : (btn === "double" ? "🖱 2×ЛКМ" : "🖱 ЛКМ");
+      if (agentProEscRegistered) {
+        updateAgentProHud({ text: `${btnLbl} «${query.slice(0, 20)}» → (${pick.cx}, ${pick.cy})`, keys: [`${btnLbl} «${query.slice(0, 14)}»`], keyKind: "mouse" });
+      }
+      const cr = await runWinGuiAgent(["mouse_click", String(pick.cx), String(pick.cy), btn, String(moveMs)]);
+      if (!cr || !cr.ok) return { ok: false, type, error: (cr && cr.error) || "Ошибка клика по тексту." };
+      return {
+        ok: true,
+        type,
+        text: query,
+        x: pick.cx,
+        y: pick.cy,
+        button: btn,
+        source,
+        summaryText: `✅ Найдено «${pick.text}» (${source}) и выполнен клик (${btn}) точно в (${pick.cx}, ${pick.cy}).${ranked.length > 1 ? `\nВсе найденные совпадения (можно выбрать через index или nearY):\n${listLines.join("\n")}` : ""}`
+      };
+    }
+
+    if (type === "mouse_move") {
+      const x = Math.round(Number(action.x));
+      const y = Math.round(Number(action.y));
+      if (!isFinite(x) || !isFinite(y)) return { ok: false, type, error: "Некорректные координаты x, y." };
+      const moveMs = getAgentProMouseMoveMs();
+      if (agentProEscRegistered) {
+        updateAgentProHud({ text: `🎯 Навожу курсор → (${x}, ${y})`, keys: [`🎯 Курсор (${x}, ${y})`], keyKind: "mouse" });
+      }
+      const r = await runWinGuiAgent(["mouse_move", String(x), String(y), String(moveMs)]);
+      if (!r || !r.ok) return { ok: false, type, error: (r && r.error) || "Ошибка перемещения мыши." };
+      return { ok: true, type, x, y, summaryText: `Курсор наведён в точку (${x}, ${y}).` };
+    }
+
+    if (type === "mouse_click") {
+      const x = Math.round(Number(action.x));
+      const y = Math.round(Number(action.y));
+      const btn = ["left", "right", "double"].includes(String(action.button || "").toLowerCase())
+        ? String(action.button).toLowerCase()
+        : "left";
+      if (!isFinite(x) || !isFinite(y)) return { ok: false, type, error: "Некорректные координаты x, y." };
+      const moveMs = getAgentProMouseMoveMs();
+      const btnLbl = btn === "right" ? "🖱 ПКМ" : (btn === "double" ? "🖱 2×ЛКМ" : "🖱 ЛКМ");
+      if (agentProEscRegistered) {
+        updateAgentProHud({ text: `${btnLbl} → (${x}, ${y})`, keys: [`${btnLbl} (${x}, ${y})`], keyKind: "mouse" });
+      }
+      const r = await runWinGuiAgent(["mouse_click", String(x), String(y), btn, String(moveMs)]);
+      if (!r || !r.ok) return { ok: false, type, error: (r && r.error) || "Ошибка клика." };
+      return { ok: true, type, x, y, button: btn, summaryText: `Клик (${btn}) по координатам (${x}, ${y}).` };
+    }
+
+    if (type === "mouse_scroll") {
+      const x = Math.round(Number(action.x || 640));
+      const y = Math.round(Number(action.y || 400));
+      const delta = Math.round(Number(action.delta || -360));
+      const moveMs = getAgentProMouseMoveMs();
+      if (agentProEscRegistered) {
+        updateAgentProHud({ text: `↕️ Прокрутка ${delta < 0 ? "вниз" : "вверх"}`, keys: [delta < 0 ? "🖱 Скролл ↓" : "🖱 Скролл ↑"], keyKind: "mouse" });
+      }
+      const r = await runWinGuiAgent(["mouse_scroll", String(x), String(y), String(delta), String(moveMs)]);
+      if (!r || !r.ok) return { ok: false, type, error: (r && r.error) || "Ошибка прокрутки." };
+      return { ok: true, type, summaryText: `Прокрутка колеса (${delta}) в точке (${x}, ${y}).` };
+    }
+
+    if (type === "type_text") {
+      const txt = String(action.text !== undefined ? action.text : "");
+      if (!txt) return { ok: false, type, error: "Пустой текст для ввода." };
+      const wantWin = String(action.window || action.targetWindow || "").trim();
+
+      // ПЕРЕПРОВЕРКА АКТИВНОГО ОКНА ПЕРЕД ВВОДОМ — чтобы агент НИКОГДА не печатал в чужой чат/IDE!
+      const checkActiveWin = async () => {
+        const lw = await runWinGuiAgent(["list_windows"], 3500);
+        const list = (lw && lw.ok && Array.isArray(lw.windows)) ? lw.windows : [];
+        return { list, active: list.find((w) => w.active) || null };
+      };
+      const matchesWinQuery = (w, q) => {
+        if (!w || !q) return false;
+        const ql = q.toLowerCase().replace(/[\u200B-\u200D\uFEFF]/g, "");
+        const tl = String(w.title || "").toLowerCase().replace(/[\u200B-\u200D\uFEFF]/g, "");
+        const pl = String(w.process || "").toLowerCase();
+        const queries = [ql];
+        if (ql.includes("блокнот")) queries.push("notepad");
+        else if (ql.includes("notepad")) queries.push("блокнот");
+        if (ql.includes("калькулятор")) queries.push("calc");
+        else if (ql.includes("calc")) queries.push("калькулятор");
+        if (ql.includes("проводник")) queries.push("explorer");
+        return queries.some((x) => tl.includes(x) || pl.includes(x));
+      };
+
+      let { list: curWins, active: actWin } = await checkActiveWin();
+      if (wantWin) {
+        if (!matchesWinQuery(actWin, wantWin)) {
+          let fr = await runWinGuiAgent(["focus_window", Buffer.from(wantWin, "utf8").toString("base64")], 3000);
+          if ((!fr || !fr.ok) && agentProLastAppHwnd > 0) {
+            const lastMatch = curWins.find((w) => Number(w.hwnd) === Number(agentProLastAppHwnd) && matchesWinQuery(w, wantWin));
+            if (lastMatch) {
+              fr = await runWinGuiAgent(["focus_window", Buffer.from(String(lastMatch.hwnd), "utf8").toString("base64")], 3000);
+            }
+          }
+          await new Promise((res) => setTimeout(res, 110));
+          ({ list: curWins, active: actWin } = await checkActiveWin());
+          if (!matchesWinQuery(actWin, wantWin) && fr && fr.ok && fr.hwnd) {
+            // Windows 10 Foreground Lock может не отдавать фокус без реального клика по полю ввода — фокусируем Edit/Document через UIA + клик!
+            await runWinGuiAgent(["focus_edit", Buffer.from(String(fr.hwnd), "utf8").toString("base64")], 3500);
+            await new Promise((res) => setTimeout(res, 110));
+            ({ list: curWins, active: actWin } = await checkActiveWin());
+          }
+          if (!matchesWinQuery(actWin, wantWin)) {
+            return {
+              ok: false,
+              type,
+              error: `Ввод отменён: активное окно сейчас «${(actWin && actWin.title) || "неизвестно"}», а ожидалось «${wantWin}».`
+            };
+          }
+        }
+      } else if (agentProEscRegistered) {
+        // Если агент ранее открывал/фокусировал конкретное окно (например Блокнот/Edge),
+        // а фокус внезапно оказался в Vektor AI или постороннем окне вроде Antigravity — возвращаем фокус в целевое окно!
+        const actProc = String((actWin && actWin.process) || "");
+        const isWrongSafeGuard = !actWin
+          || isIgnoredOverlayWindow(actWin)
+          || (/antigravity/i.test(actProc) && agentProLastAppHwnd > 0 && Number(actWin.hwnd) !== Number(agentProLastAppHwnd));
+        if (isWrongSafeGuard && agentProLastAppHwnd > 0 && curWins.some((w) => Number(w.hwnd) === Number(agentProLastAppHwnd))) {
+          const hwndB64 = Buffer.from(String(agentProLastAppHwnd), "utf8").toString("base64");
+          await runWinGuiAgent(["focus_window", hwndB64], 3000);
+          await new Promise((res) => setTimeout(res, 110));
+          ({ list: curWins, active: actWin } = await checkActiveWin());
+          if (!actWin || isIgnoredOverlayWindow(actWin) || Number(actWin.hwnd) !== Number(agentProLastAppHwnd)) {
+            await runWinGuiAgent(["focus_edit", hwndB64], 3500);
+            await new Promise((res) => setTimeout(res, 110));
+            ({ list: curWins, active: actWin } = await checkActiveWin());
+          }
+        }
+        if (!actWin || isIgnoredOverlayWindow(actWin)) {
+          return {
+            ok: false,
+            type,
+            error: `Ввод отменён в целях безопасности: активное окно «${(actWin && actWin.title) || "нет"}» не подходит для ввода. Сначала вызови window_focus на нужное окно.`
+          };
+        }
+      }
+
+      const targetWinTitle = (actWin && actWin.title) || wantWin || "активное окно";
+      if (agentProEscRegistered) {
+        const shortTxt = txt.replace(/\s+/g, " ").trim();
+        const clipShort = shortTxt.length > 26 ? shortTxt.slice(0, 25) + "…" : shortTxt;
+        const kChips = [`⌨️ ${clipShort}`];
+        if (action.pressEnter) kChips.push("⏎ Enter");
+        updateAgentProHud({ text: `⌨️ Ввожу в «${targetWinTitle.slice(0, 22)}»`, keys: kChips, keyKind: "text" });
+      }
+
+      // Для нативных Win32-редакторов (Блокнот Windows 10/11, WordPad и т.д.) вставляем текст НАПРЯМУЮ в Edit-контрол через EM_REPLACESEL:
+      // мгновенно, с полной поддержкой русского/₽/CRLF, без зависимости от раскладки и с мгновенной проверкой WM_GETTEXTLENGTH!
+      const crlfTxt = txt.replace(/\r?\n/g, "\r\n") + (action.pressEnter === true ? "\r\n" : "");
+      if (actWin && actWin.hwnd) {
+        const hwndB64 = Buffer.from(String(actWin.hwnd), "utf8").toString("base64");
+        const txtB64 = Buffer.from(crlfTxt, "utf8").toString("base64");
+        const ir = await runWinGuiAgent(["insert_edit_text", hwndB64, txtB64], 4000);
+        if (ir && ir.ok && Number(ir.charsInEdit || 0) > 0) {
+          return {
+            ok: true,
+            type,
+            summaryText: `Текст вставлен напрямую в редактор «${ir.title || targetWinTitle}» (${txt.length} симв., подтверждено в поле: ${ir.charsInEdit} симв.).`
+          };
+        }
+      }
+
+      // Длинный или многострочный текст (> 40 символов или с переносами строк) вставляем мгновенно через буфер обмена + Ctrl+V
+      // (быстро, без таймаута 8с и без риска смены фокуса во время печати!), с восстановлением буфера пользователя!
+      const useClipboardPaste = txt.length > 40 || /[\r\n]/.test(txt);
+      if (useClipboardPaste) {
+        let prevClip = "";
+        try { prevClip = clipboard.readText(); } catch (_) {}
+        try {
+          clipboard.writeText(txt.replace(/\r?\n/g, "\r\n"));
+          await new Promise((res) => setTimeout(res, 45));
+          const pr = await runWinGuiAgent(["hotkey", "Ctrl+V"], 4000);
+          if (!pr || !pr.ok) return { ok: false, type, error: (pr && pr.error) || "Ошибка вставки текста (Ctrl+V)." };
+          if (action.pressEnter === true) {
+            await new Promise((res) => setTimeout(res, 50));
+            await runWinGuiAgent(["hotkey", "Enter"], 3000);
+          }
+        } finally {
+          setTimeout(() => {
+            try { if (typeof prevClip === "string") clipboard.writeText(prevClip); } catch (_) {}
+          }, 220);
+        }
+        return {
+          ok: true,
+          type,
+          summaryText: `Вставлен текст (${txt.length} симв.) в окно «${targetWinTitle}»${action.pressEnter ? " + нажата Enter" : ""}.`
+        };
+      }
+
+      const b64 = Buffer.from(txt, "utf8").toString("base64");
+      const pressEnter = action.pressEnter === true ? "1" : "0";
+      const r = await runWinGuiAgent(["type_text", b64, pressEnter], 8000);
+      if (!r || !r.ok) return { ok: false, type, error: (r && r.error) || "Ошибка ввода текста." };
+      return {
+        ok: true,
+        type,
+        summaryText: `Введён текст «${txt.slice(0, 80)}» в окно «${targetWinTitle}»${action.pressEnter ? " + нажата Enter" : ""}.`
+      };
+    }
+
+    if (type === "hotkey") {
+      const combo = String(action.combo || action.keys || "").trim();
+      if (!combo) return { ok: false, type, error: "Не указана комбинация клавиш." };
+      if (agentProEscRegistered) {
+        const parts = combo.split("+").map((p) => p.trim()).filter(Boolean);
+        updateAgentProHud({ text: `⌘ Нажимаю ${combo}`, keys: parts.length ? parts : [combo], keyKind: "combo" });
+      }
+      // Если сам агент нажимает Esc (например, чтобы закрыть попап браузера), на миг снимаем глобальный Esc-перехват, чтобы агент не остановил сам себя!
+      const sendsEsc = /(^|\+)\s*esc(ape)?\s*(\+|$)/i.test(combo);
+      const restoreEsc = Boolean(sendsEsc && agentProEscRegistered);
+      if (restoreEsc) {
+        setAgentProGlobalEsc(false);
+      }
+      let r;
+      try {
+        r = await runWinGuiAgent(["hotkey", combo]);
+      } finally {
+        if (restoreEsc && !agentProGlobalAbort) {
+          await new Promise((res) => setTimeout(res, 70));
+          setAgentProGlobalEsc(true);
+        }
+      }
+      if (!r || !r.ok) return { ok: false, type, error: (r && r.error) || `Не удалось нажать ${combo}` };
+      return { ok: true, type, combo, summaryText: `Нажата комбинация: ${combo}` };
+    }
+
+    if (type === "edit_file") {
+      const fullPath = resolvePcAgentPath(action.path);
+      if (isProtectedSystemPath(fullPath)) {
+        return { ok: false, type, error: `Запрещено изменять системный файл: ${fullPath}` };
+      }
+      if (!fs.existsSync(fullPath)) {
+        return { ok: false, type, path: fullPath, error: `Файл не найден: ${fullPath}` };
+      }
+      const target = String(action.target || "");
+      const replacement = String(action.replacement ?? "");
+      if (!target) {
+        return { ok: false, type, path: fullPath, error: "Пустой параметр target для edit_file." };
+      }
+      const prevContent = fs.readFileSync(fullPath, "utf8");
+      const normPrev = prevContent.replace(/\r\n/g, "\n");
+      const normTarget = target.replace(/\r\n/g, "\n");
+      if (!normPrev.includes(normTarget)) {
+        return {
+          ok: false,
+          type,
+          path: fullPath,
+          error: `Фрагмент target не найден в ${path.basename(fullPath)}. Прочитай актуальный файл через read_file и повтори правку.`
+        };
+      }
+      const prevBuf = fs.readFileSync(fullPath);
+      const nextContent = normPrev.replace(normTarget, replacement.replace(/\r\n/g, "\n"));
+      fs.writeFileSync(fullPath, nextContent, "utf8");
+      const undoId = `pcu_${++pcUndoSeq}_${Date.now()}`;
+      pcAgentUndoMap.set(undoId, { kind: "write", path: fullPath, existed: true, prevBuf });
+      return {
+        ok: true,
+        type,
+        path: fullPath,
+        name: path.basename(fullPath),
+        undoId,
+        summaryText: `Файл ${path.basename(fullPath)} успешно обновлён (edit_file).`
+      };
+    }
+
+    if (type === "check_runtime") {
+      const target = String(action.target || "all").trim().toLowerCase();
+      const lines = [];
+      const runQuick = (exe, args, timeoutMs = 4000) =>
+        new Promise((resolve) => {
+          execFile(exe, args, { windowsHide: true, timeout: timeoutMs }, (err, stdout, stderr) => {
+            if (err) resolve({ ok: false, out: String(stderr || err.message || "").trim() });
+            else resolve({ ok: true, out: String(stdout || stderr || "").trim() });
+          });
+        });
+
+      let pyExe = "";
+      if (target === "all" || target === "python" || (target !== "node" && target !== "git")) {
+        for (const cand of ["python", "py"]) {
+          const r = await runQuick(cand, ["--version"]);
+          if (r.ok && /python\s+\d/i.test(r.out)) {
+            pyExe = cand;
+            lines.push(`Python (${cand}): ${r.out}`);
+            break;
+          }
+        }
+        if (!pyExe) lines.push("Python: не установлен");
+      }
+      if (target === "all" || target === "node") {
+        const r = await runQuick("node", ["--version"]);
+        lines.push(r.ok ? `Node.js: ${r.out}` : "Node.js: не установлен");
+      }
+      if (pyExe && target && !["all", "python", "node", "git"].includes(target) && /^[a-z0-9_.-]{1,40}$/i.test(target)) {
+        const pkg = target.replace(/[^a-z0-9_]/gi, "");
+        const r = await runQuick(pyExe, ["-c", `import ${pkg}; print(getattr(${pkg}, '__version__', 'installed'))`]);
+        lines.push(r.ok ? `Python-пакет ${pkg}: установлен (${r.out || "OK"})` : `Python-пакет ${pkg}: НЕ установлен`);
+      }
+      return {
+        ok: true,
+        type,
+        summaryText: `Проверка окружения на ПК:\n${lines.join("\n")}`
+      };
+    }
+
+    if (type === "verify_code") {
+      const fullPath = resolvePcAgentPath(action.path);
+      if (!fs.existsSync(fullPath)) {
+        return { ok: false, type, path: fullPath, error: `Файл для проверки не найден: ${fullPath}`, summaryText: `Ошибка verify_code: файл не найден (${fullPath})` };
+      }
+      const ext = path.extname(fullPath).toLowerCase();
+      const name = path.basename(fullPath);
+
+      if (ext === ".html" || ext === ".htm") {
+        const report = await verifyHtmlFileInSandbox(fullPath);
+        return {
+          ok: report.ok,
+          type,
+          path: fullPath,
+          name,
+          errors: report.errors,
+          warnings: report.warnings,
+          canvasInfo: report.canvasInfo,
+          canvasChangedPct: report.canvasChangedPct,
+          previewDataUrl: report.previewDataUrl || "",
+          summaryText: report.summaryText,
+          error: report.ok ? "" : (report.errors[0] || "Найдены ошибки при проверке HTML")
+        };
+      }
+
+      if (ext === ".js" || ext === ".mjs" || ext === ".cjs") {
+        try {
+          const vm = require("vm");
+          const code = fs.readFileSync(fullPath, "utf8");
+          new vm.Script(code, { filename: name });
+          return {
+            ok: true,
+            type,
+            path: fullPath,
+            name,
+            summaryText: `✅ Синтаксис JS (${name}) проверен через V8: 0 ошибок.`
+          };
+        } catch (synErr) {
+          const msg = String((synErr && synErr.message) || synErr);
+          return {
+            ok: false,
+            type,
+            path: fullPath,
+            name,
+            error: msg,
+            summaryText: `❌ Синтаксическая ошибка в ${name}:\n${msg}\nИсправь через edit_file и проверь снова через verify_code.`
+          };
+        }
+      }
+
+      if (ext === ".json") {
+        try {
+          JSON.parse(fs.readFileSync(fullPath, "utf8"));
+          return { ok: true, type, path: fullPath, name, summaryText: `✅ JSON (${name}) валиден.` };
+        } catch (jErr) {
+          const msg = String((jErr && jErr.message) || jErr);
+          return { ok: false, type, path: fullPath, name, error: msg, summaryText: `❌ Невалидный JSON в ${name}: ${msg}` };
+        }
+      }
+
+      if (ext === ".py") {
+        const runQuick = (exe, args) =>
+          new Promise((resolve) => {
+            execFile(exe, args, { windowsHide: true, timeout: 8000 }, (err, stdout, stderr) => {
+              resolve({ ok: !err, stdout: String(stdout || "").trim(), stderr: String(stderr || "").trim(), err });
+            });
+          });
+        let pyExe = "";
+        for (const cand of ["python", "py"]) {
+          const v = await runQuick(cand, ["--version"]);
+          if (v.ok && /python\s+\d/i.test(v.stdout || v.stderr)) {
+            pyExe = cand;
+            break;
+          }
+        }
+        if (!pyExe) {
+          return {
+            ok: false,
+            type,
+            path: fullPath,
+            name,
+            error: "Python не установлен на этом ПК.",
+            summaryText: `⚠️ Python не найден на ПК — невозможно проверить ${name}. Предложи пользователю либо HTML5-версию (работает без Python), либо установку Python через winget.`
+          };
+        }
+        const comp = await runQuick(pyExe, ["-m", "py_compile", fullPath]);
+        if (!comp.ok) {
+          const errOut = comp.stderr || comp.stdout || "SyntaxError";
+          return {
+            ok: false,
+            type,
+            path: fullPath,
+            name,
+            error: errOut,
+            summaryText: `❌ Ошибка синтаксиса Python в ${name}:\n${errOut}\nИсправь через edit_file и проверь снова.`
+          };
+        }
+        // Проверяем импортируемые сторонние модули
+        const src = fs.readFileSync(fullPath, "utf8");
+        const mods = new Set();
+        for (const m of src.matchAll(/^\s*(?:import|from)\s+([a-zA-Z0-9_]+)/gm)) {
+          mods.add(m[1]);
+        }
+        const missing = [];
+        for (const mod of Array.from(mods).slice(0, 12)) {
+          const chk = await runQuick(pyExe, ["-c", `import importlib.util, sys; sys.exit(0 if importlib.util.find_spec(${JSON.stringify(mod)}) else 1)`]);
+          if (!chk.ok) missing.push(mod);
+        }
+        if (missing.length) {
+          return {
+            ok: false,
+            type,
+            path: fullPath,
+            name,
+            error: `Отсутствуют пакеты: ${missing.join(", ")}`,
+            summaryText: `⚠️ Синтаксис ${name} корректен, но на ПК не установлены Python-модули: ${missing.join(", ")}. Предложи установить их (pip install ${missing.join(" ")}) или сделай самодостаточную версию без сторонних библиотек / HTML5.`
+          };
+        }
+        return {
+          ok: true,
+          type,
+          path: fullPath,
+          name,
+          summaryText: `✅ Python-файл ${name} прошёл проверку: синтаксис OK (py_compile), все импортируемые модули установлены на ПК.`
+        };
+      }
+
+      return {
+        ok: true,
+        type,
+        path: fullPath,
+        name,
+        summaryText: `Файл ${name} существует (${formatBytesHuman(fs.statSync(fullPath).size)}).`
+      };
     }
 
     if (type === "show_in_folder") {
@@ -5261,7 +7028,9 @@ async function executePcAgentAction(action = {}) {
       const stripChrome = (htmlStr) =>
         String(htmlStr || "")
           .replace(/<script[\s\S]*?<\/script>/gi, " ")
+          .replace(/<script\b[\s\S]*$/i, " ")
           .replace(/<style[\s\S]*?<\/style>/gi, " ")
+          .replace(/<style\b[\s\S]*$/i, " ")
           .replace(/<svg[\s\S]*?<\/svg>/gi, " ")
           .replace(/<noscript[\s\S]*?<\/noscript>/gi, " ")
           .replace(/<nav\b[\s\S]*?<\/nav>/gi, " ")
@@ -5485,16 +7254,20 @@ async function tryLocalFastScript(payload = {}) {
 
 function compactMessagesForLlm(messages = []) {
   const list = Array.isArray(messages) ? messages : [];
-  // Скользящее окно: максимум 18 последних сообщений
-  const sliced = list.length > 18 ? list.slice(-18) : list;
-  // Находим индексы последних 2 пользовательских сообщений с картинками (старые скрины не гоняем повторно!)
-  const imgUserIndices = [];
+  // Скользящее окно: максимум 18 сообщений, но ВСЕГДА сохраняем исходный запрос пользователя list[0],
+  // чтобы после 10+ шагов и уточняющего ответа агент не терял цель и не начинал задачу с нуля!
+  const sliced = list.length > 18 ? [list[0], ...list.slice(-17)] : list;
+  // В многошаговом Агенте Pro оставляем ТОЛЬКО последний скриншот наблюдения (песочница/экран) и последний пользовательский скрин — экономия ~50% токенов!
+  const obsImgIndices = [];
+  const userImgIndices = [];
   sliced.forEach((m, idx) => {
     if (m && m.role === "user" && (m.imageDataUrl || (Array.isArray(m.images) && m.images.length))) {
-      imgUserIndices.push(idx);
+      const txt = String(m.text || "");
+      if (txt.startsWith("[РЕЗУЛЬТАТ С ПК")) obsImgIndices.push(idx);
+      else userImgIndices.push(idx);
     }
   });
-  const keepImgSet = new Set(imgUserIndices.slice(-2));
+  const keepImgSet = new Set([...obsImgIndices.slice(-1), ...userImgIndices.slice(-1)]);
   const recentCutoff = Math.max(0, sliced.length - 4);
 
   return sliced.map((m, idx) => {
@@ -6214,46 +7987,100 @@ function clampBoundsToDisplay(x, y, w, h, cursorPoint) {
   return { x: Math.round(rx), y: Math.round(ry), width: Math.round(w), height: Math.round(h) };
 }
 
-// ==================== ГЛОБАЛЬНЫЙ F2: ВЫДЕЛЕНИЕ ОБЛАСТИ ЭКРАНА (БЕЗ ДВОЙНОГО ПУСКА) ====================
-async function startScreenCapture(opts = {}) {
-  const captureMode = String((opts && opts.captureMode) || "");
-  if (captureWin && !captureWin.isDestroyed()) {
-    captureWin.close();
-    captureWin = null;
-    if (!captureMode) return;
+const DEFAULT_F2_CONFIG = {
+  showAnnotBar: true,
+  showActionMenu: true,
+  showBalance: true,
+  buttons: {
+    explain: true,
+    ask: true,
+    translate: true,
+    liveTranslate: true,
+    toExcel: true,
+    copy: true,
+    save: true,
+    pin: true,
+    link: true
+  },
+  tools: {
+    blur: true,
+    arrow: true,
+    rect: true,
+    marker: true,
+    saveTool: true,
+    pinTool: true
+  },
+  colors: ["#FF1E27", "#FFE600", "#00E65B", "#00B8FF"],
+  strokeWidth: 3.5,
+  markerOpacity: 48,
+  selectionColor: "#00B8FF",
+  veilOpacity: 46,
+  multiPassMax: 2
+};
+
+function getScreenshotSaveDir() {
+  const custom = String((appConfig && appConfig.screenshotSaveDir) || "").trim();
+  if (custom) return custom;
+  try {
+    return path.join(app.getPath("pictures"), "Vektor AI");
+  } catch (_) {
+    return path.join(os.homedir(), "Pictures", "Vektor AI");
   }
-  closeToolbarWindow();
+}
 
-  const cursor = screen.getCursorScreenPoint();
-  const activeDisplay = screen.getDisplayNearestPoint(cursor);
-  const allDisplays = screen.getAllDisplays();
-  const virtualBounds = getVirtualDesktopBounds(allDisplays.length ? allDisplays : [activeDisplay]);
-  captureDisplayScale = activeDisplay.scaleFactor || 1;
-  const { x, y, width, height } = virtualBounds;
+function getF2ConfigNormalized() {
+  const def = DEFAULT_F2_CONFIG;
+  const raw = (appConfig && appConfig.f2Config && typeof appConfig.f2Config === "object") ? appConfig.f2Config : {};
+  const rawBtns = (raw.buttons && typeof raw.buttons === "object") ? raw.buttons : {};
+  const rawTools = (raw.tools && typeof raw.tools === "object") ? raw.tools : {};
+  const hexOk = (c) => typeof c === "string" && /^#[0-9a-fA-F]{6}$/.test(c.trim());
+  const rawCols = Array.isArray(raw.colors) ? raw.colors : [];
+  const colors = def.colors.map((dCol, idx) => (hexOk(rawCols[idx]) ? rawCols[idx].trim().toUpperCase() : dCol));
+  return {
+    showAnnotBar: raw.showAnnotBar !== false,
+    showActionMenu: raw.showActionMenu !== false,
+    showBalance: raw.showBalance !== false,
+    buttons: {
+      explain: rawBtns.explain !== false,
+      ask: rawBtns.ask !== false,
+      translate: rawBtns.translate !== false,
+      liveTranslate: rawBtns.liveTranslate !== false,
+      toExcel: rawBtns.toExcel !== false,
+      copy: rawBtns.copy !== false,
+      save: rawBtns.save !== false,
+      pin: rawBtns.pin !== false,
+      link: rawBtns.link !== false
+    },
+    tools: {
+      blur: rawTools.blur !== false,
+      arrow: rawTools.arrow !== false,
+      rect: rawTools.rect !== false,
+      marker: rawTools.marker !== false,
+      saveTool: rawTools.saveTool !== false,
+      pinTool: rawTools.pinTool !== false
+    },
+    colors,
+    strokeWidth: (typeof raw.strokeWidth === "number" && isFinite(raw.strokeWidth))
+      ? Math.max(2, Math.min(8, Math.round(raw.strokeWidth * 2) / 2))
+      : def.strokeWidth,
+    markerOpacity: (typeof raw.markerOpacity === "number" && isFinite(raw.markerOpacity))
+      ? Math.max(20, Math.min(80, Math.round(raw.markerOpacity)))
+      : def.markerOpacity,
+    selectionColor: hexOk(raw.selectionColor) ? raw.selectionColor.trim().toUpperCase() : def.selectionColor,
+    veilOpacity: (typeof raw.veilOpacity === "number" && isFinite(raw.veilOpacity))
+      ? Math.max(0, Math.min(75, Math.round(raw.veilOpacity)))
+      : def.veilOpacity,
+    multiPassMax: [0, 2, 3, 4, 5].includes(Number(raw.multiPassMax)) ? Number(raw.multiPassMax) : def.multiPassMax
+  };
+}
 
-  // Запускаем определение активного окна, захват ВСЕХ мониторов И загрузку скрытого окна capture.html ПАРАЛЛЕЛЬНО!
-  captureTargetBrowserId = "";
-  captureSourceHwnd = 0;
-  const fgPromise = getForegroundWindowInfo()
-    .then((fg) => {
-      if (fg && fg.processName && BROWSER_PROCESS_NAMES.has(fg.processName)) {
-        captureTargetBrowserId = processNameToBrowserId(fg.processName);
-      }
-      if (fg && fg.hwnd && fg.processName && !["electron", "vektor ai", "vektor-ai", "deepseek desktop assistant"].includes(fg.processName)) {
-        const hNum = Number(fg.hwnd);
-        if (isFinite(hNum) && hNum > 0) captureSourceHwnd = hNum;
-      }
-    })
-    .catch(() => {});
+let warmCaptureWin = null;
+let warmCaptureLoaded = false;
+let warmCaptureTimer = null;
 
-  const shotPromise = captureAllDisplaysClean(allDisplays.length ? allDisplays : [activeDisplay]).then((res) => {
-    if (!res || !res.image || res.image.isEmpty()) return "";
-    const jpg = res.image.toJPEG(95);
-    if (jpg && jpg.length) return `data:image/jpeg;base64,${jpg.toString("base64")}`;
-    return res.image.toDataURL();
-  }).catch(() => "");
-
-  captureWin = new BrowserWindow({
+function createCaptureBrowserWindow(bounds) {
+  const { x, y, width, height } = bounds;
+  const win = new BrowserWindow({
     x,
     y,
     width,
@@ -6278,37 +8105,156 @@ async function startScreenCapture(opts = {}) {
       nodeIntegration: false
     }
   });
-  captureWin.setAlwaysOnTop(true, "screen-saver", 1);
-  stripNativeWindowFrame(captureWin);
-  captureWin.setBounds({ x, y, width, height });
+  win.setAlwaysOnTop(true, "screen-saver", 1);
+  stripNativeWindowFrame(win);
+  win.setBounds({ x, y, width, height });
+  win.webContents.on("before-input-event", (_e, input) => {
+    if (input && input.type === "keyDown" && input.key === "Escape") {
+      if (!win.isDestroyed()) win.close();
+    }
+  });
+  return win;
+}
+
+function scheduleWarmCaptureWindow(delayMs = 700) {
+  if (warmCaptureTimer) clearTimeout(warmCaptureTimer);
+  if (appConfig.ultraChatOnlyMode) return;
+  warmCaptureTimer = setTimeout(() => {
+    warmCaptureTimer = null;
+    if (appConfig.ultraChatOnlyMode) return;
+    if (warmCaptureWin && !warmCaptureWin.isDestroyed()) return;
+    try {
+      const allDisplays = screen.getAllDisplays();
+      const vb = getVirtualDesktopBounds(allDisplays);
+      const w = createCaptureBrowserWindow(vb);
+      warmCaptureWin = w;
+      warmCaptureLoaded = false;
+      w.webContents.once("did-finish-load", () => {
+        if (warmCaptureWin === w) warmCaptureLoaded = true;
+      });
+      w.on("closed", () => {
+        if (warmCaptureWin === w) {
+          warmCaptureWin = null;
+          warmCaptureLoaded = false;
+        }
+      });
+      w.loadFile(path.join(__dirname, "ui", "capture.html"));
+    } catch (_) {}
+  }, delayMs);
+}
+
+function captureAllDisplaysFastWin32() {
+  return new Promise((resolve) => {
+    const exePath = getHelperPath("FastScreenCap.exe");
+    if (!fs.existsSync(exePath)) return resolve(null);
+    // 100% оригинальное качество без потерь (lossless PNG)
+    const tmpPath = path.join(os.tmpdir(), `vektor_f2_${process.pid}_${Date.now()}.png`);
+    execFile(exePath, [tmpPath], { windowsHide: true, timeout: 2200 }, (err) => {
+      if (err || !fs.existsSync(tmpPath)) {
+        try { if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath); } catch (_) {}
+        return resolve(null);
+      }
+      try {
+        const buf = fs.readFileSync(tmpPath);
+        try { fs.unlinkSync(tmpPath); } catch (_) {}
+        if (!buf || buf.length < 64) return resolve(null);
+        resolve({
+          dataUrl: `data:image/png;base64,${buf.toString("base64")}`,
+          buffer: buf
+        });
+      } catch (_) {
+        try { if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath); } catch (_) {}
+        resolve(null);
+      }
+    });
+  });
+}
+
+// ==================== ГЛОБАЛЬНЫЙ F2: ВЫДЕЛЕНИЕ ОБЛАСТИ ЭКРАНА (БЕЗ ДВОЙНОГО ПУСКА) ====================
+async function startScreenCapture(opts = {}) {
+  const captureMode = String((opts && opts.captureMode) || "");
+  if (captureWin && !captureWin.isDestroyed()) {
+    if (!captureMode) {
+      try {
+        captureWin.webContents.send("capture-hotkey-pressed");
+        return;
+      } catch (_) {}
+    }
+    captureWin.close();
+    captureWin = null;
+    if (!captureMode) return;
+  }
+  closeToolbarWindow();
+
+  const cursor = screen.getCursorScreenPoint();
+  const activeDisplay = screen.getDisplayNearestPoint(cursor);
+  const allDisplays = screen.getAllDisplays();
+  const virtualBounds = getVirtualDesktopBounds(allDisplays.length ? allDisplays : [activeDisplay]);
+  captureDisplayScale = activeDisplay.scaleFactor || 1;
+  const { x, y, width, height } = virtualBounds;
+
+  // Определение активного окна запускаем в фоне — НЕ тормозим появление рамки F2!
+  captureTargetBrowserId = "";
+  captureSourceHwnd = 0;
+  getForegroundWindowInfo()
+    .then((fg) => {
+      if (fg && fg.processName && BROWSER_PROCESS_NAMES.has(fg.processName)) {
+        captureTargetBrowserId = processNameToBrowserId(fg.processName);
+      }
+      if (fg && fg.hwnd && fg.processName && !["electron", "vektor ai", "vektor-ai", "deepseek desktop assistant"].includes(fg.processName)) {
+        const hNum = Number(fg.hwnd);
+        if (isFinite(hNum) && hNum > 0) captureSourceHwnd = hNum;
+      }
+    })
+    .catch(() => {});
+
+  // Сверхбыстрый Win32 BitBlt как в Lightshot (~80 мс на все 3 монитора сразу!), с фоллбэком на desktopCapturer
+  const shotPromise = (async () => {
+    const fast = await captureAllDisplaysFastWin32();
+    if (fast && fast.dataUrl) return fast.dataUrl;
+    const res = await captureAllDisplaysClean(allDisplays.length ? allDisplays : [activeDisplay]);
+    if (!res || !res.image || res.image.isEmpty()) return "";
+    const jpg = res.image.toJPEG(86);
+    if (jpg && jpg.length) return `data:image/jpeg;base64,${jpg.toString("base64")}`;
+    return res.image.toDataURL();
+  })().catch(() => "");
+
+  // Берём заранее прогретое скрытое окно (0 мс на создание и загрузку HTML!) или создаём новое
+  let winLoadedPromise = Promise.resolve();
+  if (warmCaptureWin && !warmCaptureWin.isDestroyed()) {
+    captureWin = warmCaptureWin;
+    const alreadyLoaded = warmCaptureLoaded;
+    warmCaptureWin = null;
+    warmCaptureLoaded = false;
+    if (!alreadyLoaded) {
+      winLoadedPromise = new Promise((resolve) => captureWin.webContents.once("did-finish-load", resolve));
+    }
+    try { captureWin.setBounds({ x, y, width, height }); } catch (_) {}
+  } else {
+    captureWin = createCaptureBrowserWindow(virtualBounds);
+    winLoadedPromise = new Promise((resolve) => captureWin.webContents.once("did-finish-load", resolve));
+    captureWin.loadFile(path.join(__dirname, "ui", "capture.html"));
+  }
   captureWin._display = activeDisplay;
   captureWin._virtualBounds = virtualBounds;
   captureWin._preShotDataUrl = "";
-
-  const winLoadedPromise = new Promise((resolve) => {
-    captureWin.webContents.once("did-finish-load", resolve);
-  });
-  captureWin.loadFile(path.join(__dirname, "ui", "capture.html"));
-  captureWin.webContents.on("before-input-event", (_e, input) => {
-    if (input && input.type === "keyDown" && input.key === "Escape") {
-      if (captureWin && !captureWin.isDestroyed()) captureWin.close();
-    }
-  });
   captureWin.on("closed", () => {
     captureWin = null;
+    scheduleWarmCaptureWindow(650);
   });
 
-  const [preShot] = await Promise.all([shotPromise, winLoadedPromise, fgPromise]);
+  const [preShot] = await Promise.all([shotPromise, winLoadedPromise]);
   if (!captureWin || captureWin.isDestroyed()) return;
   captureWin._preShotDataUrl = preShot || "";
-  // Повторно применяем multi-monitor bounds после загрузки (на некоторых системах Windows первый setBounds обрезает окно под 1 экран)
   try { captureWin.setBounds({ x, y, width, height }); } catch (_) {}
   captureWin.webContents.send("init-payload", {
     displayBounds: virtualBounds,
     activeDisplayBounds: activeDisplay.bounds,
+    displaysBounds: (allDisplays.length ? allDisplays : [activeDisplay]).map((d) => d.bounds),
     winBounds: captureWin.getBounds(),
     balance: routerBalanceCache.value,
     colorRulerEnabled: appConfig.f2ColorRulerEnabled !== false,
+    f2Config: getF2ConfigNormalized(),
     captureMode,
     preShotDataUrl: preShot || ""
   });
@@ -6317,7 +8263,7 @@ async function startScreenCapture(opts = {}) {
       bringWindowAboveEverything(captureWin, true);
       try { captureWin.setBounds({ x, y, width, height }); } catch (_) {}
     }
-  }, preShot ? 16 : 0);
+  }, preShot ? 12 : 0);
   fetchRouterBalance(false);
 }
 
@@ -6373,9 +8319,9 @@ async function captureAllDisplaysClean(displays) {
 
       const totalW = Math.max(1, Math.round(virtualBounds.width * targetScale));
       const totalH = Math.max(1, Math.round(virtualBounds.height * targetScale));
-      const outBuf = Buffer.alloc(totalW * totalH * 4);
-      // Заполняем альфа-канал = 255 (чистый чёрный для пустых зазоров при разной высоте мониторов)
-      for (let p = 3; p < outBuf.length; p += 4) outBuf[p] = 255;
+      const outBuf = Buffer.allocUnsafe(totalW * totalH * 4);
+      // C++ быстрое заполнение чёрным с alpha=255 (~1.5 мс вместо 6 млн JS-итераций!)
+      outBuf.fill(Buffer.from([0, 0, 0, 255]));
 
       const usedSrcIdx = new Set();
       for (let di = 0; di < list.length; di++) {
@@ -6419,7 +8365,7 @@ async function captureAllDisplaysClean(displays) {
 let shotToastWin = null;
 let shotToastTm = null;
 
-function showSilentScreenshotToast(display) {
+function showSilentScreenshotToast(display, label = "Скриншот сделан") {
   if (appConfig.fullScreenshotToastEnabled === false) return;
   try {
     if (shotToastTm) { clearTimeout(shotToastTm); shotToastTm = null; }
@@ -6428,7 +8374,7 @@ function showSilentScreenshotToast(display) {
     }
     const d = display || screen.getPrimaryDisplay();
     const wa = d.workArea || d.bounds;
-    const tw = 196;
+    const tw = Math.max(196, Math.min(260, label.length * 9 + 46));
     const th = 38;
     const tx = Math.round(wa.x + wa.width - tw - 16);
     const ty = Math.round(wa.y + wa.height - th - 16);
@@ -6452,7 +8398,8 @@ function showSilentScreenshotToast(display) {
     shotToastWin.setAlwaysOnTop(true, "screen-saver", 2);
     shotToastWin.setIgnoreMouseEvents(true);
     stripNativeWindowFrame(shotToastWin);
-    const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><style>*{margin:0;padding:0;box-sizing:border-box;}html,body{width:100%;height:100%;background:transparent;overflow:hidden;font-family:"Segoe UI",system-ui,sans-serif;}@keyframes toastLife{0%{opacity:0;transform:translateY(6px)}14%{opacity:1;transform:translateY(0)}82%{opacity:1;transform:translateY(0)}100%{opacity:0;transform:translateY(4px)}}.pill{width:100%;height:100%;display:flex;align-items:center;justify-content:center;gap:7px;border-radius:10px;background:rgba(13,17,28,0.92);border:1px solid rgba(56,189,248,0.45);color:#f1f5f9;font-size:12.5px;font-weight:600;animation:toastLife 1.15s ease forwards;}.dot{width:7px;height:7px;border-radius:50%;background:#34d399;}</style></head><body><div class="pill"><span class="dot"></span><span>Скриншот сделан</span></div></body></html>`;
+    const safeLbl = String(label || "Скриншот сделан").replace(/[<>&"]/g, "");
+    const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><style>*{margin:0;padding:0;box-sizing:border-box;}html,body{width:100%;height:100%;background:transparent;overflow:hidden;font-family:"Segoe UI",system-ui,sans-serif;}@keyframes toastLife{0%{opacity:0;transform:translateY(6px)}14%{opacity:1;transform:translateY(0)}82%{opacity:1;transform:translateY(0)}100%{opacity:0;transform:translateY(4px)}}.pill{width:100%;height:100%;display:flex;align-items:center;justify-content:center;gap:7px;border-radius:10px;background:rgba(13,17,28,0.92);border:1px solid rgba(56,189,248,0.45);color:#f1f5f9;font-size:12.5px;font-weight:600;animation:toastLife 1.15s ease forwards;}.dot{width:7px;height:7px;border-radius:50%;background:#34d399;}</style></head><body><div class="pill"><span class="dot"></span><span>${safeLbl}</span></div></body></html>`;
     shotToastWin.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(html));
     shotToastWin.webContents.once("did-finish-load", () => {
       if (shotToastWin && !shotToastWin.isDestroyed()) {
@@ -6477,6 +8424,15 @@ async function triggerFullVirtualScreenshot() {
   try {
     const cursor = screen.getCursorScreenPoint();
     const activeDisp = screen.getDisplayNearestPoint(cursor);
+    const fast = await captureAllDisplaysFastWin32();
+    if (fast && fast.buffer) {
+      const img = nativeImage.createFromBuffer(fast.buffer);
+      if (img && !img.isEmpty()) {
+        clipboard.writeImage(img);
+        showSilentScreenshotToast(activeDisp);
+        return;
+      }
+    }
     const allDisplays = screen.getAllDisplays();
     const res = await captureAllDisplaysClean(allDisplays.length ? allDisplays : [activeDisp]);
     if (res && res.image && !res.image.isEmpty()) {
@@ -7175,7 +9131,7 @@ function openAgentWindow(prewarmOnly = false, opts = {}) {
       if (meta.loaded) {
         bringWindowAboveEverything(agentWin, !isFs);
         try {
-          agentWin.webContents.send("agent-opened", { freshChat: !keepCurrentTab, isFullscreen: isFs });
+          agentWin.webContents.send("agent-opened", { freshChat: !keepCurrentTab, isFullscreen: isFs, pinned: agentWin.isAlwaysOnTop() });
         } catch (_) {}
         fetchRouterBalance(false);
       }
@@ -7190,7 +9146,7 @@ function openAgentWindow(prewarmOnly = false, opts = {}) {
     const isFs = applyAgentFullscreenIfConfigured(agentWin, meta);
     if (meta && meta.loaded) {
       try {
-        agentWin.webContents.send("agent-opened", { freshChat: !keepCurrentTab, isFullscreen: isFs });
+        agentWin.webContents.send("agent-opened", { freshChat: !keepCurrentTab, isFullscreen: isFs, pinned: agentWin.isAlwaysOnTop() });
       } catch (_) {}
     }
     return agentWin;
@@ -7267,6 +9223,10 @@ function openAgentWindow(prewarmOnly = false, opts = {}) {
           hasRouterKey: Boolean((appConfig.deepseekApiKey || "").trim() || DEFAULT_DEEPSEEK_KEY),
           googleModels: getEnabledGoogleModelsForUi(),
           pcAgentEnabled: appConfig.pcAgentEnabled !== false,
+          agentProEnabled: Boolean(appConfig.agentProEnabled),
+          agentProDisclaimerAccepted: Boolean(appConfig.agentProDisclaimerAccepted),
+          agentProConfig: getAgentProConfigNormalized(),
+          agentProStats: appConfig.agentProStats || { runs: 0, totalRub: 0, lastCosts: [] },
           localScriptsEnabled: appConfig.localScriptsEnabled !== false,
           spellCheckEnabled: Boolean(appConfig.spellCheckEnabled),
           spellCheckAuto: Boolean(appConfig.spellCheckAuto),
@@ -7295,8 +9255,25 @@ function openAgentWindow(prewarmOnly = false, opts = {}) {
   });
 
   agentWin.on("closed", () => {
+    setAgentProGlobalEsc(false);
+    hideAgentProHudNow();
     cardMeta.delete(meta.winId);
     agentWin = null;
+  });
+  agentWin.on("blur", () => {
+    if (agentProEscRegistered) {
+      updateAgentProHud({ text: "Работаю в фоне", forceShow: true });
+    }
+  });
+  agentWin.on("minimize", () => {
+    if (agentProEscRegistered) {
+      updateAgentProHud({ text: "Работаю в фоне", forceShow: true });
+    }
+  });
+  agentWin.on("focus", () => {
+    if (agentProEscRegistered || agentProHudInteractive) {
+      hideAgentProHudNow();
+    }
   });
 
   return agentWin;
@@ -9326,6 +11303,10 @@ function setupIpc() {
           hasRouterKey: Boolean((appConfig.deepseekApiKey || "").trim() || DEFAULT_DEEPSEEK_KEY),
           googleModels: getEnabledGoogleModelsForUi(),
           pcAgentEnabled: appConfig.pcAgentEnabled !== false,
+          agentProEnabled: Boolean(appConfig.agentProEnabled),
+          agentProDisclaimerAccepted: Boolean(appConfig.agentProDisclaimerAccepted),
+          agentProConfig: getAgentProConfigNormalized(),
+          agentProStats: appConfig.agentProStats || { runs: 0, totalRub: 0, lastCosts: [] },
           localScriptsEnabled: appConfig.localScriptsEnabled !== false,
           autoOpenCreatedFiles: Boolean(appConfig.autoOpenCreatedFiles),
           f8StartFullscreen: Boolean(appConfig.f8StartFullscreen),
@@ -9394,6 +11375,9 @@ function setupIpc() {
     syncInstalledOllamaCustomProviders(false).catch(() => {});
     return {
       ...appConfig,
+      screenshotSaveDir: getScreenshotSaveDir(),
+      f2Config: getF2ConfigNormalized(),
+      agentProConfig: getAgentProConfigNormalized(),
       effectiveCaps: getEffectiveFeatureCaps()
     };
   });
@@ -9415,6 +11399,29 @@ function setupIpc() {
       if (typeof patch.onboardingSeen === "boolean") appConfig.onboardingSeen = patch.onboardingSeen;
       if (typeof patch.showOnboardingOnStart === "boolean") appConfig.showOnboardingOnStart = patch.showOnboardingOnStart;
       if (typeof patch.pcAgentEnabled === "boolean") appConfig.pcAgentEnabled = patch.pcAgentEnabled;
+      if (typeof patch.agentProEnabled === "boolean") appConfig.agentProEnabled = patch.agentProEnabled;
+      if (typeof patch.agentProDisclaimerAccepted === "boolean") appConfig.agentProDisclaimerAccepted = patch.agentProDisclaimerAccepted;
+      if (patch.agentProConfig && typeof patch.agentProConfig === "object") {
+        const curAp = getAgentProConfigNormalized();
+        const pAp = patch.agentProConfig;
+        appConfig.agentProConfig = {
+          ...curAp,
+          ...(typeof pAp.smoothMouse === "boolean" ? { smoothMouse: pAp.smoothMouse } : {}),
+          ...(typeof pAp.mouseSpeed === "string" ? { mouseSpeed: pAp.mouseSpeed } : {}),
+          ...(typeof pAp.showKeyOverlay === "boolean" ? { showKeyOverlay: pAp.showKeyOverlay } : {}),
+          ...(typeof pAp.showFloatingHud === "boolean" ? { showFloatingHud: pAp.showFloatingHud } : {}),
+          ...(typeof pAp.hudPosition === "string" ? { hudPosition: pAp.hudPosition } : {}),
+          ...(typeof pAp.hudOpacity === "number" ? { hudOpacity: pAp.hudOpacity } : {}),
+          ...(pAp.maxSteps !== undefined ? { maxSteps: Number(pAp.maxSteps) } : {}),
+          ...(typeof pAp.focusChatOnDone === "boolean" ? { focusChatOnDone: pAp.focusChatOnDone } : {}),
+          ...(typeof pAp.orchestratorMode === "string" ? { orchestratorMode: pAp.orchestratorMode } : {}),
+          ...(typeof pAp.autoVisionEyes === "boolean" ? { autoVisionEyes: pAp.autoVisionEyes } : {}),
+          ...(typeof pAp.proModel === "string" ? { proModel: pAp.proModel } : {}),
+          ...(typeof pAp.visionModel === "string" ? { visionModel: pAp.visionModel } : {})
+        };
+        appConfig.agentProConfig = getAgentProConfigNormalized();
+        positionAgentProHudWindow();
+      }
       if (typeof patch.localScriptsEnabled === "boolean") appConfig.localScriptsEnabled = patch.localScriptsEnabled;
       if (typeof patch.autoOpenCreatedFiles === "boolean") appConfig.autoOpenCreatedFiles = patch.autoOpenCreatedFiles;
       if (typeof patch.f8StartFullscreen === "boolean") appConfig.f8StartFullscreen = patch.f8StartFullscreen;
@@ -9437,8 +11444,28 @@ function setupIpc() {
       if (typeof patch.f2ColorRulerEnabled === "boolean") appConfig.f2ColorRulerEnabled = patch.f2ColorRulerEnabled;
       if (typeof patch.pinnedShotBorder === "boolean") appConfig.pinnedShotBorder = patch.pinnedShotBorder;
       if (typeof patch.fullScreenshotToastEnabled === "boolean") appConfig.fullScreenshotToastEnabled = patch.fullScreenshotToastEnabled;
+      if (typeof patch.screenshotSaveDir === "string") appConfig.screenshotSaveDir = patch.screenshotSaveDir.trim();
       if (typeof patch.liveTranslateAiLimitRub === "number" && isFinite(patch.liveTranslateAiLimitRub)) {
         appConfig.liveTranslateAiLimitRub = Math.max(0, Math.min(500, Math.round(patch.liveTranslateAiLimitRub * 100) / 100));
+      }
+      if (patch.f2Config && typeof patch.f2Config === "object") {
+        const curF2 = getF2ConfigNormalized();
+        const pF2 = patch.f2Config;
+        appConfig.f2Config = {
+          ...curF2,
+          ...(typeof pF2.showAnnotBar === "boolean" ? { showAnnotBar: pF2.showAnnotBar } : {}),
+          ...(typeof pF2.showActionMenu === "boolean" ? { showActionMenu: pF2.showActionMenu } : {}),
+          ...(typeof pF2.showBalance === "boolean" ? { showBalance: pF2.showBalance } : {}),
+          ...(pF2.buttons && typeof pF2.buttons === "object" ? { buttons: { ...curF2.buttons, ...pF2.buttons } } : {}),
+          ...(pF2.tools && typeof pF2.tools === "object" ? { tools: { ...curF2.tools, ...pF2.tools } } : {}),
+          ...(Array.isArray(pF2.colors) ? { colors: pF2.colors } : {}),
+          ...(typeof pF2.strokeWidth === "number" ? { strokeWidth: pF2.strokeWidth } : {}),
+          ...(typeof pF2.markerOpacity === "number" ? { markerOpacity: pF2.markerOpacity } : {}),
+          ...(typeof pF2.selectionColor === "string" ? { selectionColor: pF2.selectionColor } : {}),
+          ...(typeof pF2.veilOpacity === "number" ? { veilOpacity: pF2.veilOpacity } : {}),
+          ...([0, 2, 3, 4, 5].includes(Number(pF2.multiPassMax)) ? { multiPassMax: Number(pF2.multiPassMax) } : {})
+        };
+        appConfig.f2Config = getF2ConfigNormalized();
       }
       if (typeof patch.voiceInputMode === "string" && ["routerai", "windows"].includes(patch.voiceInputMode)) {
         appConfig.voiceInputMode = patch.voiceInputMode;
@@ -9510,6 +11537,10 @@ function setupIpc() {
         hasRouterKey: Boolean((appConfig.deepseekApiKey || "").trim() || DEFAULT_DEEPSEEK_KEY),
         googleModels: getEnabledGoogleModelsForUi(),
         pcAgentEnabled: effCaps.allowPcAgent && appConfig.pcAgentEnabled !== false,
+        agentProEnabled: effCaps.allowPcAgent && Boolean(appConfig.agentProEnabled),
+        agentProDisclaimerAccepted: Boolean(appConfig.agentProDisclaimerAccepted),
+        agentProConfig: getAgentProConfigNormalized(),
+        agentProStats: appConfig.agentProStats || { runs: 0, totalRub: 0, lastCosts: [] },
         localScriptsEnabled: effCaps.allowLocalScripts && appConfig.localScriptsEnabled !== false,
         autoOpenCreatedFiles: Boolean(appConfig.autoOpenCreatedFiles),
         f8StartFullscreen: Boolean(appConfig.f8StartFullscreen),
@@ -9522,7 +11553,9 @@ function setupIpc() {
         f2ColorRulerEnabled: appConfig.f2ColorRulerEnabled !== false,
         pinnedShotBorder: Boolean(appConfig.pinnedShotBorder),
         fullScreenshotToastEnabled: appConfig.fullScreenshotToastEnabled !== false,
+        screenshotSaveDir: getScreenshotSaveDir(),
         liveTranslateAiLimitRub: typeof appConfig.liveTranslateAiLimitRub === "number" ? appConfig.liveTranslateAiLimitRub : 5,
+        f2Config: getF2ConfigNormalized(),
         voiceInputMode: appConfig.voiceInputMode || "routerai",
         voiceIntroSeen: Boolean(appConfig.voiceIntroSeen),
         theme: appConfig.theme || "aurora",
@@ -11210,6 +13243,56 @@ async function translateLinesMultilingual(lines, provider = "google", targetLang
     }
   });
 
+  ipcMain.handle("save-screenshot-file", (_ev, { dataUrl } = {}) => {
+    try {
+      if (!dataUrl || typeof dataUrl !== "string") return { ok: false, error: "Пустое изображение" };
+      const dir = getScreenshotSaveDir();
+      fs.mkdirSync(dir, { recursive: true });
+      const now = new Date();
+      const pad2 = (n) => String(n).padStart(2, "0");
+      const name = `Vektor_${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}_${pad2(now.getHours())}-${pad2(now.getMinutes())}-${pad2(now.getSeconds())}.png`;
+      const filePath = path.join(dir, name);
+      const m = dataUrl.match(/^data:image\/[^;]+;base64,(.+)$/);
+      const buf = m ? Buffer.from(m[1], "base64") : nativeImage.createFromDataURL(dataUrl).toPNG();
+      if (!buf || !buf.length) return { ok: false, error: "Не удалось закодировать PNG" };
+      fs.writeFileSync(filePath, buf);
+      const cursor = screen.getCursorScreenPoint();
+      const activeDisp = screen.getDisplayNearestPoint(cursor);
+      showSilentScreenshotToast(activeDisp, "Скриншот сохранён");
+      return { ok: true, filePath, fileName: name };
+    } catch (err) {
+      return { ok: false, error: (err && err.message) || "Ошибка сохранения" };
+    }
+  });
+
+  ipcMain.handle("pick-screenshot-dir", async (ev) => {
+    try {
+      const parentWin = BrowserWindow.fromWebContents(ev.sender);
+      const res = await dialog.showOpenDialog(parentWin || undefined, {
+        title: "Выберите папку для сохранения скриншотов",
+        defaultPath: getScreenshotSaveDir(),
+        properties: ["openDirectory", "createDirectory"]
+      });
+      if (res.canceled || !res.filePaths || !res.filePaths[0]) return { ok: false, canceled: true };
+      appConfig.screenshotSaveDir = res.filePaths[0];
+      saveConfig();
+      return { ok: true, dir: appConfig.screenshotSaveDir };
+    } catch (err) {
+      return { ok: false, error: (err && err.message) || "Ошибка выбора папки" };
+    }
+  });
+
+  ipcMain.handle("open-screenshot-dir", async () => {
+    try {
+      const dir = getScreenshotSaveDir();
+      fs.mkdirSync(dir, { recursive: true });
+      await shell.openPath(dir);
+      return { ok: true, dir };
+    } catch (_) {
+      return { ok: false };
+    }
+  });
+
   ipcMain.handle("save-code-snippet", async (ev, { code, lang, suggestedName } = {}) => {
     try {
       const extMap = {
@@ -11590,7 +13673,7 @@ public class WinHDict {
         `=== Vektor AI Chat Log ===`,
         `Time: ${ts.iso}`,
         `AppVersion: v${app.getVersion()} | OS: ${os.platform()} ${os.release()} (${os.arch()}) | Electron: ${process.versions.electron}`,
-        `Tab: ${payload.tabTitle || "Чат"} | Model: ${modelDesc} | PcAgent: ${Boolean(payload.pcAgentEnabled)}`,
+        `Tab: ${payload.tabTitle || "Чат"} | Model: ${modelDesc} | PcAgent: ${Boolean(payload.pcAgentEnabled)} | AgentPro: ${Boolean(payload.agentProEnabled)}`,
         `============================================================`,
         ""
       ];
@@ -12101,8 +14184,12 @@ public class WinHDict {
     const win = BrowserWindow.fromWebContents(ev.sender);
     if (!win || win.isDestroyed()) return false;
     const next = !win.isAlwaysOnTop();
-    win.setAlwaysOnTop(next, next ? "screen-saver" : "normal", next ? 1 : 0);
-    return next;
+    if (next) {
+      win.setAlwaysOnTop(true, "screen-saver", 1);
+    } else {
+      win.setAlwaysOnTop(false);
+    }
+    return win.isAlwaysOnTop();
   });
 
   ipcMain.handle("window-toggle-fullscreen", (ev, payload = {}) => {
@@ -12126,7 +14213,7 @@ public class WinHDict {
       meta.normalBounds = { ...curBounds };
       meta.normalAlwaysOnTop = win.isAlwaysOnTop();
       meta.isFullscreen = true;
-      win.setAlwaysOnTop(false, "normal", 0);
+      win.setAlwaysOnTop(false);
       win.setBounds({ x: wa.x, y: wa.y, width: wa.width, height: wa.height });
       stripNativeWindowFrame(win);
       win.focus();
@@ -12144,7 +14231,8 @@ public class WinHDict {
         : (wa.y + wa.height - rh - 22);
       const pin = meta.normalAlwaysOnTop !== false;
       win.setBounds({ x: Math.round(rx), y: Math.round(ry), width: Math.round(rw), height: Math.round(rh) });
-      win.setAlwaysOnTop(pin, pin ? "screen-saver" : "normal", pin ? 1 : 0);
+      if (pin) win.setAlwaysOnTop(true, "screen-saver", 1);
+      else win.setAlwaysOnTop(false);
       stripNativeWindowFrame(win);
       win.focus();
       return { isFullscreen: false, pinned: pin };
@@ -13096,9 +15184,159 @@ public class WinHDict {
     if (ctrl) ctrl.abort();
   });
 
+  ipcMain.on("agent-pro-hud-status", (_ev, payload = {}) => {
+    if (typeof payload.step === "number") agentProCurrentStep = payload.step;
+    if (agentProEscRegistered || payload.state === "done" || payload.state === "aborted" || payload.state === "question") {
+      updateAgentProHud(payload);
+    }
+  });
+
+  ipcMain.on("agent-pro-hud-resize", (_ev, { height } = {}) => {
+    if (!agentProHudInteractive || !agentProHudWin || agentProHudWin.isDestroyed()) return;
+    const h = Math.round(Number(height));
+    if (isFinite(h) && h >= 150 && h <= 460) {
+      positionAgentProHudWindow(392, h);
+    }
+  });
+
+  ipcMain.on("agent-pro-hud-reply", async (_ev, payload = {}) => {
+    const act = String(payload.action || "reply");
+    if (act === "dismiss") {
+      hideAgentProHudNow();
+      return;
+    }
+    if (act === "open_chat") {
+      hideAgentProHudNow();
+      if (agentWin && !agentWin.isDestroyed()) {
+        try { bringWindowAboveEverything(agentWin, agentWin.isAlwaysOnTop()); } catch (_) {}
+      }
+      return;
+    }
+    const text = String(payload.text || "").trim();
+    if (!text) return;
+    setAgentProHudInteractive(false);
+    // Возвращаем фокус в окно браузера/приложения, с которым работал агент, чтобы click_text/screen_observe не сбились!
+    if (agentProLastAppHwnd > 0) {
+      try {
+        await runWinGuiAgent(["focus_window", Buffer.from(String(agentProLastAppHwnd), "utf8").toString("base64")], 2500);
+      } catch (_) {}
+    }
+    updateAgentProHud({
+      state: "running",
+      step: 1,
+      text: `💬 Ответ принят: «${text.slice(0, 30)}${text.length > 30 ? "…" : ""}»`,
+      forceShow: true
+    });
+    if (agentWin && !agentWin.isDestroyed()) {
+      try {
+        agentWin.webContents.send("agent-pro-hud-reply", {
+          text,
+          tabId: payload.tabId || "",
+          choiceIndex: typeof payload.choiceIndex === "number" ? payload.choiceIndex : -1
+        });
+      } catch (_) {}
+    }
+  });
+
+  ipcMain.handle("set-agent-pro-running", async (_ev, { running, recordCost, aborted, question, quietFinish } = {}) => {
+    const apCfg = getAgentProConfigNormalized();
+    if (running) {
+      agentProCurrentStep = 1;
+      agentProQuietFinish = false;
+      setAgentProGlobalEsc(true);
+      if (agentProRunStartBal === null && typeof routerBalanceCache.value === "number" && isFinite(routerBalanceCache.value)) {
+        agentProRunStartBal = routerBalanceCache.value;
+      }
+      updateAgentProHud({ state: "running", step: 1, text: "Думаю и планирую", hideIfHidden: true });
+      return { ok: true, running: true };
+    }
+    setAgentProGlobalEsc(false);
+    const isQuiet = Boolean(quietFinish || agentProQuietFinish);
+    agentProQuietFinish = false;
+    const qMode = question && question.mode ? String(question.mode) : "";
+    const isErrMode = qMode === "error";
+    const isIncMode = qMode === "incomplete";
+    const hasQ = Boolean(question && (isErrMode || isIncMode || (!aborted && (question.summary || (Array.isArray(question.choices) && question.choices.length)))));
+    if (isQuiet && !aborted && !isErrMode && !isIncMode && !(hasQ && qMode === "question")) {
+      // Пользователь попросил «закройся / не мешай» — тихо убираем HUD и НЕ перехватываем фокус с полноэкранного видео!
+      hideAgentProHudNow();
+    } else if (isAgentChatCoveredOrHidden()) {
+      if (hasQ && apCfg.showFloatingHud) {
+        updateAgentProHud({
+          state: isErrMode ? "error" : (isIncMode ? "incomplete" : "question"),
+          questionMode: qMode || "question",
+          text: question.title || "",
+          questionText: question.summary || "",
+          choices: Array.isArray(question.choices) ? question.choices : [],
+          tabId: question.tabId || "",
+          clearKeys: true,
+          forceShow: true
+        });
+      } else {
+        updateAgentProHud({
+          state: aborted ? "aborted" : "done",
+          text: aborted ? "Остановлено пользователем (Esc)" : "Готово! Полный отчёт в чате F8",
+          clearKeys: true,
+          autoHideMs: 2800,
+          forceShow: true
+        });
+        if (!aborted && apCfg.focusChatOnDone && agentWin && !agentWin.isDestroyed()) {
+          try { bringWindowAboveEverything(agentWin, agentWin.isAlwaysOnTop()); } catch (_) {}
+        }
+      }
+    } else {
+      hideAgentProHudNow();
+    }
+    let recordedRub = null;
+    if (recordCost && typeof agentProRunStartBal === "number" && isFinite(agentProRunStartBal)) {
+      const startB = agentProRunStartBal;
+      agentProRunStartBal = null;
+      try {
+        await fetchRouterBalance(true);
+        const endB = routerBalanceCache.value;
+        if (typeof endB === "number" && isFinite(endB)) {
+          const delta = Math.round(Math.max(0, startB - endB) * 10000) / 10000;
+          if (delta > 0.001 && delta < 500) {
+            if (!appConfig.agentProStats || typeof appConfig.agentProStats !== "object") {
+              appConfig.agentProStats = { runs: 0, totalRub: 0, lastCosts: [] };
+            }
+            const st = appConfig.agentProStats;
+            if (!Array.isArray(st.lastCosts)) st.lastCosts = [];
+            st.runs = (Number(st.runs) || 0) + 1;
+            st.totalRub = Math.round(((Number(st.totalRub) || 0) + delta) * 10000) / 10000;
+            st.lastCosts.push(delta);
+            if (st.lastCosts.length > 20) st.lastCosts = st.lastCosts.slice(-20);
+            saveConfig();
+            recordedRub = delta;
+          }
+        }
+      } catch (_) {}
+    } else {
+      agentProRunStartBal = null;
+    }
+    return { ok: true, running: false, recordedRub, stats: appConfig.agentProStats };
+  });
+
+  ipcMain.handle("record-agent-pro-cost", (_ev, { costRub } = {}) => {
+    const val = Number(costRub);
+    if (!appConfig.agentProStats || typeof appConfig.agentProStats !== "object") {
+      appConfig.agentProStats = { runs: 0, totalRub: 0, lastCosts: [] };
+    }
+    const st = appConfig.agentProStats;
+    if (!Array.isArray(st.lastCosts)) st.lastCosts = [];
+    if (isFinite(val) && val >= 0) {
+      st.runs = (Number(st.runs) || 0) + 1;
+      st.totalRub = Math.round(((Number(st.totalRub) || 0) + val) * 10000) / 10000;
+      st.lastCosts.push(Math.round(val * 10000) / 10000);
+      if (st.lastCosts.length > 20) st.lastCosts = st.lastCosts.slice(-20);
+      saveConfig();
+    }
+    return { ok: true, stats: st };
+  });
+
   ipcMain.on("stream-start", async (ev, payload) => {
     const sender = ev.sender;
-    const { streamId, mode, messages, model: requestedModel, pcAgentEnabled } = payload || {};
+    const { streamId, mode, messages, model: requestedModel, pcAgentEnabled, agentProEnabled } = payload || {};
     const controller = new AbortController();
     activeStreams.set(streamId, controller);
 
@@ -13108,36 +15346,91 @@ public class WinHDict {
       }
     };
 
-    const isLocalOllamaEarly = (() => {
-      const rm = String(requestedModel || "");
-      if (!rm.startsWith("custom:")) return false;
-      const cid = rm.slice("custom:".length);
-      const cp = (Array.isArray(appConfig.customProviders) ? appConfig.customProviders : []).find((p) => p && p.id === cid);
-      return Boolean(cp && /127\.0\.0\.1:11434|localhost:11434/i.test(String(cp.apiUrl || "")));
-    })();
+    let effectiveModel = requestedModel;
+    const apCfg = getAgentProConfigNormalized();
 
     try {
+      let effectiveMessages = mode === "agent" ? compactMessagesForLlm(messages || []) : (messages || []);
+
+      // ЭТАП 3: Мультимодельный авто-оркестратор Агент Pro
+      if (mode === "agent" && pcAgentEnabled && agentProEnabled) {
+        const orchRoute = selectAgentProOrchestratorRoute(requestedModel, effectiveMessages, apCfg);
+        if (orchRoute && orchRoute.modelId) {
+          effectiveModel = orchRoute.modelId;
+          sendEv({ type: "route", role: orchRoute.role, model: orchRoute.modelId, modelLabel: orchRoute.modelLabel });
+          if (agentProEscRegistered) {
+            updateAgentProHud({ text: `${orchRoute.role} (${orchRoute.modelLabel})` });
+          }
+        }
+
+        // Авто-глаза (Vision Sidecar) для текстовых моделей и локальной Ollama без Vision
+        if (apCfg.autoVisionEyes && !modelSupportsVisionById(effectiveModel) && effectiveMessages.length > 0) {
+          const lastIdx = effectiveMessages.length - 1;
+          const lastM = effectiveMessages[lastIdx];
+          const lastImgs = [];
+          if (lastM && lastM.imageDataUrl) lastImgs.push(lastM.imageDataUrl);
+          if (lastM && Array.isArray(lastM.images)) lastImgs.push(...lastM.images.filter(Boolean));
+          if (lastImgs.length > 0) {
+            const visLabel = getShortModelDisplayName(apCfg.visionModel);
+            sendEv({ type: "route", role: "👁 Vision-глаза", model: apCfg.visionModel, modelLabel: visLabel });
+            if (agentProEscRegistered) {
+              updateAgentProHud({ text: `👁 Vision-глаза (${visLabel}) осматривают экран` });
+            }
+            const visDesc = await describeImagesWithVisionSidecar(lastImgs, lastM.text || "", apCfg, controller.signal);
+            if (controller.signal.aborted) {
+              sendEv({ type: "aborted", fullText: "" });
+              return;
+            }
+            effectiveMessages = effectiveMessages.map((m, idx) => {
+              if (!m) return m;
+              if (idx === lastIdx) {
+                const enriched = visDesc
+                  ? `${m.text || ""}\n\n[👁 ВИЗУАЛЬНЫЙ АНАЛИЗ СКРИНШОТА (${visLabel})]:\n${visDesc}`
+                  : (m.text || "");
+                return { role: m.role, text: enriched };
+              }
+              if (m.imageDataUrl || (Array.isArray(m.images) && m.images.length)) {
+                return { role: m.role, text: m.text || "" };
+              }
+              return m;
+            });
+          } else {
+            // Убираем любые старые картинки, чтобы текстовая/Ollama модель не падала с 400
+            effectiveMessages = effectiveMessages.map((m) => (m && (m.imageDataUrl || m.images)) ? { role: m.role, text: m.text || "" } : m);
+          }
+        }
+      }
+
+      const isLocalOllamaEarly = (() => {
+        const rm = String(effectiveModel || "");
+        if (!rm.startsWith("custom:")) return false;
+        const cid = rm.slice("custom:".length);
+        const cp = (Array.isArray(appConfig.customProviders) ? appConfig.customProviders : []).find((p) => p && p.id === cid);
+        return Boolean(cp && /127\.0\.0\.1:11434|localhost:11434/i.test(String(cp.apiUrl || "")));
+      })();
+
       const isCustomProvider =
         mode === "agent" &&
-        requestedModel &&
-        String(requestedModel).startsWith("custom:");
+        effectiveModel &&
+        String(effectiveModel).startsWith("custom:");
 
       const isDirectGemini =
         mode === "agent" &&
-        requestedModel &&
-        !String(requestedModel).startsWith("routerai:") &&
+        effectiveModel &&
+        !String(effectiveModel).startsWith("routerai:") &&
         !isCustomProvider;
 
       const nowSysDt = new Date();
       const todaySysStr = `${String(nowSysDt.getDate()).padStart(2, "0")}.${String(nowSysDt.getMonth() + 1).padStart(2, "0")}.${nowSysDt.getFullYear()}`;
       const agentSysPrompt = mode === "agent" && pcAgentEnabled
-        ? (isLocalOllamaEarly ? buildCompactLocalPcAgentPrompt() : buildPcAgentSystemPrompt())
+        ? (isLocalOllamaEarly
+            ? buildCompactLocalPcAgentPrompt()
+            : (agentProEnabled ? buildAgentProSystemPrompt() : buildPcAgentSystemPrompt()))
         : `${AGENT_SYSTEM_PROMPT}\nСегодняшняя дата: ${todaySysStr}.`;
-      const effectiveMessages = mode === "agent" ? compactMessagesForLlm(messages || []) : (messages || []);
 
       if (isDirectGemini) {
         const apiKey = (appConfig.geminiApiKey || "").trim() || DEFAULT_GEMINI_KEY;
-        const geminiModel = String(requestedModel).trim().replace(/^models\//i, "");
+        const geminiModel = String(effectiveModel).trim().replace(/^models\//i, "");
         const contents = effectiveMessages.map((m) => {
           const parts = [];
           if (m.text) parts.push({ text: m.text });
@@ -13246,7 +15539,7 @@ public class WinHDict {
       let customProviderName = "";
 
       if (isCustomProvider) {
-        const cid = String(requestedModel).slice("custom:".length);
+        const cid = String(effectiveModel).slice("custom:".length);
         const cp = (appConfig.customProviders || []).find((x) => x.id === cid);
         if (!cp || !cp.apiUrl || !cp.model) {
           sendEv({ type: "error", error: "Выбранный пользовательский ИИ-провайдер не найден или удалён. Выберите модель в списке." });
@@ -13257,8 +15550,8 @@ public class WinHDict {
         apiKey = String(cp.apiKey || "").trim();
         apiUrl = String(cp.apiUrl || "").trim();
         model = String(cp.model || "").trim();
-      } else if (mode === "agent" && requestedModel && String(requestedModel).startsWith("routerai:")) {
-        model = String(requestedModel).slice("routerai:".length);
+      } else if (mode === "agent" && effectiveModel && String(effectiveModel).startsWith("routerai:")) {
+        model = String(effectiveModel).slice("routerai:".length);
       }
 
       if (!isCustomNow && !apiKey) {
@@ -16163,6 +18456,7 @@ app.whenReady().then(() => {
   }
   if (!process.argv.includes("--smoke-test") && !getEffectiveFeatureCaps().ultra) {
     setTimeout(() => startClipboardHistoryWatcher(), 1800);
+    scheduleWarmCaptureWindow(2400);
   }
 
   // Тихий прогрев окна F8 в фоне через 2.2с после старта — чтобы первое нажатие F8 открывалось мгновенно даже на слабых ПК
@@ -16270,6 +18564,7 @@ app.on("window-all-closed", (ev) => {
 });
 
 app.on("will-quit", () => {
+  try { setAgentProGlobalEsc(false); } catch (_) {}
   try { stopLiveOcrWorker(); } catch (_) {}
   try { stopClipboardHistoryWatcher(); } catch (_) {}
   flushPendingDiskWritesSync();

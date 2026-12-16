@@ -163,6 +163,19 @@
           </label>
         </div>
       </div>
+      <div class="tgl-row" style="border-color:rgba(192,132,252,0.34);background:rgba(147,51,234,0.08);">
+        <div class="tgl-row-info">
+          <b>⚡ Агент Pro</b>
+          <small>Автономный цикл до 12 шагов, проверка кода в песочнице и самоисправление багов</small>
+        </div>
+        <div class="tgl-row-right">
+          <button type="button" class="scripts-help-btn" id="agentProHelpBtn" title="Инструкция, стоимость и предупреждение об Агент Pro">?</button>
+          <label class="pc-agent-toggle is-pro" id="agentProToggle">
+            <input type="checkbox" id="agentProChk" />
+            <span class="pc-agent-pill"></span>
+          </label>
+        </div>
+      </div>
       <div class="tgl-row">
         <div class="tgl-row-info">
           <b>⚡ Скрипты (0 ₽)</b>
@@ -212,6 +225,36 @@
       <div class="tgl-row" style="border-top:1px solid rgba(148,163,184,0.18);padding-top:8px;margin-top:4px;display:flex;gap:6px;">
         <button type="button" class="ocr-chip-btn" id="popCopyChatBtn" style="flex:1;justify-content:center;" title="Скопировать всю переписку текущего чата в буфер обмена">📋 Скопировать чат</button>
         <button type="button" class="ocr-chip-btn" id="popTransferAiBtn" style="flex:1;justify-content:center;" title="Сохранить чат с промптом-переносом в Блокнот для продолжения в другом ИИ">🔄 Чат в другой ИИ</button>
+      </div>
+    </div>
+
+    <div class="chat-cfm-overlay" id="agentProOverlay" style="display:none;">
+      <div class="chat-cfm-box agent-pro-modal-box">
+        <div class="chat-cfm-title">⚡ Режим «Агент Pro» — автономный ИИ-инженер</div>
+        <div class="ap-section">
+          <b>Краткая инструкция:</b>
+          <ul>
+            <li><b>Кодинг и песочница:</b> агент сам составляет план, пишет и точечно правит код, запускает его в изолированной песочнице, осматривает реальный скриншот и сам чинит баги.</li>
+            <li><b>Управление браузером и ПК:</b> агент открывает сайты и программы, находит кнопки с точностью до 1 пикселя (UIA + OCR), двигает мышью, печатает (RU/EN), нажимает хоткеи и отвечает на уточнения прямо в компактном HUD в углу экрана.</li>
+            <li><b>🧠 Мультимодельный оркестратор:</b> сам подключает Vision-глаза для текстовых/локальных моделей, экономит баланс на рутинных шагах и усиливает модель на сложной отладке (настраивается во вкладке <b>Настройки → ⚡ Агент Pro</b>).</li>
+            <li><b>🛑 Глобальная аварийная остановка:</b> нажмите клавишу <b>Esc</b> в любом окне Windows или красную кнопку <b>⏹ Стоп</b> — все действия мгновенно остановятся.</li>
+          </ul>
+        </div>
+        <div class="ap-cost-card" id="apCostBox">
+          📊 <b>Ориентир стоимости:</b> рассчитываю...
+        </div>
+        <div class="ap-risk-card">
+          ⚠️ <b>Риски и ответственность:</b><br/>
+          Агент Pro действует максимально самостоятельно строго по вашему ТЗ (например, на запрос вроде <i>«найди и удали всё на моём компьютере»</i> агент будет стремиться выполнить именно его; на удаление файлов и запуск системных команд сохраняется кнопка подтверждения). <b>Создатель Vektor AI не несёт ответственности за последствия ваших запросов и действий агента.</b>
+        </div>
+        <label class="ap-accept-row" id="apAcceptRow">
+          <input type="checkbox" id="apAcceptChk" />
+          <span>Я прочитал инструкцию, знаю про аварийную остановку по <b>Esc</b> и принимаю полную ответственность за свои запросы.</span>
+        </label>
+        <div class="chat-cfm-actions">
+          <button type="button" class="chat-cfm-btn is-pro-ok" id="apConfirmBtn" disabled>🚀 Включить Агент Pro</button>
+          <button type="button" class="chat-cfm-btn" id="apCancelBtn">Отмена</button>
+        </div>
       </div>
     </div>
 
@@ -360,7 +403,16 @@
   let balanceWrapEl = null;
   let balancePopOpen = false;
   let deltaTimer = null;
-  const spendHistory = []; // [{ streamId, label, cost: null|number, note: "" }]
+  const spendHistory = []; // fallback для одиночных карточек (не F8); в режиме F8 у каждого чата свой tab.spendHistory
+  let getActiveChatSpendRef = null; // () => ({ list, title, onChanged })
+
+  function getCurrentSpendBucket() {
+    if (typeof getActiveChatSpendRef === "function") {
+      const ref = getActiveChatSpendRef();
+      if (ref && Array.isArray(ref.list)) return ref;
+    }
+    return { list: spendHistory, title: "Расход за это окно", emptyText: "Списаний по этому окну пока нет", onChanged: null };
+  }
 
   function esc(s) {
     const d = document.createElement("div");
@@ -384,13 +436,26 @@
     return clean.length > maxLen ? clean.slice(0, maxLen - 1) + "…" : clean;
   }
 
-  function recordSpendStart(streamId, label) {
-    spendHistory.push({ streamId, label: shortLabel(label, 28), cost: null, note: "" });
+  function recordSpendStart(streamId, label, targetList = null) {
+    const bucket = Array.isArray(targetList) ? { list: targetList, onChanged: null } : getCurrentSpendBucket();
+    bucket.list.push({ streamId, label: shortLabel(label, 28), cost: null, note: "" });
+    if (bucket.list.length > 80) bucket.list.splice(0, bucket.list.length - 80);
     if (balancePopOpen) renderSpendPopover();
   }
 
-  function recordSpendCost(streamId, cost, note = "") {
-    const item = spendHistory.find((e) => e.streamId === streamId);
+  function recordSpendCost(streamId, cost, note = "", allLists = null) {
+    let item = null;
+    if (Array.isArray(allLists)) {
+      for (const arr of allLists) {
+        if (!Array.isArray(arr)) continue;
+        item = arr.find((e) => e.streamId === streamId);
+        if (item) break;
+      }
+    }
+    if (!item) {
+      const bucket = getCurrentSpendBucket();
+      item = bucket.list.find((e) => e.streamId === streamId) || spendHistory.find((e) => e.streamId === streamId);
+    }
     if (item) {
       item.cost = typeof cost === "number" && isFinite(cost) ? Math.max(0, cost) : 0;
       item.note = note || "";
@@ -400,17 +465,19 @@
 
   function renderSpendPopover() {
     if (!balancePopEl) return;
-    const totalSpent = spendHistory.reduce((acc, e) => acc + (typeof e.cost === "number" ? e.cost : 0), 0);
-    const hasPending = spendHistory.some((e) => e.cost === null);
+    const bucket = getCurrentSpendBucket();
+    const list = bucket.list || [];
+    const totalSpent = list.reduce((acc, e) => acc + (typeof e.cost === "number" ? e.cost : 0), 0);
+    const hasPending = list.some((e) => e.cost === null);
     const totalStr = totalSpent > 0.00005
       ? fmtDelta(-totalSpent)
       : (hasPending ? "расчёт..." : "0,00 ₽");
 
     let listHtml = "";
-    if (spendHistory.length === 0) {
-      listHtml = `<div class="bp-empty">Списаний по этому окну пока нет</div>`;
+    if (list.length === 0) {
+      listHtml = `<div class="bp-empty">${esc(bucket.emptyText || "Списаний по этому чату пока нет")}</div>`;
     } else {
-      listHtml = `<div class="bp-list">` + spendHistory.map((e, i) => {
+      listHtml = `<div class="bp-list">` + list.map((e, i) => {
         let costHtml;
         if (e.cost === null) {
           costHtml = `<span class="bp-row-cost is-pending">расчёт...</span>`;
@@ -430,7 +497,7 @@
 
     balancePopEl.innerHTML = `
       <div class="bp-head">
-        <span>Расход за это окно</span>
+        <span>${esc(bucket.title || "Расход за этот чат")}</span>
         <span class="bp-total ${totalSpent <= 0.00005 ? "is-zero" : ""}">${totalStr}</span>
       </div>
       ${listHtml}
@@ -567,8 +634,15 @@
     pBtn.innerHTML = PIN_SVG;
     pBtn.addEventListener("click", async () => {
       const pinned = await window.desktopAI.togglePinCurrentWindow();
-      pBtn.classList.toggle("active", pinned);
+      pBtn.classList.toggle("active", Boolean(pinned));
+      pBtn.title = pinned ? "Поверх всех окон (нажмите, чтобы открепить)" : "Закрепить поверх всех окон";
     });
+    if (window.desktopAI && window.desktopAI.getPinCurrentWindow) {
+      window.desktopAI.getPinCurrentWindow().then((pinned) => {
+        pBtn.classList.toggle("active", Boolean(pinned));
+        pBtn.title = pinned ? "Поверх всех окон (нажмите, чтобы открепить)" : "Закрепить поверх всех окон";
+      }).catch(() => {});
+    }
     pinBtnRef = pBtn;
     headerActions.appendChild(pBtn);
 
@@ -737,7 +811,21 @@
         startCollapsed: true
       });
     };
-    for (const rawLine of rawLines) {
+    const splitTableRow = (lineStr) => {
+      let s = String(lineStr || "").trim();
+      if (s.startsWith("|")) s = s.slice(1);
+      if (s.endsWith("|")) s = s.slice(0, -1);
+      return s.split("|").map((c) => c.trim());
+    };
+    const isTableSep = (lineStr) => {
+      const s = String(lineStr || "").trim();
+      if (!s.includes("|") || !s.includes("-")) return false;
+      const cells = splitTableRow(s);
+      return cells.length >= 2 && cells.every((c) => /^:?-{2,}:?$/.test(c));
+    };
+
+    for (let i = 0; i < rawLines.length; i++) {
+      const rawLine = rawLines[i];
       const tRaw = rawLine.trim();
       if (tRaw.startsWith("```")) {
         closeList();
@@ -753,6 +841,45 @@
         continue;
       }
       if (inCode) { codeBuf.push(rawLine); continue; }
+
+      // Распознаём Markdown-таблицы: строка заголовка + разделитель |---|---| (+ 0..N строк данных)
+      if (tRaw.includes("|") && i + 1 < rawLines.length && isTableSep(rawLines[i + 1])) {
+        closeList();
+        const headCells = splitTableRow(tRaw);
+        const sepCells = splitTableRow(rawLines[i + 1]);
+        const aligns = sepCells.map((c) => {
+          if (c.startsWith(":") && c.endsWith(":")) return "center";
+          if (c.endsWith(":")) return "right";
+          return "left";
+        });
+        const colCount = Math.max(headCells.length, sepCells.length);
+        let tHtml = `<div class="md-table-wrap"><table class="md-table"><thead><tr>`;
+        for (let c = 0; c < colCount; c++) {
+          const al = aligns[c] || "left";
+          tHtml += `<th style="text-align:${al};">${formatInline(esc(headCells[c] || ""))}</th>`;
+        }
+        tHtml += `</tr></thead><tbody>`;
+        i += 2;
+        while (i < rawLines.length) {
+          const rowRaw = rawLines[i].trim();
+          if (!rowRaw || !rowRaw.includes("|") || rowRaw.startsWith("```")) {
+            i--;
+            break;
+          }
+          const rCells = splitTableRow(rowRaw);
+          tHtml += `<tr>`;
+          for (let c = 0; c < colCount; c++) {
+            const al = aligns[c] || "left";
+            tHtml += `<td style="text-align:${al};">${formatInline(esc(rCells[c] || ""))}</td>`;
+          }
+          tHtml += `</tr>`;
+          i++;
+        }
+        tHtml += `</tbody></table></div>`;
+        html += tHtml;
+        continue;
+      }
+
       const t = esc(tRaw);
       if (/^[-*•]\s+/.test(t)) {
         if (list !== "ul") { closeList(); html += "<ul>"; list = "ul"; }
@@ -1980,6 +2107,14 @@
     let googleModels = mapGoogleMenuModels(p.config && p.config.googleModels);
     let customProviders = Array.isArray(p.config && p.config.customProviders) ? p.config.customProviders : [];
     let pcAgentEnabled = !(p.config && p.config.pcAgentEnabled === false);
+    let agentProEnabled = Boolean(p.config && p.config.agentProEnabled);
+    let agentProDisclaimerAccepted = Boolean(p.config && p.config.agentProDisclaimerAccepted);
+    let agentProConfig = (p.config && p.config.agentProConfig && typeof p.config.agentProConfig === "object")
+      ? p.config.agentProConfig
+      : { maxSteps: 12 };
+    let agentProStats = (p.config && p.config.agentProStats && typeof p.config.agentProStats === "object")
+      ? p.config.agentProStats
+      : { runs: 0, totalRub: 0, lastCosts: [] };
     let localScriptsEnabled = !(p.config && p.config.localScriptsEnabled === false);
     let spellCheckEnabled = Boolean(p.config && p.config.spellCheckEnabled);
     let spellCheckAuto = Boolean(p.config && p.config.spellCheckAuto);
@@ -2065,11 +2200,13 @@
               <span>🎛 Переключатели</span>
               <span class="toggles-dots">
                 <span class="toggles-dot" id="tglDotAgent" title="Агент ПК"></span>
+                <span class="toggles-dot" id="tglDotPro" title="Агент Pro"></span>
                 <span class="toggles-dot" id="tglDotScripts" title="Скрипты (0 ₽)"></span>
                 <span class="toggles-dot" id="tglDotSpell" title="Проверка орфографии"></span>
                 <span class="toggles-dot" id="tglDotOpen" title="Открывать файл при создании"></span>
               </span>
             </button>
+            <button type="button" class="agent-pro-pill-btn" id="agentProPillBtn" title="Режим «Агент Pro»: многошаговое выполнение, автопроверка кода в песочнице и самоисправление (Esc — аварийная остановка)">⚡ Агент Pro</button>
             <button type="button" class="ocr-chip-btn" id="chatLogBtn" title="Сохранить и скопировать подробный лог этого чата для отправки на доработку">📋 Лог</button>
             <button type="button" class="ocr-chip-btn log-folder-btn" id="openLogsFolderBtn" style="display:none;border-color:rgba(52,211,153,0.35);color:#6ee7b7;" title="Открыть папку с сохранёнными логами">
               <span>📂 Папка логов</span>
@@ -2183,6 +2320,10 @@
           <span id="companionStatusTxt">🗣 Режим «Собеседник» активен · Говорите вопрос</span>
           <button type="button" class="bar-mini-btn" id="companionStopBtn">⏹ Остановить</button>
         </div>
+        <div class="agent-pro-stop-bar" id="agentProStopBar">
+          <span id="agentProStopTxt">⚡ Агент Pro работает · Нажмите <b>Esc</b> для аварийной остановки</span>
+          <button type="button" class="agent-pro-stop-btn" id="agentProStopBtn">⏹ СТОП (Esc)</button>
+        </div>
         <div class="composer-row">
           <div class="cam-wrap" id="camWrap">
             <button type="button" class="cam-btn" id="camBtn" title="Скриншот: выбрать область или весь экран">${CAM_SVG}</button>
@@ -2211,11 +2352,25 @@
     const togglesMenuBtn = document.getElementById("togglesMenuBtn");
     const togglesPopover = document.getElementById("togglesPopover");
     const tglDotAgent = document.getElementById("tglDotAgent");
+    const tglDotPro = document.getElementById("tglDotPro");
     const tglDotScripts = document.getElementById("tglDotScripts");
     const tglDotSpell = document.getElementById("tglDotSpell");
     const tglDotOpen = document.getElementById("tglDotOpen");
     const pcAgentToggle = document.getElementById("pcAgentToggle");
     const pcAgentChk = document.getElementById("pcAgentChk");
+    const agentProToggle = document.getElementById("agentProToggle");
+    const agentProChk = document.getElementById("agentProChk");
+    const agentProHelpBtn = document.getElementById("agentProHelpBtn");
+    const agentProPillBtn = document.getElementById("agentProPillBtn");
+    const agentProOverlay = document.getElementById("agentProOverlay");
+    const apCostBox = document.getElementById("apCostBox");
+    const apAcceptRow = document.getElementById("apAcceptRow");
+    const apAcceptChk = document.getElementById("apAcceptChk");
+    const apConfirmBtn = document.getElementById("apConfirmBtn");
+    const apCancelBtn = document.getElementById("apCancelBtn");
+    const agentProStopBar = document.getElementById("agentProStopBar");
+    const agentProStopTxt = document.getElementById("agentProStopTxt");
+    const agentProStopBtn = document.getElementById("agentProStopBtn");
     const scriptsToggle = document.getElementById("scriptsToggle");
     const scriptsChk = document.getElementById("scriptsChk");
     const spellCheckToggle = document.getElementById("spellCheckToggle");
@@ -2234,6 +2389,14 @@
     function syncTogglesUi() {
       if (pcAgentChk) pcAgentChk.checked = pcAgentEnabled;
       if (pcAgentToggle) pcAgentToggle.classList.toggle("on", pcAgentEnabled);
+      if (agentProChk) agentProChk.checked = agentProEnabled && pcAgentEnabled;
+      if (agentProToggle) agentProToggle.classList.toggle("on", agentProEnabled && pcAgentEnabled);
+      if (agentProPillBtn) {
+        const isOn = agentProEnabled && pcAgentEnabled;
+        agentProPillBtn.classList.toggle("is-on", isOn);
+        agentProPillBtn.textContent = isOn ? "⚡ Агент Pro: ВКЛ" : "⚡ Агент Pro";
+      }
+      if (tglDotPro) tglDotPro.classList.toggle("on-pro", agentProEnabled && pcAgentEnabled);
       if (scriptsChk) scriptsChk.checked = localScriptsEnabled;
       if (scriptsToggle) scriptsToggle.classList.toggle("on", localScriptsEnabled);
       if (spellCheckChk) spellCheckChk.checked = spellCheckEnabled;
@@ -2961,10 +3124,194 @@
     if (pcAgentChk) {
       pcAgentChk.addEventListener("change", () => {
         pcAgentEnabled = Boolean(pcAgentChk.checked);
+        if (!pcAgentEnabled && agentProEnabled) {
+          agentProEnabled = false;
+          window.desktopAI.saveConfig({ pcAgentEnabled, agentProEnabled: false });
+        } else {
+          window.desktopAI.saveConfig({ pcAgentEnabled });
+        }
         syncTogglesUi();
-        window.desktopAI.saveConfig({ pcAgentEnabled });
       });
     }
+
+    function computeAgentProCostHtml() {
+      const fmtR = (v) => Number(v || 0).toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const last = Array.isArray(agentProStats && agentProStats.lastCosts) ? agentProStats.lastCosts.filter((x) => typeof x === "number" && isFinite(x)) : [];
+      const isLocal = String(activeModel || "").startsWith("custom:") && customProviders.some((c) => c && `custom:${c.id}` === activeModel && /127\.0\.0\.1:11434|localhost:11434/i.test(String(c.apiUrl || "")));
+      if (isLocal) {
+        return `💰 <b>Стоимость для локальной модели (Ollama):</b> <b>0,00 ₽</b> (работает на вашем ПК; рекомендуются модели 14B+ для сложных шагов).`;
+      }
+      if (last.length > 0) {
+        const avg = last.reduce((s, x) => s + x, 0) / last.length;
+        const recent = last[last.length - 1];
+        return `📊 <b>Средняя стоимость задачи «Агент Pro»</b> (по последним ${last.length} запуск${last.length === 1 ? "у" : "ам"}): <b>~${fmtR(avg)} ₽</b> · последний запуск: <b>${fmtR(recent)} ₽</b>.<br/><span style="opacity:.82;font-size:11px;">Ориентир на DeepSeek V4.1: быстрый шаг 0,05–0,30 ₽ · браузер/ПК 0,26–0,92 ₽ · код с песочницей 0,80–1,20 ₽ · тяжёлые 12–16 шагов 1,14–1,92 ₽.</span>`;
+      }
+      // Прогноз на основе реальных 21 замера (среднее ~0,69 ₽ на DeepSeek V4.1 Flash)
+      const mInfo = TOP_ROUTER_MODELS.find((m) => m.id === activeModel);
+      let range = "0,25 – 1,20 ₽";
+      if (mInfo && mInfo.tier === "medium") range = "1,20 – 3,80 ₽";
+      else if (mInfo && mInfo.tier === "expensive") range = "2,50 – 7,50 ₽";
+      else if (mInfo && mInfo.tier === "very_expensive") range = "4,50 – 12,00 ₽";
+      else if (String(activeModel || "") && !String(activeModel || "").startsWith("routerai:") && !String(activeModel || "").startsWith("custom:")) {
+        range = "0,00 ₽ (ваш ключ Google AI Studio)";
+      }
+      return `📊 <b>Реальный ориентир стоимости</b> (по замерам 20+ тестов): <b>~${range}</b> за задачу.<br/><span style="opacity:.82;font-size:11px;">На DeepSeek V4.1: быстрые доп. шаги 0,05–0,30 ₽ · браузер/ПК 0,26–0,92 ₽ · игра/код с проверкой 0,80–1,20 ₽ · сложные 12–16 шагов 1,14–1,92 ₽.</span>`;
+    }
+
+    let agentProModalInfoOnly = false;
+    function openAgentProModal(infoOnly = false) {
+      if (!agentProOverlay) return;
+      agentProModalInfoOnly = Boolean(infoOnly);
+      if (apCostBox) apCostBox.innerHTML = computeAgentProCostHtml();
+      if (apAcceptRow) apAcceptRow.style.display = infoOnly && agentProDisclaimerAccepted ? "none" : "flex";
+      if (apAcceptChk) apAcceptChk.checked = Boolean(agentProDisclaimerAccepted);
+      if (apConfirmBtn) {
+        apConfirmBtn.textContent = infoOnly && agentProEnabled ? "✓ Понятно" : "🚀 Включить Агент Pro";
+        apConfirmBtn.disabled = !(infoOnly && agentProDisclaimerAccepted) && !(apAcceptChk && apAcceptChk.checked);
+      }
+      agentProOverlay.style.display = "flex";
+    }
+
+    function requestToggleAgentPro(wantOn) {
+      if (!wantOn) {
+        agentProEnabled = false;
+        syncTogglesUi();
+        window.desktopAI.saveConfig({ agentProEnabled: false });
+        return;
+      }
+      if (!agentProDisclaimerAccepted) {
+        syncTogglesUi();
+        openAgentProModal(false);
+        return;
+      }
+      pcAgentEnabled = true;
+      agentProEnabled = true;
+      syncTogglesUi();
+      window.desktopAI.saveConfig({ pcAgentEnabled: true, agentProEnabled: true });
+    }
+
+    if (apAcceptChk && apConfirmBtn) {
+      apAcceptChk.addEventListener("change", () => {
+        apConfirmBtn.disabled = !apAcceptChk.checked;
+      });
+    }
+    if (apConfirmBtn && agentProOverlay) {
+      apConfirmBtn.addEventListener("click", () => {
+        if (!agentProModalInfoOnly || !agentProEnabled) {
+          agentProDisclaimerAccepted = true;
+          pcAgentEnabled = true;
+          agentProEnabled = true;
+          window.desktopAI.saveConfig({
+            pcAgentEnabled: true,
+            agentProEnabled: true,
+            agentProDisclaimerAccepted: true
+          });
+          syncTogglesUi();
+        }
+        agentProOverlay.style.display = "none";
+      });
+    }
+    if (apCancelBtn && agentProOverlay) {
+      apCancelBtn.addEventListener("click", () => {
+        agentProOverlay.style.display = "none";
+        syncTogglesUi();
+      });
+    }
+    if (agentProOverlay) {
+      agentProOverlay.addEventListener("click", (ev) => {
+        if (ev.target === agentProOverlay) {
+          agentProOverlay.style.display = "none";
+          syncTogglesUi();
+        }
+      });
+    }
+    if (agentProChk) {
+      agentProChk.addEventListener("change", () => {
+        requestToggleAgentPro(Boolean(agentProChk.checked));
+      });
+    }
+    if (agentProPillBtn) {
+      agentProPillBtn.addEventListener("click", () => {
+        requestToggleAgentPro(!(agentProEnabled && pcAgentEnabled));
+      });
+    }
+    if (agentProHelpBtn) {
+      agentProHelpBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        closeTogglesPopover();
+        openAgentProModal(true);
+      });
+    }
+
+    function updateAgentProStopBar(tab) {
+      if (!agentProStopBar) return;
+      const cur = tab || getActiveTab();
+      const running = Boolean(cur && agentProEnabled && pcAgentEnabled && (cur.streaming || cur.agentProWorking));
+      agentProStopBar.classList.toggle("is-open", running);
+      if (running && agentProStopTxt) {
+        const stepNum = Math.max(1, (cur.agentStep || 0) + 1);
+        const maxS = Number(agentProConfig && agentProConfig.maxSteps) || 12;
+        agentProStopTxt.innerHTML = `⚡ Агент Pro · шаг <b>${stepNum}/${maxS}</b> · Нажмите <b>Esc</b> для аварийной остановки`;
+      }
+    }
+
+    function abortAgentProTask(tab) {
+      const t = tab || getActiveTab();
+      if (!t) return false;
+      const wasActive = Boolean(t.streaming || t.agentProWorking);
+      t.agentAborted = true;
+      t.agentProWorking = false;
+      if (t.streaming && t.streamId) {
+        window.desktopAI.abortStream(t.streamId);
+      }
+      if (window.desktopAI && window.desktopAI.setAgentProRunning) {
+        window.desktopAI.setAgentProRunning(false, true, true).catch(() => {});
+      }
+      finishAgentProWorkBox(t, null, true);
+      updateAgentProStopBar(t);
+      if (wasActive && t.pane) {
+        const stopNote = document.createElement("div");
+        stopNote.className = "fast-script-badge";
+        stopNote.style.background = "rgba(239,68,68,0.16)";
+        stopNote.style.borderColor = "rgba(248,113,113,0.55)";
+        stopNote.style.color = "#fecaca";
+        stopNote.textContent = "🛑 Аварийная остановка (Esc) — все действия агента прерваны.";
+        t.pane.appendChild(stopNote);
+        t.pane.scrollTop = t.pane.scrollHeight;
+      }
+      return wasActive;
+    }
+
+    if (window.desktopAI && window.desktopAI.onAgentProHudReply) {
+      window.desktopAI.onAgentProHudReply((payload) => {
+        if (!payload || !payload.text) return;
+        const targetTab = (payload.tabId && tabs.find((t) => t.id === payload.tabId)) || getActiveTab();
+        if (!targetTab || targetTab.streaming) return;
+        if (typeof targetTab.lastChoicesLock === "function") {
+          try { targetTab.lastChoicesLock(payload.choiceIndex); } catch (_) {}
+          targetTab.lastChoicesLock = null;
+        }
+        sendAgentMsg(targetTab, payload.text, false);
+      });
+    }
+
+    if (agentProStopBtn) {
+      agentProStopBtn.addEventListener("click", () => abortAgentProTask(getActiveTab()));
+    }
+    if (window.desktopAI && window.desktopAI.onAgentProEmergencyStop) {
+      window.desktopAI.onAgentProEmergencyStop(() => {
+        abortAgentProTask(getActiveTab());
+      });
+    }
+    window.__vektorAgentProTryEsc = () => {
+      const t = getActiveTab();
+      if (t && (t.streaming || t.agentProWorking)) {
+        abortAgentProTask(t);
+        return true;
+      }
+      return false;
+    };
+    window.__vektorSyncTogglesUi = syncTogglesUi;
     if (scriptsChk) {
       scriptsChk.addEventListener("change", () => {
         localScriptsEnabled = Boolean(scriptsChk.checked);
@@ -3074,6 +3421,7 @@
             tabTitle: t.title,
             model: activeModel,
             pcAgentEnabled,
+            agentProEnabled: Boolean(agentProEnabled && pcAgentEnabled),
             entries
           });
         } finally {
@@ -3854,6 +4202,18 @@
         if (typeof d.pcAgentEnabled === "boolean") {
           pcAgentEnabled = d.pcAgentEnabled;
         }
+        if (typeof d.agentProEnabled === "boolean") {
+          agentProEnabled = d.agentProEnabled;
+        }
+        if (typeof d.agentProDisclaimerAccepted === "boolean") {
+          agentProDisclaimerAccepted = d.agentProDisclaimerAccepted;
+        }
+        if (d.agentProConfig && typeof d.agentProConfig === "object") {
+          agentProConfig = d.agentProConfig;
+        }
+        if (d.agentProStats && typeof d.agentProStats === "object") {
+          agentProStats = d.agentProStats;
+        }
         if (typeof d.localScriptsEnabled === "boolean") {
           localScriptsEnabled = d.localScriptsEnabled;
         }
@@ -4559,7 +4919,8 @@
               hadScreen: Boolean(m.hadScreen || m.imageDataUrl)
             })),
             displayItems: t.displayItems || [],
-            logEntries: t.logEntries || []
+            logEntries: t.logEntries || [],
+            spendHistory: Array.isArray(t.spendHistory) ? t.spendHistory.slice(-80) : []
           }))
         };
         window.desktopAI.saveAgentChats(payload);
@@ -4953,9 +5314,21 @@
       syncInput();
       syncRagBarUi();
       syncScrollBottomBtn();
+      if (balancePopOpen) renderSpendPopover();
       persistChats(false);
       if (!agentInput.disabled) agentInput.focus();
     }
+
+    getActiveChatSpendRef = () => {
+      const cur = getActiveTab();
+      if (!cur) return { list: [], title: "Расход за этот чат", emptyText: "Списаний по этому чату пока нет" };
+      if (!Array.isArray(cur.spendHistory)) cur.spendHistory = [];
+      return {
+        list: cur.spendHistory,
+        title: "Расход за этот чат",
+        emptyText: "Списаний по этому чату пока нет"
+      };
+    };
 
     function closeTab(id, skipConfirm = false) {
       const idx = tabs.findIndex((t) => t.id === id);
@@ -5057,6 +5430,7 @@
         messages: Array.isArray(st.messages) ? st.messages.slice() : [],
         displayItems,
         logEntries: Array.isArray(st.logEntries) ? st.logEntries.slice() : [],
+        spendHistory: Array.isArray(st.spendHistory) ? st.spendHistory.slice(-80) : [],
         streaming: false,
         streamId: null,
         bubble: null,
@@ -5065,7 +5439,12 @@
         agentStep: 0
       };
       pane.addEventListener("scroll", () => {
+        const dist = pane.scrollHeight - pane.scrollTop - pane.clientHeight;
+        tab.userScrolledUp = dist > 55;
         if (activeTabId === id) syncScrollBottomBtn(pane);
+      }, { passive: true });
+      pane.addEventListener("wheel", (ev) => {
+        if (ev.deltaY < 0) tab.userScrolledUp = true;
       }, { passive: true });
       bodyArea.appendChild(pane);
       tabs.push(tab);
@@ -5093,12 +5472,17 @@
         </div>
       `;
       const nowIso = new Date().toISOString();
-      const tab = { id: tabSeq, num, title: `Чат ${num}`, custom: false, createdAt: nowIso, updatedAt: nowIso, pane, messages: [], displayItems: [], logEntries: [], streaming: false, streamId: null, bubble: null, lastDisplayItem: null, raw: "", agentStep: 0 };
+      const tab = { id: tabSeq, num, title: `Чат ${num}`, custom: false, createdAt: nowIso, updatedAt: nowIso, pane, messages: [], displayItems: [], logEntries: [], spendHistory: [], streaming: false, streamId: null, bubble: null, lastDisplayItem: null, raw: "", agentStep: 0 };
       pane.querySelectorAll(".starter-btn").forEach((b) => b.addEventListener("click", () => {
         sendAgentMsg(tab, b.dataset.pr, b.dataset.sc === "1");
       }));
       pane.addEventListener("scroll", () => {
+        const dist = pane.scrollHeight - pane.scrollTop - pane.clientHeight;
+        tab.userScrolledUp = dist > 55;
         if (activeTabId === tab.id) syncScrollBottomBtn(pane);
+      }, { passive: true });
+      pane.addEventListener("wheel", (ev) => {
+        if (ev.deltaY < 0) tab.userScrolledUp = true;
       }, { passive: true });
       bodyArea.appendChild(pane);
       tabs.push(tab);
@@ -5196,8 +5580,37 @@
       let text = String(raw || "");
       const actions = [];
       let choices = [];
+      let planSteps = [];
       let pendingInfo = "";
       let liveFilePreview = null;
+
+      // 0. Парсим живой план [AGENT_PLAN]...[/AGENT_PLAN] (для Агент Pro)
+      text = text.replace(/\[AGENT_PLAN\]([\s\S]*?)\[\/AGENT_PLAN\]/gi, (_m, jsonBody) => {
+        try {
+          const cleaned = String(jsonBody || "").trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+          const parsed = JSON.parse(cleaned);
+          const arr = Array.isArray(parsed) ? parsed : [];
+          const cleanSteps = arr
+            .map((s) => {
+              if (typeof s === "string") return { title: s.trim(), status: "pending" };
+              if (s && typeof s === "object" && s.title) {
+                const st = ["done", "in_progress", "pending"].includes(String(s.status || "").toLowerCase())
+                  ? String(s.status).toLowerCase()
+                  : "pending";
+                return { title: String(s.title).trim(), status: st };
+              }
+              return null;
+            })
+            .filter((s) => s && s.title);
+          if (cleanSteps.length) planSteps = cleanSteps;
+        } catch (_) {}
+        return "";
+      });
+      const openPlanIdx = text.search(/\[AGENT_PLAN\b/i);
+      if (openPlanIdx !== -1) {
+        if (isStreaming && !pendingInfo) pendingInfo = "📋 Составляю план выполнения...";
+        text = text.slice(0, openPlanIdx);
+      }
 
       if (parsePcTags) {
         // 0. Защита от утечки внутреннего XML-формата DeepSeek (<｜DSML｜ calls> / <｜｜DSML｜｜ invoke ...>):
@@ -5360,9 +5773,21 @@
         cleanText,
         actions,
         choices,
+        planSteps,
         pendingInfo: isStreaming ? pendingInfo : "",
         liveFilePreview: isStreaming ? liveFilePreview : null
       };
+    }
+
+    function buildAgentPlanHtml(steps) {
+      if (!Array.isArray(steps) || !steps.length) return "";
+      const doneCnt = steps.filter((s) => s.status === "done").length;
+      const rows = steps.map((s) => {
+        const cls = s.status === "done" ? "is-done" : (s.status === "in_progress" ? "is-doing" : "is-pending");
+        const ico = s.status === "done" ? "✓" : (s.status === "in_progress" ? "⏳" : "○");
+        return `<div class="ap-step ${cls}"><span class="ap-ico">${ico}</span><span>${esc(s.title)}</span></div>`;
+      }).join("");
+      return `<div class="agent-plan-card"><div class="agent-plan-head"><span>⚡ План Агент Pro</span><span>${doneCnt}/${steps.length}</span></div>${rows}</div>`;
     }
 
     function renderChoicesInBubble(tab, bubbleEl, choices) {
@@ -5478,6 +5903,11 @@
       });
 
       bubbleEl.appendChild(box);
+      tab.lastChoicesLock = (idx) => {
+        if (answered) return;
+        const pickBtn = (typeof idx === "number" && idx >= 0 && allBtns[idx]) ? allBtns[idx] : otherBtn;
+        lockChoices(pickBtn);
+      };
       tab.pane.scrollTop = tab.pane.scrollHeight;
     }
 
@@ -5486,6 +5916,26 @@
       const shortP = String(act.path || act.from || act.command || act.query || act.url || act.name || act.wingetId || "").trim();
       const map = {
         write_file: { ico: "📝", lbl: `Создать / записать ${shortP}` },
+        edit_file: { ico: "✏️", lbl: `Точечная правка ${shortP}` },
+        verify_code: { ico: "🧪", lbl: `Автопроверка кода в песочнице: ${shortP}` },
+        check_runtime: { ico: "🔎", lbl: `Проверка окружения: ${act.target || "Python / Node"}` },
+        open_url: { ico: "🌐", lbl: `Открыть в браузере: ${act.url || shortP}` },
+        open_app: { ico: "🚀", lbl: `Запустить программу: ${act.app || act.name || shortP}` },
+        window_list: { ico: "🪟", lbl: "Список открытых окон Windows" },
+        window_focus: { ico: "🎯", lbl: `Переключиться на окно: ${act.query || act.title || act.hwnd || ""}` },
+        hide_self: { ico: "🙈", lbl: "Тихо скрыть окна Vektor AI (не мешать)" },
+        dismiss_self: { ico: "🙈", lbl: "Тихо скрыть окна Vektor AI (не мешать)" },
+        close_self: { ico: "🙈", lbl: "Тихо скрыть окна Vektor AI (не мешать)" },
+        ui_tree: { ico: "🧩", lbl: `Чтение кнопок и полей окна${act.query ? `: ${act.query}` : ""}` },
+        screen_observe: { ico: act.crop ? "🔍" : "👁", lbl: act.crop ? `Лупа экрана (${act.crop.x},${act.crop.y} ${act.crop.w || 600}×${act.crop.h || 400})` : "Осмотр экрана (сетка 100px + прицел ⊕)" },
+        click_text: { ico: "🎯", lbl: `Точный клик по тексту: «${String(act.text || act.query || "").slice(0, 36)}»` },
+        find_text: { ico: "🔎", lbl: `Поиск текста на экране: «${String(act.text || act.query || "").slice(0, 36)}»` },
+        mouse_move: { ico: "🎯", lbl: `Навести курсор → (${act.x}, ${act.y})` },
+        mouse_click: { ico: "🖱", lbl: `Клик (${act.button || "left"}) по (${act.x}, ${act.y})` },
+        mouse_scroll: { ico: "↕️", lbl: `Прокрутка колеса (${act.delta || -360})` },
+        type_text: { ico: "⌨️", lbl: `Ввод текста: «${String(act.text || "").slice(0, 40)}»${act.pressEnter ? " + Enter" : ""}` },
+        hotkey: { ico: "⌘", lbl: `Нажать клавиши: ${act.combo || act.keys || ""}` },
+        wait: { ico: "⏱", lbl: `Пауза ${act.ms || 1000} мс` },
         append_file: { ico: "➕", lbl: `Дописать в ${shortP}` },
         read_file: { ico: "📖", lbl: `Прочитать ${shortP}` },
         list_dir: { ico: "📂", lbl: `Список файлов: ${shortP || "Desktop"}` },
@@ -5516,6 +5966,136 @@
       return map[t] || { ico: "⚙️", lbl: `${t} ${shortP}` };
     }
 
+    function smartScrollTab(tab, force = false) {
+      if (!tab || !tab.pane) return;
+      if (force) {
+        tab.userScrolledUp = false;
+        tab.pane.scrollTop = tab.pane.scrollHeight;
+        return;
+      }
+      if (!tab.userScrolledUp) {
+        tab.pane.scrollTop = tab.pane.scrollHeight;
+      }
+    }
+
+    function createAgentProWorkBox(tab) {
+      if (!tab || !tab.pane) return null;
+      const box = document.createElement("div");
+      box.className = "ap-work-box";
+      box.innerHTML = `
+        <button type="button" class="ap-work-head" title="Нажмите, чтобы развернуть или свернуть ход работы агента">
+          <span class="ap-work-head-left">
+            <span class="ap-work-pulse"></span>
+            <span class="ap-work-title">Агент думает<span class="ap-dots">...</span></span>
+          </span>
+          <span style="display:inline-flex;align-items:center;gap:7px;">
+            <span class="ap-work-meta">шаг 1</span>
+            <span class="ap-work-chev">▸</span>
+          </span>
+        </button>
+        <div class="ap-work-body"></div>
+      `;
+      const head = box.querySelector(".ap-work-head");
+      const titleEl = box.querySelector(".ap-work-title");
+      const dotsEl = box.querySelector(".ap-dots");
+      const metaEl = box.querySelector(".ap-work-meta");
+      const body = box.querySelector(".ap-work-body");
+      head.addEventListener("click", () => {
+        box.classList.toggle("is-open");
+      });
+      const frames = ["...", "..", "."];
+      let dotIdx = 0;
+      const dotTimer = setInterval(() => {
+        dotIdx = (dotIdx + 1) % frames.length;
+        if (dotsEl) dotsEl.textContent = frames[dotIdx];
+      }, 420);
+      tab.pane.appendChild(box);
+      const rec = {
+        box,
+        head,
+        titleEl,
+        dotsEl,
+        metaEl,
+        body,
+        startedAt: Date.now(),
+        steps: 1,
+        actions: 0,
+        files: new Map(),
+        dotTimer
+      };
+      tab.apWork = rec;
+      return rec;
+    }
+
+    function updateAgentProWorkBoxMeta(tab) {
+      if (!tab || !tab.apWork || !tab.apWork.metaEl) return;
+      const w = tab.apWork;
+      w.metaEl.textContent = w.actions > 0 ? `шаг ${w.steps} · действ.: ${w.actions}` : `шаг ${w.steps}`;
+    }
+
+    function finishAgentProWorkBox(tab, finalBubbleEl = null, wasAborted = false) {
+      if (!tab || !tab.apWork) return;
+      const w = tab.apWork;
+      if (w.dotTimer) {
+        clearInterval(w.dotTimer);
+        w.dotTimer = null;
+      }
+      const sec = Math.max(1, Math.round((Date.now() - w.startedAt) / 1000));
+      w.box.classList.add("is-done");
+
+      // Если был простой 1-шаговый текстовый ответ без действий — убираем пустой сворачиваемый блок и оставляем только ответ
+      const hasIntermediate = w.steps > 1 || w.actions > 0;
+      if (finalBubbleEl && w.body.contains(finalBubbleEl)) {
+        if (!hasIntermediate) {
+          tab.pane.insertBefore(finalBubbleEl, w.box);
+          w.box.remove();
+          tab.apWork = null;
+          smartScrollTab(tab);
+          return;
+        }
+        // Выносим финальный ответ наружу сразу под свёрнутым блоком «Ход работы»
+        w.box.insertAdjacentElement("afterend", finalBubbleEl);
+      }
+
+      if (w.titleEl) {
+        w.titleEl.textContent = wasAborted ? "Агент остановлен (Esc)" : "Ход работы Агент Pro";
+      }
+      if (w.metaEl) {
+        w.metaEl.textContent = `${w.steps} ш. · ${w.actions} д. · ${sec}с`;
+      }
+
+      // В конце, когда всё готово — добавляем чистые кнопки «Открыть / Показать в папке» для итоговых файлов!
+      if (w.files.size > 0) {
+        const host = finalBubbleEl || tab.pane;
+        const filesBox = document.createElement("div");
+        filesBox.className = "ap-final-files";
+        for (const f of w.files.values()) {
+          const isDocFile = /\.(docx?|rtf|odt)$/i.test(f.path);
+          const card = document.createElement("div");
+          card.className = "ap-final-file-card";
+          card.innerHTML = `
+            <div class="ap-final-file-info">
+              <b>📄 ${esc(f.name)}</b>
+              <small>${esc(f.path)}</small>
+            </div>
+            <div class="ap-final-file-btns">
+              <button type="button" class="ocr-chip-btn ocr-open-btn" data-ap-open="1">${isDocFile ? "📄 Открыть документ" : "▶ Открыть"}</button>
+              <button type="button" class="ocr-chip-btn" data-ap-dir="1">📂 Показать в папке</button>
+            </div>
+          `;
+          const oBtn = card.querySelector("[data-ap-open]");
+          const dBtn = card.querySelector("[data-ap-dir]");
+          if (oBtn) oBtn.addEventListener("click", () => window.desktopAI.pcAgentOpenPath(f.path, false));
+          if (dBtn) dBtn.addEventListener("click", () => window.desktopAI.pcAgentOpenPath(f.path, true));
+          filesBox.appendChild(card);
+        }
+        host.appendChild(filesBox);
+      }
+
+      tab.apWork = null;
+      smartScrollTab(tab);
+    }
+
     async function runPcActionsInBubble(tab, bubbleEl, actions) {
       if (!actions || !actions.length) return;
       const box = document.createElement("div");
@@ -5523,19 +6103,34 @@
       bubbleEl.appendChild(box);
 
       const observations = [];
+      const obsImages = [];
       const gatedObservations = [];
       const totalGated = actions.filter((a) => actionMeta(a).gated).length;
       let resolvedGated = 0;
+      const maxAutoSteps = agentProEnabled ? (Number(agentProConfig && agentProConfig.maxSteps) || 12) : 6;
       const maybeContinueAfterGated = () => {
-        if (resolvedGated >= totalGated && gatedObservations.length > 0 && tab.agentStep < 6 && !tab.streaming) {
+        if (tab.agentAborted) return;
+        if (resolvedGated >= totalGated && gatedObservations.length > 0 && tab.agentStep < maxAutoSteps && !tab.streaming) {
           tab.agentStep += 1;
           const obsMsg = `[РЕЗУЛЬТАТ ВЫПОЛНЕНИЯ КОМАНДЫ НА ПК — обработай и продолжи выполнение задачи пользователя]\n${gatedObservations.join("\n\n")}`;
           startAgentTurn(tab, obsMsg, null, true);
         }
       };
 
+      tab.agentProWorking = Boolean(agentProEnabled);
+      updateAgentProStopBar(tab);
+      const inApWork = Boolean(tab.apWork && tab.apWork.body && tab.apWork.body.contains(bubbleEl));
+
       for (const act of actions) {
+        if (tab.agentAborted) break;
         const meta = actionMeta(act);
+        if (inApWork && meta.gated && tab.apWork && tab.apWork.box) {
+          tab.apWork.box.classList.add("is-open");
+        }
+        if (inApWork && tab.apWork) {
+          tab.apWork.actions += 1;
+          updateAgentProWorkBoxMeta(tab);
+        }
         const card = document.createElement("div");
         card.className = `pc-act-card ${meta.gated ? "is-warn" : ""}`;
         card.innerHTML = `
@@ -5549,7 +6144,7 @@
           <div class="pc-act-btns" style="display:none;"></div>
         `;
         box.appendChild(card);
-        tab.pane.scrollTop = tab.pane.scrollHeight;
+        smartScrollTab(tab);
 
         const stEl = card.querySelector(".pc-act-status");
         const pathEl = card.querySelector(".pc-act-path");
@@ -5582,12 +6177,46 @@
             errBox.className = "pc-act-out";
             errBox.textContent = errMsg;
             card.appendChild(errBox);
+            if (act.type === "verify_code" && res && res.previewDataUrl) {
+              const pImg = document.createElement("img");
+              pImg.src = res.previewDataUrl;
+              pImg.style.cssText = "margin-top:6px;max-width:100%;max-height:170px;object-fit:contain;border-radius:7px;border:1px solid rgba(248,113,113,0.4);cursor:zoom-in;background:#000;";
+              pImg.addEventListener("click", () => { lightbox.innerHTML = `<img src="${res.previewDataUrl}" />`; lightbox.style.display = "flex"; });
+              card.appendChild(pImg);
+            }
             saveActionRec("err", "✗ Ошибка", errMsg);
             return;
           }
           card.className = "pc-act-card is-ok";
           if (act.type === "write_file" || act.type === "append_file") {
             stEl.textContent = `✓ ${res.created ? "Создан" : "Обновлён"} (${res.sizeText})${res.opened ? " · открыт" : ""}`;
+          } else if (act.type === "edit_file") {
+            stEl.textContent = "✓ Исправлено";
+          } else if (act.type === "verify_code") {
+            const pctStr = typeof res.canvasChangedPct === "number" ? ` · клавиши: ${res.canvasChangedPct}%` : "";
+            stEl.textContent = `✓ Проверено (0 ошибок${pctStr})`;
+          } else if (act.type === "check_runtime") {
+            stEl.textContent = "✓ Окружение проверено";
+          } else if (act.type === "open_url") {
+            stEl.textContent = "✓ Открыто в браузере";
+          } else if (act.type === "open_app") {
+            stEl.textContent = "✓ Запущено";
+          } else if (act.type === "window_list") {
+            stEl.textContent = `✓ Окон: ${res.count || 0}`;
+          } else if (act.type === "window_focus") {
+            stEl.textContent = "✓ В фокусе";
+          } else if (act.type === "hide_self" || act.type === "dismiss_self" || act.type === "close_self") {
+            stEl.textContent = "✓ Тихо скрыто";
+          } else if (act.type === "ui_tree") {
+            stEl.textContent = `✓ Элементов: ${res.count || 0}`;
+          } else if (act.type === "screen_observe") {
+            stEl.textContent = act.crop ? "✓ Область увеличена" : "✓ Экран осмотрен";
+          } else if (act.type === "click_text") {
+            stEl.textContent = `✓ Точный клик (${res.source || "UI"} · ${res.x},${res.y})`;
+          } else if (act.type === "find_text") {
+            stEl.textContent = `✓ Найдено: ${(res.matches && res.matches.length) || 0}`;
+          } else if (act.type === "mouse_click" || act.type === "mouse_move" || act.type === "mouse_scroll" || act.type === "type_text" || act.type === "hotkey" || act.type === "wait") {
+            stEl.textContent = "✓ Выполнено";
           } else if (act.type === "list_dir" || act.type === "web_search") {
             stEl.textContent = `✓ Найдено: ${res.count || 0}`;
           } else if (act.type === "read_file" || act.type === "fetch_url") {
@@ -5607,6 +6236,23 @@
           const outText = [res.stdout, res.stderr].filter(Boolean).join("\n");
           saveActionRec("ok", stEl.textContent, outText);
 
+          if ((act.type === "verify_code" || act.type === "screen_observe") && res.previewDataUrl) {
+            const prevWrap = document.createElement("div");
+            prevWrap.style.cssText = "margin-top:6px;display:flex;flex-direction:column;gap:4px;";
+            const capLbl = act.type === "screen_observe"
+              ? "👁 Снимок экрана с сеткой координат (отправлен ИИ):"
+              : "📸 Скриншот из песочницы (отправлен ИИ на визуальную проверку):";
+            prevWrap.innerHTML = `<div style="font-size:10.5px;color:#94a3b8;">${capLbl}</div><img src="${res.previewDataUrl}" style="max-width:100%;max-height:190px;object-fit:contain;border-radius:7px;border:1px solid rgba(148,163,184,0.28);cursor:zoom-in;background:#000;" title="Нажмите, чтобы увеличить" />`;
+            const prevImg = prevWrap.querySelector("img");
+            if (prevImg) {
+              prevImg.addEventListener("click", () => {
+                lightbox.innerHTML = `<img src="${res.previewDataUrl}" />`;
+                lightbox.style.display = "flex";
+              });
+            }
+            card.appendChild(prevWrap);
+          }
+
           if (res.path) {
             pathEl.textContent = res.path;
             pathEl.style.display = "block";
@@ -5624,8 +6270,13 @@
             card.insertBefore(codeHost.firstElementChild, btnsEl);
           }
 
+          if (inApWork && tab.apWork && res.path && ["write_file", "edit_file", "append_file", "mkdir", "download_file"].includes(act.type)) {
+            const fname = res.name || String(res.path).split(/[\\/]/).pop() || res.path;
+            tab.apWork.files.set(res.path, { path: res.path, name: fname, type: act.type });
+          }
+
           const btns = [];
-          if (res.path && act.type !== "delete_to_trash") {
+          if (!inApWork && res.path && act.type !== "delete_to_trash") {
             const isVisualFile = /\.(html?|svg|pdf|png|jpe?g|webp|gif)$/i.test(res.path);
             const isDocFile = /\.(docx?|rtf|odt)$/i.test(res.path);
             if (isCodeWrite) {
@@ -5638,7 +6289,7 @@
               btns.push(`<button class="ocr-chip-btn" data-pc-dir="1">📂 Показать в папке</button>`);
             }
           }
-          if (res.undoId) {
+          if (!inApWork && res.undoId) {
             btns.push(`<button class="ocr-chip-btn" data-pc-undo="${esc(res.undoId)}">↩ Отменить</button>`);
           }
           if (btns.length) {
@@ -5720,25 +6371,79 @@
           continue;
         }
 
+        // Жёсткий анти-зацикливатель для слепых кликов по координатам (ловит и прямые повторы, и чередование A→B→A)
+        if (agentProEnabled && act.type === "mouse_click") {
+          const cx0 = Math.round(Number(act.x));
+          const cy0 = Math.round(Number(act.y));
+          if (!Array.isArray(tab.apLastClicks)) tab.apLastClicks = [];
+          const nearHits = tab.apLastClicks.filter((p) => Math.hypot(p.x - cx0, p.y - cy0) <= 26).length;
+          if (nearHits >= 2) {
+            const blkRes = {
+              ok: false,
+              type: "mouse_click",
+              error: `⛔ Заблокирован повторный слепой клик в (${cx0}, ${cy0}) — сюда уже кликали ${nearHits} раза!`
+            };
+            renderResult(blkRes);
+            observations.push(`⛔ АНТИ-ЗАЦИКЛИВАНИЕ (КЛИК ЗАБЛОКИРОВАН): ты уже ${nearHits} раза кликал в зону (${cx0}, ${cy0}), и кнопка не сработала! НЕ кликай туда снова по координатам. Вместо этого СРАЗУ используй {"type":"click_text","text":"точный текст кнопки"} (например "1Y", "6M", "Chart"), либо увеличь область через {"type":"screen_observe","crop":{"x":...,"y":...,"w":500,"h":300}}, либо смени сайт / используй web_search!`);
+            continue;
+          }
+        }
+
         const res = await window.desktopAI.pcAgentExec(act);
         renderResult(res);
+        if (res && res.aborted) {
+          tab.agentAborted = true;
+          break;
+        }
         if (tab.logEntries && tab.logEntries.length) {
           const lastEntry = tab.logEntries[tab.logEntries.length - 1];
           if (lastEntry && lastEntry.role === "assistant") {
             lastEntry.actions = lastEntry.actions || [];
             lastEntry.actions.push({
               type: act.type,
-              path: act.path || act.from || act.url || act.query || "",
+              path: act.path || act.from || act.url || act.query || act.text || act.combo || act.app || "",
               to: act.to || "",
               ok: Boolean(res && res.ok),
               error: (res && res.error) || ""
             });
           }
         }
-        tab.pane.scrollTop = tab.pane.scrollHeight;
+        if (res && res.quietFinish) {
+          tab.apQuietFinish = true;
+          observations.length = 0;
+          obsImages.length = 0;
+        }
+        smartScrollTab(tab);
 
-        if (act.type === "list_dir" || act.type === "web_search" || act.type === "fetch_url" || act.type === "search_program") {
-          observations.push(res && res.ok ? res.summaryText : `Ошибка ${act.type}: ${res && res.error}`);
+        const obsAutoTypes = new Set([
+          "list_dir", "web_search", "fetch_url", "search_program", "verify_code", "check_runtime",
+          "window_list", "window_focus", "ui_tree", "screen_observe", "click_text", "find_text"
+        ]);
+        const guiActionTypes = new Set(["mouse_click", "mouse_move", "mouse_scroll", "type_text", "hotkey", "open_app"]);
+        if (act.type === "mouse_click" && res && res.ok) {
+          if (!Array.isArray(tab.apLastClicks)) tab.apLastClicks = [];
+          const nearPrev = tab.apLastClicks.filter((p) => Math.hypot(p.x - res.x, p.y - res.y) <= 26).length;
+          tab.apLastClicks.push({ x: res.x, y: res.y });
+          if (tab.apLastClicks.length > 6) tab.apLastClicks.shift();
+          if (nearPrev >= 1) {
+            observations.push(`⚠️ АНТИ-ЗАЦИКЛИВАНИЕ: ты снова кликнул в зону (${res.x}, ${res.y})! Если это текстовая кнопка/вкладка — НЕ гадай пиксели, используй {"type":"click_text","text":"..."} (точность до 1 пикселя через UIA + OCR) или увеличь область через screen_observe с crop!`);
+          }
+        }
+        if (obsAutoTypes.has(act.type) || (agentProEnabled && guiActionTypes.has(act.type))) {
+          observations.push(res && res.summaryText ? res.summaryText : (res && res.ok ? `OK (${act.type})` : `Ошибка ${act.type}: ${res && res.error}`));
+          if ((act.type === "verify_code" || act.type === "screen_observe") && res && res.previewDataUrl) {
+            const isLocalM = String(activeModel || "").startsWith("custom:");
+            const knownM = TOP_ROUTER_MODELS.find((m) => m.id === activeModel);
+            const autoVisionOn = Boolean(agentProEnabled && (!agentProConfig || agentProConfig.autoVisionEyes !== false));
+            const supportsImg = autoVisionOn || (!isLocalM && (!knownM || (Array.isArray(knownM.modalities) && knownM.modalities.includes("image"))));
+            if (supportsImg) obsImages.push(res.previewDataUrl);
+          }
+        } else if (act.type === "edit_file") {
+          if (res && !res.ok) {
+            observations.push(`Ошибка edit_file(${act.path}): ${res.error || "фрагмент не найден"}`);
+          } else if (agentProEnabled && !actions.some((x) => x && x.type === "verify_code" && x.path === act.path)) {
+            observations.push(res && res.summaryText ? `${res.summaryText} Теперь проверь файл через verify_code.` : `Файл ${act.path} обновлён.`);
+          }
         } else if (act.type === "read_file") {
           observations.push(
             res && res.ok
@@ -5749,29 +6454,185 @@
           observations.push(
             `ОШИБКА ЗАПИСИ ${act.path}: ты вывел заглушку вместо полного кода файла! Файл НЕ записан. Выведи ПОЛНЫЙ рабочий код файла целиком внутри [PC_FILE path="${act.path}" open="true"]...[/PC_FILE] без каких-либо сокращений и комментариев-заглушек.`
           );
-        } else if ((act.type === "open_file" || act.type === "show_in_folder" || act.type === "rename_move" || act.type === "mkdir") && res && !res.ok) {
-          observations.push(`Ошибка ${act.type}(${act.path || act.from || ""}): ${res.error || "не удалось выполнить"}`);
+        } else if ((act.type === "open_file" || act.type === "open_url" || act.type === "show_in_folder" || act.type === "rename_move" || act.type === "mkdir") && res && !res.ok) {
+          observations.push(`Ошибка ${act.type}(${act.path || act.from || act.url || ""}): ${res.error || "не удалось выполнить"}`);
         }
       }
 
-      // Автоматический следующий шаг агента, если он прочитал файл/папку или искал в сети/winget
-      if (observations.length > 0 && tab.agentStep < 6 && !tab.streaming) {
+      // Автоматический следующий шаг агента, если есть результаты проверки/чтения/поиска
+      if (!tab.agentAborted && observations.length > 0 && tab.agentStep < maxAutoSteps && !tab.streaming) {
         tab.agentStep += 1;
-        const obsMsg = `[РЕЗУЛЬТАТ С ПК / ИНТЕРНЕТА — обработай и продолжи выполнение задачи пользователя]\n${observations.join("\n\n")}`;
-        startAgentTurn(tab, obsMsg, null, true);
+        const obsMsg = `[РЕЗУЛЬТАТ С ПК / ПЕСОЧНИЦЫ / ИНТЕРНЕТА — обработай и продолжи выполнение задачи пользователя]\n${observations.join("\n\n")}`;
+        startAgentTurn(tab, obsMsg, obsImages.length ? obsImages : null, true);
+      } else if (!tab.agentAborted && observations.length > 0 && tab.agentStep >= maxAutoSteps && !tab.apWrapUpSent && !tab.streaming) {
+        tab.apWrapUpSent = true;
+        const wrapMsg = `[ДОСТИГНУТ ЛИМИТ ШАГОВ (${maxAutoSteps}) — НЕ вызывай больше [PC_ACTIONS], просто честно и кратко отчитайся пользователю, что успел сделать и какой итог]\n${observations.slice(-2).join("\n\n")}`;
+        startAgentTurn(tab, wrapMsg, obsImages.length ? obsImages : null, true);
+      } else if (totalGated === 0 || resolvedGated >= totalGated) {
+        tab.agentProWorking = false;
+        updateAgentProStopBar(tab);
+        finalizeAgentProRunCost(tab);
+        finishAgentProWorkBox(tab, null, Boolean(tab.agentAborted));
+      }
+    }
+
+    function buildHudQuestionPayload(tab, cleanText, choices, plan = null, hitStepLimit = false) {
+      const chList = Array.isArray(choices) ? choices.filter((c) => c && c.label).slice(0, 5) : [];
+      const raw = String(cleanText || "").trim();
+      const hasTable = /\n\|[^\n]+\|\s*\n\|[\s:|-]+\|/.test(raw);
+      const planAllDone = Array.isArray(plan) && plan.length > 0 && plan.every((s) => s && s.status === "done");
+
+      // Убираем markdown-разметку, код и таблицы — оставляем чистые текстовые абзацы
+      const plainLines = raw
+        .replace(/```[\s\S]*?```/g, "")
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter((l) => l && !/^\|.*\|$/.test(l) && !/^[-|:\s]{3,}$/.test(l))
+        .map((l) => l.replace(/^#+\s+/, "").replace(/^[-*•]\s+/, "• ").replace(/\*\*([^*]+)\*\*/g, "$1").replace(/`([^`]+)`/g, "$1"));
+
+      // Обрезаем ТОЛЬКО с конца по границе слова (никогда не режем начало предложения вроде «...масштабе 17»!)
+      const clipEnd = (str, maxLen) => {
+        const s = String(str || "").trim();
+        if (s.length <= maxLen) return s;
+        return s.slice(0, maxLen).replace(/\s+\S*$/, "") + "…";
+      };
+
+      // Если упёрлись в лимит шагов — честно показываем «Не завершено: закончились шаги» + кнопку продолжить и отменить
+      if (hitStepLimit) {
+        const reasonIdx = plainLines.findIndex((l) => /не удалось|не успел|не смог|не получилось|застрял|лимит|ошибк/i.test(l));
+        const pickLines = (reasonIdx >= 0 ? plainLines.slice(reasonIdx, reasonIdx + 2) : plainLines.slice(0, 2))
+          .filter((l, i) => !(i > 0 && /:$/.test(l)));
+        const sum = clipEnd(pickLines.join("\n"), 220);
+        const incChoices = chList.length
+          ? chList.map((c) => ({ label: String(c.label || "").trim(), desc: String(c.desc || "").trim(), needsInput: Boolean(c.needsInput) }))
+          : [{ label: "Продолжить выполнение", desc: "Дать агенту ещё шагов и доделать с текущего места", needsInput: false }];
+        incChoices.push({
+          label: "Отменить дальнейшее выполнение",
+          desc: "Остановиться и закрыть окно (0 ₽)",
+          action: "dismiss"
+        });
+        return {
+          tabId: (tab && tab.id) || "",
+          mode: "incomplete",
+          summary: sum || "Лимит шагов исчерпан — подробности в чате F8.",
+          choices: incChoices
+        };
+      }
+
+      const tailLines = plainLines.slice(-3);
+      const tailText = tailLines.join("\n");
+      const tailLower = tailText.toLowerCase();
+      const explicitQuestion = /\?\s*($|\n)/.test(tailText)
+        || /(скажите,\s*каким|каким\s+путём|какой\s+вариант|выберите|если\s+скажеш|подтвердите|что\s+предпочита|нужно\s+ли|хотите\s+ли|уточните|как\s+продолжить|куда\s+идти|если\s+нужно\s*[—–-]|продолжим|продолжать)/i.test(tailLower);
+
+      if (!explicitQuestion && chList.length === 0) return null;
+
+      const looksCompleted = !explicitQuestion && chList.length > 0
+        && (planAllDone || hasTable || /^(готово|выполнено|сделано|итог)\b/i.test(plainLines[0] || ""));
+
+      let summary = "";
+      if (looksCompleted) {
+        const firstLine = plainLines[0] || "";
+        if (hasTable) {
+          summary = firstLine
+            ? `${clipEnd(firstLine, 130)}\n📊 Таблица и полный ответ — в чате F8.`
+            : "📊 Таблица и полный ответ готовы в чате F8. Можете выбрать продолжение:";
+        } else {
+          summary = firstLine ? clipEnd(firstLine, 180) : "Полный ответ готов в чате F8.";
+        }
+      } else {
+        const qLineIdx = plainLines.findIndex((l, i) => i >= Math.max(0, plainLines.length - 4) && (/\?/.test(l) || /(скажите|какой|выберите|уточните|подтвердите|продолж)/i.test(l)));
+        if (qLineIdx >= 0) {
+          summary = clipEnd(plainLines.slice(qLineIdx, qLineIdx + 2).join("\n"), 240);
+        } else {
+          summary = clipEnd(plainLines.slice(-2).join("\n"), 240);
+        }
+      }
+
+      return {
+        tabId: (tab && tab.id) || "",
+        mode: looksCompleted ? "done_choices" : "question",
+        summary: summary || "Выберите вариант или напишите ответ ниже:",
+        choices: chList.map((c) => ({
+          label: String(c.label || "").trim(),
+          desc: String(c.desc || "").trim(),
+          needsInput: Boolean(c.needsInput)
+        }))
+      };
+    }
+
+    function tabRequestedQuietFinish(tab) {
+      if (!tab) return false;
+      if (tab.apQuietFinish) return true;
+      const msgs = Array.isArray(tab.messages) ? tab.messages : [];
+      for (let i = msgs.length - 1; i >= 0; i--) {
+        if (msgs[i] && msgs[i].role === "user" && !String(msgs[i].text || "").startsWith("[РЕЗУЛЬТАТ С ПК")) {
+          return /(?:^|[\s,])(?:и\s+)?(?:закройся|свернись|скройся|уйди\s+с\s+экрана|уберись\s+с\s+экрана|не\s+мешай(?:\s+смотреть)?)(?:$|[\s,.!?])/i.test(String(msgs[i].text || ""));
+        }
+      }
+      return false;
+    }
+
+    function finalizeAgentProRunCost(tab, aborted = false, questionPayload = null) {
+      const quiet = !aborted && tabRequestedQuietFinish(tab);
+      if (tab) tab.apQuietFinish = false;
+      if (!tab || !tab.agentProRunActive) {
+        if (window.desktopAI && window.desktopAI.setAgentProRunning) {
+          window.desktopAI.setAgentProRunning(false, false, Boolean(aborted), questionPayload, quiet).catch(() => {});
+        }
+        return;
+      }
+      tab.agentProRunActive = false;
+      tab.agentProRunCost = 0;
+      if (window.desktopAI && window.desktopAI.setAgentProRunning) {
+        window.desktopAI.setAgentProRunning(false, true, Boolean(aborted), questionPayload, quiet).then((r) => {
+          if (r && r.stats) agentProStats = r.stats;
+        }).catch(() => {});
       }
     }
 
     function startAgentTurn(tab, text, imagesOrSingle = null, isInternalObservation = false) {
+      const useApBox = Boolean(agentProEnabled && pcAgentEnabled);
+      if (useApBox) {
+        if (!isInternalObservation || !tab.apWork) {
+          createAgentProWorkBox(tab);
+        } else {
+          tab.apWork.steps += 1;
+          updateAgentProWorkBoxMeta(tab);
+        }
+      }
       const a = document.createElement("div");
       a.className = "msg-bubble msg-assistant";
-      a.innerHTML = `<div class="loading-row"><div class="spinner"></div><span>${isInternalObservation ? "Анализирую файлы..." : "Думаю..."}</span></div>`;
-      tab.pane.appendChild(a);
-      tab.pane.scrollTop = tab.pane.scrollHeight;
+      a.innerHTML = `<div class="loading-row"><div class="spinner"></div><span>${isInternalObservation ? "Анализирую результат проверки..." : "Думаю..."}</span></div>`;
+      if (useApBox && tab.apWork && tab.apWork.body) {
+        tab.apWork.body.appendChild(a);
+      } else {
+        tab.pane.appendChild(a);
+      }
+      if (useApBox && window.desktopAI && window.desktopAI.updateAgentProHud) {
+        window.desktopAI.updateAgentProHud({
+          state: "running",
+          step: Math.max(1, (tab.agentStep || 0) + 1),
+          text: isInternalObservation ? "💭 Анализирую результат и планирую шаг" : "💭 Думаю и составляю план"
+        });
+      }
+      smartScrollTab(tab, !isInternalObservation);
 
       tab.streaming = true;
       tab.bubble = a;
       tab.raw = "";
+      if (!isInternalObservation) {
+        tab.agentAborted = false;
+        tab.apWrapUpSent = false;
+        tab.apLastClicks = [];
+        tab.agentProRunActive = Boolean(agentProEnabled && pcAgentEnabled);
+        tab.agentProRunCost = 0;
+        if (tab.agentProRunActive && window.desktopAI && window.desktopAI.setAgentProRunning) {
+          window.desktopAI.setAgentProRunning(true, false).catch(() => {});
+        }
+      }
+      tab.agentProWorking = Boolean(agentProEnabled && pcAgentEnabled);
+      updateAgentProStopBar(tab);
       syncInput();
 
       const images = Array.isArray(imagesOrSingle)
@@ -5791,13 +6652,15 @@
       });
       tab.streamId = "ag_" + Date.now() + "_" + Math.random().toString(36).slice(2);
       const actLbl = isInternalObservation ? "Агент ПК (анализ файлов)" : (images.length ? `📷 ${text}` : text);
-      recordSpendStart(tab.streamId, actLbl);
+      if (!Array.isArray(tab.spendHistory)) tab.spendHistory = [];
+      recordSpendStart(tab.streamId, actLbl, tab.spendHistory);
       localAiOnTurnStart(tab.streamId);
       window.desktopAI.startStream({
         streamId: tab.streamId,
         mode: "agent",
         model: activeModel,
         pcAgentEnabled,
+        agentProEnabled: Boolean(agentProEnabled && pcAgentEnabled),
         messages: tab.messages
       });
     }
@@ -5875,8 +6738,8 @@
       renderTabs();
       persistChats(true);
 
-      // Быстрые локальные скрипты за 0 ₽ (без траты баланса на простые запросы)
-      if (localScriptsEnabled && !items.length && !forceScreen && text && window.desktopAI.tryLocalFastScript) {
+      // Быстрые локальные скрипты за 0 ₽ (в режиме «Агент Pro» отключаются, чтобы сложные запросы всегда вёл умный агент)
+      if (localScriptsEnabled && !(agentProEnabled && pcAgentEnabled) && !items.length && !forceScreen && text && window.desktopAI.tryLocalFastScript) {
         const fast = await window.desktopAI.tryLocalFastScript({ text, pcAgentEnabled, localScriptsEnabled });
         if (fast && fast.handled) {
           const a = document.createElement("div");
@@ -5888,8 +6751,9 @@
           tab.pane.scrollTop = tab.pane.scrollHeight;
 
           const sid = "fast_" + Date.now();
-          recordSpendStart(sid, text);
-          recordSpendCost(sid, 0, "локальный скрипт");
+          if (!Array.isArray(tab.spendHistory)) tab.spendHistory = [];
+          recordSpendStart(sid, text, tab.spendHistory);
+          recordSpendCost(sid, 0, "локальный скрипт", [tab.spendHistory]);
 
           tab.messages.push({ role: "user", text });
           tab.messages.push({ role: "assistant", text: fast.text || "Готово." });
@@ -5990,8 +6854,9 @@
         const liveBadge = pRes.pendingInfo
           ? `<div class="pc-preparing"><div class="spinner"></div><span>${esc(pRes.pendingInfo)}</span></div>`
           : (doneCount > 0 ? `<div class="pc-preparing"><span>⚙️ Подготовлено действий: ${doneCount}...</span></div>` : "");
-        tab.bubble.innerHTML = (pRes.cleanText ? formatMd(pRes.cleanText, !liveBadge && !liveFileHtml) : "") + liveFileHtml + liveBadge;
-        tab.pane.scrollTop = tab.pane.scrollHeight;
+        const planHtml = buildAgentPlanHtml(pRes.planSteps);
+        tab.bubble.innerHTML = planHtml + (pRes.cleanText ? formatMd(pRes.cleanText, !liveBadge && !liveFileHtml) : "") + liveFileHtml + liveBadge;
+        smartScrollTab(tab);
       });
       pendingRafByTab.set(tab.id, rafId);
     }
@@ -6007,11 +6872,30 @@
     window.desktopAI.onStreamEvent((ev) => {
       if (!ev) return;
       if (ev.type === "cost") {
-        recordSpendCost(ev.streamId, ev.cost, ev.provider || "");
+        recordSpendCost(ev.streamId, ev.cost, ev.provider || "", tabs.map((t) => t.spendHistory));
+        const costTab = tabs.find((t) => t.lastStreamId === ev.streamId || t.streamId === ev.streamId || (Array.isArray(t.spendHistory) && t.spendHistory.some((e) => e.streamId === ev.streamId)));
+        if (costTab && costTab.agentProRunActive && typeof ev.cost === "number" && isFinite(ev.cost) && ev.cost > 0) {
+          costTab.agentProRunCost = (costTab.agentProRunCost || 0) + ev.cost;
+        }
+        persistChats(false);
         return;
       }
       const tab = tabs.find((t) => t.streamId === ev.streamId);
       if (!tab) return;
+      if (ev.type === "route") {
+        if (tab.bubble && !tab.raw) {
+          const sp = tab.bubble.querySelector(".loading-row span");
+          if (sp) sp.textContent = `${ev.role || "🧠 Оркестратор"} · ${ev.modelLabel || ev.model || ""}...`;
+        }
+        if (Array.isArray(tab.logEntries)) {
+          tab.logEntries.push({
+            role: "system-route",
+            at: new Date().toISOString(),
+            text: `[Оркестратор] ${ev.role || "Авто-выбор"} → ${ev.modelLabel || ev.model || ""}`
+          });
+        }
+        return;
+      }
       if (ev.type === "thinking") {
         if (tab.bubble && !tab.raw) {
           const sp = tab.bubble.querySelector(".loading-row span");
@@ -6029,10 +6913,13 @@
         localAiOnTurnDone(ev.streamId, fin);
         const targetBubble = tab.bubble;
         const pRes = parsePcAgentOutput(fin, false, pcAgentEnabled);
+        const planHtml = buildAgentPlanHtml(pRes.planSteps);
+        const willRunActions = Boolean(ev.type === "done" && !tab.agentAborted && pcAgentEnabled && pRes.actions.length && targetBubble);
+        const inApWorkNow = Boolean(tab.apWork && tab.apWork.body && targetBubble && tab.apWork.body.contains(targetBubble));
         if (targetBubble) {
-          if (pRes.cleanText) {
-            targetBubble.innerHTML = formatMd(pRes.cleanText, false);
-            attachAssistantActionBar(targetBubble, pRes.cleanText);
+          if (pRes.cleanText || planHtml) {
+            targetBubble.innerHTML = planHtml + (pRes.cleanText ? formatMd(pRes.cleanText, false) : "");
+            if (pRes.cleanText && !(inApWorkNow && willRunActions)) attachAssistantActionBar(targetBubble, pRes.cleanText);
           } else if (pRes.actions.length || (pRes.choices && pRes.choices.length)) {
             targetBubble.innerHTML = "";
           } else if (ev.type === "aborted") {
@@ -6047,7 +6934,7 @@
             at: new Date().toISOString(),
             modelId: activeModel,
             text: pRes.cleanText || "",
-            raw: fin.slice(0, 12000),
+            raw: fin.slice(0, 28000),
             actions: []
           });
           // ВАЖНО: НИКОГДА не оставляем внутри [PC_FILE] фальшивую заглушку вроде /* код записан */ —
@@ -6078,10 +6965,21 @@
         } else {
           tab.lastDisplayItem = null;
         }
+        tab.lastStreamId = tab.streamId;
         tab.streaming = false; tab.bubble = null; tab.streamId = null;
         syncInput();
-        if (ev.type === "done" && pcAgentEnabled && pRes.actions.length && targetBubble) {
+        if (willRunActions) {
           runPcActionsInBubble(tab, targetBubble, pRes.actions);
+        } else {
+          const wasAb = ev.type === "aborted" || Boolean(tab.agentAborted);
+          const hitStepLim = Boolean(tab.apWrapUpSent);
+          const qPayload = (!wasAb && ev.type === "done" && agentProEnabled && pcAgentEnabled)
+            ? buildHudQuestionPayload(tab, pRes.cleanText || "", pRes.choices || [], pRes.plan || null, hitStepLim)
+            : null;
+          tab.agentProWorking = false;
+          updateAgentProStopBar(tab);
+          finalizeAgentProRunCost(tab, wasAb, qPayload);
+          finishAgentProWorkBox(tab, targetBubble, wasAb);
         }
         if (ev.type === "done" && pRes.choices && pRes.choices.length && targetBubble) {
           renderChoicesInBubble(tab, targetBubble, pRes.choices);
@@ -6099,9 +6997,22 @@
           at: new Date().toISOString(),
           text: `${ev.errorCode ? `[${ev.errorCode}] ` : ""}${ev.error || "Ошибка"}`
         });
-        recordSpendCost(ev.streamId, 0, "ошибка");
+        recordSpendCost(ev.streamId, 0, "ошибка", [tab.spendHistory]);
         tab.messages.pop();
+        const errBub = tab.bubble;
         tab.streaming = false; tab.bubble = null; tab.streamId = null;
+        tab.agentProWorking = false;
+        updateAgentProStopBar(tab);
+        const errHudPayload = (agentProEnabled && pcAgentEnabled)
+          ? {
+              tabId: tab.id || "",
+              mode: "error",
+              summary: `${ev.errorCode ? `[${ev.errorCode}] ` : ""}${String(ev.error || "Неизвестная ошибка при обращении к модели.").slice(0, 220)}`,
+              choices: []
+            }
+          : null;
+        finalizeAgentProRunCost(tab, false, errHudPayload);
+        finishAgentProWorkBox(tab, errBub, true);
         syncInput();
       }
     });
@@ -6535,7 +7446,10 @@
     if (window.desktopAI && window.desktopAI.onAgentOpened) {
       window.desktopAI.onAgentOpened((info) => {
         if (info && typeof info.isFullscreen === "boolean" && info.isFullscreen !== isFullscreen) {
-          applyFullscreenUiState(info.isFullscreen, info.isFullscreen ? false : null);
+          applyFullscreenUiState(info.isFullscreen, typeof info.pinned === "boolean" ? info.pinned : (info.isFullscreen ? false : null));
+        } else if (info && typeof info.pinned === "boolean" && pinBtnRef) {
+          pinBtnRef.classList.toggle("active", info.pinned);
+          pinBtnRef.title = info.pinned ? "Поверх всех окон (нажмите, чтобы открепить)" : "Закрепить поверх всех окон";
         }
         if (info && info.freshChat) {
           openFreshEmptyChat();
@@ -6661,8 +7575,14 @@
       const ctxM = document.getElementById("inputCtxMenu");
       const vIntro = document.getElementById("voiceIntroOverlay");
       const spellOv = document.getElementById("spellModalOverlay");
+      const apOv = document.getElementById("agentProOverlay");
       const tglPop = document.getElementById("togglesPopover");
-      if (spellOv && spellOv.style.display !== "none") {
+      if (apOv && apOv.style.display !== "none") {
+        apOv.style.display = "none";
+        if (typeof window.__vektorSyncTogglesUi === "function") window.__vektorSyncTogglesUi();
+      } else if (typeof window.__vektorAgentProTryEsc === "function" && window.__vektorAgentProTryEsc()) {
+        e.preventDefault();
+      } else if (spellOv && spellOv.style.display !== "none") {
         const scBtn = document.getElementById("spellCancelBtn");
         if (scBtn) scBtn.click();
         else spellOv.style.display = "none";

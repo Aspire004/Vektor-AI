@@ -80,6 +80,27 @@ contextBridge.exposeInMainWorld("desktopAI", {
   startStream: (payload) => ipcRenderer.send("stream-start", payload),
   abortStream: (streamId) => ipcRenderer.send("stream-abort", { streamId }),
   pcAgentExec: (action) => ipcRenderer.invoke("pc-agent-exec", action),
+  recordAgentProCost: (costRub) => ipcRenderer.invoke("record-agent-pro-cost", { costRub }),
+  setAgentProRunning: (running, recordCost = false, aborted = false, question = null, quietFinish = false) =>
+    ipcRenderer.invoke("set-agent-pro-running", { running, recordCost, aborted, question, quietFinish }),
+  updateAgentProHud: (payload) => ipcRenderer.send("agent-pro-hud-status", payload),
+  sendAgentProHudReply: (payload) => ipcRenderer.send("agent-pro-hud-reply", payload),
+  resizeAgentProHud: (height) => ipcRenderer.send("agent-pro-hud-resize", { height }),
+  onAgentProHudUpdate: (cb) => {
+    const handler = (_ev, data) => cb(data);
+    ipcRenderer.on("agent-pro-hud-update", handler);
+    return () => ipcRenderer.removeListener("agent-pro-hud-update", handler);
+  },
+  onAgentProHudReply: (cb) => {
+    const handler = (_ev, data) => cb(data);
+    ipcRenderer.on("agent-pro-hud-reply", handler);
+    return () => ipcRenderer.removeListener("agent-pro-hud-reply", handler);
+  },
+  onAgentProEmergencyStop: (cb) => {
+    const handler = () => cb();
+    ipcRenderer.on("agent-pro-emergency-stop", handler);
+    return () => ipcRenderer.removeListener("agent-pro-emergency-stop", handler);
+  },
   tryLocalFastScript: (payload) => ipcRenderer.invoke("pc-agent-local-fast", payload),
   pcAgentUndo: (undoId) => ipcRenderer.invoke("pc-agent-undo", { undoId }),
   pcAgentOpenPath: (filePath, showInFolder = false) =>
@@ -114,6 +135,9 @@ contextBridge.exposeInMainWorld("desktopAI", {
   openExternal: (url) => ipcRenderer.send("open-external", { url }),
   copyText: (text) => ipcRenderer.send("copy-text", { text }),
   copyImageDataUrl: (dataUrl) => ipcRenderer.invoke("copy-image-data-url", { dataUrl }),
+  saveScreenshotFile: (dataUrl) => ipcRenderer.invoke("save-screenshot-file", { dataUrl }),
+  pickScreenshotDir: () => ipcRenderer.invoke("pick-screenshot-dir"),
+  openScreenshotDir: () => ipcRenderer.invoke("open-screenshot-dir"),
   openCard: (payload) => ipcRenderer.send("open-card", payload),
   minimizeCurrentWindow: () => ipcRenderer.send("window-minimize-self"),
   closeCurrentWindow: () => ipcRenderer.send("window-close-self"),
@@ -154,6 +178,11 @@ contextBridge.exposeInMainWorld("desktopAI", {
   captureRegionShot: () => ipcRenderer.invoke("capture-region-shot"),
   sendCaptureResult: (payload) => ipcRenderer.send("capture-result", payload),
   cancelCapture: () => ipcRenderer.send("capture-cancel"),
+  onCaptureHotkeyPressed: (cb) => {
+    const handler = () => cb();
+    ipcRenderer.on("capture-hotkey-pressed", handler);
+    return () => ipcRenderer.removeListener("capture-hotkey-pressed", handler);
+  },
   clickBrowserElement: (payload) => ipcRenderer.send("click-browser-element", payload),
   editBrowserElement: (payload) => ipcRenderer.invoke("edit-browser-element", payload),
 

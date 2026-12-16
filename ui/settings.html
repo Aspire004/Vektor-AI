@@ -260,20 +260,47 @@
     .icon-btn.is-pinned { background: var(--accent-soft); border: 1px solid var(--accent-border); color: var(--accent-text); }
 
     .tabs {
-      display: flex; gap: 6px;
-      padding: 10px 15px 0;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 3px 5px;
+      padding: 8px 13px 0;
       border-bottom: 1px solid var(--border);
       flex-shrink: 0;
     }
     .tab-btn {
-      padding: 7px 12px 9px;
+      padding: 6px 9px 8px;
       border: none;
       border-bottom: 2px solid transparent;
       background: transparent;
       color: var(--muted);
-      font-family: inherit; font-size: 12.2px; font-weight: 600;
+      font-family: inherit; font-size: 11.8px; font-weight: 600;
       cursor: pointer;
       transition: color 0.12s, border-color 0.12s;
+    }
+    .tab-btn[data-tab="agent-pro"] {
+      color: #d8b4fe;
+    }
+    .tab-btn[data-tab="agent-pro"]:hover,
+    .tab-btn[data-tab="agent-pro"].active {
+      color: #f3e8ff;
+    }
+
+    select {
+      color-scheme: dark;
+      cursor: pointer;
+    }
+    select option {
+      background-color: #161826;
+      color: #f8fafc;
+    }
+    html[data-theme="windows"] select,
+    html[data-theme="paper"] select {
+      color-scheme: light;
+    }
+    html[data-theme="windows"] select option,
+    html[data-theme="paper"] select option {
+      background-color: #ffffff;
+      color: #1e293b;
     }
     .tab-btn:hover { color: var(--text-strong); }
     .tab-btn.active {
@@ -777,6 +804,8 @@
       <button type="button" class="tab-btn" data-tab="themes" style="white-space:nowrap;">🎨 Темы</button>
       <button type="button" class="tab-btn" data-tab="scripts" style="white-space:nowrap;">⚡ Скрипты (0 ₽)</button>
       <button type="button" class="tab-btn" data-tab="data" style="white-space:nowrap;">🗂 Данные</button>
+      <button type="button" class="tab-btn" data-tab="f2" style="white-space:nowrap;">✂️ Захват F2</button>
+      <button type="button" class="tab-btn" data-tab="agent-pro" style="white-space:nowrap;">⚡ Агент Pro</button>
     </div>
 
     <div class="body">
@@ -865,37 +894,6 @@
               <small>Удобно включить, если хотите снова увидеть инструкцию при старте</small>
             </div>
             <label class="sw"><input type="checkbox" id="optShowOnb" /><span class="sw-track"></span></label>
-          </div>
-          <div class="row">
-            <div class="row-info">
-              <b>🎨 Пипетка цвета и линейка пикселей в F2 (0 ₽)</b>
-              <small>При нажатии F2 показывает HEX/RGB цвет пикселя под курсором (клавиша <b>C</b> копирует цвет) и размеры области в пикселях</small>
-            </div>
-            <label class="sw"><input type="checkbox" id="optF2ColorRuler" /><span class="sw-track"></span></label>
-          </div>
-          <div class="row">
-            <div class="row-info">
-              <b>📌 Синяя рамка вокруг прикреплённого фрагмента (F2)</b>
-              <small>Показывать тонкую синюю обводку вокруг закреплённого на экране скриншота (по умолчанию фрагмент крепится без рамки)</small>
-            </div>
-            <label class="sw"><input type="checkbox" id="optPinnedShotBorder" /><span class="sw-track"></span></label>
-          </div>
-          <div class="row">
-            <div class="row-info">
-              <b>📸 Тихое уведомление «Скриншот сделан» в углу экрана</b>
-              <small>После нажатия горячей клавиши скриншота всего экрана (по умолчанию <b>Ctrl+PrtScr</b>) на 1 секунду появляется беззвучное уведомление в углу</small>
-            </div>
-            <label class="sw"><input type="checkbox" id="optFullShotToast" /><span class="sw-track"></span></label>
-          </div>
-          <div class="row">
-            <div class="row-info">
-              <b>💰 Лимит расходов ИИ на одно окно «Живого перевода» (₽)</b>
-              <small>При выборе режима <b>✨ ИИ (Vision)</b> в живом переводе окно автоматически встанет на паузу при достижении лимита (<b>0</b> — без лимита). Бесплатные Google/Яндекс работают без ограничений.</small>
-            </div>
-            <div style="display:flex;align-items:center;gap:6px;">
-              <input type="number" id="optLiveAiLimit" min="0" max="500" step="1" value="5" style="width:72px;padding:5px 8px;border-radius:8px;border:1px solid rgba(148,163,184,0.35);background:rgba(15,23,42,0.85);color:#f1f5f9;font-size:13px;font-weight:700;text-align:center;outline:none;" />
-              <span style="font-size:12.5px;color:#94a3b8;font-weight:600;">₽</span>
-            </div>
           </div>
           <div class="row">
             <div class="row-info">
@@ -1420,6 +1418,325 @@
         </div>
         </div>
       </div>
+
+      <!-- ВКЛАДКА 6: ЗАХВАТ F2 -->
+      <div class="pane" id="pane-f2">
+        <div class="section-title">Сохранение скриншотов (PNG 100% без потерь)</div>
+        <div class="card">
+          <div class="row" style="flex-direction:column;align-items:stretch;gap:8px;">
+            <div class="row-info">
+              <b>📁 Папка для сохранения скриншотов F2</b>
+              <small>Скриншоты сохраняются в оригинальном разрешении без сжатия (PNG) по кнопке <b>💾 Сохранить</b> или <b>Ctrl+S</b></small>
+            </div>
+            <div class="path-code" id="f2SaveDirTxt" style="margin:0;">Загрузка...</div>
+            <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
+              <button type="button" class="btn is-prim" id="btnPickShotDir" style="padding:5px 11px;font-size:11.6px;">📁 Выбрать папку</button>
+              <button type="button" class="btn" id="btnOpenShotDir" style="padding:5px 11px;font-size:11.6px;">📂 Открыть папку</button>
+              <button type="button" class="btn" id="btnResetShotDir" style="padding:5px 10px;font-size:11.4px;">↺ По умолчанию</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-title" style="margin-top:14px;">Поведение и панели захвата F2</div>
+        <div class="card">
+          <div class="row" style="flex-direction:column;align-items:stretch;gap:8px;">
+            <div class="row-info">
+              <b>🔁 Повторное выделение F2 подряд (маркер-подсветка)</b>
+              <small>При повторном нажатии <b>F2</b> после выделения скрывает меню, запекает текущий фрагмент с подсветкой и позволяет выделить новую область по всему экрану. Следующее нажатие <b>F2</b> после лимита закрывает окно как <b>Esc</b>.</small>
+            </div>
+            <div class="seg-row" id="f2MultiPassSeg" style="display:grid;grid-template-columns:repeat(5,1fr);gap:5px;width:100%;">
+              <button type="button" class="seg-btn" data-f2-mp="0">Отключить</button>
+              <button type="button" class="seg-btn" data-f2-mp="2">2 раза</button>
+              <button type="button" class="seg-btn" data-f2-mp="3">3 раза</button>
+              <button type="button" class="seg-btn" data-f2-mp="4">4 раза</button>
+              <button type="button" class="seg-btn" data-f2-mp="5">5 раз</button>
+            </div>
+          </div>
+          <div class="row">
+            <div class="row-info">
+              <b>🎨 Пипетка цвета и линейка пикселей в F2 (0 ₽)</b>
+              <small>При нажатии F2 показывает HEX/RGB цвет пикселя под курсором (клавиша <b>C</b> копирует цвет) и размеры области в пикселях</small>
+            </div>
+            <label class="sw"><input type="checkbox" id="optF2ColorRuler" /><span class="sw-track"></span></label>
+          </div>
+          <div class="row">
+            <div class="row-info">
+              <b>✏️ Показывать панель разметки после выделения</b>
+              <small>Панель с инструментами «Замазать», «Стрелка», «Рамка», «Маркер», цветами и быстрой кнопкой Pin</small>
+            </div>
+            <label class="sw"><input type="checkbox" id="optF2ShowAnnotBar" /><span class="sw-track"></span></label>
+          </div>
+          <div class="row">
+            <div class="row-info">
+              <b>📋 Показывать меню действий после выделения</b>
+              <small>Если отключить — после выделения останется только панель разметки и копирование по <b>Ctrl+C</b></small>
+            </div>
+            <label class="sw"><input type="checkbox" id="optF2ShowActionMenu" /><span class="sw-track"></span></label>
+          </div>
+          <div class="row">
+            <div class="row-info">
+              <b>💰 Показывать текущий баланс в меню F2</b>
+              <small>Верхняя строчка с балансом RouterAI в выпадающем меню после выделения</small>
+            </div>
+            <label class="sw"><input type="checkbox" id="optF2ShowBalance" /><span class="sw-track"></span></label>
+          </div>
+          <div class="row">
+            <div class="row-info">
+              <b>📌 Синяя рамка вокруг прикреплённого фрагмента (F2)</b>
+              <small>Показывать тонкую синюю обводку вокруг закреплённого на экране скриншота (по умолчанию фрагмент крепится без рамки)</small>
+            </div>
+            <label class="sw"><input type="checkbox" id="optPinnedShotBorder" /><span class="sw-track"></span></label>
+          </div>
+          <div class="row">
+            <div class="row-info">
+              <b>📸 Тихое уведомление «Скриншот сделан» в углу экрана</b>
+              <small>После нажатия горячей клавиши скриншота всего экрана (по умолчанию <b>Ctrl+PrtScr</b>) на 1 секунду появляется беззвучное уведомление в углу</small>
+            </div>
+            <label class="sw"><input type="checkbox" id="optFullShotToast" /><span class="sw-track"></span></label>
+          </div>
+          <div class="row">
+            <div class="row-info">
+              <b>💰 Лимит расходов ИИ на одно окно «Живого перевода» (₽)</b>
+              <small>При выборе режима <b>✨ ИИ (Vision)</b> в живом переводе окно автоматически встанет на паузу при достижении лимита (<b>0</b> — без лимита). Бесплатные Google/Яндекс работают без ограничений.</small>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <input type="number" id="optLiveAiLimit" min="0" max="500" step="1" value="5" style="width:72px;padding:5px 8px;border-radius:8px;border:1px solid rgba(148,163,184,0.35);background:rgba(15,23,42,0.85);color:#f1f5f9;font-size:13px;font-weight:700;text-align:center;outline:none;" />
+              <span style="font-size:12.5px;color:#94a3b8;font-weight:600;">₽</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-title" style="margin-top:14px;">Кнопки и инструменты после выделения</div>
+        <div class="card">
+          <div style="font-size:11.6px;color:var(--muted);margin-bottom:6px;">Отключите ненужные пункты — их всегда можно вернуть обратно:</div>
+          <div style="font-size:11.8px;font-weight:700;color:var(--text-strong);margin-bottom:6px;">Меню действий</div>
+          <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;margin-bottom:12px;">
+            <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-btn="explain" /> 🧠 Объяснить</label>
+            <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-btn="ask" /> ❓ Вопрос по области</label>
+            <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-btn="translate" /> 🌐 Перевести / В текст (0 ₽)</label>
+            <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-btn="liveTranslate" /> 🎮 Живой перевод (0 ₽)</label>
+            <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-btn="toExcel" /> 📊 Таблицу / чек в Excel</label>
+            <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-btn="copy" /> 📋 Копировать (Ctrl+C)</label>
+            <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-btn="save" /> 💾 Сохранить (Ctrl+S)</label>
+            <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-btn="pin" /> 📌 Прикрепить на экран</label>
+            <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-btn="link" /> 🔗 Перейти (ссылка / QR)</label>
+          </div>
+          <div style="border-top:1px solid var(--border);padding-top:10px;font-size:11.8px;font-weight:700;color:var(--text-strong);margin-bottom:6px;">Инструменты панели разметки</div>
+          <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;">
+            <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-tool="blur" /> 🌫 Замазать (Blur)</label>
+            <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-tool="arrow" /> ↗ Стрелка</label>
+            <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-tool="rect" /> ▭ Рамка</label>
+            <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-tool="marker" /> 🖍 Маркер</label>
+            <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-tool="pinTool" /> 📌 Быстрая кнопка Pin</label>
+            <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-tool="saveTool" /> 💾 Быстрая кнопка Сохранить</label>
+          </div>
+        </div>
+
+        <div class="section-title" style="margin-top:14px;">Цвета и внешний вид F2</div>
+        <div class="card">
+          <div class="row">
+            <div class="row-info">
+              <b>🎨 Цвета инструментов разметки (4 слота)</b>
+              <small>Нажмите на любой кружок, чтобы выбрать свой цвет. По умолчанию — сочная насыщенная палитра.</small>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <input type="color" data-f2-col="0" value="#FF1E27" title="Цвет 1" style="width:28px;height:28px;border:none;border-radius:7px;background:transparent;cursor:pointer;padding:0;" />
+              <input type="color" data-f2-col="1" value="#FFE600" title="Цвет 2" style="width:28px;height:28px;border:none;border-radius:7px;background:transparent;cursor:pointer;padding:0;" />
+              <input type="color" data-f2-col="2" value="#00E65B" title="Цвет 3" style="width:28px;height:28px;border:none;border-radius:7px;background:transparent;cursor:pointer;padding:0;" />
+              <input type="color" data-f2-col="3" value="#00B8FF" title="Цвет 4" style="width:28px;height:28px;border:none;border-radius:7px;background:transparent;cursor:pointer;padding:0;" />
+              <button type="button" class="btn" id="btnF2PaletteVivid" style="padding:3px 8px;font-size:11px;" title="Насыщенная яркая палитра">🔥 Сочные</button>
+              <button type="button" class="btn" id="btnF2PaletteNeon" style="padding:3px 8px;font-size:11px;" title="Кислотно-неоновая палитра">⚡ Неон</button>
+            </div>
+          </div>
+          <div class="row">
+            <div class="row-info">
+              <b>🟦 Цвет рамки выделения</b>
+              <small>Цвет контура и маркеров вокруг выделяемой области</small>
+            </div>
+            <input type="color" id="optF2SelColor" value="#00B8FF" style="width:32px;height:28px;border:none;border-radius:7px;background:transparent;cursor:pointer;padding:0;" />
+          </div>
+          <div class="row">
+            <div class="row-info">
+              <b>📏 Толщина стрелок и рамок</b>
+              <small>Толщина линий при рисовании разметки поверх скриншота</small>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <input type="range" id="optF2StrokeW" min="2" max="8" step="0.5" value="3.5" style="width:110px;accent-color:var(--accent);" />
+              <span id="optF2StrokeWVal" style="font-size:12px;font-weight:700;min-width:40px;text-align:right;">3.5 px</span>
+            </div>
+          </div>
+          <div class="row">
+            <div class="row-info">
+              <b>🖍 Насыщенность (плотность) маркера</b>
+              <small>Чем выше значение — тем ярче и плотнее выделение маркером</small>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <input type="range" id="optF2MarkerOp" min="20" max="80" step="2" value="48" style="width:110px;accent-color:var(--accent);" />
+              <span id="optF2MarkerOpVal" style="font-size:12px;font-weight:700;min-width:40px;text-align:right;">48%</span>
+            </div>
+          </div>
+          <div class="row">
+            <div class="row-info">
+              <b>🌑 Затемнение экрана вокруг выделения</b>
+              <small>Сила затемнения остальной части экрана во время выделения F2</small>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <input type="range" id="optF2VeilOp" min="0" max="75" step="2" value="46" style="width:110px;accent-color:var(--accent);" />
+              <span id="optF2VeilOpVal" style="font-size:12px;font-weight:700;min-width:40px;text-align:right;">46%</span>
+            </div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;padding-top:6px;border-top:1px solid var(--border);">
+            <button type="button" class="btn" id="btnF2ResetDefaults" style="padding:5px 11px;font-size:11.5px;">↺ Сбросить настройки F2 по умолчанию</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ВКЛАДКА 7: АГЕНТ PRO -->
+      <div class="pane" id="pane-agent-pro">
+        <div class="section-title">Режим «⚡ Агент Pro»</div>
+        <div class="card">
+          <div class="row">
+            <div class="row-info">
+              <b>⚡ Включить режим «Агент Pro» в чате F8</b>
+              <small>Автономный многошаговый агент: песочница проверки кода со скриншотом, управление браузером и окнами Windows. Аварийная остановка в любом окне — клавиша <b>Esc</b>.</small>
+            </div>
+            <label class="sw"><input type="checkbox" id="optApEnabled" /><span class="sw-track"></span></label>
+          </div>
+          <div class="row" style="background:rgba(147,51,234,0.08);border-radius:9px;padding:8px 10px;">
+            <div class="row-info">
+              <b>📊 Реальная статистика запусков Агент Pro</b>
+              <small id="apStatsSummary">Запусков пока не было — реальный ориентир на DeepSeek V4.1: в среднем ~0,69 ₽ (быстрые 0,05–0,30 ₽ · браузер/ПК 0,26–0,92 ₽ · код с проверкой 0,80–1,20 ₽).</small>
+            </div>
+          </div>
+          <div class="row" style="flex-direction:column;align-items:stretch;gap:8px;">
+            <div class="row-info">
+              <b>🔁 Лимит автономных шагов подряд</b>
+              <small>Сколько шагов агент может выполнить самостоятельно за один запрос (чем больше — тем сложнее задачи решает, но выше расход)</small>
+            </div>
+            <div class="seg-row" id="apMaxStepsSeg" style="display:grid;grid-template-columns:repeat(5,1fr);gap:5px;width:100%;">
+              <button type="button" class="seg-btn" data-ap-steps="6">6 шагов</button>
+              <button type="button" class="seg-btn" data-ap-steps="10">10 шагов</button>
+              <button type="button" class="seg-btn" data-ap-steps="12">12 шагов</button>
+              <button type="button" class="seg-btn" data-ap-steps="16">16 шагов</button>
+              <button type="button" class="seg-btn" data-ap-steps="20">20 шагов</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-title" style="margin-top:14px;">🧠 Мультимодельный авто-оркестратор</div>
+        <div class="card">
+          <div class="row" style="flex-direction:column;align-items:stretch;gap:8px;">
+            <div class="row-info">
+              <b>🔀 Режим распределения моделей между шагами</b>
+              <small><b>Умный</b> — рутину делает быстрая дешёвая модель, а на сложном коде/отладке подключает усиленную. <b>Экономия</b> — удешевляет рутинные шаги при работе на дорогой модели (Claude/GPT/Gemini). <b>Выкл</b> — всегда только выбранная в F8 модель.</small>
+            </div>
+            <div class="seg-row" id="apOrchModeSeg" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;width:100%;">
+              <button type="button" class="seg-btn" data-ap-orch="smart">🧠 Умный</button>
+              <button type="button" class="seg-btn" data-ap-orch="economy">💰 Экономия</button>
+              <button type="button" class="seg-btn" data-ap-orch="off">⏹ Выкл</button>
+            </div>
+          </div>
+          <div class="row">
+            <div class="row-info">
+              <b>👁 Авто-глаза (Vision) для текстовых и локальных моделей</b>
+              <small>Если в F8 выбрана текстовая модель или локальная Ollama без зрения, оркестратор автоматически подключит Vision-модель (~0,02 ₽) для осмотра скриншотов экрана и песочницы</small>
+            </div>
+            <label class="sw"><input type="checkbox" id="optApAutoVision" /><span class="sw-track"></span></label>
+          </div>
+          <div class="row" id="apProModelRow">
+            <div class="row-info">
+              <b>🚀 Усиленная модель (сложный код и отладка)</b>
+              <small>Подключается в режиме «Умный», если задача требует сложной генерации или починки багов</small>
+            </div>
+            <select id="optApProModel" style="max-width:210px;padding:6px 8px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text-strong);font-size:12px;font-family:inherit;">
+              <option value="routerai:qwen/qwen4-35b-a3b">Qwen4 35B A3B (~0,03 ₽)</option>
+              <option value="routerai:google/gemini-3.8-flash">Gemini 3.8 Flash (~0,37 ₽)</option>
+              <option value="routerai:openai/gpt-6.1-terra">GPT-6.1 Terra (~0,49 ₽)</option>
+              <option value="routerai:anthropic/claude-sonnet-5.5">Claude Sonnet 5.5 (~0,97 ₽)</option>
+            </select>
+          </div>
+          <div class="row" id="apVisionModelRow">
+            <div class="row-info">
+              <b>👁 Модель для Vision-глаз</b>
+              <small>Какая модель описывает скриншоты для текстовых и локальных моделей</small>
+            </div>
+            <select id="optApVisionModel" style="max-width:210px;padding:6px 8px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text-strong);font-size:12px;font-family:inherit;">
+              <option value="routerai:deepseek/deepseek-v4.1-flash-1017">DeepSeek V4.1 Flash (~0,02 ₽)</option>
+              <option value="routerai:qwen/qwen4-35b-a3b">Qwen4 35B A3B (~0,03 ₽)</option>
+              <option value="routerai:google/gemini-3.8-flash">Gemini 3.8 Flash (~0,37 ₽)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="section-title" style="margin-top:14px;">Курсор, клавиши и плавающая панель (HUD)</div>
+        <div class="card">
+          <div class="row">
+            <div class="row-info">
+              <b>🖱 Плавное линейное движение мыши (как бот)</b>
+              <small>Курсор не телепортируется мгновенно, а плавно и ровно движется по прямой к цели — легко следить глазами за действиями агента</small>
+            </div>
+            <label class="sw"><input type="checkbox" id="optApSmoothMouse" /><span class="sw-track"></span></label>
+          </div>
+          <div class="row" id="apMouseSpeedRow" style="flex-direction:column;align-items:stretch;gap:8px;">
+            <div class="row-info">
+              <b>🏃 Скорость передвижения курсора</b>
+              <small>Выберите комфортную скорость, чтобы удобно отслеживать перемещение мыши</small>
+            </div>
+            <div class="seg-row" id="apMouseSpeedSeg" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;width:100%;">
+              <button type="button" class="seg-btn" data-ap-mspeed="slow">🐢 Медленно</button>
+              <button type="button" class="seg-btn" data-ap-mspeed="medium">🚶 Средне</button>
+              <button type="button" class="seg-btn" data-ap-mspeed="fast">⚡ Быстро</button>
+            </div>
+          </div>
+          <div class="row">
+            <div class="row-info">
+              <b>⌨️ Показывать нажимаемые клавиши и клики на экране</b>
+              <small>При нажатии комбинаций (<code>Ctrl+A</code>, <code>Enter</code>), вводе текста и кликах мыши в углу экрана наглядно подсвечиваются клавиши</small>
+            </div>
+            <label class="sw"><input type="checkbox" id="optApShowKeys" /><span class="sw-track"></span></label>
+          </div>
+          <div class="row">
+            <div class="row-info">
+              <b>🪟 Плавающая панель статуса поверх всех окон</b>
+              <small>Если окно чата F8 свёрнуто или перекрыто браузером/Блокнотом, поверх всех окон в углу экрана показывается, что именно сейчас делает агент</small>
+            </div>
+            <label class="sw"><input type="checkbox" id="optApShowHud" /><span class="sw-track"></span></label>
+          </div>
+          <div class="row" style="flex-direction:column;align-items:stretch;gap:8px;">
+            <div class="row-info">
+              <b>📍 Угол экрана для плавающей панели и клавиш</b>
+              <small>Где показывать статус работы агента и подсветку нажатых кнопок</small>
+            </div>
+            <div class="seg-row" id="apHudPosSeg" style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px;width:100%;">
+              <button type="button" class="seg-btn" data-ap-pos="br">↘ Снизу справа</button>
+              <button type="button" class="seg-btn" data-ap-pos="bl">↙ Снизу слева</button>
+              <button type="button" class="seg-btn" data-ap-pos="tr">↗ Сверху справа</button>
+              <button type="button" class="seg-btn" data-ap-pos="tl">↖ Сверху слева</button>
+            </div>
+          </div>
+          <div class="row">
+            <div class="row-info">
+              <b>👁 Непрозрачность плавающей панели</b>
+              <small>Сделайте панель чуть полупрозрачной или максимально контрастной</small>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <input type="range" id="optApHudOp" min="60" max="100" step="2" value="92" style="width:110px;accent-color:var(--accent);" />
+              <span id="optApHudOpVal" style="font-size:12px;font-weight:700;min-width:40px;text-align:right;">92%</span>
+            </div>
+          </div>
+          <div class="row">
+            <div class="row-info">
+              <b>📬 Поднимать окно чата F8 на передний план по окончании</b>
+              <small>Если включено — как только агент закончит и напишет отчёт, окно F8 само поднимется поверх браузера/программ</small>
+            </div>
+            <label class="sw"><input type="checkbox" id="optApFocusDone" /><span class="sw-track"></span></label>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:8px;border-top:1px solid var(--border);">
+            <button type="button" class="btn" id="btnApResetDisclaimer" style="padding:5px 10px;font-size:11.4px;">📖 Сбросить отметку инструкции</button>
+            <button type="button" class="btn" id="btnApResetDefaults" style="padding:5px 11px;font-size:11.5px;">↺ Сбросить настройки Агент Pro</button>
+          </div>
+        </div>
+      </div>
     </div>
 
     <div class="modal-ov" id="uninstModal">
@@ -1552,7 +1869,7 @@
   }
 
   function switchTab(tabName) {
-    const name = ["general", "popup-menu", "themes", "scripts", "data"].includes(tabName) ? tabName : "general";
+    const name = ["general", "popup-menu", "themes", "scripts", "data", "f2", "agent-pro"].includes(tabName) ? tabName : "general";
     document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
     document.querySelectorAll(".pane").forEach((p) => p.classList.toggle("active", p.id === `pane-${name}`));
     if (name === "data") loadDataOverview();
@@ -1845,7 +2162,7 @@
 
   function applySettingsUltraUi(ultra, remoteProfile, remoteApplied) {
     // В режиме Ультра-оптимизации скрываем вкладки и пункты, которые не относятся к чату F8
-    document.querySelectorAll('.tab-btn[data-tab="popup-menu"], .tab-btn[data-tab="scripts"]').forEach((b) => {
+    document.querySelectorAll('.tab-btn[data-tab="popup-menu"], .tab-btn[data-tab="scripts"], .tab-btn[data-tab="f2"]').forEach((b) => {
       b.style.display = ultra ? "none" : "";
     });
     const hideIds = ["optScripts", "optF2ColorRuler", "optPinnedShotBorder", "optFullShotToast", "optLiveAiLimit", "optPomodoroNotes"];
@@ -1957,6 +2274,10 @@
         const lim = (typeof cfg.liveTranslateAiLimitRub === "number" && isFinite(cfg.liveTranslateAiLimitRub)) ? cfg.liveTranslateAiLimitRub : 5;
         optLiveAiLimit.value = String(Math.max(0, lim));
       }
+      renderF2SettingsUi(cfg.f2Config || {});
+      renderAgentProSettingsUi(cfg);
+      const f2SaveDirTxtInit = document.getElementById("f2SaveDirTxt");
+      if (f2SaveDirTxtInit) f2SaveDirTxtInit.textContent = cfg.screenshotSaveDir || "Изображения\\Vektor AI";
       if (optAutoLogs) optAutoLogs.checked = cfg.autoSendErrorLogs !== false;
       syncDevChatLockUi(cfg.autoSendErrorLogs !== false);
       const vMode = cfg.voiceInputMode === "windows" ? "windows" : "routerai";
@@ -2062,6 +2383,362 @@
       const v = Math.max(0, Math.min(500, Number(optLiveAiLimit.value) || 0));
       optLiveAiLimit.value = String(v);
       window.desktopAI.saveConfig({ liveTranslateAiLimitRub: v });
+    });
+  }
+
+  // ==================== НАСТРОЙКИ ЗАХВАТА F2 ====================
+  const F2_DEFAULT_CFG = {
+    showAnnotBar: true,
+    showActionMenu: true,
+    showBalance: true,
+    buttons: { explain: true, ask: true, translate: true, liveTranslate: true, toExcel: true, copy: true, save: true, pin: true, link: true },
+    tools: { blur: true, arrow: true, rect: true, marker: true, pinTool: true, saveTool: true },
+    colors: ["#FF1E27", "#FFE600", "#00E65B", "#00B8FF"],
+    strokeWidth: 3.5,
+    markerOpacity: 48,
+    selectionColor: "#00B8FF",
+    veilOpacity: 46,
+    multiPassMax: 2
+  };
+  let curF2Cfg = JSON.parse(JSON.stringify(F2_DEFAULT_CFG));
+
+  const f2SaveDirTxt = document.getElementById("f2SaveDirTxt");
+  const btnPickShotDir = document.getElementById("btnPickShotDir");
+  const btnOpenShotDir = document.getElementById("btnOpenShotDir");
+  const btnResetShotDir = document.getElementById("btnResetShotDir");
+  if (btnPickShotDir && window.desktopAI.pickScreenshotDir) {
+    btnPickShotDir.addEventListener("click", async () => {
+      const res = await window.desktopAI.pickScreenshotDir();
+      if (res && res.ok && res.dir && f2SaveDirTxt) {
+        f2SaveDirTxt.textContent = res.dir;
+      }
+    });
+  }
+  if (btnOpenShotDir && window.desktopAI.openScreenshotDir) {
+    btnOpenShotDir.addEventListener("click", () => {
+      window.desktopAI.openScreenshotDir();
+    });
+  }
+  if (btnResetShotDir) {
+    btnResetShotDir.addEventListener("click", async () => {
+      await window.desktopAI.saveConfig({ screenshotSaveDir: "" });
+      const fresh = await window.desktopAI.getConfig();
+      if (f2SaveDirTxt && fresh && fresh.screenshotSaveDir) {
+        f2SaveDirTxt.textContent = fresh.screenshotSaveDir;
+      }
+    });
+  }
+
+  const optF2ShowAnnotBar = document.getElementById("optF2ShowAnnotBar");
+  const optF2ShowActionMenu = document.getElementById("optF2ShowActionMenu");
+  const optF2ShowBalance = document.getElementById("optF2ShowBalance");
+  const optF2SelColor = document.getElementById("optF2SelColor");
+  const optF2StrokeW = document.getElementById("optF2StrokeW");
+  const optF2StrokeWVal = document.getElementById("optF2StrokeWVal");
+  const optF2MarkerOp = document.getElementById("optF2MarkerOp");
+  const optF2MarkerOpVal = document.getElementById("optF2MarkerOpVal");
+  const optF2VeilOp = document.getElementById("optF2VeilOp");
+  const optF2VeilOpVal = document.getElementById("optF2VeilOpVal");
+  const btnF2PaletteVivid = document.getElementById("btnF2PaletteVivid");
+  const btnF2PaletteNeon = document.getElementById("btnF2PaletteNeon");
+  const btnF2ResetDefaults = document.getElementById("btnF2ResetDefaults");
+
+  function renderF2SettingsUi(raw) {
+    const src = (raw && typeof raw === "object") ? raw : {};
+    curF2Cfg = {
+      showAnnotBar: src.showAnnotBar !== false,
+      showActionMenu: src.showActionMenu !== false,
+      showBalance: src.showBalance !== false,
+      buttons: { ...F2_DEFAULT_CFG.buttons, ...((src.buttons && typeof src.buttons === "object") ? src.buttons : {}) },
+      tools: { ...F2_DEFAULT_CFG.tools, ...((src.tools && typeof src.tools === "object") ? src.tools : {}) },
+      colors: Array.isArray(src.colors) && src.colors.length >= 4 ? src.colors.slice(0, 4) : [...F2_DEFAULT_CFG.colors],
+      strokeWidth: (typeof src.strokeWidth === "number" && isFinite(src.strokeWidth)) ? src.strokeWidth : F2_DEFAULT_CFG.strokeWidth,
+      markerOpacity: (typeof src.markerOpacity === "number" && isFinite(src.markerOpacity)) ? src.markerOpacity : F2_DEFAULT_CFG.markerOpacity,
+      selectionColor: (typeof src.selectionColor === "string" && /^#[0-9a-fA-F]{6}$/.test(src.selectionColor)) ? src.selectionColor : F2_DEFAULT_CFG.selectionColor,
+      veilOpacity: (typeof src.veilOpacity === "number" && isFinite(src.veilOpacity)) ? src.veilOpacity : F2_DEFAULT_CFG.veilOpacity,
+      multiPassMax: [0, 2, 3, 4, 5].includes(Number(src.multiPassMax)) ? Number(src.multiPassMax) : F2_DEFAULT_CFG.multiPassMax
+    };
+    document.querySelectorAll("[data-f2-mp]").forEach((b) => {
+      b.classList.toggle("active", Number(b.dataset.f2Mp) === curF2Cfg.multiPassMax);
+    });
+    if (optF2ShowAnnotBar) optF2ShowAnnotBar.checked = curF2Cfg.showAnnotBar;
+    if (optF2ShowActionMenu) optF2ShowActionMenu.checked = curF2Cfg.showActionMenu;
+    if (optF2ShowBalance) optF2ShowBalance.checked = curF2Cfg.showBalance;
+    document.querySelectorAll("[data-f2-btn]").forEach((cb) => {
+      cb.checked = curF2Cfg.buttons[cb.dataset.f2Btn] !== false;
+    });
+    document.querySelectorAll("[data-f2-tool]").forEach((cb) => {
+      cb.checked = curF2Cfg.tools[cb.dataset.f2Tool] !== false;
+    });
+    document.querySelectorAll("[data-f2-col]").forEach((inp) => {
+      const idx = Number(inp.dataset.f2Col);
+      if (curF2Cfg.colors[idx]) inp.value = curF2Cfg.colors[idx];
+    });
+    if (optF2SelColor) optF2SelColor.value = curF2Cfg.selectionColor;
+    if (optF2StrokeW) optF2StrokeW.value = String(curF2Cfg.strokeWidth);
+    if (optF2StrokeWVal) optF2StrokeWVal.textContent = `${curF2Cfg.strokeWidth} px`;
+    if (optF2MarkerOp) optF2MarkerOp.value = String(curF2Cfg.markerOpacity);
+    if (optF2MarkerOpVal) optF2MarkerOpVal.textContent = `${curF2Cfg.markerOpacity}%`;
+    if (optF2VeilOp) optF2VeilOp.value = String(curF2Cfg.veilOpacity);
+    if (optF2VeilOpVal) optF2VeilOpVal.textContent = `${curF2Cfg.veilOpacity}%`;
+  }
+
+  function saveF2Cfg() {
+    window.desktopAI.saveConfig({ f2Config: curF2Cfg });
+  }
+
+  if (optF2ShowAnnotBar) optF2ShowAnnotBar.addEventListener("change", () => { curF2Cfg.showAnnotBar = optF2ShowAnnotBar.checked; saveF2Cfg(); });
+  document.querySelectorAll("[data-f2-mp]").forEach((b) => {
+    b.addEventListener("click", () => {
+      const val = Number(b.dataset.f2Mp);
+      if (![0, 2, 3, 4, 5].includes(val)) return;
+      curF2Cfg.multiPassMax = val;
+      document.querySelectorAll("[data-f2-mp]").forEach((x) => x.classList.toggle("active", Number(x.dataset.f2Mp) === val));
+      saveF2Cfg();
+    });
+  });
+  if (optF2ShowActionMenu) optF2ShowActionMenu.addEventListener("change", () => { curF2Cfg.showActionMenu = optF2ShowActionMenu.checked; saveF2Cfg(); });
+  if (optF2ShowBalance) optF2ShowBalance.addEventListener("change", () => { curF2Cfg.showBalance = optF2ShowBalance.checked; saveF2Cfg(); });
+  document.querySelectorAll("[data-f2-btn]").forEach((cb) => {
+    cb.addEventListener("change", () => {
+      curF2Cfg.buttons[cb.dataset.f2Btn] = cb.checked;
+      saveF2Cfg();
+    });
+  });
+  document.querySelectorAll("[data-f2-tool]").forEach((cb) => {
+    cb.addEventListener("change", () => {
+      curF2Cfg.tools[cb.dataset.f2Tool] = cb.checked;
+      saveF2Cfg();
+    });
+  });
+  document.querySelectorAll("[data-f2-col]").forEach((inp) => {
+    inp.addEventListener("input", () => {
+      const idx = Number(inp.dataset.f2Col);
+      curF2Cfg.colors[idx] = String(inp.value || "").toUpperCase();
+      saveF2Cfg();
+    });
+  });
+  if (optF2SelColor) {
+    optF2SelColor.addEventListener("input", () => {
+      curF2Cfg.selectionColor = String(optF2SelColor.value || "#00B8FF").toUpperCase();
+      saveF2Cfg();
+    });
+  }
+  if (optF2StrokeW) {
+    optF2StrokeW.addEventListener("input", () => {
+      const v = Number(optF2StrokeW.value) || 3.5;
+      curF2Cfg.strokeWidth = v;
+      if (optF2StrokeWVal) optF2StrokeWVal.textContent = `${v} px`;
+      saveF2Cfg();
+    });
+  }
+  if (optF2MarkerOp) {
+    optF2MarkerOp.addEventListener("input", () => {
+      const v = Number(optF2MarkerOp.value) || 48;
+      curF2Cfg.markerOpacity = v;
+      if (optF2MarkerOpVal) optF2MarkerOpVal.textContent = `${v}%`;
+      saveF2Cfg();
+    });
+  }
+  if (optF2VeilOp) {
+    optF2VeilOp.addEventListener("input", () => {
+      const v = Number(optF2VeilOp.value) || 46;
+      curF2Cfg.veilOpacity = v;
+      if (optF2VeilOpVal) optF2VeilOpVal.textContent = `${v}%`;
+      saveF2Cfg();
+    });
+  }
+  if (btnF2PaletteVivid) {
+    btnF2PaletteVivid.addEventListener("click", () => {
+      curF2Cfg.colors = ["#FF1E27", "#FFE600", "#00E65B", "#00B8FF"];
+      renderF2SettingsUi(curF2Cfg);
+      saveF2Cfg();
+    });
+  }
+  if (btnF2PaletteNeon) {
+    btnF2PaletteNeon.addEventListener("click", () => {
+      curF2Cfg.colors = ["#FF006E", "#FFBE0B", "#00F5A0", "#3A86FF"];
+      renderF2SettingsUi(curF2Cfg);
+      saveF2Cfg();
+    });
+  }
+  if (btnF2ResetDefaults) {
+    btnF2ResetDefaults.addEventListener("click", () => {
+      renderF2SettingsUi(F2_DEFAULT_CFG);
+      saveF2Cfg();
+    });
+  }
+
+  // ==================== НАСТРОЙКИ «АГЕНТ PRO» ====================
+  const AP_DEFAULT_CFG = {
+    smoothMouse: true,
+    mouseSpeed: "medium",
+    showKeyOverlay: true,
+    showFloatingHud: true,
+    hudPosition: "br",
+    hudOpacity: 92,
+    maxSteps: 12,
+    focusChatOnDone: false,
+    orchestratorMode: "smart",
+    autoVisionEyes: true,
+    proModel: "routerai:qwen/qwen4-35b-a3b",
+    visionModel: "routerai:deepseek/deepseek-v4.1-flash-1017"
+  };
+  let curApCfg = { ...AP_DEFAULT_CFG };
+  const optApEnabled = document.getElementById("optApEnabled");
+  const apStatsSummary = document.getElementById("apStatsSummary");
+  const optApSmoothMouse = document.getElementById("optApSmoothMouse");
+  const apMouseSpeedRow = document.getElementById("apMouseSpeedRow");
+  const optApShowKeys = document.getElementById("optApShowKeys");
+  const optApShowHud = document.getElementById("optApShowHud");
+  const optApHudOp = document.getElementById("optApHudOp");
+  const optApHudOpVal = document.getElementById("optApHudOpVal");
+  const optApFocusDone = document.getElementById("optApFocusDone");
+  const optApAutoVision = document.getElementById("optApAutoVision");
+  const optApProModel = document.getElementById("optApProModel");
+  const optApVisionModel = document.getElementById("optApVisionModel");
+  const apProModelRow = document.getElementById("apProModelRow");
+  const apVisionModelRow = document.getElementById("apVisionModelRow");
+  const btnApResetDisclaimer = document.getElementById("btnApResetDisclaimer");
+  const btnApResetDefaults = document.getElementById("btnApResetDefaults");
+
+  function renderAgentProSettingsUi(fullCfg) {
+    const src = (fullCfg && fullCfg.agentProConfig && typeof fullCfg.agentProConfig === "object")
+      ? fullCfg.agentProConfig
+      : (fullCfg && typeof fullCfg.smoothMouse === "boolean" ? fullCfg : {});
+    curApCfg = {
+      smoothMouse: src.smoothMouse !== false,
+      mouseSpeed: ["slow", "medium", "fast"].includes(src.mouseSpeed) ? src.mouseSpeed : AP_DEFAULT_CFG.mouseSpeed,
+      showKeyOverlay: src.showKeyOverlay !== false,
+      showFloatingHud: src.showFloatingHud !== false,
+      hudPosition: ["br", "bl", "tr", "tl"].includes(src.hudPosition) ? src.hudPosition : AP_DEFAULT_CFG.hudPosition,
+      hudOpacity: (typeof src.hudOpacity === "number" && isFinite(src.hudOpacity)) ? src.hudOpacity : AP_DEFAULT_CFG.hudOpacity,
+      maxSteps: [6, 10, 12, 16, 20].includes(Number(src.maxSteps)) ? Number(src.maxSteps) : AP_DEFAULT_CFG.maxSteps,
+      focusChatOnDone: Boolean(src.focusChatOnDone),
+      orchestratorMode: ["off", "economy", "smart"].includes(src.orchestratorMode) ? src.orchestratorMode : AP_DEFAULT_CFG.orchestratorMode,
+      autoVisionEyes: src.autoVisionEyes !== false,
+      proModel: typeof src.proModel === "string" && src.proModel ? src.proModel : AP_DEFAULT_CFG.proModel,
+      visionModel: typeof src.visionModel === "string" && src.visionModel ? src.visionModel : AP_DEFAULT_CFG.visionModel
+    };
+    if (fullCfg && typeof fullCfg.agentProEnabled === "boolean" && optApEnabled) {
+      optApEnabled.checked = fullCfg.agentProEnabled;
+    }
+    if (fullCfg && fullCfg.agentProStats && apStatsSummary) {
+      const last = Array.isArray(fullCfg.agentProStats.lastCosts) ? fullCfg.agentProStats.lastCosts.filter((x) => typeof x === "number" && isFinite(x)) : [];
+      if (last.length > 0) {
+        const avg = last.reduce((s, x) => s + x, 0) / last.length;
+        const fmt = (v) => v.toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        apStatsSummary.textContent = `Запусков: ${fullCfg.agentProStats.runs || last.length} · Средняя цена задачи: ~${fmt(avg)} ₽ · Последний запуск: ${fmt(last[last.length - 1])} ₽`;
+      } else {
+        apStatsSummary.textContent = "Запусков пока не было — реальный ориентир на DeepSeek V4.1: в среднем ~0,69 ₽ (быстрые 0,05–0,30 ₽ · браузер/ПК 0,26–0,92 ₽ · код с проверкой 0,80–1,20 ₽).";
+      }
+    }
+    if (optApSmoothMouse) optApSmoothMouse.checked = curApCfg.smoothMouse;
+    if (apMouseSpeedRow) apMouseSpeedRow.style.opacity = curApCfg.smoothMouse ? "1" : "0.45";
+    document.querySelectorAll("[data-ap-mspeed]").forEach((b) => b.classList.toggle("active", b.dataset.apMspeed === curApCfg.mouseSpeed));
+    document.querySelectorAll("[data-ap-steps]").forEach((b) => b.classList.toggle("active", Number(b.dataset.apSteps) === curApCfg.maxSteps));
+    document.querySelectorAll("[data-ap-pos]").forEach((b) => b.classList.toggle("active", b.dataset.apPos === curApCfg.hudPosition));
+    document.querySelectorAll("[data-ap-orch]").forEach((b) => b.classList.toggle("active", b.dataset.apOrch === curApCfg.orchestratorMode));
+    if (optApShowKeys) optApShowKeys.checked = curApCfg.showKeyOverlay;
+    if (optApShowHud) optApShowHud.checked = curApCfg.showFloatingHud;
+    if (optApHudOp) optApHudOp.value = String(curApCfg.hudOpacity);
+    if (optApHudOpVal) optApHudOpVal.textContent = `${curApCfg.hudOpacity}%`;
+    if (optApFocusDone) optApFocusDone.checked = curApCfg.focusChatOnDone;
+    if (optApAutoVision) optApAutoVision.checked = curApCfg.autoVisionEyes;
+    if (optApProModel) optApProModel.value = curApCfg.proModel;
+    if (optApVisionModel) optApVisionModel.value = curApCfg.visionModel;
+    if (apProModelRow) apProModelRow.style.opacity = curApCfg.orchestratorMode === "smart" ? "1" : "0.45";
+    if (apVisionModelRow) apVisionModelRow.style.opacity = curApCfg.autoVisionEyes ? "1" : "0.45";
+  }
+
+  function saveApCfg() {
+    window.desktopAI.saveConfig({ agentProConfig: curApCfg });
+  }
+
+  if (optApEnabled) {
+    optApEnabled.addEventListener("change", () => {
+      window.desktopAI.saveConfig({ agentProEnabled: optApEnabled.checked, ...(optApEnabled.checked ? { pcAgentEnabled: true } : {}) });
+    });
+  }
+  if (optApSmoothMouse) {
+    optApSmoothMouse.addEventListener("change", () => {
+      curApCfg.smoothMouse = optApSmoothMouse.checked;
+      if (apMouseSpeedRow) apMouseSpeedRow.style.opacity = curApCfg.smoothMouse ? "1" : "0.45";
+      saveApCfg();
+    });
+  }
+  document.querySelectorAll("[data-ap-mspeed]").forEach((b) => {
+    b.addEventListener("click", () => {
+      curApCfg.mouseSpeed = b.dataset.apMspeed || "medium";
+      document.querySelectorAll("[data-ap-mspeed]").forEach((x) => x.classList.toggle("active", x === b));
+      saveApCfg();
+    });
+  });
+  document.querySelectorAll("[data-ap-steps]").forEach((b) => {
+    b.addEventListener("click", () => {
+      curApCfg.maxSteps = Number(b.dataset.apSteps) || 12;
+      document.querySelectorAll("[data-ap-steps]").forEach((x) => x.classList.toggle("active", x === b));
+      saveApCfg();
+    });
+  });
+  document.querySelectorAll("[data-ap-pos]").forEach((b) => {
+    b.addEventListener("click", () => {
+      curApCfg.hudPosition = b.dataset.apPos || "br";
+      document.querySelectorAll("[data-ap-pos]").forEach((x) => x.classList.toggle("active", x === b));
+      saveApCfg();
+    });
+  });
+  document.querySelectorAll("[data-ap-orch]").forEach((b) => {
+    b.addEventListener("click", () => {
+      curApCfg.orchestratorMode = b.dataset.apOrch || "smart";
+      document.querySelectorAll("[data-ap-orch]").forEach((x) => x.classList.toggle("active", x === b));
+      if (apProModelRow) apProModelRow.style.opacity = curApCfg.orchestratorMode === "smart" ? "1" : "0.45";
+      saveApCfg();
+    });
+  });
+  if (optApAutoVision) {
+    optApAutoVision.addEventListener("change", () => {
+      curApCfg.autoVisionEyes = optApAutoVision.checked;
+      if (apVisionModelRow) apVisionModelRow.style.opacity = curApCfg.autoVisionEyes ? "1" : "0.45";
+      saveApCfg();
+    });
+  }
+  if (optApProModel) {
+    optApProModel.addEventListener("change", () => {
+      curApCfg.proModel = optApProModel.value || AP_DEFAULT_CFG.proModel;
+      saveApCfg();
+    });
+  }
+  if (optApVisionModel) {
+    optApVisionModel.addEventListener("change", () => {
+      curApCfg.visionModel = optApVisionModel.value || AP_DEFAULT_CFG.visionModel;
+      saveApCfg();
+    });
+  }
+  if (optApShowKeys) optApShowKeys.addEventListener("change", () => { curApCfg.showKeyOverlay = optApShowKeys.checked; saveApCfg(); });
+  if (optApShowHud) optApShowHud.addEventListener("change", () => { curApCfg.showFloatingHud = optApShowHud.checked; saveApCfg(); });
+  if (optApHudOp) {
+    optApHudOp.addEventListener("input", () => {
+      const v = Number(optApHudOp.value) || 92;
+      curApCfg.hudOpacity = v;
+      if (optApHudOpVal) optApHudOpVal.textContent = `${v}%`;
+      saveApCfg();
+    });
+  }
+  if (optApFocusDone) optApFocusDone.addEventListener("change", () => { curApCfg.focusChatOnDone = optApFocusDone.checked; saveApCfg(); });
+  if (btnApResetDisclaimer) {
+    btnApResetDisclaimer.addEventListener("click", () => {
+      window.desktopAI.saveConfig({ agentProDisclaimerAccepted: false, agentProEnabled: false });
+      if (optApEnabled) optApEnabled.checked = false;
+      const orig = btnApResetDisclaimer.textContent;
+      btnApResetDisclaimer.textContent = "✓ Инструкция покажется при следующем включении";
+      setTimeout(() => { btnApResetDisclaimer.textContent = orig; }, 2600);
+    });
+  }
+  if (btnApResetDefaults) {
+    btnApResetDefaults.addEventListener("click", () => {
+      renderAgentProSettingsUi({ agentProConfig: AP_DEFAULT_CFG });
+      saveApCfg();
     });
   }
   const optBrowserAutoSelEl = document.getElementById("optBrowserAutoSel");
@@ -2351,6 +3028,10 @@
       if (typeof d.spellCheckEnabled === "boolean" && optSpellCheck) optSpellCheck.checked = d.spellCheckEnabled;
       if (typeof d.autoOpenCreatedFiles === "boolean" && optAutoOpenFiles) optAutoOpenFiles.checked = d.autoOpenCreatedFiles;
       if (typeof d.showPomodoroNotes === "boolean" && optPomodoroNotes) optPomodoroNotes.checked = d.showPomodoroNotes;
+      if (typeof d.screenshotSaveDir === "string" && f2SaveDirTxt) f2SaveDirTxt.textContent = d.screenshotSaveDir;
+      if (typeof d.agentProEnabled === "boolean" || d.agentProConfig || d.agentProStats) {
+        renderAgentProSettingsUi(d);
+      }
       if (typeof d.f8StartFullscreen === "boolean") {
         const fsMode = d.f8StartFullscreen ? "1" : "0";
         document.querySelectorAll("[data-f8fs]").forEach((b) => b.classList.toggle("active", b.dataset.f8fs === fsMode));

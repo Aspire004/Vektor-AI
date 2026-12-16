@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <title>Агент Pro HUD</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: transparent;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      user-select: none;
+    }
+    .wrap {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      align-items: flex-end;
+      padding: 8px;
+      gap: 6px;
+    }
+    .wrap.pos-bl { align-items: flex-start; justify-content: flex-end; }
+    .wrap.pos-tr { align-items: flex-end; justify-content: flex-start; }
+    .wrap.pos-tl { align-items: flex-start; justify-content: flex-start; }
+
+    .keys-tray {
+      display: none;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      max-width: 340px;
+      animation: keyPop 0.16s ease-out;
+    }
+    .keys-tray.show { display: flex; }
+    @keyframes keyPop {
+      from { opacity: 0; transform: translateY(5px) scale(0.95); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .keycap {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 9px;
+      border-radius: 7px;
+      background: rgba(15, 23, 42, 0.94);
+      border: 1px solid rgba(192, 132, 252, 0.65);
+      box-shadow: 0 3px 0 rgba(126, 34, 206, 0.72), 0 6px 16px rgba(0, 0, 0, 0.55);
+      color: #f8fafc;
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+      max-width: 300px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .keycap.is-mouse {
+      border-color: rgba(56, 189, 248, 0.75);
+      box-shadow: 0 3px 0 rgba(2, 132, 199, 0.72), 0 6px 16px rgba(0, 0, 0, 0.55);
+      color: #bae6fd;
+    }
+    .key-plus {
+      color: #c084fc;
+      font-size: 11px;
+      font-weight: 800;
+    }
+
+    .hud-card {
+      width: 320px;
+      max-width: calc(100% - 4px);
+      padding: 9px 12px;
+      border-radius: 13px;
+      background: rgba(13, 16, 29, 0.95);
+      border: 1px solid rgba(192, 132, 252, 0.52);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.65), 0 0 18px rgba(147, 51, 234, 0.22);
+      color: #f1f5f9;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      transition: opacity 0.16s ease, border-color 0.2s ease, width 0.16s ease;
+    }
+    .hud-card.is-done {
+      border-color: rgba(52, 211, 153, 0.68);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.62), 0 0 18px rgba(16, 185, 129, 0.24);
+    }
+    .hud-card.is-aborted {
+      border-color: rgba(248, 113, 113, 0.72);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.62), 0 0 18px rgba(239, 68, 68, 0.28);
+    }
+    .hud-card.is-question {
+      width: 372px;
+      padding: 11px 12px;
+      border-color: rgba(251, 191, 36, 0.72);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.74), 0 0 22px rgba(245, 158, 11, 0.22);
+      gap: 8px;
+    }
+    .hud-card.is-question.is-done-choices {
+      border-color: rgba(52, 211, 153, 0.68);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.74), 0 0 22px rgba(16, 185, 129, 0.22);
+    }
+    .hud-card.is-question.is-done-choices .hud-brand { color: #6ee7b7; }
+    .hud-card.is-question.is-done-choices .pulse { background: #34d399; box-shadow: none; animation: none; }
+    .hud-card.is-question.is-incomplete {
+      border-color: rgba(251, 146, 60, 0.78);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.74), 0 0 22px rgba(249, 115, 22, 0.26);
+    }
+    .hud-card.is-question.is-incomplete .hud-brand { color: #fdba74; }
+    .hud-card.is-question.is-incomplete .pulse { background: #fb923c; box-shadow: none; animation: none; }
+    .hud-card.is-question.is-error {
+      border-color: rgba(248, 113, 113, 0.82);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.74), 0 0 22px rgba(239, 68, 68, 0.3);
+    }
+    .hud-card.is-question.is-error .hud-brand { color: #fca5a5; }
+    .hud-card.is-question.is-error .pulse { background: #f87171; box-shadow: none; animation: none; }
+    .hud-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .hud-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 11.8px;
+      font-weight: 800;
+      color: #e9d5ff;
+    }
+    .hud-card.is-done .hud-brand { color: #6ee7b7; }
+    .hud-card.is-aborted .hud-brand { color: #fca5a5; }
+    .hud-card.is-question .hud-brand { color: #fde68a; }
+    .pulse {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #c084fc;
+      box-shadow: 0 0 8px rgba(192, 132, 252, 0.9);
+      animation: pDot 1.2s ease-in-out infinite;
+      flex-shrink: 0;
+    }
+    .hud-card.is-done .pulse { background: #34d399; box-shadow: none; animation: none; }
+    .hud-card.is-aborted .pulse { background: #f87171; box-shadow: none; animation: none; }
+    .hud-card.is-question .pulse { background: #fbbf24; box-shadow: 0 0 9px rgba(251, 191, 36, 0.9); animation: pDot 1.4s ease-in-out infinite; }
+    @keyframes pDot {
+      0%, 100% { transform: scale(0.85); opacity: 0.65; }
+      50% { transform: scale(1.22); opacity: 1; }
+    }
+    .hud-right {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .hud-step {
+      font-size: 10.4px;
+      font-weight: 700;
+      color: #cbd5e1;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+    }
+    .hud-esc {
+      font-size: 10px;
+      font-weight: 700;
+      color: #fecaca;
+      padding: 1px 6px;
+      border-radius: 6px;
+      background: rgba(239, 68, 68, 0.22);
+      border: 1px solid rgba(248, 113, 113, 0.45);
+    }
+    .hud-mini-btn {
+      display: none;
+      align-items: center;
+      justify-content: center;
+      height: 21px;
+      padding: 0 7px;
+      border-radius: 6px;
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      background: rgba(255, 255, 255, 0.07);
+      color: #cbd5e1;
+      font-size: 10.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.14s, color 0.14s, border-color 0.14s;
+    }
+    .hud-mini-btn:hover {
+      background: rgba(255, 255, 255, 0.16);
+      color: #fff;
+      border-color: rgba(255, 255, 255, 0.42);
+    }
+    .hud-card.is-question .hud-mini-btn { display: inline-flex; }
+
+    .hud-action {
+      font-size: 12.2px;
+      line-height: 1.35;
+      color: #f8fafc;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .hud-card.is-question .hud-action { display: none; }
+    .hud-dots {
+      display: inline-block;
+      min-width: 16px;
+      color: #c084fc;
+    }
+
+    /* Интерактивный блок вопроса и быстрого ответа */
+    .hud-q-box {
+      display: none;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .hud-card.is-question .hud-q-box { display: flex; }
+
+    .hud-q-text {
+      font-size: 12.2px;
+      line-height: 1.42;
+      color: #e2e8f0;
+      max-height: 98px;
+      overflow-y: auto;
+      padding-right: 3px;
+      user-select: text;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .hud-q-text::-webkit-scrollbar { width: 4px; }
+    .hud-q-text::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 4px; }
+
+    .hud-choices {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      max-height: 185px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+    .hud-choices:empty { display: none; }
+    .hud-choices::-webkit-scrollbar { width: 4px; }
+    .hud-choices::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 4px; }
+
+    .hud-ch-btn {
+      width: 100%;
+      text-align: left;
+      display: flex;
+      align-items: flex-start;
+      gap: 7px;
+      padding: 6px 8px;
+      border-radius: 9px;
+      border: 1px solid rgba(192, 132, 252, 0.34);
+      background: rgba(139, 92, 246, 0.14);
+      color: #f8fafc;
+      cursor: pointer;
+      transition: background 0.14s, border-color 0.14s, transform 0.1s;
+    }
+    .hud-ch-btn:hover {
+      background: rgba(139, 92, 246, 0.28);
+      border-color: rgba(216, 180, 254, 0.72);
+    }
+    .hud-ch-btn.is-cancel {
+      border-color: rgba(248, 113, 113, 0.36);
+      background: rgba(239, 68, 68, 0.1);
+    }
+    .hud-ch-btn.is-cancel:hover {
+      background: rgba(239, 68, 68, 0.22);
+      border-color: rgba(252, 165, 165, 0.68);
+    }
+    .hud-ch-btn.is-cancel .hud-ch-num {
+      background: rgba(248, 113, 113, 0.24);
+      color: #fecaca;
+    }
+    .hud-ch-btn:active { transform: scale(0.985); }
+    .hud-ch-num {
+      flex-shrink: 0;
+      width: 18px;
+      height: 18px;
+      border-radius: 6px;
+      background: rgba(192, 132, 252, 0.25);
+      color: #e9d5ff;
+      font-size: 10.5px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-top: 1px;
+    }
+    .hud-ch-body {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+    .hud-ch-lbl {
+      font-size: 12px;
+      font-weight: 700;
+      color: #f8fafc;
+      line-height: 1.25;
+    }
+    .hud-ch-desc {
+      font-size: 10.6px;
+      color: #94a3b8;
+      line-height: 1.25;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .hud-reply-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding-top: 2px;
+    }
+    .hud-reply-inp {
+      flex: 1;
+      min-width: 0;
+      height: 31px;
+      padding: 0 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(148, 163, 184, 0.34);
+      background: rgba(15, 23, 42, 0.85);
+      color: #f8fafc;
+      font-size: 12px;
+      outline: none;
+      user-select: text;
+    }
+    .hud-reply-inp:focus {
+      border-color: rgba(251, 191, 36, 0.8);
+      box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.16);
+    }
+    .hud-reply-inp::placeholder { color: #64748b; }
+    .hud-reply-send {
+      height: 31px;
+      padding: 0 11px;
+      border-radius: 8px;
+      border: 1px solid rgba(251, 191, 36, 0.55);
+      background: linear-gradient(135deg, rgba(245, 158, 11, 0.88), rgba(168, 85, 247, 0.88));
+      color: #fff;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: filter 0.14s, transform 0.1s;
+    }
+    .hud-reply-send:hover { filter: brightness(1.1); }
+    .hud-reply-send:active { transform: scale(0.96); }
+  </style>
+</head>
+<body>
+  <div class="wrap" id="wrap">
+    <div class="keys-tray" id="keysTray"></div>
+    <div class="hud-card" id="hudCard">
+      <div class="hud-top">
+        <span class="hud-brand"><span class="pulse"></span><span id="hudTitle">⚡ Агент Pro</span></span>
+        <span class="hud-right">
+          <span class="hud-step" id="hudStep">шаг 1</span>
+          <span class="hud-esc" id="hudEsc">Esc — Стоп</span>
+          <button type="button" class="hud-mini-btn" id="hudOpenF8" title="Открыть полный чат F8">F8</button>
+          <button type="button" class="hud-mini-btn" id="hudCloseBtn" title="Скрыть">✕</button>
+        </span>
+      </div>
+      <div class="hud-action" id="hudAction">Подготовка<span class="hud-dots" id="hudDots">...</span></div>
+      <div class="hud-q-box" id="hudQBox">
+        <div class="hud-q-text" id="hudQText"></div>
+        <div class="hud-choices" id="hudChoices"></div>
+        <div class="hud-reply-row">
+          <input type="text" class="hud-reply-inp" id="hudReplyInp" placeholder="Напишите ответ агенту..." autocomplete="off" />
+          <button type="button" class="hud-reply-send" id="hudReplySend" title="Отправить ответ">➤</button>
+        </div>
+      </div>
+    </div>
+  </div>
+<script>
+(() => {
+  const wrap = document.getElementById("wrap");
+  const hudCard = document.getElementById("hudCard");
+  const hudTitle = document.getElementById("hudTitle");
+  const hudStep = document.getElementById("hudStep");
+  const hudEsc = document.getElementById("hudEsc");
+  const hudOpenF8 = document.getElementById("hudOpenF8");
+  const hudCloseBtn = document.getElementById("hudCloseBtn");
+  const hudAction = document.getElementById("hudAction");
+  const hudQText = document.getElementById("hudQText");
+  const hudChoices = document.getElementById("hudChoices");
+  const hudReplyInp = document.getElementById("hudReplyInp");
+  const hudReplySend = document.getElementById("hudReplySend");
+  const keysTray = document.getElementById("keysTray");
+
+  const frames = ["...", "..", "."];
+  let dotIdx = 0;
+  let isActive = true;
+  let currentTabId = "";
+  let keyHideTimer = null;
+
+  setInterval(() => {
+    if (!isActive) return;
+    dotIdx = (dotIdx + 1) % frames.length;
+    const dEl = document.getElementById("hudDots");
+    if (dEl) dEl.textContent = frames[dotIdx];
+  }, 420);
+
+  function esc(s) {
+    const d = document.createElement("div");
+    d.textContent = String(s || "");
+    return d.innerHTML;
+  }
+
+  function sendReply(text, choiceIndex = -1) {
+    const clean = String(text || "").trim();
+    if (!clean) {
+      if (hudReplyInp) hudReplyInp.focus();
+      return;
+    }
+    if (hudReplyInp) hudReplyInp.value = "";
+    if (window.desktopAI && window.desktopAI.sendAgentProHudReply) {
+      window.desktopAI.sendAgentProHudReply({
+        action: "reply",
+        text: clean,
+        tabId: currentTabId,
+        choiceIndex
+      });
+    }
+  }
+
+  if (hudReplySend) {
+    hudReplySend.addEventListener("click", () => sendReply(hudReplyInp ? hudReplyInp.value : ""));
+  }
+  if (hudReplyInp) {
+    hudReplyInp.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter" && !ev.shiftKey) {
+        ev.preventDefault();
+        sendReply(hudReplyInp.value);
+      }
+    });
+  }
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") {
+      ev.preventDefault();
+      if (window.desktopAI && window.desktopAI.sendAgentProHudReply) {
+        window.desktopAI.sendAgentProHudReply({ action: "dismiss" });
+      }
+    }
+  });
+  if (hudOpenF8) {
+    hudOpenF8.addEventListener("click", () => {
+      if (window.desktopAI && window.desktopAI.sendAgentProHudReply) {
+        window.desktopAI.sendAgentProHudReply({ action: "open_chat" });
+      }
+    });
+  }
+  if (hudCloseBtn) {
+    hudCloseBtn.addEventListener("click", () => {
+      if (window.desktopAI && window.desktopAI.sendAgentProHudReply) {
+        window.desktopAI.sendAgentProHudReply({ action: "dismiss" });
+      }
+    });
+  }
+
+  function renderKeys(keys, kind) {
+    if (!keysTray) return;
+    if (!Array.isArray(keys) || !keys.length) return;
+    const cls = kind === "mouse" ? "keycap is-mouse" : "keycap";
+    keysTray.innerHTML = keys
+      .map((k) => `<span class="${cls}">${esc(k)}</span>`)
+      .join(kind === "combo" ? `<span class="key-plus">+</span>` : "");
+    keysTray.classList.remove("show");
+    void keysTray.offsetWidth;
+    keysTray.classList.add("show");
+    if (keyHideTimer) clearTimeout(keyHideTimer);
+    keyHideTimer = setTimeout(() => {
+      keysTray.classList.remove("show");
+    }, 2200);
+  }
+
+  function requestFitHeight() {
+    if (!hudCard || !window.desktopAI || !window.desktopAI.resizeAgentProHud) return;
+    requestAnimationFrame(() => {
+      const h = Math.ceil(hudCard.getBoundingClientRect().height + 24);
+      window.desktopAI.resizeAgentProHud(Math.max(170, Math.min(450, h)));
+    });
+  }
+
+  if (window.desktopAI && window.desktopAI.onAgentProHudUpdate) {
+    window.desktopAI.onAgentProHudUpdate((d) => {
+      if (!d || typeof d !== "object") return;
+      if (d.position) {
+        wrap.className = "wrap" + (d.position === "bl" ? " pos-bl" : d.position === "tr" ? " pos-tr" : d.position === "tl" ? " pos-tl" : "");
+      }
+      if (typeof d.opacity === "number") {
+        hudCard.style.opacity = String(Math.max(0.55, Math.min(1, d.opacity / 100)));
+      }
+      if (d.showHudCard === false) {
+        hudCard.style.display = "none";
+      } else {
+        hudCard.style.display = "flex";
+      }
+      const state = d.state || "running";
+      const isInteractive = state === "question" || state === "incomplete" || state === "error";
+      const isDoneChoices = state === "question" && d.questionMode === "done_choices";
+      const isIncomplete = state === "incomplete" || d.questionMode === "incomplete";
+      const isError = state === "error" || d.questionMode === "error";
+      hudCard.classList.toggle("is-done", state === "done");
+      hudCard.classList.toggle("is-aborted", state === "aborted");
+      hudCard.classList.toggle("is-question", isInteractive);
+      hudCard.classList.toggle("is-done-choices", isDoneChoices);
+      hudCard.classList.toggle("is-incomplete", isIncomplete);
+      hudCard.classList.toggle("is-error", isError);
+      isActive = state === "running";
+      if (hudEsc) hudEsc.style.display = isActive ? "inline-flex" : "none";
+      if (hudStep) hudStep.style.display = isInteractive ? "none" : "inline-flex";
+      if (hudTitle) {
+        if (isError) hudTitle.textContent = "❌ Ошибка!";
+        else if (isIncomplete) hudTitle.textContent = "⏳ Не завершено: закончились шаги";
+        else if (isDoneChoices) hudTitle.textContent = "✅ Задача выполнена";
+        else if (state === "question") hudTitle.textContent = "💬 Агент Pro ждёт ответ";
+        else if (state === "done") hudTitle.textContent = "✅ Агент Pro завершил";
+        else if (state === "aborted") hudTitle.textContent = "🛑 Агент остановлен";
+        else hudTitle.textContent = "⚡ Агент Pro";
+      }
+      if (typeof d.step === "number" && hudStep) {
+        hudStep.textContent = d.maxSteps ? `шаг ${d.step}/${d.maxSteps}` : `шаг ${d.step}`;
+      }
+      if (isInteractive) {
+        currentTabId = d.tabId || "";
+        if (keysTray) keysTray.classList.remove("show");
+        if (hudQText) {
+          const qt = String(d.questionText || d.text || "").trim();
+          hudQText.textContent = qt;
+          hudQText.style.display = qt ? "block" : "none";
+        }
+        if (hudChoices) {
+          hudChoices.innerHTML = "";
+          const chList = Array.isArray(d.choices) ? d.choices.slice(0, 5) : [];
+          chList.forEach((ch, idx) => {
+            const lbl = String((ch && ch.label) || "").trim();
+            if (!lbl) return;
+            const desc = String((ch && ch.desc) || "").trim();
+            const isCancel = ch && ch.action === "dismiss";
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "hud-ch-btn" + (isCancel ? " is-cancel" : "");
+            btn.innerHTML = `
+              <span class="hud-ch-num">${isCancel ? "✕" : (idx + 1)}</span>
+              <span class="hud-ch-body">
+                <span class="hud-ch-lbl">${esc(lbl)}</span>
+                ${desc ? `<span class="hud-ch-desc" title="${esc(desc)}">${esc(desc)}</span>` : ""}
+              </span>
+            `;
+            btn.addEventListener("click", () => {
+              if (isCancel) {
+                if (window.desktopAI && window.desktopAI.sendAgentProHudReply) {
+                  window.desktopAI.sendAgentProHudReply({ action: "dismiss" });
+                }
+                return;
+              }
+              if (ch && ch.needsInput) {
+                if (hudReplyInp) {
+                  hudReplyInp.placeholder = lbl + "...";
+                  hudReplyInp.focus();
+                }
+                return;
+              }
+              sendReply(lbl, idx);
+            });
+            hudChoices.appendChild(btn);
+          });
+        }
+        if (hudReplyInp) hudReplyInp.value = "";
+        requestFitHeight();
+      } else {
+        if (typeof d.text === "string" && hudAction) {
+          if (isActive) {
+            hudAction.innerHTML = `${esc(d.text)}<span class="hud-dots" id="hudDots">${frames[dotIdx]}</span>`;
+          } else {
+            hudAction.textContent = d.text;
+          }
+        }
+        if (Array.isArray(d.keys) && d.keys.length) {
+          renderKeys(d.keys, d.keyKind || "combo");
+        } else if (d.clearKeys && keysTray) {
+          keysTray.classList.remove("show");
+        }
+      }
+    });
+  }
+})();
+</script>
+</body>
+</html>
