@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <title></title>
   <link rel="stylesheet" href="styles.css" />
+  <script src="qr-gen.js"></script>
 </head>
 <body>
   <div class="card-shell" id="shell">
@@ -1315,6 +1316,116 @@
     });
   }
 
+  function extractUrlsFromOcrText(raw) {
+    const src = String(raw || "");
+    if (!src.trim()) return [];
+    // Склеиваем случайные переносы строк внутри длинной ссылки (например, в чате/адресной строке)
+    const rawLines = src.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const joinedLines = [];
+    for (let i = 0; i < rawLines.length; i++) {
+      const ln = rawLines[i];
+      if (
+        joinedLines.length &&
+        (/(?:https?:\/\/|www\.|[a-z0-9-]+\.[a-z]{2,}\/)/i.test(joinedLines[joinedLines.length - 1])) &&
+        (/[\/\-_?&=.:]$/.test(joinedLines[joinedLines.length - 1]) || /^[\/\-_?&=]/.test(ln))
+      ) {
+        joinedLines[joinedLines.length - 1] += ln;
+      } else {
+        joinedLines.push(ln);
+      }
+    }
+    const candidates = [];
+    const seen = new Set();
+    const addUrl = (val) => {
+      let clean = String(val || "")
+        .replace(/^[\s`"'«<(\[]+|[\s`"'»>)\],.;!?]+$/g, "")
+        .trim();
+      if (!clean || clean.length < 4) return;
+      const isFull = /^(https?:\/\/|tg:\/\/|mailto:)/i.test(clean);
+      const href = isFull ? clean : ("https://" + clean);
+      const key = href.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      candidates.push({ display: clean, href, isUrl: true });
+    };
+
+    for (const line of joinedLines) {
+      // Чиним частые пробелы OCR вокруг :// и . и / внутри URL
+      const norm = line
+        .replace(/\b(https?)\s*:\s*\/\s*\/\s*/gi, "$1://")
+        .replace(/\b(www)\s*\.\s*/gi, "www.")
+        .replace(/([a-zA-Z0-9-])\s*\.\s*(ru|com|org|net|io|me|tv|gg|su|by|kz|ua|uk|de|fr|ai|dev|app|info|site|store|shop|online|pro|xyz|rf|рф)\b/gi, "$1.$2")
+        .replace(/(\.(?:ru|com|org|net|io|me|tv|gg|su|by|kz|ua|uk|de|fr|ai|dev|app|info|site|store|shop|online|pro|xyz|rf|рф))\s*\/\s*/gi, "$1/");
+
+      const urlRe = /(?:https?:\/\/|tg:\/\/|mailto:)[^\s<>"'«»]+|\b(?:www\.)?[a-zA-Zа-яА-ЯёЁ0-9](?:[a-zA-Zа-яА-ЯёЁ0-9-]*[a-zA-Zа-яА-ЯёЁ0-9])?(?:\.[a-zA-Zа-яА-ЯёЁ0-9-]+)+(?:\/[^\s<>"'«»]*)?/gi;
+      let m;
+      while ((m = urlRe.exec(norm)) !== null) {
+        const hit = m[0];
+        // Отсеиваем обычные десятичные числа вроде 3.14 или версии v5.0.1
+        if (!/^(https?:\/\/|tg:\/\/|mailto:|www\.)/i.test(hit)) {
+          if (/^\d+(?:\.\d+)+$/.test(hit)) continue;
+          if (/^v?\d+\.\d+/i.test(hit)) continue;
+          const parts = hit.split("/")[0].split(".");
+          const tld = (parts[parts.length - 1] || "").toLowerCase();
+          if (tld.length < 2 || /^\d+$/.test(tld)) continue;
+        }
+        addUrl(hit);
+      }
+    }
+    return candidates;
+  }
+
+  function toggleInlineQrBox(hostBlock, textToEncode) {
+    if (!hostBlock || !textToEncode || !window.VektorQR) return;
+    const existing = hostBlock.querySelector(".qr-inline-box");
+    if (existing) {
+      existing.remove();
+      return;
+    }
+    const box = document.createElement("div");
+    box.className = "qr-inline-box";
+    box.innerHTML = `
+      <div class="qr-canvas-frame"><canvas></canvas></div>
+      <div class="qr-actions">
+        <button type="button" class="ocr-chip-btn" data-iqr-cp="1">📋 Копировать QR</button>
+        <button type="button" class="ocr-chip-btn" data-iqr-sv="1">💾 Сохранить PNG</button>
+      </div>
+    `;
+    const cv = box.querySelector("canvas");
+    try {
+      window.VektorQR.drawToCanvas(cv, textToEncode, { size: 220, quiet: 4 });
+    } catch (err) {
+      box.innerHTML = `<div class="muted-text" style="font-size:11.5px;">${esc((err && err.message) || "Не удалось создать QR-код")}</div>`;
+      hostBlock.appendChild(box);
+      return;
+    }
+    const cpBtn = box.querySelector("[data-iqr-cp]");
+    const svBtn = box.querySelector("[data-iqr-sv]");
+    if (cpBtn) {
+      cpBtn.addEventListener("click", async () => {
+        const png = window.VektorQR.toDataUrl(textToEncode, { size: 520, quiet: 4 });
+        if (png && window.desktopAI.copyImageDataUrl) {
+          await window.desktopAI.copyImageDataUrl(png);
+          cpBtn.classList.add("is-copied");
+          cpBtn.textContent = "✓ QR скопирован";
+          setTimeout(() => { cpBtn.classList.remove("is-copied"); cpBtn.textContent = "📋 Копировать QR"; }, 1200);
+        }
+      });
+    }
+    if (svBtn) {
+      svBtn.addEventListener("click", async () => {
+        const png = window.VektorQR.toDataUrl(textToEncode, { size: 520, quiet: 4 });
+        if (png && window.desktopAI.saveScreenshotFile) {
+          const r = await window.desktopAI.saveScreenshotFile(png);
+          svBtn.classList.add("is-copied");
+          svBtn.textContent = (r && r.ok) ? "✓ Сохранено" : "⚠️ Ошибка";
+          setTimeout(() => { svBtn.classList.remove("is-copied"); svBtn.textContent = "💾 Сохранить PNG"; }, 1400);
+        }
+      });
+    }
+    hostBlock.appendChild(box);
+  }
+
   function renderOcrLinks(el, linesOrText, isQr = false) {
     const lines = Array.isArray(linesOrText) ? linesOrText : String(linesOrText || "").split(/\r?\n/);
     const items = [];
@@ -1330,10 +1441,11 @@
       return;
     }
     el.innerHTML = items.map((it, i) => `
-      <div class="ocr-block is-link">
+      <div class="ocr-block is-link" data-ocr-link-card="${i}">
         <div class="ocr-head">
           <span class="ocr-label">${isQr ? "QR-код" : (it.isUrl ? "Ссылка" : "Текст")}</span>
-          <div style="display:flex;gap:5px;">
+          <div style="display:flex;gap:5px;flex-wrap:wrap;">
+            <button class="ocr-chip-btn" data-lqr="${i}" title="Создать QR-код из этой ссылки">📱 QR</button>
             <button class="ocr-chip-btn" data-lc="${i}">${COPY_SVG}<span>Копировать</span></button>
             ${it.isUrl ? `<button class="ocr-chip-btn ocr-open-btn" data-lo="${i}">↗ Перейти</button>` : ""}
           </div>
@@ -1343,6 +1455,12 @@
           : `<div>${esc(it.display)}</div>`}
       </div>
     `).join("");
+    el.querySelectorAll("[data-lqr]").forEach((b) => b.addEventListener("click", () => {
+      const idx = Number(b.dataset.lqr);
+      const it = items[idx];
+      const card = el.querySelector(`[data-ocr-link-card="${idx}"]`);
+      if (it && card) toggleInlineQrBox(card, it.href || it.display);
+    }));
     el.querySelectorAll("[data-lc]").forEach((b) => b.addEventListener("click", () => {
       const it = items[Number(b.dataset.lc)];
       window.desktopAI.copyText(it.href || it.display);
@@ -1353,6 +1471,212 @@
       const it = items[Number(b.dataset.lo)];
       if (it && it.href) window.desktopAI.openExternal(it.href);
     }));
+  }
+
+  // ==================== РЕЖИМ: СОЗДАТЬ QR-КОД ИЗ ССЫЛКИ (F2, 0 ₽) ====================
+  async function initMakeQr(p) {
+    badgeEl.innerHTML = `<span style="font-size:13px;">📱</span><span class="badge-label">QR-код из ссылки · 0 ₽</span>`;
+    let activeUrl = "";
+    addStandardWindowButtons(() => {
+      if (activeUrl) window.desktopAI.copyText(activeUrl);
+    });
+
+    if (p.croppedDataUrl) {
+      const pw = document.createElement("div");
+      pw.className = "ocr-preview-wrap";
+      pw.innerHTML = `<img class="ocr-preview-img" src="${p.croppedDataUrl}" />`;
+      pw.addEventListener("click", () => pw.classList.toggle("expanded"));
+      bodyArea.appendChild(pw);
+    }
+
+    const b = document.createElement("div");
+    b.className = "msg-bubble msg-assistant";
+    b.innerHTML = `<div class="muted-text" style="padding:14px 4px;text-align:center;">🔎 Распознаю ссылку (0 ₽)...</div>`;
+    bodyArea.appendChild(b);
+
+    // 1. Собираем ссылки из DOM браузера (если выделено на открытой странице с расширением)
+    const found = [];
+    const seen = new Set();
+    const pushLink = (url, label = "") => {
+      const clean = String(url || "").trim();
+      if (!clean) return;
+      const isFull = /^(https?:\/\/|tg:\/\/|mailto:)/i.test(clean);
+      const href = isFull ? clean : ("https://" + clean);
+      const key = href.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      found.push({ url: href, label: String(label || clean).trim() });
+    };
+
+    const fb = p.preFoundButton && p.preFoundButton.found ? p.preFoundButton : null;
+    if (fb) {
+      if (Array.isArray(fb.textUrls)) fb.textUrls.forEach((u) => pushLink(u.url, u.display || u.url));
+      if (Array.isArray(fb.links)) fb.links.forEach((l) => pushLink(l.url, l.label || l.url));
+      if (fb.url) pushLink(fb.url, fb.label || fb.url);
+    }
+
+    // 2. Бесплатный локальный Windows OCR по выделенному скриншоту (0 ₽)
+    let rawOcrText = "";
+    if (p.croppedDataUrl && window.desktopAI.runWindowsOcr) {
+      try {
+        const ocrRes = await window.desktopAI.runWindowsOcr(p.croppedDataUrl);
+        if (ocrRes && ocrRes.ok && ocrRes.text) {
+          rawOcrText = String(ocrRes.text || "").trim();
+          const ocrLinks = extractUrlsFromOcrText(rawOcrText);
+          ocrLinks.forEach((it) => pushLink(it.href, it.display));
+        }
+      } catch (_) {}
+    }
+
+    const fallbackRaw = (!found.length && rawOcrText && rawOcrText.length <= 280) ? rawOcrText.replace(/\r?\n+/g, " ").trim() : "";
+    activeUrl = found.length ? found[0].url : fallbackRaw;
+
+    const renderQrWorkspace = () => {
+      b.innerHTML = `
+        <div class="qr-card-wrap">
+          ${found.length > 1 ? `<div class="qr-chips-row" id="qrChipsRow"></div>` : ""}
+          <div class="qr-canvas-frame" id="qrFrame"><canvas id="qrMainCanvas"></canvas></div>
+          <div class="qr-hint" id="qrHint">${found.length ? "Наведите камеру телефона на экран или скопируйте QR-код" : (fallbackRaw ? "Ссылка не определена — закодирован распознанный текст. Можно поправить ниже:" : "Ссылка не распозналась автоматически — введите вручную или нажмите ИИ-поиск:")}</div>
+          <div class="qr-url-row">
+            <input type="text" class="qr-url-inp" id="qrUrlInp" value="${esc(activeUrl)}" placeholder="https://example.com..." />
+          </div>
+          <div class="qr-actions">
+            <button type="button" class="ocr-chip-btn ocr-open-btn" id="qrCopyImgBtn">📋 Копировать QR</button>
+            <button type="button" class="ocr-chip-btn" id="qrSaveImgBtn">💾 Сохранить PNG</button>
+            <button type="button" class="ocr-chip-btn" id="qrCopyUrlBtn">${COPY_SVG}<span>Ссылка</span></button>
+            <button type="button" class="ocr-chip-btn" id="qrOpenUrlBtn">↗ Открыть</button>
+          </div>
+          ${p.croppedDataUrl ? `<div class="qr-actions"><button type="button" class="ocr-chip-btn" id="qrAiFallbackBtn" title="Если на скрине сложный шрифт или ссылка не считалась локально">🔍 Распознать ссылку через ИИ</button></div>` : ""}
+        </div>
+      `;
+
+      const cv = b.querySelector("#qrMainCanvas");
+      const frame = b.querySelector("#qrFrame");
+      const hintEl = b.querySelector("#qrHint");
+      const inp = b.querySelector("#qrUrlInp");
+      const chipsRow = b.querySelector("#qrChipsRow");
+      const copyImgBtn = b.querySelector("#qrCopyImgBtn");
+      const saveImgBtn = b.querySelector("#qrSaveImgBtn");
+      const copyUrlBtn = b.querySelector("#qrCopyUrlBtn");
+      const openUrlBtn = b.querySelector("#qrOpenUrlBtn");
+      const aiBtn = b.querySelector("#qrAiFallbackBtn");
+
+      const redrawQr = (val) => {
+        activeUrl = String(val || "").trim();
+        const isUrlLike = /^(https?:\/\/|tg:\/\/|mailto:)/i.test(activeUrl);
+        if (openUrlBtn) openUrlBtn.style.display = isUrlLike ? "" : "none";
+        if (!activeUrl) {
+          frame.style.display = "none";
+          copyImgBtn.disabled = true;
+          saveImgBtn.disabled = true;
+          return;
+        }
+        try {
+          frame.style.display = "inline-flex";
+          window.VektorQR.drawToCanvas(cv, activeUrl, { size: 240, quiet: 4 });
+          copyImgBtn.disabled = false;
+          saveImgBtn.disabled = false;
+        } catch (err) {
+          frame.style.display = "none";
+          copyImgBtn.disabled = true;
+          saveImgBtn.disabled = true;
+          if (hintEl) hintEl.textContent = "⚠️ " + ((err && err.message) || "Слишком длинный текст для QR-кода");
+        }
+      };
+
+      if (chipsRow && found.length > 1) {
+        found.slice(0, 8).forEach((item, idx) => {
+          const chip = document.createElement("button");
+          chip.type = "button";
+          chip.className = "qr-link-chip" + (idx === 0 ? " active" : "");
+          chip.textContent = item.label.length > 36 ? item.label.slice(0, 35) + "…" : item.label;
+          chip.title = item.url;
+          chip.addEventListener("click", () => {
+            chipsRow.querySelectorAll(".qr-link-chip").forEach((x) => x.classList.remove("active"));
+            chip.classList.add("active");
+            inp.value = item.url;
+            redrawQr(item.url);
+          });
+          chipsRow.appendChild(chip);
+        });
+      }
+
+      inp.addEventListener("input", () => redrawQr(inp.value));
+
+      copyImgBtn.addEventListener("click", async () => {
+        if (!activeUrl || !window.VektorQR) return;
+        const png = window.VektorQR.toDataUrl(activeUrl, { size: 520, quiet: 4 });
+        if (png && window.desktopAI.copyImageDataUrl) {
+          await window.desktopAI.copyImageDataUrl(png);
+          const prev = copyImgBtn.textContent;
+          copyImgBtn.classList.add("is-copied");
+          copyImgBtn.textContent = "✓ QR скопирован!";
+          setTimeout(() => { copyImgBtn.classList.remove("is-copied"); copyImgBtn.textContent = prev; }, 1300);
+        }
+      });
+
+      saveImgBtn.addEventListener("click", async () => {
+        if (!activeUrl || !window.VektorQR) return;
+        const png = window.VektorQR.toDataUrl(activeUrl, { size: 520, quiet: 4 });
+        if (png && window.desktopAI.saveScreenshotFile) {
+          const r = await window.desktopAI.saveScreenshotFile(png);
+          const prev = saveImgBtn.textContent;
+          saveImgBtn.classList.add("is-copied");
+          saveImgBtn.textContent = (r && r.ok) ? "✓ Сохранено!" : "⚠️ Ошибка";
+          setTimeout(() => { saveImgBtn.classList.remove("is-copied"); saveImgBtn.textContent = prev; }, 1500);
+        }
+      });
+
+      copyUrlBtn.addEventListener("click", () => {
+        if (!activeUrl) return;
+        window.desktopAI.copyText(activeUrl);
+        copyUrlBtn.classList.add("is-copied");
+        copyUrlBtn.textContent = "✓ Скопировано";
+        setTimeout(() => { copyUrlBtn.classList.remove("is-copied"); copyUrlBtn.innerHTML = `${COPY_SVG}<span>Ссылка</span>`; }, 1100);
+      });
+
+      openUrlBtn.addEventListener("click", () => {
+        if (!activeUrl) return;
+        const href = /^(https?:\/\/|tg:\/\/|mailto:)/i.test(activeUrl) ? activeUrl : ("https://" + activeUrl);
+        window.desktopAI.openExternal(href);
+      });
+
+      if (aiBtn) {
+        aiBtn.addEventListener("click", async () => {
+          aiBtn.disabled = true;
+          aiBtn.textContent = "⏳ Распознаю через ИИ...";
+          let aiBuf = "";
+          const rid = `qr_ai_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+          const off = window.desktopAI.onAiStreamEvent((ev) => {
+            if (!ev || ev.requestId !== rid) return;
+            if (ev.type === "chunk" && ev.delta) aiBuf += ev.delta;
+            else if (ev.type === "done" || ev.type === "error") {
+              off();
+              const raw = String((ev.text || aiBuf) || "").trim();
+              const extracted = extractUrlsFromOcrText(raw);
+              if (extracted.length) {
+                extracted.forEach((it) => pushLink(it.href, it.display));
+                activeUrl = extracted[0].href;
+                renderQrWorkspace();
+              } else {
+                aiBtn.disabled = false;
+                aiBtn.textContent = "🔍 Ссылка на фото не найдена";
+              }
+            }
+          });
+          window.desktopAI.streamAi({
+            requestId: rid,
+            mode: "ocr_link",
+            actionLabel: "Поиск ссылки для QR (F2)",
+            messages: [{ role: "user", text: "Извлеки все URL-ссылки или домены с этого изображения.", imageDataUrl: p.croppedDataUrl }]
+          });
+        });
+      }
+
+      redrawQr(activeUrl);
+    };
+
+    renderQrWorkspace();
   }
 
   // ==================== РЕЖИМ 1: ПЕРЕВОД ====================
@@ -1846,10 +2170,11 @@
             html += `<div class="dom-sec">
               <div class="dom-sec-head is-link"><span>🌐 Ссылки в тексте (${fTextUrls.length})</span></div>
               ${fTextUrls.map((u, i) => `
-                <div class="dom-item is-link">
+                <div class="dom-item is-link" id="tuCard_${i}">
                   <div class="dom-item-top">
                     <a class="dom-item-url" data-tu-go="${i}" style="flex:1;min-width:0;">${esc(u.display)}</a>
                     <div class="dom-item-actions">
+                      <button class="ocr-chip-btn" data-tu-qr="${i}" title="Создать QR-код из ссылки">📱 QR</button>
                       <button class="ocr-chip-btn" data-tu-cp="${i}" title="Копировать ссылку">${COPY_SVG}<span>Копировать</span></button>
                       <button class="ocr-chip-btn ocr-open-btn" data-tu-go="${i}">↗ Перейти</button>
                     </div>
@@ -1889,6 +2214,7 @@
                     <span class="dom-item-title" id="lkTitle_${i}" title="${esc(it.label || it.selector)}">${esc(it.label || it.selector || "Ссылка")}</span>
                     <div class="dom-item-actions">
                       ${it.outerHtml || it.clickId ? `<button class="ocr-chip-btn" data-lk-code="${i}" title="Показать и редактировать код элемента">&lt;/&gt;</button>` : ""}
+                      <button class="ocr-chip-btn" data-lk-qr="${i}" title="Создать QR-код из этой ссылки">📱 QR</button>
                       <button class="ocr-chip-btn" data-lk-cp="${i}" title="Копировать ссылку">${COPY_SVG}<span>Копировать</span></button>
                       <button class="ocr-chip-btn ocr-open-btn" data-lk-go="${i}">↗ Перейти</button>
                     </div>
@@ -1926,12 +2252,26 @@
           }
           listHost.innerHTML = html;
 
+          listHost.querySelectorAll("[data-tu-qr]").forEach((btn) => btn.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            const idx = Number(btn.dataset.tuQr);
+            const it = fTextUrls[idx];
+            const card = listHost.querySelector(`#tuCard_${idx}`);
+            if (it && it.url && card) toggleInlineQrBox(card, it.url);
+          }));
           listHost.querySelectorAll("[data-tu-cp]").forEach((btn) => wireCopy(btn, fTextUrls[Number(btn.dataset.tuCp)].url));
           listHost.querySelectorAll("[data-tu-go]").forEach((el) => el.addEventListener("click", () => {
             const it = fTextUrls[Number(el.dataset.tuGo)];
             if (it && it.url) { window.desktopAI.openExternal(it.url); window.desktopAI.closeCurrentWindow(); }
           }));
 
+          listHost.querySelectorAll("[data-lk-qr]").forEach((btn) => btn.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            const idx = Number(btn.dataset.lkQr);
+            const it = fLinks[idx];
+            const card = listHost.querySelector(`#lkCard_${idx}`);
+            if (it && it.url && card) toggleInlineQrBox(card, it.url);
+          }));
           listHost.querySelectorAll("[data-lk-cp]").forEach((btn) => {
             btn.addEventListener("click", (ev) => {
               ev.stopPropagation();
@@ -2344,6 +2684,23 @@
           <button type="button" class="cam-btn" id="companionBtn" title="Голосовой режим «Собеседник» (Hands-Free: говоришь → ИИ отвечает голосом)" style="font-size:14px;">🗣</button>
           <textarea class="chat-input chat-textarea" id="agentInput" rows="1" placeholder="Напиши задачу, вставь YouTube-ссылку или скрин/файл (Ctrl+V)..."></textarea>
           <button type="button" class="send-btn" id="agentSend">${SEND_SVG}</button>
+        </div>
+        <div class="voice-wave-pill" id="voiceWavePill">
+          <button type="button" class="vw-btn vw-cancel" id="vwCancelBtn" title="Отменить запись (Esc)">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+          </button>
+          <span class="vw-winh-tag" id="vwWinhTag">🎙 Win+H</span>
+          <div class="vw-track">
+            <canvas class="vw-canvas" id="vwCanvas"></canvas>
+            <div class="vw-status-chip" id="vwStatusChip"><div class="spinner" style="width:11px;height:11px;border-width:2px;"></div><span id="vwStatusTxt">Распознаю речь...</span></div>
+          </div>
+          <span class="vw-time" id="vwTime">0:00</span>
+          <button type="button" class="vw-btn vw-stop" id="vwStopBtn" title="Остановить и вставить текст в поле">
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="16" height="16" rx="3"/></svg>
+          </button>
+          <button type="button" class="vw-btn vw-send" id="vwSendBtn" title="Остановить и сразу отправить сообщение">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+          </button>
         </div>
       </div>
     `;
@@ -4333,6 +4690,14 @@
 
     // ==================== ГОЛОСОВОЙ ВВОД В F8 (ROUTERAI GEMINI AUDIO + WINDOWS WIN+H) ====================
     const micBtn = document.getElementById("micBtn");
+    const composerCardEl = document.getElementById("composerCard") || (footer ? footer.querySelector(".composer-card") : null);
+    const voiceWavePill = document.getElementById("voiceWavePill");
+    const vwCanvas = document.getElementById("vwCanvas");
+    const vwCancelBtn = document.getElementById("vwCancelBtn");
+    const vwStopBtn = document.getElementById("vwStopBtn");
+    const vwSendBtn = document.getElementById("vwSendBtn");
+    const vwTime = document.getElementById("vwTime");
+    const vwStatusTxt = document.getElementById("vwStatusTxt");
     const voiceIntroOverlay = document.getElementById("voiceIntroOverlay");
     const voiceGuideToggle = document.getElementById("voiceGuideToggle");
     const voiceGuideBox = document.getElementById("voiceGuideBox");
@@ -4350,6 +4715,234 @@
     let voiceStartMs = 0;
     let voiceTickTimer = null;
     let voiceMaxTimer = null;
+
+    // Живая прокручивающаяся аудио-волна в реальном времени (60fps, как на референсе)
+    const VW_STEP_PX = 4.5;
+    const VW_BAR_W = 2;
+    const VW_PUSH_MS = 42;
+    let vwHistory = [];
+    let vwMaxBars = 90;
+    let vwLastPushAt = 0;
+    let vwPeakAccum = 0;
+    let vwRafId = null;
+    let vwActiveMode = ""; // "" | "record" | "winh"
+    let winhStream = null;
+    let winhAudioCtx = null;
+    let winhAnalyser = null;
+    let winhSilenceMs = 0;
+    let winhLastFrameAt = 0;
+
+    function initVoiceWaveCanvas() {
+      if (!vwCanvas) return;
+      const rect = vwCanvas.getBoundingClientRect();
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const w = Math.max(120, Math.round(rect.width || 320));
+      const h = Math.max(24, Math.round(rect.height || 32));
+      vwCanvas.width = Math.round(w * dpr);
+      vwCanvas.height = Math.round(h * dpr);
+      vwMaxBars = Math.ceil(w / VW_STEP_PX) + 4;
+      vwHistory = new Array(vwMaxBars).fill(0);
+      vwPeakAccum = 0;
+      vwLastPushAt = performance.now();
+    }
+
+    function pushVoiceWaveAudioChunk(floatSamples) {
+      if (!floatSamples || !floatSamples.length) return;
+      let sum = 0;
+      let mx = 0;
+      for (let i = 0; i < floatSamples.length; i += 4) {
+        const a = Math.abs(floatSamples[i]);
+        sum += a * a;
+        if (a > mx) mx = a;
+      }
+      const rms = Math.sqrt(sum / Math.max(1, floatSamples.length / 4));
+      const amp = Math.min(1, Math.max(rms * 4.4, mx * 1.45));
+      if (amp > vwPeakAccum) vwPeakAccum = amp;
+    }
+
+    function drawVoiceWaveFrame(now) {
+      if (!vwCanvas || !vwActiveMode) return;
+      // Ресайз при изменении ширины окна (например fullscreen)
+      const rect = vwCanvas.getBoundingClientRect();
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const curW = Math.max(120, Math.round(rect.width || 320));
+      const curH = Math.max(24, Math.round(rect.height || 32));
+      if (Math.abs(vwCanvas.width - Math.round(curW * dpr)) > 6) {
+        vwCanvas.width = Math.round(curW * dpr);
+        vwCanvas.height = Math.round(curH * dpr);
+        vwMaxBars = Math.ceil(curW / VW_STEP_PX) + 4;
+        while (vwHistory.length < vwMaxBars) vwHistory.unshift(0);
+        if (vwHistory.length > vwMaxBars) vwHistory.splice(0, vwHistory.length - vwMaxBars);
+      }
+
+      if (vwActiveMode === "winh" && winhAnalyser) {
+        const td = new Float32Array(winhAnalyser.fftSize);
+        winhAnalyser.getFloatTimeDomainData(td);
+        pushVoiceWaveAudioChunk(td);
+        const dt = Math.min(100, Math.max(0, now - (winhLastFrameAt || now)));
+        winhLastFrameAt = now;
+        if (vwPeakAccum > 0.04) winhSilenceMs = 0;
+        else {
+          winhSilenceMs += dt;
+          if (winhSilenceMs > 24000) {
+            stopWinDictationWaveMonitor();
+            return;
+          }
+        }
+      }
+
+      const isFrozen = Boolean(voiceTranscribing);
+      if (!isFrozen) {
+        while (now - vwLastPushAt >= VW_PUSH_MS) {
+          vwLastPushAt += VW_PUSH_MS;
+          const val = vwPeakAccum < 0.032 ? 0 : Math.pow(Math.min(1, vwPeakAccum), 0.62);
+          vwHistory.push(val);
+          if (vwHistory.length > vwMaxBars) vwHistory.shift();
+          vwPeakAccum *= 0.25;
+        }
+      }
+
+      const ctx = vwCanvas.getContext("2d");
+      if (!ctx) return;
+      const w = vwCanvas.width / dpr;
+      const h = vwCanvas.height / dpr;
+      const midY = h / 2;
+      const maxH = h - 4;
+      const theme = document.documentElement.getAttribute("data-theme") || "";
+      const isLight = theme === "windows" || theme === "paper";
+      const barColor = isLight ? "rgba(15, 23, 42, 0.85)" : "rgba(241, 245, 249, 0.92)";
+      const dotColor = isLight ? "rgba(100, 116, 139, 0.42)" : "rgba(203, 213, 225, 0.42)";
+
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, w, h);
+      const subShift = isFrozen ? 0 : Math.min(1, (now - vwLastPushAt) / VW_PUSH_MS) * VW_STEP_PX;
+      const len = vwHistory.length;
+      const fadeW = 18;
+      for (let i = 0; i < len; i++) {
+        const x = w - (len - 1 - i) * VW_STEP_PX - subShift - 2;
+        if (x < -VW_BAR_W || x > w + VW_BAR_W) continue;
+        let alpha = 1;
+        if (x < fadeW) alpha = Math.max(0, x / fadeW);
+        else if (x > w - fadeW) alpha = Math.max(0, (w - x) / fadeW);
+        const v = vwHistory[i];
+        ctx.globalAlpha = alpha;
+        if (v <= 0.01) {
+          ctx.fillStyle = dotColor;
+          ctx.beginPath();
+          ctx.arc(x, midY, 1.05, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          const bh = Math.max(3.5, v * maxH);
+          const y = midY - bh / 2;
+          ctx.fillStyle = barColor;
+          ctx.beginPath();
+          ctx.roundRect(x - VW_BAR_W / 2, y, VW_BAR_W, bh, 1.5);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+
+      if (vwActiveMode && !isFrozen) {
+        vwRafId = requestAnimationFrame(drawVoiceWaveFrame);
+      }
+    }
+
+    function openVoiceWaveVisual(mode) {
+      vwActiveMode = mode;
+      if (voiceWavePill) {
+        voiceWavePill.classList.add("is-open");
+        voiceWavePill.classList.remove("is-busy");
+      }
+      if (composerCardEl) {
+        composerCardEl.classList.toggle("is-voice-pill-open", mode === "record");
+        composerCardEl.classList.toggle("is-voice-pill-winh", mode === "winh");
+      }
+      if (vwTime) vwTime.textContent = "0:00";
+      if (vwStopBtn) vwStopBtn.disabled = false;
+      if (vwSendBtn) vwSendBtn.disabled = false;
+      if (vwCancelBtn) vwCancelBtn.disabled = false;
+      requestAnimationFrame(() => {
+        initVoiceWaveCanvas();
+        if (vwRafId) cancelAnimationFrame(vwRafId);
+        vwRafId = requestAnimationFrame(drawVoiceWaveFrame);
+      });
+    }
+
+    function setVoiceWaveBusy(busy, label = "Распознаю речь...") {
+      if (voiceWavePill) voiceWavePill.classList.toggle("is-busy", Boolean(busy));
+      if (vwStatusTxt) vwStatusTxt.textContent = label;
+      if (vwStopBtn) vwStopBtn.disabled = Boolean(busy);
+      if (vwSendBtn) vwSendBtn.disabled = Boolean(busy);
+      if (vwCancelBtn) vwCancelBtn.disabled = Boolean(busy);
+    }
+
+    function closeVoiceWaveVisual() {
+      vwActiveMode = "";
+      if (vwRafId) { cancelAnimationFrame(vwRafId); vwRafId = null; }
+      if (voiceWavePill) {
+        voiceWavePill.classList.remove("is-open");
+        voiceWavePill.classList.remove("is-busy");
+      }
+      if (composerCardEl) {
+        composerCardEl.classList.remove("is-voice-pill-open");
+        composerCardEl.classList.remove("is-voice-pill-winh");
+      }
+    }
+
+    function stopWinDictationWaveMonitor() {
+      if (vwActiveMode === "winh") closeVoiceWaveVisual();
+      winhAnalyser = null;
+      if (winhAudioCtx) { try { winhAudioCtx.close(); } catch (_) {} winhAudioCtx = null; }
+      if (winhStream) { try { winhStream.getTracks().forEach((tr) => tr.stop()); } catch (_) {} winhStream = null; }
+    }
+
+    async function startWinDictationWaveMonitor() {
+      stopWinDictationWaveMonitor();
+      try {
+        winhStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const AC = window.AudioContext || window.webkitAudioContext;
+        winhAudioCtx = new AC();
+        const src = winhAudioCtx.createMediaStreamSource(winhStream);
+        winhAnalyser = winhAudioCtx.createAnalyser();
+        winhAnalyser.fftSize = 256;
+        src.connect(winhAnalyser);
+        winhSilenceMs = 0;
+        winhLastFrameAt = performance.now();
+        openVoiceWaveVisual("winh");
+      } catch (_) {}
+    }
+
+    function cancelVoiceRecording() {
+      if (vwActiveMode === "winh") {
+        stopWinDictationWaveMonitor();
+        return;
+      }
+      if (voiceCompanionActive) {
+        stopVoiceCompanion();
+        return;
+      }
+      if (!voiceRecording) {
+        closeVoiceWaveVisual();
+        return;
+      }
+      voiceRecording = false;
+      clearInterval(voiceTickTimer); voiceTickTimer = null;
+      clearTimeout(voiceMaxTimer); voiceMaxTimer = null;
+      voiceChunks.length = 0;
+      try { if (voiceProc) voiceProc.disconnect(); } catch (_) {}
+      try { if (voiceAudioCtx) voiceAudioCtx.close().catch(() => {}); } catch (_) {}
+      try { if (voiceStream) voiceStream.getTracks().forEach((tr) => tr.stop()); } catch (_) {}
+      voiceProc = null; voiceAudioCtx = null; voiceStream = null;
+      if (micBtn) {
+        micBtn.classList.remove("is-recording");
+        micBtn.innerHTML = MIC_SVG;
+        micBtn.disabled = false;
+      }
+      closeVoiceWaveVisual();
+      updateMicTooltip();
+      if (agentInput && !agentInput.disabled) agentInput.focus();
+    }
 
     function updateMicTooltip() {
       if (!micBtn) return;
@@ -4438,7 +5031,7 @@
       }, 4200);
     }
 
-    async function stopVoiceRecordingAndTranscribe() {
+    async function stopVoiceRecordingAndTranscribe(autoSendAfter = false) {
       if (!voiceRecording) return;
       voiceRecording = false;
       clearInterval(voiceTickTimer); voiceTickTimer = null;
@@ -4457,6 +5050,7 @@
         micBtn.disabled = true;
       }
       voiceTranscribing = true;
+      setVoiceWaveBusy(true, "Распознаю речь...");
       updateMicTooltip();
       showVoiceNoticeInline("⏳ Распознаю речь (Gemini 3.1 Flash Lite)...");
 
@@ -4474,6 +5068,17 @@
             if (actTab && !actTab.streaming) {
               sendAgentMsg(actTab, res.text, false, []);
             }
+          } else if (autoSendAfter) {
+            const actTab = getActiveTab();
+            const existing = String(agentInput.value || "").trim();
+            const combined = existing ? (existing + " " + res.text) : res.text;
+            agentInput.value = "";
+            agentInput.style.height = "auto";
+            if (actTab && !actTab.streaming) {
+              sendAgentMsg(actTab, combined, false, []);
+            } else {
+              insertTextIntoAgentInput(res.text);
+            }
           } else {
             insertTextIntoAgentInput(res.text);
           }
@@ -4488,6 +5093,7 @@
         showVoiceNoticeInline("⚠️ Ошибка распознавания: " + ((err && err.message) || ""), true);
       } finally {
         voiceTranscribing = false;
+        closeVoiceWaveVisual();
         if (micBtn) {
           micBtn.disabled = false;
           micBtn.innerHTML = MIC_SVG;
@@ -4501,6 +5107,7 @@
       if (voiceInputMode === "windows") {
         agentInput.focus();
         showVoiceNoticeInline("🪟 Запускаю диктовку Windows (Win+H)... Говорите!");
+        startWinDictationWaveMonitor();
         setTimeout(() => {
           if (window.desktopAI.triggerWindowsDictation) {
             window.desktopAI.triggerWindowsDictation();
@@ -4510,7 +5117,7 @@
       }
 
       if (voiceRecording) {
-        await stopVoiceRecordingAndTranscribe();
+        await stopVoiceRecordingAndTranscribe(false);
         return;
       }
 
@@ -4535,6 +5142,7 @@
           if (!voiceRecording) return;
           const ch = ev.inputBuffer.getChannelData(0);
           voiceChunks.push(new Float32Array(ch));
+          pushVoiceWaveAudioChunk(ch);
           if (voiceCompanionActive) {
             let sum = 0;
             for (let i = 0; i < ch.length; i += 8) sum += ch[i] * ch[i];
@@ -4551,7 +5159,7 @@
               if (companionSilenceMs >= 1700 && (now - voiceStartMs) > 900) {
                 companionHadSpeech = false;
                 setCompanionStatus("⏳ Распознаю речь...");
-                stopVoiceRecordingAndTranscribe();
+                stopVoiceRecordingAndTranscribe(true);
               }
             }
           }
@@ -4567,22 +5175,42 @@
 
       voiceRecording = true;
       voiceStartMs = Date.now();
+      openVoiceWaveVisual("record");
       if (micBtn) {
         micBtn.classList.add("is-recording");
         micBtn.innerHTML = `<span class="mic-rec-dot"></span><span class="mic-rec-sec">0s</span>`;
       }
       updateMicTooltip();
       voiceTickTimer = setInterval(() => {
-        if (!voiceRecording || !micBtn) return;
+        if (!voiceRecording) return;
         const sec = Math.floor((Date.now() - voiceStartMs) / 1000);
-        const sEl = micBtn.querySelector(".mic-rec-sec");
-        if (sEl) sEl.textContent = sec + "s";
-      }, 400);
+        if (vwTime) vwTime.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+        if (micBtn) {
+          const sEl = micBtn.querySelector(".mic-rec-sec");
+          if (sEl) sEl.textContent = sec + "s";
+        }
+      }, 300);
       // Ограничиваем 60 секундами, чтобы случайно не оставить запись включённой
       voiceMaxTimer = setTimeout(() => {
-        if (voiceRecording) stopVoiceRecordingAndTranscribe();
+        if (voiceRecording) stopVoiceRecordingAndTranscribe(false);
       }, 60000);
     }
+
+    if (vwCancelBtn) vwCancelBtn.addEventListener("click", cancelVoiceRecording);
+    if (vwStopBtn) vwStopBtn.addEventListener("click", () => stopVoiceRecordingAndTranscribe(false));
+    if (vwSendBtn) vwSendBtn.addEventListener("click", () => stopVoiceRecordingAndTranscribe(true));
+    window.addEventListener("beforeunload", stopWinDictationWaveMonitor);
+    window.__vektorVoiceWaveKey = (key) => {
+      if (key === "Escape" && (voiceRecording || vwActiveMode === "winh")) {
+        cancelVoiceRecording();
+        return true;
+      }
+      if (key === "Enter" && voiceRecording && !voiceTranscribing) {
+        stopVoiceRecordingAndTranscribe(true);
+        return true;
+      }
+      return false;
+    };
 
     // ==================== V4.2: RAG (ПАПКА / ДОКУМЕНТЫ), YOUTUBE И «СОБЕСЕДНИК» ====================
     const YT_LINK_RE = /https?:\/\/(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?[^\s]*v=|shorts\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/i;
@@ -4625,6 +5253,7 @@
           if (micBtn) { micBtn.classList.remove("is-recording"); micBtn.innerHTML = MIC_SVG; micBtn.disabled = false; }
         } catch (_) {}
       }
+      closeVoiceWaveVisual();
     }
 
     function speakForCompanion(rawText) {
@@ -6391,6 +7020,9 @@
 
         const res = await window.desktopAI.pcAgentExec(act);
         renderResult(res);
+        if (res && res.ok && ["open_url", "open_app", "open_file", "window_focus", "click_text", "mouse_click", "mouse_scroll", "type_text", "hotkey"].includes(act.type)) {
+          tab.apRanExternalActions = true;
+        }
         if (res && res.aborted) {
           tab.agentAborted = true;
           break;
@@ -6561,6 +7193,33 @@
       };
     }
 
+    function stripCompletedFollowUpFluff(text) {
+      const lines = String(text || "").split(/\r?\n/);
+      const fluffRe = /^(?:что\s+дальше|чем\s+ещё\s+помочь|чем\s+могу\s+помочь|хотите,\s*|хотите\s+ли|нужно\s+ли|нужна\s+ли|могу\s+также|могу\s+ещё|если\s+нужно\s*[—–-]|подскажите,\s*что\s+сделать\s+дальше|выберите\s+дальнейшее)/i;
+      while (lines.length > 1) {
+        const last = lines[lines.length - 1].trim();
+        if (!last) { lines.pop(); continue; }
+        const cleanLast = last.replace(/^[*_#>\s-]+|[*_\s]+$/g, "");
+        if (fluffRe.test(cleanLast) && cleanLast.length <= 160) {
+          lines.pop();
+          continue;
+        }
+        break;
+      }
+      return lines.join("\n").trim();
+    }
+
+    function isTaskCompletedWithoutBlocker(tab, cleanText, plan = null, hitStepLimit = false) {
+      if (hitStepLimit) return false;
+      const raw = String(cleanText || "").trim();
+      const firstLine = (raw.split(/\r?\n/).find((l) => l.trim()) || "").trim();
+      const hasBlocker = /(не\s+удалось|не\s+смог|не\s+получилось|ошибк|заблокирован|войдите|введите\s+код|подтвердите\s+вход|авториз|капч|не\s+найден|уточните\s+перед)/i.test(raw);
+      if (hasBlocker) return false;
+      const planAllDone = Array.isArray(plan) && plan.length > 0 && plan.every((s) => s && s.status === "done");
+      const saysDone = /^(?:готово|выполнено|сделано|открыто|открыл|открываю|запущено|создано|готова|нашёл|найдено)\b/i.test(firstLine);
+      return Boolean((tab && tab.apRanExternalActions) || planAllDone || saysDone);
+    }
+
     function tabRequestedQuietFinish(tab) {
       if (!tab) return false;
       if (tab.apQuietFinish) return true;
@@ -6575,7 +7234,10 @@
 
     function finalizeAgentProRunCost(tab, aborted = false, questionPayload = null) {
       const quiet = !aborted && tabRequestedQuietFinish(tab);
-      if (tab) tab.apQuietFinish = false;
+      if (tab) {
+        tab.apQuietFinish = false;
+        tab.apRanExternalActions = false;
+      }
       if (!tab || !tab.agentProRunActive) {
         if (window.desktopAI && window.desktopAI.setAgentProRunning) {
           window.desktopAI.setAgentProRunning(false, false, Boolean(aborted), questionPayload, quiet).catch(() => {});
@@ -6592,6 +7254,10 @@
     }
 
     function startAgentTurn(tab, text, imagesOrSingle = null, isInternalObservation = false) {
+      if (!isInternalObservation && tab) {
+        tab.apRanExternalActions = false;
+        tab.apQuietFinish = false;
+      }
       const useApBox = Boolean(agentProEnabled && pcAgentEnabled);
       if (useApBox) {
         if (!isInternalObservation || !tab.apWork) {
@@ -6666,6 +7332,7 @@
     }
 
     async function sendAgentMsg(tab, rawText, forceScreen = false, attachedItems = []) {
+      stopWinDictationWaveMonitor();
       if (!tab || tab.streaming) return;
       const text = String(rawText || "").trim();
       const items = Array.isArray(attachedItems) ? attachedItems.slice() : [];
@@ -6915,6 +7582,18 @@
         const pRes = parsePcAgentOutput(fin, false, pcAgentEnabled);
         const planHtml = buildAgentPlanHtml(pRes.planSteps);
         const willRunActions = Boolean(ev.type === "done" && !tab.agentAborted && pcAgentEnabled && pRes.actions.length && targetBubble);
+        const wasAbEarly = ev.type === "aborted" || Boolean(tab.agentAborted);
+        const hitStepLimEarly = Boolean(tab.apWrapUpSent);
+        const completedCleanly = Boolean(
+          !willRunActions && !wasAbEarly && ev.type === "done" &&
+          isTaskCompletedWithoutBlocker(tab, pRes.cleanText || "", pRes.planSteps || pRes.plan || null, hitStepLimEarly)
+        );
+        if (completedCleanly) {
+          // Задача выполнена — отсекаем навязчивые «Что дальше?» и кнопки [CHOICES]!
+          pRes.cleanText = stripCompletedFollowUpFluff(pRes.cleanText || "");
+          pRes.choices = [];
+          if (tab.apRanExternalActions) tab.apQuietFinish = true;
+        }
         const inApWorkNow = Boolean(tab.apWork && tab.apWork.body && targetBubble && tab.apWork.body.contains(targetBubble));
         if (targetBubble) {
           if (pRes.cleanText || planHtml) {
@@ -6973,8 +7652,8 @@
         } else {
           const wasAb = ev.type === "aborted" || Boolean(tab.agentAborted);
           const hitStepLim = Boolean(tab.apWrapUpSent);
-          const qPayload = (!wasAb && ev.type === "done" && agentProEnabled && pcAgentEnabled)
-            ? buildHudQuestionPayload(tab, pRes.cleanText || "", pRes.choices || [], pRes.plan || null, hitStepLim)
+          const qPayload = (!wasAb && !completedCleanly && ev.type === "done" && agentProEnabled && pcAgentEnabled)
+            ? buildHudQuestionPayload(tab, pRes.cleanText || "", pRes.choices || [], pRes.planSteps || pRes.plan || null, hitStepLim)
             : null;
           tab.agentProWorking = false;
           updateAgentProStopBar(tab);
@@ -7515,6 +8194,7 @@
     if (p.type === "translate") initTranslate(p);
     else if (p.type === "images") initImages(p);
     else if (p.type === "agent") initAgent(p);
+    else if (p.type === "ocr_make_qr") initMakeQr(p);
     else initExplainOrOcr(p);
   });
 
@@ -7571,7 +8251,15 @@
       toggleFullscreenMode();
       return;
     }
+    if (e.key === "Enter" && !e.shiftKey && typeof window.__vektorVoiceWaveKey === "function" && window.__vektorVoiceWaveKey("Enter")) {
+      e.preventDefault();
+      return;
+    }
     if (e.key === "Escape") {
+      if (typeof window.__vektorVoiceWaveKey === "function" && window.__vektorVoiceWaveKey("Escape")) {
+        e.preventDefault();
+        return;
+      }
       const ctxM = document.getElementById("inputCtxMenu");
       const vIntro = document.getElementById("voiceIntroOverlay");
       const spellOv = document.getElementById("spellModalOverlay");

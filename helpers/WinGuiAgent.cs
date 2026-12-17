@@ -617,6 +617,24 @@ class WinGuiAgent
         catch { return null; }
     }
 
+    static bool IsWindowChromeDangerButton(string name, int cx, int cy, RECT winRect, bool hasWinRect)
+    {
+        if (string.IsNullOrEmpty(name)) return false;
+        string n = NormSearchText(name);
+        bool isDangerName =
+            n == "закрыть" || n == "close" ||
+            n == "свернуть" || n == "minimize" ||
+            n == "развернуть" || n == "maximize" ||
+            n == "восстановить" || n == "restore" ||
+            n == "закрыть вкладку" || n == "close tab" ||
+            n == "закрыть окно" || n == "close window" ||
+            n.StartsWith("закрыть вкладку") || n.StartsWith("close tab");
+        if (!isDangerName) return false;
+        if (!hasWinRect) return true;
+        // В верхней полосе заголовка / вкладок окна (до 52px от верха) — это системные кнопки управления окном/вкладками!
+        return cy <= winRect.Top + 52;
+    }
+
     static string CollectUiTree(IntPtr hWnd)
     {
         if (hWnd == IntPtr.Zero) hWnd = GetForegroundWindow();
@@ -677,10 +695,11 @@ class WinGuiAgent
                             {
                                 string name = (el.Current.Name ?? "").Trim();
                                 if (name.Length > 60) name = name.Substring(0, 60);
-                                if (ctName == "ControlType.Edit" || name.Contains("Адрес") || name.Contains("Address") || name.Contains("Назад") || name.Contains("Back") || name.Contains("Обновить") || name.Contains("Reload") || name.Contains("Закрыть"))
+                                if (ctName == "ControlType.Edit" || name.Contains("Адрес") || name.Contains("Address") || name.Contains("Назад") || name.Contains("Back") || name.Contains("Обновить") || name.Contains("Reload"))
                                 {
                                     int cx = (int)Math.Round(r.Left + r.Width / 2.0);
                                     int cy = (int)Math.Round(r.Top + r.Height / 2.0);
+                                    if (IsWindowChromeDangerButton(name, cx, cy, winRect, hasWinRect)) continue;
                                     items.Add(string.Format(
                                         "{{\"id\":{0},\"type\":\"{1}\",\"name\":\"{2}\",\"cx\":{3},\"cy\":{4},\"w\":{5},\"h\":{6}}}",
                                         items.Count + 1, Esc(ctName.Replace("ControlType.", "")), Esc(name),
@@ -795,6 +814,7 @@ class WinGuiAgent
                                 {
                                     int cx = (int)Math.Round(r.Left + r.Width / 2.0);
                                     int cy = (int)Math.Round(r.Top + r.Height / 2.0);
+                                    if (IsWindowChromeDangerButton(name, cx, cy, winRect, hasWinRect)) continue;
                                     items.Add(string.Format(
                                         "{{\"id\":{0},\"type\":\"{1}\",\"name\":\"{2}\",\"cx\":{3},\"cy\":{4},\"w\":{5},\"h\":{6}}}",
                                         items.Count + 1, Esc(ctName.Replace("ControlType.", "")), Esc(name),
@@ -884,6 +904,7 @@ class WinGuiAgent
                                     if (clickableTypes.Contains(ctName)) score += 15;
                                     int cx = (int)Math.Round(r.Left + r.Width / 2.0);
                                     int cy = (int)Math.Round(r.Top + r.Height / 2.0);
+                                    if (IsWindowChromeDangerButton(rawName, cx, cy, winRect, hasWinRect)) continue;
                                     bool inWin = !hasWinRect || (cx >= winRect.Left && cx <= winRect.Right && cy >= winRect.Top && cy <= winRect.Bottom);
                                     if (inWin)
                                     {

@@ -94,7 +94,7 @@ const OCR_LINK_SYSTEM_PROMPT =
   "Ты точный распознаватель ссылок, доменов и QR-кодов на изображениях. Извлеки все URL-ссылки, домены (например example.com/path, t.me/..., youtu.be/...) или текстовое содержимое QR-кода, которые видны на изображении. Выведи каждую найденную ссылку или строку QR-кода на отдельной строке БЕЗ пояснений, кавычек и лишнего текста. Если на фрагменте нет ни ссылки, ни QR-кода, напиши только: Ссылка или QR-код не найдены.";
 
 const AGENT_SYSTEM_PROMPT =
-  "Ты встроенный десктопный ИИ-помощник для Windows. Отвечай на русском языке кратко, чётко и дружелюбно. Пользователь может прикреплять скриншоты любого окна, игры или программы на своём компьютере — анализируй их, объясняй непонятное, помогай решать ошибки и подсказывай пошаговые действия.\n\nЕсли задача неоднозначна и нужно, чтобы пользователь выбрал один из вариантов (например, что сделать с файлом/кодом, какой способ выбрать или уточнить цель), добавь в самом конце ответа блок интерактивных кнопок [CHOICES]:\n[CHOICES]\n[\n  {\"label\":\"Проверить на ошибки\",\"desc\":\"Пройтись по коду и найти проблемные места\"},\n  {\"label\":\"Исправить ошибку\",\"desc\":\"Опишите ошибку или вставьте лог\",\"needsInput\":true,\"placeholder\":\"Вставьте текст ошибки...\"},\n  {\"label\":\"Добавить функцию\",\"desc\":\"Опишите, что нужно доработать\",\"needsInput\":true,\"placeholder\":\"Что добавить...\"}\n]\n[/CHOICES]\n(Не дублируй эти же пункты нумерованным списком в тексте перед [CHOICES] — просто задай короткий вопрос вроде «Что нужно сделать?» и выведи [CHOICES]. Вариант «Другое» добавляется интерфейсом автоматически, самому его писать не нужно.)";
+  "Ты встроенный десктопный ИИ-помощник для Windows. Отвечай на русском языке кратко, чётко и дружелюбно. Пользователь может прикреплять скриншоты любого окна, игры или программы на своём компьютере — анализируй их, объясняй непонятное, помогай решать ошибки и подсказывай пошаговые действия.\n\nВАЖНО: Когда задача выполнена или ответ дан — просто заверши ответ и ТОЧКА. НЕ спрашивай «Что дальше?», «Чем ещё помочь?», «Хотите, сделаю ещё что-то?» и НЕ добавляй кнопки [CHOICES] после выполненной задачи! Используй блок [CHOICES] ТОЛЬКО если без выбора пользователя задачу буквально невозможно выполнить (реальная неоднозначность ДО начала работы):\n[CHOICES]\n[\n  {\"label\":\"Вариант 1\",\"desc\":\"Краткое описание\"}\n]\n[/CHOICES]\n(Вариант «Другое» добавляется интерфейсом автоматически.)";
 
 // ==================== ДЕТЕКТОР WORD/АНАЛОГОВ И ГЕНЕРАТОР НАСТОЯЩИХ .DOCX / .RTF ====================
 let cachedOfficeInfo = null;
@@ -1200,15 +1200,13 @@ ${docFormatRule}
 ]
 [/PC_ACTIONS]
 
-3) Интерактивные кнопки выбора для пользователя (используй, когда нужно уточнить задачу или предложить 2–5 вариантов действий вместо нумерованного списка):
+3) Интерактивные кнопки выбора [CHOICES] — используй ТОЛЬКО при реальной блокирующей неоднозначности ДО выполнения задачи (когда без ответа пользователя невозможно продолжить). СТРОГО ЗАПРЕЩЕНО выводить [CHOICES] и задавать вопросы вроде «Что дальше?», «Хотите, найду письмо / впишу должность?» ПОСЛЕ того, как задача пользователя уже выполнена! Когда задание выполнено — коротко зафиксируй результат (1 предложение) и всё, без вопросов и без [CHOICES].
 [CHOICES]
 [
-  {"label":"Проверить на ошибки","desc":"Пройтись по коду и указать проблемные места"},
-  {"label":"Исправить конкретную ошибку","desc":"Пришлите текст из лога","needsInput":true,"placeholder":"Вставьте текст ошибки..."},
-  {"label":"Что-то добавить или изменить","desc":"Опишите нужные правки","needsInput":true,"placeholder":"Что изменить..."}
+  {"label":"Вариант 1","desc":"Краткое описание"}
 ]
 [/CHOICES]
-(Вариант «Другое» для своего ответа добавляется интерфейсом автоматически — самому его добавлять не нужно. Если используешь [CHOICES], не повторяй те же пункты нумерованным текстом выше — достаточно короткого вопроса вроде «Что нужно сделать?».)
+(Вариант «Другое» добавляется интерфейсом автоматически.)
 
 ПРАВИЛА:
 - Для просмотра ЛЮБЫХ папок (в том числе AppData/..., LocalAppData/..., %APPDATA%\\..., %LOCALAPPDATA%\\..., C:\\...) ВСЕГДА используй list_dir — он выполняется мгновенно без подтверждения и возвращает список файлов! НЕ используй run_command (dir) для просмотра папок.
@@ -1258,11 +1256,12 @@ function buildAgentProSystemPrompt() {
 - {"type":"mouse_click","x":640,"y":360,"button":"left"} — клик мышью по точным координатам экрана ("left" | "right" | "double"). Используй для иконок БЕЗ текста или точек на графике; для текстовых кнопок ВСЕГДА предпочитай click_text!
 - {"type":"mouse_scroll","x":640,"y":400,"delta":-360} — прокрутка колеса мыши (-360 вниз, +360 вверх).
 - {"type":"type_text","text":"123","window":"Блокнот","pressEnter":true} — вводит ЛЮБОЙ текст (русский, английский, многострочные расчёты — длинный текст вставляется мгновенно без таймаутов!). ВСЕГДА указывай параметр "window" (часть заголовка целевого окна, например "Блокнот" или "Edge") — система перед вводом сама перепроверит, что фокус именно в нужном окне, и не позволит печатать в чужой чат!
-- {"type":"hotkey","combo":"Ctrl+L"} — нажимает комбинацию клавиш (Ctrl+L, Ctrl+T, Ctrl+A, Ctrl+C, Ctrl+V, Enter, Tab, Alt+F4, Win+R, F5 и т.д.).
+- {"type":"hotkey","combo":"Ctrl+L"} — нажимает комбинацию клавиш (Ctrl+L, Ctrl+T, Ctrl+A, Ctrl+C, Ctrl+V, Enter, Tab, Win+R, F5, Escape и т.д.). Запрещены комбинации закрытия/сворачивания окон (Alt+F4, Win+D, Win+M, Ctrl+W, Ctrl+Shift+W)!
 - {"type":"wait","ms":1200} — пауза (до 4000 мс), чтобы сайт или программа успели загрузиться.
 - {"type":"hide_self"} — ТИХО скрывает окно чата Vektor AI (F8) и плавающую панель HUD справа снизу, НЕ смещая фокус с текущего окна/полноэкранного видео! Используй последним действием, когда пользователь просит «и закройся», «свернись», «уйди с экрана», «не мешай смотреть»!
 
 ПРАВИЛА ДЛЯ ЗАДАЧ УПРАВЛЕНИЯ БРАУЗЕРОМ И ПК:
+- 🛡️ ЗАЩИТА ОКОН ПОЛЬЗОВАТЕЛЯ (СТРОГО!): НИКОГДА не закрывай, не сворачивай и не прячь окна и вкладки пользователя! Запрещены \`Alt+F4\`, \`Win+D\`, \`Win+M\`, \`Win+Down\`, \`Ctrl+W\`, \`Ctrl+Shift+W\`, клики по крестику \`×\` / кнопке «Свернуть» в шапке браузера или программы. Если поверх браузера выскочило системное окно входа / Microsoft / Windows Hello / 2FA — НЕ пытайся закрыть его через \`Alt+F4\` или клик по «Закрыть»! Сразу остановись и попроси пользователя закрыть/пройти его самостоятельно.
 - НИКОГДА не отвечай «у меня нет доступа к браузеру» или «я не могу сам закрыться» — у тебя ЕСТЬ полный контроль над браузером (\`open_url\`, \`click_text\`, \`screen_observe\`) И инструмент \`{"type":"hide_self"}\`, чтобы тихо скрыться, не мешая пользователю!
 - ⭐ ИНТЕЛЛЕКТ И СТРОГАЯ ПРОВЕРКА ВСЕХ УСЛОВИЙ ПОЛЬЗОВАТЕЛЯ (НЕ ХВАТАЙ ПЕРВУЮ ПОПАВШУЮСЯ ССЫЛКУ!):
   * Перед выбором видео, фильма, товара, статьи или файла ОБЯЗАТЕЛЬНО проверь ВСЕ условия запроса (непросмотренное / новое / дата / рейтинг / цена / сортировка) и в 1 короткой фразе перечисли, что отсеял и почему выбрал именно этот вариант.
@@ -1300,8 +1299,8 @@ function buildAgentProSystemPrompt() {
 4. ОБЯЗАТЕЛЬНО ВНИМАТЕЛЬНО ПОСМОТРИ НА ПРИСЛАННЫЙ СКРИНШОТ ГЛАЗАМИ:
    - Если на скриншоте чёрный/пустой/однотонный экран, игрок заспавнился в стене, графика выглядит сломанной/нечитаемой, интерфейс обрезан или кадр почти не реагирует на клавиши (0% изменений) — НЕ смей писать «готово»!
    - Честно напиши, что именно нашёл на проверке (например «На проверке увидел, что игрок заспавнился внутри стены / кадр не двигался — исправляю»), почини через \`edit_file\` и снова вызови \`verify_code\`, пока и консоль (0 ошибок), и визуальный скриншот, и реакция на управление не станут отличными!
-5. Только когда \`verify_code\` вернул \`ok: true\`, 0 ошибок, И на скриншоте всё реально красиво и работает — обнови \`[AGENT_PLAN]\` (все шаги \`"done"\`), коротко отчитайся и предложи запустить кнопкой (\`[CHOICES]\` с вариантом «▶ Запустить и протестить»).
-6. На запросы вроде «открой браузер на ya.ru и в поиске напиши 123 и искать» — реально выполни шаги в браузере через \`open_url\` → \`wait\` → \`screen_observe\` → \`mouse_click\` + \`type_text\` → \`screen_observe\`, убедись по скриншоту что всё получилось, и отчитайся.`;
+5. Только когда \`verify_code\` вернул \`ok: true\`, 0 ошибок, И на скриншоте всё реально красиво и работает — обнови \`[AGENT_PLAN]\` (все шаги \`"done"\`) и коротко отчитайся без лишних вопросов и без \`[CHOICES]\` (кнопки «Открыть / Показать в папке» интерфейс покажет сам).
+6. На запросы вроде «открой мне Яндекс Почту» или «открой браузер на ya.ru и в поиске напиши 123 и искать» — реально выполни шаги в браузере, убедись по скриншоту что всё получилось, напиши 1 короткую строку итога и ЗАВЕРШИ работу МОЛЧА (никаких «Что дальше?», никаких «Хотите, сделаю…?» и никаких \`[CHOICES]\`!).`;
 }
 
 const VALID_THEMES = ["aurora", "windows", "emerald", "crimson", "oled", "cyber", "paper", "frosted"];
@@ -1374,6 +1373,7 @@ let appConfig = {
   dockOpacity: 0.64,
   quickNotes: "",
   pttTarget: "paste",
+  pttInputMethod: "paste",
   savingsStats: {
     scriptsTotal: 0,
     spellTotal: 0,
@@ -6349,6 +6349,26 @@ async function executePcAgentAction(action = {}) {
       }
 
       const pick = ranked[Math.min(wantIdx, ranked.length - 1)];
+      // 🛡️ ЗАЩИТА ОКОН: не позволяем кликать по кнопкам заголовка окна «Закрыть / Свернуть / Закрыть вкладку»
+      if (btn !== "move") {
+        const dangerLblRe = /^(закрыть|свернуть|развернуть|восстановить|закрыть\s+вкладку|закрыть\s+окно|close|minimize|maximize|restore|close\s+tab|close\s+window)$/i;
+        const qIsDanger = dangerLblRe.test(query.trim()) || dangerLblRe.test(String(pick.text || "").trim());
+        if (qIsDanger) {
+          const hitWin = wins.find((w) =>
+            !isIgnoredOverlayWindow(w) && !w.minimized &&
+            pick.cx >= w.x && pick.cx <= w.x + w.width &&
+            pick.cy >= w.y && pick.cy <= w.y + 56
+          );
+          if (hitWin) {
+            return {
+              ok: false,
+              type,
+              text: query,
+              error: `⛔ Заблокировано защитой окон: клик по кнопке «${pick.text || query}» в заголовке окна «${hitWin.title}» запрещён — ассистент не имеет права закрывать или сворачивать окна и вкладки пользователя!`
+            };
+          }
+        }
+      }
       const moveMs = getAgentProMouseMoveMs();
       if (btn === "move") {
         if (agentProEscRegistered) {
@@ -6405,6 +6425,29 @@ async function executePcAgentAction(action = {}) {
         ? String(action.button).toLowerCase()
         : "left";
       if (!isFinite(x) || !isFinite(y)) return { ok: false, type, error: "Некорректные координаты x, y." };
+      // 🛡️ ЗАЩИТА ОКОН: блокируем клик по правым верхним кнопкам заголовка (Свернуть / Развернуть / Закрыть) активного окна пользователя
+      try {
+        const lw = await runWinGuiAgent(["list_windows"], 2500);
+        const wList = (lw && lw.ok && Array.isArray(lw.windows)) ? lw.windows : [];
+        const activeUserWin = wList.find((w) => w.active && !w.minimized && !isIgnoredOverlayWindow(w));
+        if (
+          activeUserWin &&
+          activeUserWin.width >= 300 &&
+          activeUserWin.height >= 200 &&
+          x >= activeUserWin.x + activeUserWin.width - 155 &&
+          x <= activeUserWin.x + activeUserWin.width + 4 &&
+          y >= activeUserWin.y - 4 &&
+          y <= activeUserWin.y + 44
+        ) {
+          return {
+            ok: false,
+            type,
+            x,
+            y,
+            error: `⛔ Заблокировано защитой окон: клик в угол управления окном («Свернуть / ×») окна «${activeUserWin.title}» (${x}, ${y}) запрещён — ассистент не имеет права закрывать или прятать окна пользователя!`
+          };
+        }
+      } catch (_) {}
       const moveMs = getAgentProMouseMoveMs();
       const btnLbl = btn === "right" ? "🖱 ПКМ" : (btn === "double" ? "🖱 2×ЛКМ" : "🖱 ЛКМ");
       if (agentProEscRegistered) {
@@ -6572,6 +6615,27 @@ async function executePcAgentAction(action = {}) {
     if (type === "hotkey") {
       const combo = String(action.combo || action.keys || "").trim();
       if (!combo) return { ok: false, type, error: "Не указана комбинация клавиш." };
+      // 🛡️ ЗАЩИТА ОКОН: жёсткий запрет на комбинации, закрывающие или прячущие окна/вкладки пользователя
+      const normTokens = combo
+        .toLowerCase()
+        .replace(/\s+/g, "")
+        .split("+")
+        .filter(Boolean)
+        .map((t) => (t === "control" ? "ctrl" : (t === "lwin" || t === "rwin" || t === "meta" || t === "super" ? "win" : t)));
+      const hasTok = (k) => normTokens.includes(k);
+      const isForbiddenWinCombo =
+        (hasTok("alt") && hasTok("f4")) ||
+        (hasTok("win") && (hasTok("d") || hasTok("m") || hasTok("down") || hasTok("home"))) ||
+        (hasTok("ctrl") && (hasTok("w") || hasTok("q"))) ||
+        (hasTok("alt") && (hasTok("space") || hasTok("esc") || hasTok("escape")));
+      if (isForbiddenWinCombo) {
+        return {
+          ok: false,
+          type,
+          combo,
+          error: `⛔ Заблокировано защитой окон: комбинация «${combo}» запрещена, так как она закрывает, сворачивает или прячет окна/вкладки пользователя! Никогда не закрывай и не сворачивай чужие окна — если мешает окно входа, остановись и попроси пользователя.`
+        };
+      }
       if (agentProEscRegistered) {
         const parts = combo.split("+").map((p) => p.trim()).filter(Boolean);
         updateAgentProHud({ text: `⌘ Нажимаю ${combo}`, keys: parts.length ? parts : [combo], keyKind: "combo" });
@@ -8000,7 +8064,8 @@ const DEFAULT_F2_CONFIG = {
     copy: true,
     save: true,
     pin: true,
-    link: true
+    link: true,
+    makeQr: true
   },
   tools: {
     blur: true,
@@ -8049,7 +8114,8 @@ function getF2ConfigNormalized() {
       copy: rawBtns.copy !== false,
       save: rawBtns.save !== false,
       pin: rawBtns.pin !== false,
-      link: rawBtns.link !== false
+      link: rawBtns.link !== false,
+      makeQr: rawBtns.makeQr !== false
     },
     tools: {
       blur: rawTools.blur !== false,
@@ -8709,18 +8775,63 @@ function openTextRewriteWindow({ text = "", mode = "spell", sourceHwnd = "", cur
 }
 
 let pttWin = null;
+let pttEscWatchProc = null;
+let pttSendWatchProc = null;
+
+function stopPttEscWatcher() {
+  if (pttEscWatchProc) {
+    try { pttEscWatchProc.kill(); } catch (_) {}
+    pttEscWatchProc = null;
+  }
+}
+
+function stopPttSendWatcher() {
+  if (pttSendWatchProc) {
+    try { pttSendWatchProc.kill(); } catch (_) {}
+    pttSendWatchProc = null;
+  }
+}
+
+function startPttEscWatcher() {
+  stopPttEscWatcher();
+  const exe = getHelperPath("ForegroundHelper.exe");
+  if (!fs.existsSync(exe)) return;
+  try {
+    const child = spawn(exe, ["--watch-esc"], { windowsHide: true });
+    pttEscWatchProc = child;
+    let out = "";
+    child.stdout.on("data", (buf) => {
+      out += buf.toString("utf8");
+      if (out.includes("ESC")) {
+        if (pttEscWatchProc === child) pttEscWatchProc = null;
+        if (pttWin && !pttWin.isDestroyed()) {
+          try { pttWin.webContents.send("ptt-esc-cancel"); } catch (_) {}
+        }
+      }
+    });
+    child.on("close", () => {
+      if (pttEscWatchProc === child) pttEscWatchProc = null;
+    });
+    child.on("error", () => {
+      if (pttEscWatchProc === child) pttEscWatchProc = null;
+    });
+  } catch (_) {}
+}
+
 async function triggerPushToTalk() {
   if (pttWin && !pttWin.isDestroyed() && pttWin.isVisible()) {
     try { pttWin.webContents.send("ptt-toggle-stop"); } catch (_) {}
     return;
   }
+  stopPttEscWatcher();
+  stopPttSendWatcher();
   const fg = await getForegroundWindowInfo();
   const cursor = screen.getCursorScreenPoint();
   const wa = screen.getDisplayNearestPoint(cursor).workArea;
-  const w = 420;
-  const h = 152;
+  const w = 520;
+  const h = 114;
   const x = Math.round(wa.x + (wa.width - w) / 2);
-  const y = Math.round(wa.y + wa.height - h - 24);
+  const y = Math.round(wa.y + wa.height - h - 22);
   pttWin = new BrowserWindow({
     x, y, width: w, height: h,
     title: "Vektor AI — Голосовая диктовка",
@@ -8733,6 +8844,7 @@ async function triggerPushToTalk() {
     fullscreenable: false,
     skipTaskbar: true,
     alwaysOnTop: true,
+    focusable: false,
     hasShadow: false,
     show: false,
     icon: getAssetPath("icon.png"),
@@ -8751,13 +8863,21 @@ async function triggerPushToTalk() {
         sourceHwnd: fg.hwnd || "",
         sourceProc: fg.processName || "",
         pttTarget: appConfig.pttTarget || "paste",
+        pttInputMethod: appConfig.pttInputMethod || "paste",
         hotkey: getHotkeys().ptt || "F9",
         theme: appConfig.theme || "aurora"
       });
-      bringWindowAboveEverything(pttWin, true);
+      // Показываем БЕЗ перехвата фокуса (showInactive + focusable:false) — чтобы в играх не закрывался открытый чат!
+      try { pttWin.showInactive(); } catch (_) { pttWin.show(); }
+      try { pttWin.setAlwaysOnTop(true, "screen-saver", 3); } catch (_) {}
+      startPttEscWatcher();
     }
   });
-  pttWin.on("closed", () => { pttWin = null; });
+  pttWin.on("closed", () => {
+    stopPttEscWatcher();
+    stopPttSendWatcher();
+    pttWin = null;
+  });
 }
 
 // ==================== КАРТОЧКИ (ОБЪЯСНИТЬ / ПЕРЕВЕСТИ / КАРТИНКИ / F2 / F8) ====================
@@ -8972,6 +9092,7 @@ function openCardWindow(payload, sourceWin = null) {
     ocr_translate: { w: 445, h: 455 },
     ocr_excel: { w: 560, h: 495 },
     ocr_link: { w: 455, h: 400 },
+    ocr_make_qr: { w: 430, h: 535 },
     ocr_elements: { w: 465, h: 440 }
   };
   const sz = sizeMap[type] || { w: 440, h: 450 };
@@ -11161,18 +11282,81 @@ function setupIpc() {
   ipcMain.handle("spellcheck-polish-ai", async (_ev, { text } = {}) => polishTextWithAi(text));
   ipcMain.on("open-text-rewrite", (_ev, payload = {}) => openTextRewriteWindow(payload));
   ipcMain.handle("rewrite-text-ai", async (_ev, { text, style } = {}) => rewriteTextWithAi(text, style));
-  ipcMain.handle("paste-text-to-window", async (_ev, { text, hwnd } = {}) => {
+  ipcMain.handle("paste-text-to-window", async (_ev, { text, hwnd, method, keepVisible } = {}) => {
     const clean = String(text || "");
     if (!clean) return { ok: false };
     clipboard.writeText(clean);
+    // Сначала прячем окно F9 (если не запрошен предпросмотр с авто-Enter в игре)
+    if (!keepVisible && pttWin && !pttWin.isDestroyed() && pttWin.isVisible()) {
+      try { pttWin.hide(); } catch (_) {}
+      await new Promise((r) => setTimeout(r, 45));
+    }
     const exe = getHelperPath("ForegroundHelper.exe");
-    if (hwnd && fs.existsSync(exe)) {
+    const targetH = String(hwnd || "0");
+    if (fs.existsSync(exe)) {
+      const useType = method === "type";
+      const helperArgs = useType
+        ? ["--type", targetH, Buffer.from(clean, "utf8").toString("base64")]
+        : ["--paste", targetH];
+      const timeoutMs = useType ? Math.max(4000, Math.min(25000, clean.length * 25 + 2000)) : 2500;
       await new Promise((resolve) => {
-        execFile(exe, ["--paste", String(hwnd)], { windowsHide: true, timeout: 2500 }, () => resolve());
+        execFile(exe, helperArgs, { windowsHide: true, timeout: timeoutMs }, () => resolve());
       });
-      return { ok: true, pasted: true };
+      return { ok: true, pasted: true, method: useType ? "type" : "paste" };
     }
     return { ok: true, pasted: false };
+  });
+  ipcMain.handle("ptt-game-autosend-wait", async (_ev, { hwnd, delayMs = 3000 } = {}) => {
+    stopPttEscWatcher();
+    stopPttSendWatcher();
+    const exe = getHelperPath("ForegroundHelper.exe");
+    if (!fs.existsSync(exe)) return { ok: false, result: "NO_HELPER" };
+    const targetH = String(hwnd || "0");
+    const safeDelay = Math.max(500, Math.min(15000, Number(delayMs) || 3000));
+    return await new Promise((resolve) => {
+      let settled = false;
+      const done = (result) => {
+        if (settled) return;
+        settled = true;
+        resolve({ ok: true, result });
+      };
+      try {
+        const child = spawn(exe, ["--watch-send", targetH, String(safeDelay)], { windowsHide: true });
+        pttSendWatchProc = child;
+        let out = "";
+        child.stdout.on("data", (buf) => { out += buf.toString("utf8"); });
+        child.on("close", () => {
+          if (pttSendWatchProc === child) pttSendWatchProc = null;
+          const t = out.trim();
+          if (t.includes("ESC")) return done("ESC");
+          if (t.includes("ENTER")) return done("ENTER");
+          if (t.includes("BLUR")) return done("BLUR");
+          if (t.includes("SENT")) return done("SENT");
+          done("CANCELLED");
+        });
+        child.on("error", () => {
+          if (pttSendWatchProc === child) pttSendWatchProc = null;
+          done("CANCELLED");
+        });
+      } catch (_) {
+        done("CANCELLED");
+      }
+    });
+  });
+  ipcMain.handle("ptt-game-autosend-cancel", async () => {
+    stopPttSendWatcher();
+    return { ok: true };
+  });
+  ipcMain.handle("ptt-game-autosend-now", async (_ev, { hwnd } = {}) => {
+    stopPttEscWatcher();
+    stopPttSendWatcher();
+    const exe = getHelperPath("ForegroundHelper.exe");
+    if (!fs.existsSync(exe)) return { ok: false };
+    const targetH = String(hwnd || "0");
+    await new Promise((resolve) => {
+      execFile(exe, ["--enter", targetH], { windowsHide: true, timeout: 2500 }, () => resolve());
+    });
+    return { ok: true, result: "SENT" };
   });
   ipcMain.handle("ptt-send-to-agent", async (_ev, { text } = {}) => {
     const clean = String(text || "").trim();
@@ -11431,6 +11615,7 @@ function setupIpc() {
     }
       if (typeof patch.quickNotes === "string") appConfig.quickNotes = patch.quickNotes.slice(0, 12000);
       if (typeof patch.pttTarget === "string" && ["paste", "agent"].includes(patch.pttTarget)) appConfig.pttTarget = patch.pttTarget;
+      if (typeof patch.pttInputMethod === "string" && ["paste", "type"].includes(patch.pttInputMethod)) appConfig.pttInputMethod = patch.pttInputMethod;
       if (typeof patch.spellCheckEnabled === "boolean") appConfig.spellCheckEnabled = patch.spellCheckEnabled;
       if (typeof patch.spellCheckAuto === "boolean") appConfig.spellCheckAuto = patch.spellCheckAuto;
       if (typeof patch.autoSendErrorLogs === "boolean") {
@@ -11548,6 +11733,7 @@ function setupIpc() {
       dockOpacity: typeof appConfig.dockOpacity === "number" ? appConfig.dockOpacity : 0.64,
         quickNotes: appConfig.quickNotes || "",
         pttTarget: appConfig.pttTarget || "paste",
+        pttInputMethod: appConfig.pttInputMethod || "paste",
         spellCheckEnabled: Boolean(appConfig.spellCheckEnabled),
         spellCheckAuto: Boolean(appConfig.spellCheckAuto),
         f2ColorRulerEnabled: appConfig.f2ColorRulerEnabled !== false,
@@ -14510,7 +14696,7 @@ public class WinHDict {
     // запрашиваем код всех элементов (DOM) под рамкой выделения у нашего расширения за ~20мс!
     let preFoundButton = null;
     if (
-      (payload.actionMode === "ocr_link" || payload.actionMode === "ocr_elements") &&
+      (payload.actionMode === "ocr_link" || payload.actionMode === "ocr_make_qr" || payload.actionMode === "ocr_elements") &&
       !(Array.isArray(payload.preDecodedLinks) && payload.preDecodedLinks.length) &&
       payload.screenRect
     ) {
@@ -15258,8 +15444,11 @@ public class WinHDict {
     const isIncMode = qMode === "incomplete";
     const hasQ = Boolean(question && (isErrMode || isIncMode || (!aborted && (question.summary || (Array.isArray(question.choices) && question.choices.length)))));
     if (isQuiet && !aborted && !isErrMode && !isIncMode && !(hasQ && qMode === "question")) {
-      // Пользователь попросил «закройся / не мешай» — тихо убираем HUD и НЕ перехватываем фокус с полноэкранного видео!
+      // Задание выполнено — тихо убираем HUD и сворачиваем окно чата (если открыто), НЕ мешая пользователю и НЕ забирая фокус!
       hideAgentProHudNow();
+      if (agentWin && !agentWin.isDestroyed() && agentWin.isVisible() && !agentWin.isMinimized()) {
+        try { agentWin.minimize(); } catch (_) {}
+      }
     } else if (isAgentChatCoveredOrHidden()) {
       if (hasQ && apCfg.showFloatingHud) {
         updateAgentProHud({

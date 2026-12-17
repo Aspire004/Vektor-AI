@@ -23,6 +23,9 @@ public class ForegroundHelper {
     [DllImport("user32.dll")]
     static extern uint MapVirtualKey(uint uCode, uint uMapType);
 
+    [DllImport("user32.dll")]
+    static extern short GetAsyncKeyState(int vKey);
+
     [DllImport("user32.dll", SetLastError = true)]
     static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
 
@@ -109,13 +112,27 @@ public class ForegroundHelper {
 
     const uint INPUT_KEYBOARD = 1;
     const uint KEYEVENTF_KEYUP = 0x0002;
+    const uint KEYEVENTF_UNICODE = 0x0004;
     const ushort VK_F8 = 0x77;
+    const ushort VK_LCONTROL = 0xA2;
     const ushort VK_CONTROL = 0x11;
     const ushort VK_V = 0x56;
+    const ushort VK_RETURN = 0x0D;
+    const int VK_ESCAPE = 0x1B;
     const int SW_RESTORE = 9;
+
+    static void SendKey(ushort vk, ushort scan, uint flags) {
+        INPUT[] inp = new INPUT[1];
+        inp[0].type = INPUT_KEYBOARD;
+        inp[0].u.ki.wVk = vk;
+        inp[0].u.ki.wScan = scan;
+        inp[0].u.ki.dwFlags = flags;
+        SendInput(1, inp, Marshal.SizeOf(typeof(INPUT)));
+    }
 
     static void FocusSafely(IntPtr ptr) {
         if (ptr == IntPtr.Zero) return;
+        if (GetForegroundWindow() == ptr && !IsIconic(ptr)) return;
         if (IsIconic(ptr)) {
             ShowWindow(ptr, SW_RESTORE);
         }
@@ -213,33 +230,51 @@ public class ForegroundHelper {
         if (args[0] == "--paste" && args.Length >= 2) {
             long h;
             if (long.TryParse(args[1], out h) && h != 0) {
-                FocusSafely(new IntPtr(h));
-                Thread.Sleep(85);
+                IntPtr ptr = new IntPtr(h);
+                if (GetForegroundWindow() != ptr) {
+                    FocusSafely(ptr);
+                    Thread.Sleep(90);
+                }
             }
-            ushort scanCtrl = (ushort)MapVirtualKey(VK_CONTROL, 0);
+            // Раздельные нажатия VK_LCONTROL + VK_V с реальными паузами — чтобы игровые циклы (DirectInput/RawInput/60fps) успели считать комбинацию!
+            ushort scanCtrl = (ushort)MapVirtualKey(VK_LCONTROL, 0);
             ushort scanV = (ushort)MapVirtualKey(VK_V, 0);
-            INPUT[] inputs = new INPUT[4];
-            inputs[0].type = INPUT_KEYBOARD;
-            inputs[0].u.ki.wVk = VK_CONTROL;
-            inputs[0].u.ki.wScan = scanCtrl;
-            inputs[0].u.ki.dwFlags = 0;
+            SendKey(VK_LCONTROL, scanCtrl, 0);
+            Thread.Sleep(28);
+            SendKey(VK_V, scanV, 0);
+            Thread.Sleep(36);
+            SendKey(VK_V, scanV, KEYEVENTF_KEYUP);
+            Thread.Sleep(20);
+            SendKey(VK_LCONTROL, scanCtrl, KEYEVENTF_KEYUP);
+            return;
+        }
 
-            inputs[1].type = INPUT_KEYBOARD;
-            inputs[1].u.ki.wVk = VK_V;
-            inputs[1].u.ki.wScan = scanV;
-            inputs[1].u.ki.dwFlags = 0;
-
-            inputs[2].type = INPUT_KEYBOARD;
-            inputs[2].u.ki.wVk = VK_V;
-            inputs[2].u.ki.wScan = scanV;
-            inputs[2].u.ki.dwFlags = KEYEVENTF_KEYUP;
-
-            inputs[3].type = INPUT_KEYBOARD;
-            inputs[3].u.ki.wVk = VK_CONTROL;
-            inputs[3].u.ki.wScan = scanCtrl;
-            inputs[3].u.ki.dwFlags = KEYEVENTF_KEYUP;
-
-            SendInput(4, inputs, Marshal.SizeOf(typeof(INPUT)));
+        if (args[0] == "--type" && args.Length >= 3) {
+            long h;
+            if (long.TryParse(args[1], out h) && h != 0) {
+                IntPtr ptr = new IntPtr(h);
+                if (GetForegroundWindow() != ptr) {
+                    FocusSafely(ptr);
+                    Thread.Sleep(90);
+                }
+            }
+            string txt = "";
+            try { txt = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(args[2])); } catch {}
+            foreach (char ch in txt) {
+                if (ch == '\r') continue;
+                if (ch == '\n') {
+                    ushort scanRet = (ushort)MapVirtualKey(VK_RETURN, 0);
+                    SendKey(VK_RETURN, scanRet, 0);
+                    Thread.Sleep(16);
+                    SendKey(VK_RETURN, scanRet, KEYEVENTF_KEYUP);
+                    Thread.Sleep(12);
+                    continue;
+                }
+                SendKey(0, (ushort)ch, KEYEVENTF_UNICODE);
+                Thread.Sleep(4);
+                SendKey(0, (ushort)ch, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP);
+                Thread.Sleep(6);
+            }
             return;
         }
 
@@ -262,6 +297,93 @@ public class ForegroundHelper {
             inputs[1].u.ki.dwFlags = KEYEVENTF_KEYUP;
 
             SendInput(2, inputs, Marshal.SizeOf(typeof(INPUT)));
+            return;
+        }
+
+        if (args[0] == "--watch-esc") {
+            // Ждём отпускания Esc, если он вдруг был зажат при старте (до 200 мс)
+            int waited = 0;
+            while (((GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0) && waited < 200) {
+                Thread.Sleep(15);
+                waited += 15;
+            }
+            var sw = Stopwatch.StartNew();
+            while (sw.ElapsedMilliseconds < 90000) {
+                if ((GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0) {
+                    Console.WriteLine("ESC");
+                    return;
+                }
+                Thread.Sleep(20);
+            }
+            Console.WriteLine("TIMEOUT");
+            return;
+        }
+
+        if (args[0] == "--enter" && args.Length >= 2) {
+            long h;
+            if (long.TryParse(args[1], out h) && h != 0) {
+                IntPtr ptr = new IntPtr(h);
+                if (GetForegroundWindow() != ptr) {
+                    FocusSafely(ptr);
+                    Thread.Sleep(70);
+                }
+            }
+            ushort scanEnter = (ushort)MapVirtualKey(VK_RETURN, 0);
+            SendKey(VK_RETURN, scanEnter, 0);
+            Thread.Sleep(35);
+            SendKey(VK_RETURN, scanEnter, KEYEVENTF_KEYUP);
+            Console.WriteLine("SENT");
+            return;
+        }
+
+        if (args[0] == "--watch-send" && args.Length >= 3) {
+            long h = 0;
+            long.TryParse(args[1], out h);
+            IntPtr ptr = h != 0 ? new IntPtr(h) : IntPtr.Zero;
+            int delayMs = 3000;
+            if (int.TryParse(args[2], out delayMs)) {
+                if (delayMs < 500) delayMs = 500;
+                if (delayMs > 15000) delayMs = 15000;
+            } else {
+                delayMs = 3000;
+            }
+
+            bool escWasDown = (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
+            bool enterWasDown = (GetAsyncKeyState(VK_RETURN) & 0x8000) != 0;
+            var sw = Stopwatch.StartNew();
+
+            while (sw.ElapsedMilliseconds < delayMs) {
+                bool escNow = (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
+                bool enterNow = (GetAsyncKeyState(VK_RETURN) & 0x8000) != 0;
+                if (!escWasDown && escNow) {
+                    Console.WriteLine("ESC");
+                    return;
+                }
+                if (!enterWasDown && enterNow) {
+                    Console.WriteLine("ENTER");
+                    return;
+                }
+                escWasDown = escNow;
+                enterWasDown = enterNow;
+
+                if (ptr != IntPtr.Zero && GetForegroundWindow() != ptr) {
+                    Console.WriteLine("BLUR");
+                    return;
+                }
+                Thread.Sleep(20);
+            }
+
+            if (ptr != IntPtr.Zero && GetForegroundWindow() != ptr) {
+                Console.WriteLine("BLUR");
+                return;
+            }
+
+            ushort scanEnter = (ushort)MapVirtualKey(VK_RETURN, 0);
+            SendKey(VK_RETURN, scanEnter, 0);
+            Thread.Sleep(35);
+            SendKey(VK_RETURN, scanEnter, KEYEVENTF_KEYUP);
+            Console.WriteLine("SENT");
+            return;
         }
     }
 }

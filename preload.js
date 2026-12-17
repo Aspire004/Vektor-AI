@@ -317,11 +317,19 @@ contextBridge.exposeInMainWorld("desktopAI", {
   openTextRewrite: (payload) => ipcRenderer.send("open-text-rewrite", payload),
   rewriteTextAi: (payload) => ipcRenderer.invoke("rewrite-text-ai", payload),
   pasteTextToWindow: (payload) => ipcRenderer.invoke("paste-text-to-window", payload),
+  pttGameAutoSendWait: (payload) => ipcRenderer.invoke("ptt-game-autosend-wait", payload),
+  pttGameAutoSendCancel: () => ipcRenderer.invoke("ptt-game-autosend-cancel"),
+  pttGameAutoSendNow: (payload) => ipcRenderer.invoke("ptt-game-autosend-now", payload),
   pttSendToAgent: (text) => ipcRenderer.invoke("ptt-send-to-agent", { text }),
   onPttToggleStop: (cb) => {
     const handler = () => cb();
     ipcRenderer.on("ptt-toggle-stop", handler);
     return () => ipcRenderer.removeListener("ptt-toggle-stop", handler);
+  },
+  onPttEscCancel: (cb) => {
+    const handler = () => cb();
+    ipcRenderer.on("ptt-esc-cancel", handler);
+    return () => ipcRenderer.removeListener("ptt-esc-cancel", handler);
   },
   getSavingsStats: () => ipcRenderer.invoke("savings-stats-get"),
   onSavingsUpdated: (cb) => {
