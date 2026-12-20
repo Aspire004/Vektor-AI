@@ -103,6 +103,9 @@ contextBridge.exposeInMainWorld("desktopAI", {
   },
   tryLocalFastScript: (payload) => ipcRenderer.invoke("pc-agent-local-fast", payload),
   pcAgentUndo: (undoId) => ipcRenderer.invoke("pc-agent-undo", { undoId }),
+  pcAgentUndoBatch: (undoIds) => ipcRenderer.invoke("pc-agent-undo-batch", { undoIds }),
+  setAgentPermissionMode: (mode, relaunchStandard = false) =>
+    ipcRenderer.invoke("agent-set-permission-mode", { mode, relaunchStandard: Boolean(relaunchStandard) }),
   pcAgentOpenPath: (filePath, showInFolder = false) =>
     ipcRenderer.send("pc-agent-open-path", {
       filePath,

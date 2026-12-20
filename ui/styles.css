@@ -6053,3 +6053,225 @@ html[data-theme="paper"] .qr-link-chip.active {
   text-align: center;
   line-height: 1.4;
 }
+
+/* ==================== СЕЛЕКТОР ПРАВ (СТАНДАРТ / ТУРБО) И ОТКАТ ЗАПРОСА ==================== */
+.perm-picker-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.perm-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(255, 255, 255, 0.06);
+  color: #cbd5e1;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s, border-color 0.14s, color 0.14s, box-shadow 0.14s;
+}
+.perm-mode-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+.perm-mode-btn.is-turbo {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.24), rgba(239, 68, 68, 0.22));
+  border-color: rgba(251, 146, 60, 0.65);
+  color: #fed7aa;
+  box-shadow: 0 0 12px rgba(245, 158, 11, 0.22);
+}
+.perm-mode-btn.is-turbo:hover {
+  border-color: rgba(251, 191, 36, 0.85);
+  color: #fff7ed;
+}
+.perm-popover {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 8px);
+  width: 300px;
+  border-radius: 14px;
+  background: rgba(18, 21, 30, 0.98);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+  padding: 8px;
+  z-index: 120;
+  display: none;
+  flex-direction: column;
+  gap: 4px;
+}
+.perm-popover.open { display: flex; }
+.perm-pop-head {
+  font-size: 11px;
+  font-weight: 700;
+  color: #94a3b8;
+  padding: 2px 8px 5px;
+}
+.perm-opt {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  width: 100%;
+  text-align: left;
+  padding: 8px 9px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #e2e8f0;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.14s, border-color 0.14s;
+}
+.perm-opt:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+.perm-opt.active {
+  background: rgba(99, 102, 241, 0.14);
+  border-color: rgba(129, 140, 248, 0.35);
+}
+.perm-opt.active.is-turbo-opt {
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(251, 146, 60, 0.45);
+}
+.perm-opt-ico {
+  font-size: 15px;
+  line-height: 1.2;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+.perm-opt-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.perm-opt-title {
+  font-size: 12.2px;
+  font-weight: 700;
+  color: #f8fafc;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.perm-opt-badge {
+  font-size: 9.8px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.22);
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  color: #fde68a;
+}
+.perm-opt-desc {
+  font-size: 10.9px;
+  line-height: 1.35;
+  color: #94a3b8;
+}
+.perm-opt-chk {
+  font-size: 13px;
+  font-weight: 800;
+  color: #38bdf8;
+  opacity: 0;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.perm-opt.active .perm-opt-chk { opacity: 1; }
+.perm-opt.active.is-turbo-opt .perm-opt-chk { color: #fbbf24; }
+.perm-pop-foot {
+  margin-top: 4px;
+  padding: 7px 9px 4px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 10.6px;
+  line-height: 1.38;
+  color: #94a3b8;
+}
+.perm-relaunch-lnk {
+  background: none;
+  border: none;
+  padding: 0;
+  color: #60a5fa;
+  font-family: inherit;
+  font-size: 10.6px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+/* Стрелка «Отменить действия запроса» прямо под выполненным запросом */
+.req-undo-row {
+  display: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin: -4px 4px 6px auto;
+  max-width: 88%;
+}
+.req-undo-row.visible { display: flex; }
+.req-undo-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: rgba(203, 213, 225, 0.66);
+  font-family: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  transition: background 0.14s, color 0.14s, border-color 0.14s;
+}
+.req-undo-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(148, 163, 184, 0.25);
+  color: #f8fafc;
+}
+.req-undo-btn:disabled { opacity: 0.5; cursor: default; }
+.req-undo-status {
+  font-size: 10.8px;
+  color: #6ee7b7;
+  font-weight: 600;
+}
+.req-undone-dim {
+  opacity: 0.42;
+  filter: grayscale(0.4);
+  transition: opacity 0.2s;
+}
+
+html[data-theme="windows"] .perm-mode-btn,
+html[data-theme="paper"] .perm-mode-btn {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  color: #334155;
+}
+html[data-theme="windows"] .perm-mode-btn.is-turbo,
+html[data-theme="paper"] .perm-mode-btn.is-turbo {
+  background: #fef3c7;
+  border-color: #f59e0b;
+  color: #92400e;
+}
+html[data-theme="windows"] .perm-popover,
+html[data-theme="paper"] .perm-popover {
+  background: #ffffff;
+  border-color: #cbd5e1;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.18);
+}
+html[data-theme="windows"] .perm-opt-title,
+html[data-theme="paper"] .perm-opt-title { color: #0f172a; }
+html[data-theme="windows"] .perm-opt-desc,
+html[data-theme="paper"] .perm-opt-desc,
+html[data-theme="windows"] .perm-pop-foot,
+html[data-theme="paper"] .perm-pop-foot { color: #64748b; }
+html[data-theme="windows"] .req-undo-btn,
+html[data-theme="paper"] .req-undo-btn { color: #64748b; }
+html[data-theme="windows"] .req-undo-btn:hover:not(:disabled),
+html[data-theme="paper"] .req-undo-btn:hover:not(:disabled) {
+  background: #e2e8f0;
+  color: #0f172a;
+}

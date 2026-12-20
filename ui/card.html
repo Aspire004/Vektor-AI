@@ -2447,6 +2447,8 @@
     let googleModels = mapGoogleMenuModels(p.config && p.config.googleModels);
     let customProviders = Array.isArray(p.config && p.config.customProviders) ? p.config.customProviders : [];
     let pcAgentEnabled = !(p.config && p.config.pcAgentEnabled === false);
+    let agentPermissionMode = (p.config && p.config.agentPermissionMode === "turbo") ? "turbo" : "standard";
+    let isAppAdmin = Boolean(p.config && p.config.isAdmin);
     let agentProEnabled = Boolean(p.config && p.config.agentProEnabled);
     let agentProDisclaimerAccepted = Boolean(p.config && p.config.agentProDisclaimerAccepted);
     let agentProConfig = (p.config && p.config.agentProConfig && typeof p.config.agentProConfig === "object")
@@ -2547,6 +2549,33 @@
               </span>
             </button>
             <button type="button" class="agent-pro-pill-btn" id="agentProPillBtn" title="Режим «Агент Pro»: многошаговое выполнение, автопроверка кода в песочнице и самоисправление (Esc — аварийная остановка)">⚡ Агент Pro</button>
+            <div class="perm-picker-wrap" id="permPickerWrap">
+              <button type="button" class="perm-mode-btn" id="permModeBtn" title="Права агента на ПК: Стандарт (без админа) или Турбо (права администратора без подтверждений)">
+                <span id="permModeIco">🛡️</span>
+                <span id="permModeLbl">Стандарт</span>
+                <span style="opacity:.65;font-size:10px;">▾</span>
+              </button>
+              <div class="perm-popover" id="permPopover">
+                <div class="perm-pop-head">Права агента на ПК</div>
+                <button type="button" class="perm-opt" id="permOptStandard" data-perm="standard">
+                  <span class="perm-opt-ico">🛡️</span>
+                  <span class="perm-opt-body">
+                    <span class="perm-opt-title">Стандарт</span>
+                    <span class="perm-opt-desc">Без прав администратора · опасные команды требуют подтверждения</span>
+                  </span>
+                  <span class="perm-opt-chk">✓</span>
+                </button>
+                <button type="button" class="perm-opt is-turbo-opt" id="permOptTurbo" data-perm="turbo">
+                  <span class="perm-opt-ico">⚡</span>
+                  <span class="perm-opt-body">
+                    <span class="perm-opt-title">Турбо <span class="perm-opt-badge">Админ</span></span>
+                    <span class="perm-opt-desc">Запрашивает права администратора (UAC) · выполняет любые действия без подтверждений</span>
+                  </span>
+                  <span class="perm-opt-chk">✓</span>
+                </button>
+                <div class="perm-pop-foot" id="permPopFoot"></div>
+              </div>
+            </div>
             <button type="button" class="ocr-chip-btn" id="chatLogBtn" title="Сохранить и скопировать подробный лог этого чата для отправки на доработку">📋 Лог</button>
             <button type="button" class="ocr-chip-btn log-folder-btn" id="openLogsFolderBtn" style="display:none;border-color:rgba(52,211,153,0.35);color:#6ee7b7;" title="Открыть папку с сохранёнными логами">
               <span>📂 Папка логов</span>
@@ -3592,6 +3621,96 @@
         requestToggleAgentPro(!(agentProEnabled && pcAgentEnabled));
       });
     }
+
+    // ==================== СЕЛЕКТОР ПРАВ АГЕНТА (🛡️ СТАНДАРТ / ⚡ ТУРБО АДМИН) ====================
+    const permPickerWrap = document.getElementById("permPickerWrap");
+    const permModeBtn = document.getElementById("permModeBtn");
+    const permModeIco = document.getElementById("permModeIco");
+    const permModeLbl = document.getElementById("permModeLbl");
+    const permPopover = document.getElementById("permPopover");
+    const permOptStandard = document.getElementById("permOptStandard");
+    const permOptTurbo = document.getElementById("permOptTurbo");
+    const permPopFoot = document.getElementById("permPopFoot");
+    let permBusy = false;
+
+    function syncPermissionUi() {
+      const isTurbo = agentPermissionMode === "turbo";
+      if (permModeBtn) {
+        permModeBtn.classList.toggle("is-turbo", isTurbo);
+        permModeBtn.title = isTurbo
+          ? (isAppAdmin
+            ? "Режим «Турбо» (Администратор): агент выполняет любые команды без подтверждений"
+            : "Режим «Турбо» (без UAC): нажмите, чтобы запросить права администратора")
+          : "Режим «Стандарт»: без прав администратора, опасные команды требуют подтверждения";
+      }
+      if (permModeIco) permModeIco.textContent = isTurbo ? "⚡" : "🛡️";
+      if (permModeLbl) {
+        permModeLbl.textContent = isTurbo ? (isAppAdmin ? "Турбо (Админ)" : "Турбо") : "Стандарт";
+      }
+      if (permOptStandard) permOptStandard.classList.toggle("active", !isTurbo);
+      if (permOptTurbo) permOptTurbo.classList.toggle("active", isTurbo);
+      if (permPopFoot) {
+        if (isTurbo && isAppAdmin) {
+          permPopFoot.innerHTML = `<span style="color:#6ee7b7;">✓ Запущено от имени Администратора</span> — агент может выполнять любые действия на ПК без подтверждений.`;
+        } else if (isTurbo && !isAppAdmin) {
+          permPopFoot.innerHTML = `<span style="color:#fbbf24;">⚠️ Сейчас без прав администратора</span> — нажмите «Турбо» ещё раз, чтобы запросить UAC и перезапустить Vektor AI.`;
+        } else if (!isTurbo && isAppAdmin) {
+          permPopFoot.innerHTML = `Режим «Стандарт» активен (подтверждения включены). <button type="button" class="perm-relaunch-lnk" id="permDropAdminBtn">Перезапустить без прав админа</button>`;
+          const dropBtn = permPopFoot.querySelector("#permDropAdminBtn");
+          if (dropBtn) {
+            dropBtn.addEventListener("click", async (ev) => {
+              ev.stopPropagation();
+              if (permBusy || !window.desktopAI.setAgentPermissionMode) return;
+              permBusy = true;
+              dropBtn.textContent = "Перезапускаю...";
+              await window.desktopAI.setAgentPermissionMode("standard", true);
+              permBusy = false;
+            });
+          }
+        } else {
+          permPopFoot.textContent = "Выбор запоминается. При включении «Турбо» Windows запросит права администратора (UAC) и перезапустит Vektor AI.";
+        }
+      }
+    }
+    syncPermissionUi();
+
+    if (permModeBtn && permPopover) {
+      permModeBtn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        permPopover.classList.toggle("open");
+        syncPermissionUi();
+      });
+      document.addEventListener("click", (ev) => {
+        if (permPopover.classList.contains("open") && permPickerWrap && !permPickerWrap.contains(ev.target)) {
+          permPopover.classList.remove("open");
+        }
+      });
+    }
+
+    async function handlePickPermissionMode(targetMode) {
+      if (permBusy || !window.desktopAI.setAgentPermissionMode) return;
+      if (targetMode === "standard" && agentPermissionMode === "standard") {
+        if (permPopover) permPopover.classList.remove("open");
+        return;
+      }
+      if (targetMode === "turbo" && agentPermissionMode === "turbo" && isAppAdmin) {
+        if (permPopover) permPopover.classList.remove("open");
+        return;
+      }
+      permBusy = true;
+      if (permModeLbl) permModeLbl.textContent = targetMode === "turbo" ? "Запрос UAC..." : "Стандарт...";
+      try {
+        const res = await window.desktopAI.setAgentPermissionMode(targetMode, false);
+        if (res && res.mode) agentPermissionMode = res.mode === "turbo" ? "turbo" : "standard";
+        if (res && typeof res.isAdmin === "boolean") isAppAdmin = res.isAdmin;
+      } catch (_) {}
+      permBusy = false;
+      syncPermissionUi();
+      if (permPopover) permPopover.classList.remove("open");
+    }
+
+    if (permOptStandard) permOptStandard.addEventListener("click", () => handlePickPermissionMode("standard"));
+    if (permOptTurbo) permOptTurbo.addEventListener("click", () => handlePickPermissionMode("turbo"));
     if (agentProHelpBtn) {
       agentProHelpBtn.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -4555,6 +4674,11 @@
         if (!d) return;
         if (typeof d.hasGoogleKey === "boolean") hasGoogleKey = d.hasGoogleKey;
         if (typeof d.hasRouterKey === "boolean") hasRouterKey = d.hasRouterKey;
+        if (typeof d.agentPermissionMode === "string") {
+          agentPermissionMode = d.agentPermissionMode === "turbo" ? "turbo" : "standard";
+          if (typeof d.isAdmin === "boolean") isAppAdmin = d.isAdmin;
+          syncPermissionUi();
+        }
         if (Array.isArray(d.googleModels)) googleModels = mapGoogleMenuModels(d.googleModels);
         if (typeof d.pcAgentEnabled === "boolean") {
           pcAgentEnabled = d.pcAgentEnabled;
@@ -6592,7 +6716,11 @@
           confirmLabel: "⬇ Скачать в Загрузки"
         }
       };
-      return map[t] || { ico: "⚙️", lbl: `${t} ${shortP}` };
+      const baseMeta = map[t] || { ico: "⚙️", lbl: `${t} ${shortP}` };
+      if (agentPermissionMode === "turbo" && baseMeta.gated) {
+        return { ...baseMeta, gated: false };
+      }
+      return baseMeta;
     }
 
     function smartScrollTab(tab, force = false) {
@@ -6725,6 +6853,75 @@
       smartScrollTab(tab);
     }
 
+    function showRequestUndoArrow(tab) {
+      if (!tab || !tab.activeReqTracker) return;
+      const tracker = tab.activeReqTracker;
+      tab.activeReqTracker = null;
+      const row = tracker.metaRow;
+      if (!row || !row.isConnected) return;
+
+      const hasFilesToUndo = Array.isArray(tracker.undoIds) && tracker.undoIds.length > 0;
+      const tipText = hasFilesToUndo
+        ? `Отменить действия запроса (откатить изменений: ${tracker.undoIds.length})`
+        : "Отменить действия запроса";
+
+      row.innerHTML = `
+        <button type="button" class="req-undo-btn" title="${esc(tipText)}" aria-label="${esc(tipText)}">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>
+        </button>
+      `;
+      row.classList.add("visible");
+      const btn = row.querySelector(".req-undo-btn");
+      if (!btn) return;
+
+      btn.addEventListener("click", async () => {
+        if (tracker.undone || tab.streaming || tab.agentProWorking) return;
+        tracker.undone = true;
+        btn.disabled = true;
+
+        let statusText = "✓ Запрос отменён";
+        if (hasFilesToUndo && window.desktopAI && window.desktopAI.pcAgentUndoBatch) {
+          btn.innerHTML = `<span style="font-size:10.5px;">⏳ Откатываю...</span>`;
+          try {
+            const r = await window.desktopAI.pcAgentUndoBatch(tracker.undoIds);
+            const cnt = (r && typeof r.undoneCount === "number") ? r.undoneCount : 0;
+            statusText = cnt > 0
+              ? `✓ Действия запроса отменены (откачено: ${cnt})`
+              : `✓ Запрос отменён`;
+          } catch (_) {
+            statusText = "⚠️ Ошибка отката";
+          }
+        }
+
+        // Приглушаем блок ответа этого запроса в чате (до следующего сообщения пользователя)
+        let sib = row.nextElementSibling;
+        while (sib && !sib.classList.contains("msg-user")) {
+          sib.classList.add("req-undone-dim");
+          sib = sib.nextElementSibling;
+        }
+        if (tracker.userBubble) tracker.userBubble.classList.add("req-undone-dim");
+
+        // Если это последний запрос в истории — также откатываем контекст диалога до точки перед этим запросом
+        if (Array.isArray(tab.messages) && tracker.msgIdxBefore >= 0 && tracker.msgIdxBefore <= tab.messages.length) {
+          let nextUserExists = false;
+          let probe = row.nextElementSibling;
+          while (probe) {
+            if (probe.classList.contains("msg-user")) { nextUserExists = true; break; }
+            probe = probe.nextElementSibling;
+          }
+          if (!nextUserExists) {
+            tab.messages.length = tracker.msgIdxBefore;
+            if (Array.isArray(tab.displayItems) && tracker.dispIdxBefore >= 0 && tracker.dispIdxBefore <= tab.displayItems.length) {
+              tab.displayItems.length = tracker.dispIdxBefore;
+            }
+            persistChats(true);
+          }
+        }
+
+        row.innerHTML = `<span class="req-undo-status">${esc(statusText)}</span>`;
+      });
+    }
+
     async function runPcActionsInBubble(tab, bubbleEl, actions) {
       if (!actions || !actions.length) return;
       const box = document.createElement("div");
@@ -6738,11 +6935,31 @@
       let resolvedGated = 0;
       const maxAutoSteps = agentProEnabled ? (Number(agentProConfig && agentProConfig.maxSteps) || 12) : 6;
       const maybeContinueAfterGated = () => {
-        if (tab.agentAborted) return;
-        if (resolvedGated >= totalGated && gatedObservations.length > 0 && tab.agentStep < maxAutoSteps && !tab.streaming) {
-          tab.agentStep += 1;
-          const obsMsg = `[РЕЗУЛЬТАТ ВЫПОЛНЕНИЯ КОМАНДЫ НА ПК — обработай и продолжи выполнение задачи пользователя]\n${gatedObservations.join("\n\n")}`;
-          startAgentTurn(tab, obsMsg, null, true);
+        if (tab.agentAborted) {
+          tab.agentProWorking = false;
+          updateAgentProStopBar(tab);
+          finalizeAgentProRunCost(tab, true);
+          return;
+        }
+        if (resolvedGated >= totalGated) {
+          if (gatedObservations.length > 0 && tab.agentStep < maxAutoSteps && !tab.streaming) {
+            tab.agentStep += 1;
+            if (agentProEnabled && pcAgentEnabled) {
+              tab.agentProRunActive = true;
+              tab.agentProWorking = true;
+              updateAgentProStopBar(tab);
+              if (window.desktopAI && window.desktopAI.setAgentProRunning) {
+                window.desktopAI.setAgentProRunning(true).catch(() => {});
+              }
+            }
+            const obsMsg = `[РЕЗУЛЬТАТ ВЫПОЛНЕНИЯ КОМАНДЫ НА ПК — обработай и продолжи выполнение задачи пользователя]\n${gatedObservations.join("\n\n")}`;
+            startAgentTurn(tab, obsMsg, null, true);
+          } else {
+            tab.agentProWorking = false;
+            updateAgentProStopBar(tab);
+            finalizeAgentProRunCost(tab);
+            syncInput();
+          }
         }
       };
 
@@ -6967,8 +7184,16 @@
             stEl.textContent = (act.type === "install_program" || act.type === "download_file")
               ? "⏳ Скачиваю / устанавливаю..."
               : "⏳ Выполняю...";
+            if (agentProEnabled) {
+              tab.agentProWorking = true;
+              updateAgentProStopBar(tab);
+            }
             const res = await window.desktopAI.pcAgentExec({ ...act, confirmed: true });
             renderResult(res);
+            if (res && res.ok && tab.activeReqTracker) {
+              tab.activeReqTracker.actionCount += 1;
+              if (res.undoId) tab.activeReqTracker.undoIds.push(res.undoId);
+            }
             if (tab.logEntries && tab.logEntries.length) {
               const lastEntry = tab.logEntries[tab.logEntries.length - 1];
               if (lastEntry && lastEntry.role === "assistant") {
@@ -7018,8 +7243,13 @@
           }
         }
 
-        const res = await window.desktopAI.pcAgentExec(act);
+        const execPayload = agentPermissionMode === "turbo" ? { ...act, confirmed: true } : act;
+        const res = await window.desktopAI.pcAgentExec(execPayload);
         renderResult(res);
+        if (res && res.ok && tab.activeReqTracker) {
+          tab.activeReqTracker.actionCount += 1;
+          if (res.undoId) tab.activeReqTracker.undoIds.push(res.undoId);
+        }
         if (res && res.ok && ["open_url", "open_app", "open_file", "window_focus", "click_text", "mouse_click", "mouse_scroll", "type_text", "hotkey"].includes(act.type)) {
           tab.apRanExternalActions = true;
         }
@@ -7076,6 +7306,16 @@
           } else if (agentProEnabled && !actions.some((x) => x && x.type === "verify_code" && x.path === act.path)) {
             observations.push(res && res.summaryText ? `${res.summaryText} Теперь проверь файл через verify_code.` : `Файл ${act.path} обновлён.`);
           }
+        } else if (["run_command", "install_program", "download_file", "delete_to_trash"].includes(act.type)) {
+          // В режиме «Турбо» эти действия выполняются без подтверждения — обязательно возвращаем их результат агенту!
+          if (act.type === "run_command") {
+            const outStr = [res && res.stdout, res && res.stderr, res && !res.ok ? res.error : ""].filter(Boolean).join("\n").slice(0, 6000) || "(выполнена без вывода)";
+            observations.push(`Команда: ${act.command}\nСтатус: ${res && res.ok ? "OK" : "ОШИБКА"}\nВывод:\n${outStr}`);
+          } else if (res && res.ok) {
+            observations.push(`OK ${act.type}: ${res.path || act.name || act.wingetId || act.url || ""}${res.sizeText ? ` (${res.sizeText})` : ""}${res.stdout ? `\n${String(res.stdout).slice(0, 2000)}` : ""}`);
+          } else {
+            observations.push(`Ошибка ${act.type}(${act.path || act.name || act.url || ""}): ${(res && res.error) || "не удалось выполнить"}`);
+          }
         } else if (act.type === "read_file") {
           observations.push(
             res && res.ok
@@ -7105,6 +7345,27 @@
         updateAgentProStopBar(tab);
         finalizeAgentProRunCost(tab);
         finishAgentProWorkBox(tab, null, Boolean(tab.agentAborted));
+        if (!tab.agentAborted) showRequestUndoArrow(tab);
+      } else {
+        // Есть действие, ожидающее подтверждения пользователя (run_command / install_program / download_file / delete_to_trash):
+        // ОБЯЗАТЕЛЬНО выносим карточку с кнопками наружу из свёрнутого «Агент думает…» и останавливаем спиннер, чтобы чат не выглядел зависшим!
+        tab.agentProWorking = false;
+        updateAgentProStopBar(tab);
+        finishAgentProWorkBox(tab, bubbleEl, false);
+        const firstGated = actions.find((a) => actionMeta(a).gated);
+        const gatedMeta = firstGated ? actionMeta(firstGated) : null;
+        const gatedHudPayload = (agentProEnabled && pcAgentEnabled)
+          ? {
+              tabId: tab.id || "",
+              mode: "question",
+              title: "Нужно подтверждение",
+              summary: `Подтвердите действие в чате F8: ${(gatedMeta && gatedMeta.lbl) || "выполнение команды"}`,
+              choices: []
+            }
+          : null;
+        finalizeAgentProRunCost(tab, false, gatedHudPayload);
+        syncInput();
+        smartScrollTab(tab);
       }
     }
 
@@ -7393,14 +7654,29 @@
       });
       tab.pane.appendChild(u);
 
+      const reqUndoRow = document.createElement("div");
+      reqUndoRow.className = "req-undo-row";
+      tab.pane.appendChild(reqUndoRow);
+
       const attMeta = items.map((a) => ({ kind: a.kind, name: a.name, sizeText: a.sizeText || "" }));
       tab.displayItems = tab.displayItems || [];
+      const dispIdxBefore = tab.displayItems.length;
+      const msgIdxBefore = Array.isArray(tab.messages) ? tab.messages.length : 0;
       tab.displayItems.push({
         kind: "user",
         text: text || "(прикреплённые материалы)",
         hadScreen: items.some((a) => a.isScreenshot),
         attachments: attMeta
       });
+      tab.activeReqTracker = {
+        userBubble: u,
+        metaRow: reqUndoRow,
+        undoIds: [],
+        actionCount: 0,
+        msgIdxBefore,
+        dispIdxBefore,
+        undone: false
+      };
       tab.updatedAt = new Date().toISOString();
       renderTabs();
       persistChats(true);
@@ -7435,6 +7711,7 @@
           if (Array.isArray(fast.actions) && fast.actions.length) {
             await runPcActionsInBubble(tab, a, fast.actions);
           }
+          showRequestUndoArrow(tab);
           return;
         }
       }
@@ -7659,6 +7936,7 @@
           updateAgentProStopBar(tab);
           finalizeAgentProRunCost(tab, wasAb, qPayload);
           finishAgentProWorkBox(tab, targetBubble, wasAb);
+          if (!wasAb && ev.type === "done") showRequestUndoArrow(tab);
         }
         if (ev.type === "done" && pRes.choices && pRes.choices.length && targetBubble) {
           renderChoicesInBubble(tab, targetBubble, pRes.choices);

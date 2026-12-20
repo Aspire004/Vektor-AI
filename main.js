@@ -21,7 +21,18 @@ const os = require("os");
 const http = require("http");
 const crypto = require("crypto");
 const zlib = require("zlib");
-const { spawn, execFile } = require("child_process");
+const { spawn, execFile, execFileSync } = require("child_process");
+
+function detectRunningAsAdmin() {
+  if (process.platform !== "win32") return false;
+  try {
+    execFileSync("net", ["session"], { windowsHide: true, stdio: "ignore", timeout: 1500 });
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+const isAppRunningAsAdmin = detectRunningAsAdmin();
 
 // Единственный экземпляр приложения (передаём путь запущенного .exe в уже работающую копию)
 const gotLock = app.requestSingleInstanceLock({
@@ -1214,7 +1225,9 @@ ${docFormatRule}
 - Если не уверен, где именно лежит папка (например в AppData или LocalAppData) — сначала проверь через list_dir, потом вызови open_file или delete_to_trash по точному пути.
 - Для свежей информации, документации библиотек, исправления ошибок, новостей или ссылок на скачивание — используй web_search и при необходимости fetch_url. Выведи ТОЛЬКО [PC_ACTIONS] и короткую фразу («Ищу в интернете...»), система вернёт результат следующим сообщением.
 - Для установки программы: сначала найди точный ID через search_program (если не уверен на 100% в wingetId), затем предложи install_program (пользователь подтвердит кнопкой). Если программы нет в winget — найди официальную прямую ссылку через web_search/fetch_url и предложи download_file.
-- delete_to_trash, run_command, install_program и download_file всегда запрашивают подтверждение пользователя кнопкой. Поэтому при их вызове НЕ пиши в тексте, что уже выполнил/открыл/удалил — напиши «Подтвердите выполнение ниже».
+- ${appConfig && appConfig.agentPermissionMode === "turbo"
+    ? "⚡ АКТИВЕН РЕЖИМ «ТУРБО» (АДМИНИСТРАТОР): delete_to_trash, run_command, install_program и download_file выполняются МГНОВЕННО БЕЗ подтверждения пользователя! НЕ пиши «Подтвердите выполнение ниже» — сразу запускай нужные команды и проверяй их вывод."
+    : "delete_to_trash, run_command, install_program и download_file всегда запрашивают подтверждение пользователя кнопкой. Поэтому при их вызове НЕ пиши в тексте, что уже выполнил/открыл/удалил — напиши «Подтвердите выполнение ниже»."}
 - В run_command используй синтаксис PowerShell (для системных утилит вроде winget, python, запуска деинсталляторов). Системные папки Windows не трогай.
 - ТАБЛИЦЫ EXCEL (\`.xlsx\`) И ПРЕЗЕНТАЦИИ POWERPOINT (\`.pptx\`):
   - Когда пользователь просит таблицу, смету, бюджет, график расходов, прайс-лист в Excel — создавай настоящий файл **\`.xlsx\`** через \`[PC_FILE path="Desktop/Смета.xlsx" open="false"]...[/PC_FILE]\`: внутри пиши Markdown-таблицу (\`| Статья | Кол-во | Цена | Сумма |\`) с настоящими формулами Excel (\`=B2*C2\`, \`=SUM(D2:D6)\`, \`=AVERAGE(...)\`) — программа САМА соберёт валидный \`.xlsx\` с цветной шапкой, формулами, границами и автошириной столбцов!
@@ -1345,6 +1358,7 @@ let appConfig = {
   showOnboardingOnStart: false,
   autostartEnabled: null,
   pcAgentEnabled: true,
+  agentPermissionMode: "standard",
   agentProEnabled: false,
   agentProDisclaimerAccepted: false,
   agentProConfig: {
@@ -4963,6 +4977,7 @@ function resolvePcAgentPath(rawPath) {
 }
 
 function isProtectedSystemPath(fullPath) {
+  if (appConfig && appConfig.agentPermissionMode === "turbo") return false;
   const norm = path.resolve(String(fullPath || "")).toLowerCase();
   const sysRoot = (process.env.SystemRoot || "C:\\Windows").toLowerCase();
   const pf = (process.env.ProgramFiles || "C:\\Program Files").toLowerCase();
@@ -5806,7 +5821,7 @@ async function executePcAgentAction(action = {}) {
       }
       const undoId = `pcu_${++pcUndoSeq}_${Date.now()}`;
       pcAgentUndoMap.set(undoId, { kind: "write", path: fullPath, existed, prevBuf });
-      if (pcAgentUndoMap.size > 40) {
+      if (pcAgentUndoMap.size > 200) {
         const oldest = pcAgentUndoMap.keys().next().value;
         pcAgentUndoMap.delete(oldest);
       }
@@ -6883,7 +6898,8 @@ async function executePcAgentAction(action = {}) {
     }
 
     if (type === "delete_to_trash") {
-      if (action.confirmed !== true) {
+      const isTurbo = Boolean(appConfig && appConfig.agentPermissionMode === "turbo");
+      if (action.confirmed !== true && !isTurbo) {
         return { ok: false, needsConfirm: true, error: "Требуется подтверждение пользователя." };
       }
       const fullPath = resolvePcAgentPath(action.path);
@@ -6898,7 +6914,8 @@ async function executePcAgentAction(action = {}) {
     }
 
     if (type === "run_command") {
-      if (action.confirmed !== true) {
+      const isTurbo = Boolean(appConfig && appConfig.agentPermissionMode === "turbo");
+      if (action.confirmed !== true && !isTurbo) {
         return { ok: false, needsConfirm: true, error: "Требуется подтверждение пользователя." };
       }
       const cmd = String(action.command || "").trim();
@@ -7169,7 +7186,8 @@ async function executePcAgentAction(action = {}) {
     }
 
     if (type === "install_program") {
-      if (action.confirmed !== true) {
+      const isTurbo = Boolean(appConfig && appConfig.agentPermissionMode === "turbo");
+      if (action.confirmed !== true && !isTurbo) {
         return { ok: false, needsConfirm: true, error: "Требуется подтверждение пользователя." };
       }
       const wingetId = String(action.wingetId || action.id || "").trim();
@@ -7200,7 +7218,8 @@ async function executePcAgentAction(action = {}) {
     }
 
     if (type === "download_file") {
-      if (action.confirmed !== true) {
+      const isTurbo = Boolean(appConfig && appConfig.agentPermissionMode === "turbo");
+      if (action.confirmed !== true && !isTurbo) {
         return { ok: false, needsConfirm: true, error: "Требуется подтверждение пользователя." };
       }
       const rawUrl = String(action.url || "").trim();
@@ -7269,13 +7288,16 @@ async function executePcAgentAction(action = {}) {
         throw dlErr;
       }
 
+      const undoId = `pcu_${++pcUndoSeq}_${Date.now()}`;
+      pcAgentUndoMap.set(undoId, { kind: "write", path: destPath, existed: false, prevBuf: null });
       return {
         ok: true,
         type,
         path: destPath,
         name: fname,
         bytes: totalBytes,
-        sizeText: formatBytesHuman(totalBytes)
+        sizeText: formatBytesHuman(totalBytes),
+        undoId
       };
     }
 
@@ -7286,11 +7308,11 @@ async function executePcAgentAction(action = {}) {
 }
 
 // ==================== ЛОКАЛЬНЫЕ БЫСТРЫЕ СКРИПТЫ (0 ₽ БЕЗ ИИ) И ЭКОНОМИЯ ТОКЕНОВ ====================
+const v42Tools = require(path.join(__dirname, "helpers", "v42-tools.js"));
 let localScriptsEngine = null;
 function getLocalScriptsEngine() {
   if (localScriptsEngine) return localScriptsEngine;
   const { createLocalScriptsEngine } = require(path.join(__dirname, "helpers", "local-scripts.js"));
-const v42Tools = require(path.join(__dirname, "helpers", "v42-tools.js"));
   localScriptsEngine = createLocalScriptsEngine({
     app,
     clipboard,
@@ -7412,6 +7434,26 @@ async function undoPcAgentAction(undoId) {
   } catch (err) {
     return { ok: false, error: (err && err.message) || "Ошибка отката" };
   }
+}
+
+async function undoPcAgentBatch(undoIds) {
+  const list = Array.isArray(undoIds) ? undoIds.filter(Boolean) : [];
+  if (!list.length) return { ok: true, undoneCount: 0, failedCount: 0, details: [] };
+  let undoneCount = 0;
+  let failedCount = 0;
+  const details = [];
+  // Откатываем в обратном порядке (последние правки -> создание файла -> создание папки)
+  for (let i = list.length - 1; i >= 0; i--) {
+    const r = await undoPcAgentAction(list[i]);
+    if (r && r.ok) {
+      undoneCount++;
+      if (r.message) details.push(r.message);
+    } else {
+      failedCount++;
+      if (r && r.error) details.push(r.error);
+    }
+  }
+  return { ok: undoneCount > 0 || failedCount === 0, undoneCount, failedCount, details };
 }
 
 // ==================== СИСТЕМНЫЙ ТРЕЙ ====================
@@ -9344,6 +9386,8 @@ function openAgentWindow(prewarmOnly = false, opts = {}) {
           hasRouterKey: Boolean((appConfig.deepseekApiKey || "").trim() || DEFAULT_DEEPSEEK_KEY),
           googleModels: getEnabledGoogleModelsForUi(),
           pcAgentEnabled: appConfig.pcAgentEnabled !== false,
+          agentPermissionMode: appConfig.agentPermissionMode === "turbo" ? "turbo" : "standard",
+          isAdmin: isAppRunningAsAdmin,
           agentProEnabled: Boolean(appConfig.agentProEnabled),
           agentProDisclaimerAccepted: Boolean(appConfig.agentProDisclaimerAccepted),
           agentProConfig: getAgentProConfigNormalized(),
@@ -11487,6 +11531,8 @@ function setupIpc() {
           hasRouterKey: Boolean((appConfig.deepseekApiKey || "").trim() || DEFAULT_DEEPSEEK_KEY),
           googleModels: getEnabledGoogleModelsForUi(),
           pcAgentEnabled: appConfig.pcAgentEnabled !== false,
+          agentPermissionMode: appConfig.agentPermissionMode === "turbo" ? "turbo" : "standard",
+          isAdmin: isAppRunningAsAdmin,
           agentProEnabled: Boolean(appConfig.agentProEnabled),
           agentProDisclaimerAccepted: Boolean(appConfig.agentProDisclaimerAccepted),
           agentProConfig: getAgentProConfigNormalized(),
@@ -11584,6 +11630,9 @@ function setupIpc() {
       if (typeof patch.showOnboardingOnStart === "boolean") appConfig.showOnboardingOnStart = patch.showOnboardingOnStart;
       if (typeof patch.pcAgentEnabled === "boolean") appConfig.pcAgentEnabled = patch.pcAgentEnabled;
       if (typeof patch.agentProEnabled === "boolean") appConfig.agentProEnabled = patch.agentProEnabled;
+      if (typeof patch.agentPermissionMode === "string" && ["standard", "turbo"].includes(patch.agentPermissionMode)) {
+        appConfig.agentPermissionMode = patch.agentPermissionMode;
+      }
       if (typeof patch.agentProDisclaimerAccepted === "boolean") appConfig.agentProDisclaimerAccepted = patch.agentProDisclaimerAccepted;
       if (patch.agentProConfig && typeof patch.agentProConfig === "object") {
         const curAp = getAgentProConfigNormalized();
@@ -11723,6 +11772,8 @@ function setupIpc() {
         googleModels: getEnabledGoogleModelsForUi(),
         pcAgentEnabled: effCaps.allowPcAgent && appConfig.pcAgentEnabled !== false,
         agentProEnabled: effCaps.allowPcAgent && Boolean(appConfig.agentProEnabled),
+        agentPermissionMode: appConfig.agentPermissionMode === "turbo" ? "turbo" : "standard",
+        isAdmin: isAppRunningAsAdmin,
         agentProDisclaimerAccepted: Boolean(appConfig.agentProDisclaimerAccepted),
         agentProConfig: getAgentProConfigNormalized(),
         agentProStats: appConfig.agentProStats || { runs: 0, totalRub: 0, lastCosts: [] },
@@ -15350,6 +15401,61 @@ public class WinHDict {
     return res;
   });
   ipcMain.handle("pc-agent-undo", async (_ev, { undoId } = {}) => undoPcAgentAction(undoId));
+  ipcMain.handle("pc-agent-undo-batch", async (_ev, { undoIds } = {}) => undoPcAgentBatch(undoIds));
+  ipcMain.handle("agent-set-permission-mode", async (_ev, { mode, relaunchStandard } = {}) => {
+    const target = mode === "turbo" ? "turbo" : "standard";
+    const psEsc = (s) => String(s || "").replace(/'/g, "''");
+
+    if (target === "turbo") {
+      if (isAppRunningAsAdmin) {
+        appConfig.agentPermissionMode = "turbo";
+        saveConfig();
+        return { ok: true, mode: "turbo", isAdmin: true, relaunched: false };
+      }
+      // Запрашиваем права администратора через стандартный Windows UAC (RunAs)
+      const prevMode = appConfig.agentPermissionMode || "standard";
+      appConfig.agentPermissionMode = "turbo";
+      saveConfig();
+      const exePath = process.execPath;
+      const launchArgs = app.isPackaged ? ["--open-f8"] : [app.getAppPath(), "--open-f8"];
+      const argListPs = launchArgs.map((a) => `'${psEsc(a)}'`).join(",");
+      const psCmd = `Start-Process -FilePath '${psEsc(exePath)}' -ArgumentList @(${argListPs}) -Verb RunAs`;
+      const okUac = await new Promise((resolve) => {
+        execFile("powershell.exe", ["-NoProfile", "-WindowStyle", "Hidden", "-Command", psCmd], { windowsHide: true, timeout: 60000 }, (err) => {
+          resolve(!err);
+        });
+      });
+      if (!okUac) {
+        appConfig.agentPermissionMode = prevMode === "turbo" ? "standard" : prevMode;
+        saveConfig();
+        return { ok: false, cancelled: true, mode: appConfig.agentPermissionMode, isAdmin: false };
+      }
+      // Пользователь подтвердил UAC — освобождаем single-instance lock и тихо выходим, чтобы поднятый процесс сразу открыл F8
+      setTimeout(() => {
+        try { app.releaseSingleInstanceLock(); } catch (_) {}
+        try { app.isQuitting = true; } catch (_) {}
+        app.exit(0);
+      }, 120);
+      return { ok: true, mode: "turbo", isAdmin: true, relaunched: true };
+    }
+
+    // Переключение на стандартный режим (без прав администратора)
+    appConfig.agentPermissionMode = "standard";
+    saveConfig();
+    if (relaunchStandard && isAppRunningAsAdmin && app.isPackaged) {
+      // explorer.exe всегда работает на обычном (non-elevated) уровне — запуск через него снимает права админа!
+      try {
+        spawn("explorer.exe", [process.execPath], { detached: true, stdio: "ignore" }).unref();
+        setTimeout(() => {
+          try { app.releaseSingleInstanceLock(); } catch (_) {}
+          try { app.isQuitting = true; } catch (_) {}
+          app.exit(0);
+        }, 200);
+        return { ok: true, mode: "standard", isAdmin: false, relaunched: true };
+      } catch (_) {}
+    }
+    return { ok: true, mode: "standard", isAdmin: isAppRunningAsAdmin, relaunched: false };
+  });
   ipcMain.on("pc-agent-open-path", (_ev, { filePath, showInFolder, openMode } = {}) => {
     if (!filePath) return;
     try {
@@ -18648,13 +18754,19 @@ app.whenReady().then(() => {
     scheduleWarmCaptureWindow(2400);
   }
 
-  // Тихий прогрев окна F8 в фоне через 2.2с после старта — чтобы первое нажатие F8 открывалось мгновенно даже на слабых ПК
+  // Тихий прогрев окна F8 в фоне через 2.2с после старта (или сразу открываем F8 после UAC-перезапуска в Турбо)
   if (!process.argv.includes("--smoke-test")) {
-    setTimeout(() => {
-      try {
-        if (!agentWin || agentWin.isDestroyed()) openAgentWindow(true);
-      } catch (_) {}
-    }, 2200);
+    if (process.argv.includes("--open-f8")) {
+      setTimeout(() => {
+        try { openAgentWindow(false); } catch (_) {}
+      }, 650);
+    } else {
+      setTimeout(() => {
+        try {
+          if (!agentWin || agentWin.isDestroyed()) openAgentWindow(true);
+        } catch (_) {}
+      }, 2200);
+    }
 
     // Авто-проверка обновлений из GitHub Releases (12с после старта + каждые 15 минут)
     setTimeout(() => checkForAppUpdates({ manual: false }), 12000);
