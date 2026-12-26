@@ -167,6 +167,7 @@ contextBridge.exposeInMainWorld("desktopAI", {
   loadAgentChats: () => ipcRenderer.invoke("agent-chats-load"),
   saveAgentChats: (payload) => ipcRenderer.invoke("agent-chats-save", payload),
   insertScriptToNewChat: (text) => ipcRenderer.invoke("agent-new-chat-insert", { text }),
+  insertIntoAgentChat: (text, autoSend = false) => ipcRenderer.invoke("agent-new-chat-insert", { text, autoSend: Boolean(autoSend) }),
   onAgentNewChatInsert: (cb) => {
     const handler = (_ev, data) => cb(data);
     ipcRenderer.on("agent-new-chat-insert", handler);
@@ -258,7 +259,6 @@ contextBridge.exposeInMainWorld("desktopAI", {
   resetHotkeys: () => ipcRenderer.invoke("hotkeys-reset"),
 
   // История трат и пополнений баланса
-  openBalanceHistory: () => ipcRenderer.send("open-balance-history"),
   getBalanceHistory: () => ipcRenderer.invoke("balance-history-get"),
   clearBalanceHistory: () => ipcRenderer.invoke("balance-history-clear"),
   onBalanceHistoryUpdated: (cb) => {

@@ -77,7 +77,7 @@ const TOOL_DEFINITIONS = [
     readOnly: true,
     gatedInStandard: false,
     description:
-      "Read a text/code file from disk with 1-indexed line numbers. Use start_line and end_line to read specific ranges of large files.",
+      "Read a text/code file (UTF-8, UTF-16, Windows-1251) or extract text from Office/PDF documents (.docx, .xlsx, .pptx, .rtf, .pdf) with 1-indexed line numbers. Use start_line and end_line to read specific ranges of large files.",
     parameters: {
       type: "object",
       properties: {
@@ -296,7 +296,7 @@ const TOOL_DEFINITIONS = [
     readOnly: false,
     gatedInStandard: true,
     description:
-      "Execute a Windows command via PowerShell (default) or cmd.exe. Use background=true for long-running jobs (>25s) so they run detached without blocking or polling.",
+      "Execute a Windows command via Windows PowerShell 5.1 (default; do NOT chain with && or || — use ';' instead) or cmd.exe. Use background=true for long-running jobs (>25s) so they run detached without blocking or polling.",
     parameters: {
       type: "object",
       properties: {
@@ -766,12 +766,42 @@ function validateToolCallArgs(name, rawArgs) {
       hint: `Provide all required fields: ${req.join(", ")}`
     };
   }
-  if (toolName === "edit_file" && !args.target && (!Array.isArray(args.edits) || args.edits.length === 0)) {
-    return {
-      ok: false,
-      error: `edit_file requires either "target" + "replacement" or a non-empty "edits" array.`,
-      hint: `Pass { path, target, replacement } or { path, edits: [{ target, replacement }] }.`
-    };
+  if (toolName === "edit_file") {
+    const hasEditsArr = Array.isArray(args.edits) && args.edits.length > 0;
+    if (hasEditsArr) {
+      for (let i = 0; i < args.edits.length; i++) {
+        const el = args.edits[i];
+        if (!el || typeof el !== "object" || typeof el.target !== "string" || !el.target) {
+          return {
+            ok: false,
+            error: `edit_file edits[${i}] is missing a non-empty "target" string.`,
+            hint: `Each item in edits[] must have { target: "...", replacement: "..." }.`
+          };
+        }
+        if (el.replacement === undefined || el.replacement === null || typeof el.replacement !== "string") {
+          return {
+            ok: false,
+            error: `edit_file edits[${i}] is missing "replacement" string (empty "" is allowed for deletion).`,
+            hint: `Pass replacement: "" to delete target, or a string replacement.`
+          };
+        }
+      }
+    } else {
+      if (typeof args.target !== "string" || !args.target) {
+        return {
+          ok: false,
+          error: `edit_file requires either "target" + "replacement" or a non-empty "edits" array.`,
+          hint: `Pass { path, target, replacement } or { path, edits: [{ target, replacement }] }.`
+        };
+      }
+      if (args.replacement === undefined || args.replacement === null || typeof args.replacement !== "string") {
+        return {
+          ok: false,
+          error: `edit_file is missing "replacement" string (empty "" is allowed for deletion).`,
+          hint: `Pass replacement: "" to delete target, or a string replacement.`
+        };
+      }
+    }
   }
   if (toolName === "mouse_scroll") {
     const dir = String(args.direction || "").trim().toLowerCase();

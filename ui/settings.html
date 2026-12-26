@@ -1191,8 +1191,8 @@
             <button type="button" class="btn" id="btnNews"><span class="v-ico-slot" data-vico="sparkles" data-vsize="13"></span> Что нового</button>
             <button type="button" class="btn" id="btnLogs"><span class="v-ico-slot" data-vico="folderOpen" data-vsize="13"></span> Папка с логами</button>
             <button type="button" class="btn" id="btnCheckUpd"><span class="v-ico-slot" data-vico="download" data-vsize="13"></span> Проверить обновления</button>
-            <button type="button" class="btn" id="btnDevChat" style="display:none;"><span class="v-ico-slot" data-vico="messageSquare" data-vsize="13"></span> Чат с разработчиком</button>
-            <button type="button" class="btn" id="btnTesterMgr" style="display:none;"><span class="v-ico-slot" data-vico="sliders" data-vsize="13"></span> Менеджер тестеров и чат</button>
+            <button type="button" class="btn" id="btnDevChat" style="display:none;"><span class="v-ico-slot" data-vico="messageSquare" data-vsize="13"></span> Чат с разработчиком<span class="v-unread-badge" id="devChatUnreadBadge" style="display:none;color:var(--v-warn-text);font-weight:700;margin-left:5px;"></span></button>
+            <button type="button" class="btn" id="btnTesterMgr" style="display:none;"><span class="v-ico-slot" data-vico="sliders" data-vsize="13"></span> Менеджер тестеров и чат<span class="v-unread-badge" id="testerMgrUnreadBadge" style="display:none;color:var(--v-warn-text);font-weight:700;margin-left:5px;"></span></button>
             <button type="button" class="btn" id="btnRestart"><span class="v-ico-slot" data-vico="refreshCw" data-vsize="13"></span> Перезапустить</button>
           </div>
         </div>
@@ -2351,15 +2351,27 @@
         if (meta && meta.isDevReceiver) {
           if (btnTesterMgr) {
             btnTesterMgr.style.display = "inline-flex";
-            if (meta.devUnreadCountTotal > 0) {
-              btnTesterMgr.innerHTML = `👥 Менеджер тестеров и чат <span style="color:#fb923c;font-weight:700;margin-left:5px;">(сообщений: ${meta.devUnreadCountTotal})</span>`;
+            const badge = document.getElementById("testerMgrUnreadBadge");
+            if (badge) {
+              if (meta.devUnreadCountTotal > 0) {
+                badge.textContent = `(сообщений: ${meta.devUnreadCountTotal})`;
+                badge.style.display = "inline";
+              } else {
+                badge.style.display = "none";
+              }
             }
           }
         } else {
           if (btnDevChat) {
             btnDevChat.style.display = "inline-flex";
-            if (meta && meta.testerUnreadCount > 0) {
-              btnDevChat.innerHTML = `💬 Чат с разработчиком <span style="color:#fb923c;font-weight:700;margin-left:5px;">(сообщений: ${meta.testerUnreadCount})</span>`;
+            const badge = document.getElementById("devChatUnreadBadge");
+            if (badge) {
+              if (meta && meta.testerUnreadCount > 0) {
+                badge.textContent = `(сообщений: ${meta.testerUnreadCount})`;
+                badge.style.display = "inline";
+              } else {
+                badge.style.display = "none";
+              }
             }
           }
         }

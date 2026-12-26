@@ -670,14 +670,16 @@
       }
 
       if (window.desktopAI && window.desktopAI.setDockLayout) {
-        const res = await window.desktopAI.setDockLayout({
-          expanded: Boolean(openPanel),
-          width: w,
-          height: h,
-          pillW,
-          pillH
-        });
-        if (res) applyOrientationClasses(res.dockedRight, res.nearTop, res.nearRight);
+        try {
+          const res = await window.desktopAI.setDockLayout({
+            expanded: Boolean(openPanel),
+            width: w,
+            height: h,
+            pillW,
+            pillH
+          });
+          if (res) applyOrientationClasses(res.dockedRight, res.nearTop, res.nearRight);
+        } catch (_) {}
       } else {
         window.desktopAI.resizeCurrentWindow(w, h, true);
       }

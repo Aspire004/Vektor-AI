@@ -1644,8 +1644,23 @@
         <div class="step is-pro">
           <div class="step-text">
             <div class="feat-head">
+              <b>Vektor AI v5.3.0 — Умные документы Windows, защита ПК и 22+ исправления</b>
+              <span class="cl-ver is-pro">v5.3.0 · новый релиз</span>
+            </div>
+            <ul class="cl-list">
+              <li><b>Умная работа с файлами и документами Windows:</b> нативное чтение <code>UTF-16 LE/BE</code>, <code>Windows-1251</code> и <code>UTF-8 BOM</code> в <code>read_file</code>, <code>grep_search</code>, <code>edit_file</code> и RAG (без ложных ошибок «файл бинарный» и кракозябр); прямое чтение <code>.docx</code>, <code>.xlsx</code> (включая формулы), <code>.pptx</code>, <code>.rtf</code> и <code>.pdf</code> через <code>read_file</code>; автоматический UTF-8 BOM для <code>.ps1</code> (без поломки кириллицы в PowerShell 5.1).</li>
+              <li><b>Усиленный генератор Word / Excel / PowerPoint:</b> ГОСТ-вёрстка официальных документов в <code>.docx</code> за 1 шаг (<code>Times New Roman 14 пт</code>, шапка справа, заголовок по центру, красная строка, подпись, сохранность бланков <code>___</code>) без зависаний Word COM; полноценные формулы Excel (<code>=IF</code>, <code>&gt;=</code>, <code>&lt;=</code>, <code>&lt;&gt;</code>, <code>=SUMIF</code>, русские формулы с десятичной запятой, числовые проценты <code>%</code> без потери кавычек); улучшенные таблицы и презентации <code>.pptx</code>.</li>
+              <li><b>Надёжность и защита PC-агента:</b> жёсткая защита корневых папок пользователя (<code>Desktop</code>, <code>Documents</code>, <code>Downloads</code>, профиль) от удаления, переноса и массовой очистки через <code>delete_to_trash</code>, <code>rename_move</code> и <code>run_command</code> даже в Турбо; умный поиск программ в <code>open_app</code> (ярлыки Меню Пуск/Рабочего стола + честный отказ вместо системного попапа); убийство дерева процессов по таймауту/<code>Esc</code> (<code>taskkill /T /F</code>); улучшенная проверка <code>verify_code</code> (ESM <code>.js</code>, JSON с BOM, локальные Python-импорты, PowerShell AST); корректная кодировка <code>windows-1251</code> и JSON в <code>fetch_url</code>.</li>
+              <li><b>Исправления интерфейса и дизайна:</b> починены кнопка «Распознать ссылку через ИИ» в F2 QR, «Пересказать YouTube-видео» в тулбаре выделения, вставка из истории буфера <code>Alt+V</code> в открытый F8, краш Каталога моделей при обновлении ключей, корректное закрытие активных вкладок Агент Pro и контраст всех элементов чата F8 на светлых темах <code>Windows</code> и <code>Paper</code>.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="step is-info">
+          <div class="step-text">
+            <div class="feat-head">
               <b>Vektor AI v5.2.0 — Нативный ИИ-агент нового поколения, полный редизайн всех окон и оптимизация производительности</b>
-              <span class="cl-ver is-pro">v5.2.0 · крупный релиз</span>
+              <span class="cl-ver">v5.2.0 · крупный релиз</span>
             </div>
             <ul class="cl-list">
               <li><b>Новое поколение ИИ-агента:</b> полный переход на нативные <code>tool_calls</code> (OpenAI / Gemini / Responses — без сбоев тегов и DSML), безопасная смена любой модели <code>routerai.ru</code> прямо посреди диалога без HTTP 400, всегда работает строго выбранная пользователем модель (без скрытых подмен), умное сжатие контекста от реального окна модели и включённые рассуждения (<code>reasoning</code>) в агентском режиме.</li>

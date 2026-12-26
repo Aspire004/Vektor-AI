@@ -87,17 +87,19 @@ function fmtSec(sec) {
   return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
 }
 
-function decodeXmlEntities(str) {
-  return String(str || "")
+function decodeXmlEntities(str, preserveLines = false) {
+  const decoded = String(str || "")
     .replace(/&amp;/g, "&")
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&quot;/g, "\"")
     .replace(/&#39;|&apos;/g, "'")
     .replace(/&#(\d+);/g, (_m, n) => String.fromCharCode(Number(n)))
-    .replace(/&#x([0-9a-f]+);/gi, (_m, h) => String.fromCharCode(parseInt(h, 16)))
-    .replace(/\s+/g, " ")
-    .trim();
+    .replace(/&#x([0-9a-f]+);/gi, (_m, h) => String.fromCharCode(parseInt(h, 16)));
+  if (preserveLines) {
+    return decoded.replace(/\r\n?/g, "\n");
+  }
+  return decoded.replace(/\s+/g, " ").trim();
 }
 
 function extractBalancedJson(src, startIdx) {
@@ -332,8 +334,38 @@ function readZipEntries(buf) {
   return entries;
 }
 
-function extractTextFromDocx(filePath) {
-  const buf = fs.readFileSync(filePath);
+function decodeTextBuffer(buf, probeLimit = 8192) {
+  const b = Buffer.isBuffer(buf) ? buf : Buffer.from(buf || "");
+  if (b.length >= 2 && b[0] === 0xFF && b[1] === 0xFE) {
+    return { ok: true, text: b.subarray(2).toString("utf16le"), encoding: "utf16le", bom: true };
+  }
+  if (b.length >= 2 && b[0] === 0xFE && b[1] === 0xFF) {
+    const body = Buffer.from(b.subarray(2));
+    for (let i = 0; i + 1 < body.length; i += 2) {
+      const t = body[i];
+      body[i] = body[i + 1];
+      body[i + 1] = t;
+    }
+    return { ok: true, text: body.toString("utf16le"), encoding: "utf16be", bom: true };
+  }
+  if (b.length >= 3 && b[0] === 0xEF && b[1] === 0xBB && b[2] === 0xBF) {
+    return { ok: true, text: b.subarray(3).toString("utf8"), encoding: "utf8", bom: true };
+  }
+  const probeLen = Math.min(b.length, Math.max(0, Number(probeLimit) || 8192));
+  for (let i = 0; i < probeLen; i++) {
+    if (b[i] === 0) return { ok: false, binary: true };
+  }
+  try {
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(b);
+    return { ok: true, text, encoding: "utf8", bom: false };
+  } catch (_) {
+    const text = new TextDecoder("windows-1251").decode(b);
+    return { ok: true, text, encoding: "windows-1251", bom: false };
+  }
+}
+
+function extractTextFromDocx(filePathOrBuf) {
+  const buf = Buffer.isBuffer(filePathOrBuf) ? filePathOrBuf : fs.readFileSync(filePathOrBuf);
   const entries = readZipEntries(buf);
   const xmlBuf = entries.get("word/document.xml");
   if (!xmlBuf) return "";
@@ -343,12 +375,18 @@ function extractTextFromDocx(filePath) {
       .replace(/<\/w:p>/gi, "\n")
       .replace(/<w:tab[^>]*\/>/gi, "\t")
       .replace(/<w:br[^>]*\/>/gi, "\n")
-      .replace(/<[^>]+>/g, "")
-  ).replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+      .replace(/<[^>]+>/g, ""),
+    true
+  )
+    .split("\n")
+    .map((l) => l.replace(/^[ \t]+|[ \t]+$/g, ""))
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }
 
-function extractTextFromXlsx(filePath) {
-  const buf = fs.readFileSync(filePath);
+function extractTextFromXlsx(filePathOrBuf) {
+  const buf = Buffer.isBuffer(filePathOrBuf) ? filePathOrBuf : fs.readFileSync(filePathOrBuf);
   const entries = readZipEntries(buf);
   const sharedStrings = [];
   const ssBuf = entries.get("xl/sharedStrings.xml");
@@ -360,10 +398,16 @@ function extractTextFromXlsx(filePath) {
       sharedStrings.push(decodeXmlEntities(m[0].replace(/<[^>]+>/g, "")));
     }
   }
-  const sheetLines = [];
+  const sheetEntries = [];
   for (const [name, sBuf] of entries.entries()) {
-    if (!/^xl\/worksheets\/sheet\d+\.xml$/i.test(name)) continue;
-    const sXml = sBuf.toString("utf8");
+    const sm = name.match(/^xl\/worksheets\/sheet(\d+)\.xml$/i);
+    if (sm) sheetEntries.push({ num: Number(sm[1]), name, buf: sBuf });
+  }
+  sheetEntries.sort((a, b) => a.num - b.num);
+
+  const sheetLines = [];
+  for (const sEnt of sheetEntries) {
+    const sXml = sEnt.buf.toString("utf8");
     const rowRe = /<row[^>]*>([\s\S]*?)<\/row>/gi;
     let rm;
     while ((rm = rowRe.exec(sXml)) !== null) {
@@ -379,9 +423,12 @@ function extractTextFromXlsx(filePath) {
           cells.push(decodeXmlEntities(body.replace(/<[^>]+>/g, "")));
         } else {
           const vm = body.match(/<v[^>]*>([\s\S]*?)<\/v>/i);
-          if (vm) {
+          const fm = body.match(/<f[^>]*>([\s\S]*?)<\/f>/i);
+          if (vm && vm[1].trim() !== "") {
             const val = vm[1].trim();
             cells.push(isShared ? (sharedStrings[Number(val)] || "") : val);
+          } else if (fm && fm[1].trim() !== "") {
+            cells.push("=" + decodeXmlEntities(fm[1].trim()));
           }
         }
       }
@@ -391,8 +438,164 @@ function extractTextFromXlsx(filePath) {
   return sheetLines.join("\n").trim();
 }
 
-function extractTextFromPdf(filePath) {
-  const buf = fs.readFileSync(filePath);
+function extractTextFromPptx(filePathOrBuf) {
+  const buf = Buffer.isBuffer(filePathOrBuf) ? filePathOrBuf : fs.readFileSync(filePathOrBuf);
+  const entries = readZipEntries(buf);
+  const slides = [];
+  for (const [name, sBuf] of entries.entries()) {
+    const m = name.match(/^ppt\/slides\/slide(\d+)\.xml$/i);
+    if (m) slides.push({ num: Number(m[1]), buf: sBuf });
+  }
+  slides.sort((a, b) => a.num - b.num);
+  const blocks = [];
+  for (const sl of slides) {
+    const xml = sl.buf.toString("utf8");
+    const txt = decodeXmlEntities(
+      xml
+        .replace(/<\/a:p>/gi, "\n")
+        .replace(/<a:br[^>]*\/>/gi, "\n")
+        .replace(/<a:tab[^>]*\/>/gi, "\t")
+        .replace(/<[^>]+>/g, ""),
+      true
+    )
+      .split("\n")
+      .map((l) => l.replace(/^[ \t]+|[ \t]+$/g, ""))
+      .join("\n")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+    if (txt) blocks.push(`--- Слайд ${sl.num} ---\n${txt}`);
+  }
+  return blocks.join("\n\n").trim();
+}
+
+function extractTextFromRtf(filePathOrBuf) {
+  const buf = Buffer.isBuffer(filePathOrBuf) ? filePathOrBuf : fs.readFileSync(filePathOrBuf);
+  const src = buf.toString("latin1");
+  const cp1251 = new TextDecoder("windows-1251");
+  const skipDestinations = new Set([
+    "fonttbl", "colortbl", "stylesheet", "info", "pict", "object", "themedata",
+    "colorschememapping", "datastore", "latentstyles", "listtable", "listoverridetable",
+    "rsidtbl", "generator", "xmlnstbl", "mmathPr", "header", "footer", "headerl", "headerr",
+    "headerf", "footerl", "footerr", "footerf", "fldinst"
+  ]);
+  const stack = [{ uc: 1, skip: false }];
+  let out = "";
+  let hexBytes = [];
+  const flushHex = () => {
+    if (!hexBytes.length) return;
+    out += cp1251.decode(Uint8Array.from(hexBytes));
+    hexBytes = [];
+  };
+
+  let i = 0;
+  const len = src.length;
+  while (i < len) {
+    const ch = src[i];
+    const cur = stack[stack.length - 1];
+    if (ch === "{") {
+      flushHex();
+      stack.push({ uc: cur.uc, skip: cur.skip });
+      i++;
+      continue;
+    }
+    if (ch === "}") {
+      flushHex();
+      if (stack.length > 1) stack.pop();
+      i++;
+      continue;
+    }
+    if (ch === "\r" || ch === "\n") {
+      i++;
+      continue;
+    }
+    if (ch === "\\") {
+      const next = src[i + 1];
+      if (next === undefined) break;
+      if (next === "'" && i + 3 < len && /^[0-9a-fA-F]{2}$/.test(src.slice(i + 2, i + 4))) {
+        if (!cur.skip) hexBytes.push(parseInt(src.slice(i + 2, i + 4), 16));
+        i += 4;
+        continue;
+      }
+      flushHex();
+      if (next === "\\" || next === "{" || next === "}") {
+        if (!cur.skip) out += next;
+        i += 2;
+        continue;
+      }
+      if (next === "~") {
+        if (!cur.skip) out += " ";
+        i += 2;
+        continue;
+      }
+      if (next === "_") {
+        if (!cur.skip) out += "-";
+        i += 2;
+        continue;
+      }
+      if (next === "-") {
+        i += 2;
+        continue;
+      }
+      if (next === "*") {
+        cur.skip = true;
+        i += 2;
+        continue;
+      }
+      if (next === "\r" || next === "\n") {
+        if (!cur.skip) out += "\n";
+        i += 2;
+        continue;
+      }
+      const ctrlMatch = src.slice(i + 1).match(/^([a-zA-Z]+)(-?\d+)? ?/);
+      if (ctrlMatch) {
+        const word = ctrlMatch[1];
+        const param = ctrlMatch[2] !== undefined ? parseInt(ctrlMatch[2], 10) : null;
+        i += 1 + ctrlMatch[0].length;
+        if (word === "uc" && param !== null) {
+          cur.uc = Math.max(0, param);
+        } else if (skipDestinations.has(word)) {
+          cur.skip = true;
+        } else if (!cur.skip) {
+          if (word === "u" && param !== null) {
+            const code = param < 0 ? param + 65536 : param;
+            out += String.fromCharCode(code);
+            // Пропускаем uc символов-заменителей после \uN (обычно '?' или \'xx)
+            let toSkip = cur.uc;
+            while (toSkip > 0 && i < len) {
+              if (src[i] === "\\" && src[i + 1] === "'" && i + 3 < len) i += 4;
+              else if (src[i] === "{" || src[i] === "}") break;
+              else i += 1;
+              toSkip--;
+            }
+          } else if (word === "par" || word === "line" || word === "row") {
+            out += "\n";
+          } else if (word === "tab" || word === "cell") {
+            out += "\t";
+          } else if (word === "emdash") {
+            out += "—";
+          } else if (word === "endash") {
+            out += "–";
+          } else if (word === "lquote" || word === "rquote") {
+            out += "'";
+          } else if (word === "ldblquote" || word === "rdblquote") {
+            out += '"';
+          }
+        }
+        continue;
+      }
+      i += 2;
+      continue;
+    }
+    flushHex();
+    if (!cur.skip) out += ch;
+    i++;
+  }
+  flushHex();
+  return out.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+function extractTextFromPdf(filePathOrBuf) {
+  const buf = Buffer.isBuffer(filePathOrBuf) ? filePathOrBuf : fs.readFileSync(filePathOrBuf);
   const latin = buf.toString("latin1");
   const texts = [];
 
@@ -451,14 +654,13 @@ function readDocumentText(filePath) {
   if (stat.size > 15 * 1024 * 1024) return ""; // пропускаем гигантские файлы >15 МБ
   if (ext === ".docx") return extractTextFromDocx(filePath);
   if (ext === ".xlsx") return extractTextFromXlsx(filePath);
+  if (ext === ".pptx") return extractTextFromPptx(filePath);
+  if (ext === ".rtf") return extractTextFromRtf(filePath);
   if (ext === ".pdf") return extractTextFromPdf(filePath);
   if (TEXT_EXTS.has(ext) || stat.size < 300 * 1024) {
     const raw = fs.readFileSync(filePath);
-    // Проверяем, не бинарник ли (по наличию NUL-байтов)
-    for (let i = 0; i < Math.min(raw.length, 2048); i++) {
-      if (raw[i] === 0) return "";
-    }
-    return raw.toString("utf8");
+    const decoded = decodeTextBuffer(raw, 8192);
+    return decoded.ok ? decoded.text : "";
   }
   return "";
 }
@@ -491,7 +693,7 @@ function indexRagPaths(pathsList, existingSessionId = "") {
       }
     } else if (st.isFile()) {
       const ext = path.extname(p).toLowerCase();
-      if (TEXT_EXTS.has(ext) || ext === ".pdf" || ext === ".docx" || ext === ".xlsx") {
+      if (TEXT_EXTS.has(ext) || ext === ".pdf" || ext === ".docx" || ext === ".xlsx" || ext === ".pptx" || ext === ".rtf") {
         files.push({ fullPath: p, relName: baseDir ? path.relative(baseDir, p) : path.basename(p) });
       }
     }
@@ -623,6 +825,13 @@ module.exports = {
   looksLikeWrongLayout,
   extractYoutubeVideoId,
   fetchYoutubeTranscript,
+  decodeTextBuffer,
+  extractTextFromDocx,
+  extractTextFromXlsx,
+  extractTextFromPptx,
+  extractTextFromRtf,
+  extractTextFromPdf,
+  readDocumentText,
   indexRagPaths,
   searchRagSession,
   clearRagSession

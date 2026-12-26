@@ -1,6 +1,6 @@
 {
   "name": "deepseek-desktop-assistant",
-  "version": "5.2.0",
+  "version": "5.3.0",
   "description": "Vektor AI — ИИ-ассистент для Windows с нативным ИИ-агентом нового поколения (tool_calls, песочница, поиск по файлам, управление ПК), палитрой Ctrl+K, единым дизайном на 8 тем, мгновенным F2-захватом, живым переводом, RAG, Excel/PowerPoint и TTS",
   "main": "bootstrap.js",
   "scripts": {
@@ -12,6 +12,10 @@
     "productName": "Vektor AI",
     "executableName": "Vektor AI",
     "asar": true,
+    "files": [
+      "**/*",
+      "!scripts/qa-*.js"
+    ],
     "afterPack": "scripts/after-pack.js",
     "extraResources": [
       {

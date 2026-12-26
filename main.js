@@ -289,6 +289,95 @@ function buildMinimalZipBuffer(files) {
   return Buffer.concat([...localParts, centralBuf, eocd]);
 }
 
+let _cp1251ReverseMap = null;
+function getCp1251ReverseMap() {
+  if (_cp1251ReverseMap) return _cp1251ReverseMap;
+  const map = new Map();
+  const dec = new TextDecoder("windows-1251");
+  for (let b = 0x80; b <= 0xFF; b++) {
+    const ch = dec.decode(Uint8Array.from([b]));
+    if (ch && ch.length === 1 && !map.has(ch)) map.set(ch, b);
+  }
+  _cp1251ReverseMap = map;
+  return map;
+}
+
+function decodeTextBuffer(buf, probeLimit = 8192) {
+  const b = Buffer.isBuffer(buf) ? buf : Buffer.from(buf || "");
+  if (b.length >= 2 && b[0] === 0xFF && b[1] === 0xFE) {
+    return { ok: true, text: b.subarray(2).toString("utf16le"), encoding: "utf16le", bom: true };
+  }
+  if (b.length >= 2 && b[0] === 0xFE && b[1] === 0xFF) {
+    const body = Buffer.from(b.subarray(2));
+    for (let i = 0; i + 1 < body.length; i += 2) {
+      const t = body[i];
+      body[i] = body[i + 1];
+      body[i + 1] = t;
+    }
+    return { ok: true, text: body.toString("utf16le"), encoding: "utf16be", bom: true };
+  }
+  if (b.length >= 3 && b[0] === 0xEF && b[1] === 0xBB && b[2] === 0xBF) {
+    return { ok: true, text: b.subarray(3).toString("utf8"), encoding: "utf8", bom: true };
+  }
+  const probeLen = Math.min(b.length, Math.max(0, Number(probeLimit) || 8192));
+  for (let i = 0; i < probeLen; i++) {
+    if (b[i] === 0) return { ok: false, binary: true };
+  }
+  try {
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(b);
+    return { ok: true, text, encoding: "utf8", bom: false };
+  } catch (_) {
+    const text = new TextDecoder("windows-1251").decode(b);
+    return { ok: true, text, encoding: "windows-1251", bom: false };
+  }
+}
+
+function encodeUtf16BeBody(text) {
+  const le = Buffer.from(String(text || ""), "utf16le");
+  for (let i = 0; i + 1 < le.length; i += 2) {
+    const t = le[i];
+    le[i] = le[i + 1];
+    le[i + 1] = t;
+  }
+  return le;
+}
+
+function encodeTextBufferWithMeta(text, encMeta = {}, filePath = "") {
+  const str = String(text || "");
+  const clean = str.startsWith("\uFEFF") ? str.slice(1) : str;
+  const enc = String(encMeta.encoding || "utf8").toLowerCase();
+  const isPsScript = /\.(?:ps1|psm1|psd1)$/i.test(String(filePath || ""));
+  const hasNonAscii = /[^\x00-\x7F]/.test(clean);
+
+  if (enc === "utf16le") {
+    const body = Buffer.from(clean, "utf16le");
+    return encMeta.bom !== false ? Buffer.concat([Buffer.from([0xFF, 0xFE]), body]) : body;
+  }
+  if (enc === "utf16be") {
+    const body = encodeUtf16BeBody(clean);
+    return encMeta.bom !== false ? Buffer.concat([Buffer.from([0xFE, 0xFF]), body]) : body;
+  }
+  if (enc === "windows-1251" && !(isPsScript && hasNonAscii)) {
+    const rev = getCp1251ReverseMap();
+    const out = Buffer.allocUnsafe(clean.length);
+    let canEncode = true;
+    for (let i = 0; i < clean.length; i++) {
+      const code = clean.charCodeAt(i);
+      if (code < 0x80) {
+        out[i] = code;
+      } else {
+        const mapped = rev.get(clean[i]);
+        if (mapped === undefined) { canEncode = false; break; }
+        out[i] = mapped;
+      }
+    }
+    if (canEncode) return out;
+  }
+  const wantUtf8Bom = Boolean(encMeta.bom) || str.startsWith("\uFEFF") || (isPsScript && hasNonAscii);
+  const body = Buffer.from(clean, "utf8");
+  return wantUtf8Bom ? Buffer.concat([Buffer.from([0xEF, 0xBB, 0xBF]), body]) : body;
+}
+
 function xmlEsc(s) {
   return String(s || "")
     .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, "")
@@ -302,19 +391,27 @@ function xmlEsc(s) {
 function buildWordRunsFromInlineMd(text, baseOpts = {}) {
   const src = String(text || "");
   const tokens = [];
-  const re = /(\*\*([^*]+)\*\*|__([^_]+)__|`([^`]+)`|~~([^~]+)~~|\*([^*]+)\*)/g;
+  const pushPlain = (txt) => {
+    if (!txt) return;
+    const prev = tokens[tokens.length - 1];
+    if (prev && !prev.bold && !prev.italic && !prev.strike && !prev.code) prev.text += txt;
+    else tokens.push({ text: txt });
+  };
+  // Сначала защищаем серии из 3+ подчёркиваний (поля бланков ____), а __bold__ матчим строго вне серий _ и без пробелов по краям
+  const re = /(_{3,})|\*\*([^*\n]+?)\*\*|(?<!_)__(?!_|\s)([^_\n]+?)(?<!\s)__(?!_)|`([^`\n]+)`|~~([^~\n]+?)~~|\*([^*\n]+?)\*/g;
   let last = 0;
   let m;
   while ((m = re.exec(src)) !== null) {
-    if (m.index > last) tokens.push({ text: src.slice(last, m.index) });
-    if (m[2] !== undefined) tokens.push({ text: m[2], bold: true });
+    if (m.index > last) pushPlain(src.slice(last, m.index));
+    if (m[1] !== undefined) pushPlain(m[1]);
+    else if (m[2] !== undefined) tokens.push({ text: m[2], bold: true });
     else if (m[3] !== undefined) tokens.push({ text: m[3], bold: true });
     else if (m[4] !== undefined) tokens.push({ text: m[4], code: true });
     else if (m[5] !== undefined) tokens.push({ text: m[5], strike: true });
     else if (m[6] !== undefined) tokens.push({ text: m[6], italic: true });
     last = re.lastIndex;
   }
-  if (last < src.length) tokens.push({ text: src.slice(last) });
+  if (last < src.length) pushPlain(src.slice(last));
   if (!tokens.length) tokens.push({ text: "" });
 
   return tokens.map((tk) => {
@@ -334,11 +431,20 @@ function buildWordRunsFromInlineMd(text, baseOpts = {}) {
   }).join("");
 }
 
+function isRussianOfficialDocumentMarkdown(mdText) {
+  const src = String(mdText || "");
+  if (/\[(?:right|sign)\]/i.test(src)) return true;
+  return /(?:^|\n)\s*(?:\[center\]\s*)?(?:#{1,3}\s*)?(?:\*\*|__)?\s*(?:ЗАЯВЛЕНИЕ|ПРИКАЗ|ДОГОВОР|ДОВЕРЕННОСТЬ|ОБЪЯСНИТЕЛЬНАЯ|РАСПОРЯЖЕНИЕ|СЛУЖЕБНАЯ\s+ЗАПИСКА|АКТ|ПРЕТЕНЗИЯ|ХОДАТАЙСТВО)\b/i.test(src);
+}
+
 function buildDocxBufferFromMarkdown(mdText) {
-  const lines = String(mdText || "").replace(/\r\n/g, "\n").split("\n");
+  const rawMd = String(mdText || "").replace(/\r\n/g, "\n");
+  const isRuOfficial = isRussianOfficialDocumentMarkdown(rawMd);
+  const lines = rawMd.split("\n");
   const bodyBlocks = [];
   let inCode = false;
   let codeLines = [];
+  let activeAlign = ""; // "" | "right" | "center" | "justify"
   let i = 0;
 
   const flushCode = () => {
@@ -350,9 +456,56 @@ function buildDocxBufferFromMarkdown(mdText) {
     codeLines = [];
   };
 
+  const renderAlignedParagraph = (text, align, isSingleLineTag = false) => {
+    const t = String(text || "");
+    const hM = t.trim().match(/^(#{1,3})\s+(.+)$/);
+    if (hM) {
+      const lvl = hM[1].length;
+      const styleId = lvl === 1 ? "Heading1" : (lvl === 2 ? "Heading2" : "Heading3");
+      const jcXml = align === "right" ? '<w:jc w:val="right"/>'
+        : (align === "center" ? '<w:jc w:val="center"/>'
+          : (align === "justify" ? '<w:jc w:val="both"/>' : ""));
+      bodyBlocks.push(`<w:p><w:pPr><w:pStyle w:val="${styleId}"/>${jcXml}</w:pPr>${buildWordRunsFromInlineMd(hM[2])}</w:p>`);
+      return;
+    }
+    if (align === "right") {
+      bodyBlocks.push(`<w:p><w:pPr><w:jc w:val="right"/><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr>${buildWordRunsFromInlineMd(t)}</w:p>`);
+      return;
+    }
+    if (align === "center") {
+      const sp = isSingleLineTag
+        ? '<w:spacing w:before="280" w:after="200" w:line="276" w:lineRule="auto"/>'
+        : '<w:spacing w:before="120" w:after="120" w:line="276" w:lineRule="auto"/>';
+      bodyBlocks.push(`<w:p><w:pPr><w:jc w:val="center"/>${sp}</w:pPr>${buildWordRunsFromInlineMd(t)}</w:p>`);
+      return;
+    }
+    if (align === "justify") {
+      bodyBlocks.push(`<w:p><w:pPr><w:jc w:val="both"/><w:ind w:firstLine="709"/><w:spacing w:before="0" w:after="120" w:line="276" w:lineRule="auto"/></w:pPr>${buildWordRunsFromInlineMd(t)}</w:p>`);
+      return;
+    }
+    bodyBlocks.push(`<w:p><w:pPr><w:spacing w:before="0" w:after="120" w:line="276" w:lineRule="auto"/></w:pPr>${buildWordRunsFromInlineMd(t)}</w:p>`);
+  };
+
+  const renderSignLine = (inner) => {
+    const cleanInner = String(inner || "").trim();
+    const pipeIdx = cleanInner.indexOf("|");
+    if (pipeIdx !== -1) {
+      const leftPart = cleanInner.slice(0, pipeIdx).trim();
+      const rightPart = cleanInner.slice(pipeIdx + 1).trim();
+      bodyBlocks.push(
+        `<w:p><w:pPr><w:spacing w:before="720" w:after="120" w:line="276" w:lineRule="auto"/><w:tabs><w:tab w:val="right" w:pos="9638"/></w:tabs></w:pPr>` +
+        `${buildWordRunsFromInlineMd(leftPart)}<w:r><w:tab/></w:r>${buildWordRunsFromInlineMd(rightPart)}</w:p>`
+      );
+    } else {
+      bodyBlocks.push(
+        `<w:p><w:pPr><w:spacing w:before="720" w:after="120" w:line="276" w:lineRule="auto"/></w:pPr>${buildWordRunsFromInlineMd(cleanInner)}</w:p>`
+      );
+    }
+  };
+
   while (i < lines.length) {
-    const rawLine = lines[i];
-    const trimmed = rawLine.trim();
+    let rawLine = lines[i];
+    let trimmed = rawLine.trim();
 
     if (/^```/.test(trimmed)) {
       if (inCode) { flushCode(); inCode = false; }
@@ -364,6 +517,62 @@ function buildDocxBufferFromMarkdown(mdText) {
       codeLines.push(rawLine);
       i++;
       continue;
+    }
+
+    // Тег подписи [sign]левая | правая[/sign] или однострочный [sign]левая | правая
+    const signInline = trimmed.match(/^\[sign\](.+?)(?:\[\/sign\])?$/i);
+    if (signInline && !/^\[sign\]$/i.test(trimmed)) {
+      renderSignLine(signInline[1]);
+      i++;
+      continue;
+    }
+    if (/^\[sign\]$/i.test(trimmed)) {
+      const signParts = [];
+      i++;
+      while (i < lines.length && !/^\[\/sign\]$/i.test(lines[i].trim())) {
+        if (lines[i].trim()) signParts.push(lines[i].trim());
+        i++;
+      }
+      if (i < lines.length && /^\[\/sign\]$/i.test(lines[i].trim())) i++;
+      if (signParts.length) {
+        for (const sp of signParts) renderSignLine(sp);
+      }
+      continue;
+    }
+
+    // Блочные и однострочные теги выравнивания [right] / [center] / [justify]
+    const openOnly = trimmed.match(/^\[(right|center|justify)\]$/i);
+    if (openOnly) {
+      activeAlign = openOnly[1].toLowerCase();
+      i++;
+      continue;
+    }
+    const closeOnly = trimmed.match(/^\[\/(right|center|justify)\]$/i);
+    if (closeOnly) {
+      activeAlign = "";
+      i++;
+      continue;
+    }
+    const inlineAlignM = trimmed.match(/^\[(right|center|justify)\]([\s\S]*?)\[\/\1\]$/i);
+    if (inlineAlignM) {
+      const al = inlineAlignM[1].toLowerCase();
+      const inner = inlineAlignM[2].trim();
+      if (inner) renderAlignedParagraph(inner, al, true);
+      i++;
+      continue;
+    }
+    let closeAfterLine = false;
+    const openPrefixM = trimmed.match(/^\[(right|center|justify)\](.+)$/i);
+    if (openPrefixM) {
+      activeAlign = openPrefixM[1].toLowerCase();
+      rawLine = openPrefixM[2].trim();
+      trimmed = rawLine;
+    }
+    const closeSuffixM = trimmed.match(/^(.+?)\[\/(right|center|justify)\]$/i);
+    if (closeSuffixM) {
+      rawLine = closeSuffixM[1].trim();
+      trimmed = rawLine;
+      closeAfterLine = true;
     }
 
     // Markdown-таблица (| col1 | col2 |)
@@ -396,18 +605,30 @@ function buildDocxBufferFromMarkdown(mdText) {
           `</w:tblBorders></w:tblPr>${rowsXml}</w:tbl>`
         );
         bodyBlocks.push("<w:p/>");
+        if (closeAfterLine) activeAlign = "";
         continue;
       }
     }
 
     if (!trimmed) {
-      bodyBlocks.push('<w:p><w:pPr><w:spacing w:before="0" w:after="80"/></w:pPr></w:p>');
+      const emptyJc = activeAlign === "right" ? '<w:jc w:val="right"/>' : (activeAlign === "center" ? '<w:jc w:val="center"/>' : "");
+      bodyBlocks.push(`<w:p><w:pPr>${emptyJc}<w:spacing w:before="0" w:after="80"/></w:pPr></w:p>`);
+      if (closeAfterLine) activeAlign = "";
       i++;
       continue;
     }
 
-    if (/^[-*_]{3,}$/.test(trimmed)) {
+    // Разделитель только из дефисов или звёздочек (подчёркивания _____ оставляем текстом — это поля бланков!)
+    if (/^[-*]{3,}$/.test(trimmed)) {
       bodyBlocks.push('<w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="CBD5E1"/></w:pBdr><w:spacing w:before="100" w:after="120"/></w:pPr></w:p>');
+      if (closeAfterLine) activeAlign = "";
+      i++;
+      continue;
+    }
+
+    if (activeAlign) {
+      renderAlignedParagraph(rawLine, activeAlign, false);
+      if (closeAfterLine) activeAlign = "";
       i++;
       continue;
     }
@@ -467,7 +688,42 @@ function buildDocxBufferFromMarkdown(mdText) {
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
 </Relationships>`;
 
-  const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+  const stylesXml = isRuOfficial
+    ? `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:docDefaults>
+    <w:rPrDefault>
+      <w:rPr>
+        <w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/>
+        <w:sz w:val="28"/><w:szCs w:val="28"/>
+        <w:color w:val="000000"/>
+        <w:lang w:val="ru-RU"/>
+      </w:rPr>
+    </w:rPrDefault>
+  </w:docDefaults>
+  <w:style w:type="paragraph" w:default="1" w:styleId="Normal">
+    <w:name w:val="Normal"/>
+  </w:style>
+  <w:style w:type="paragraph" w:styleId="Heading1">
+    <w:name w:val="heading 1"/>
+    <w:basedOn w:val="Normal"/>
+    <w:pPr><w:keepNext/><w:spacing w:before="240" w:after="160"/></w:pPr>
+    <w:rPr><w:b/><w:color w:val="000000"/><w:sz w:val="28"/><w:szCs w:val="28"/></w:rPr>
+  </w:style>
+  <w:style w:type="paragraph" w:styleId="Heading2">
+    <w:name w:val="heading 2"/>
+    <w:basedOn w:val="Normal"/>
+    <w:pPr><w:keepNext/><w:spacing w:before="200" w:after="100"/></w:pPr>
+    <w:rPr><w:b/><w:color w:val="000000"/><w:sz w:val="28"/><w:szCs w:val="28"/></w:rPr>
+  </w:style>
+  <w:style w:type="paragraph" w:styleId="Heading3">
+    <w:name w:val="heading 3"/>
+    <w:basedOn w:val="Normal"/>
+    <w:pPr><w:keepNext/><w:spacing w:before="160" w:after="80"/></w:pPr>
+    <w:rPr><w:b/><w:color w:val="000000"/><w:sz w:val="28"/><w:szCs w:val="28"/></w:rPr>
+  </w:style>
+</w:styles>`
+    : `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
   <w:docDefaults>
     <w:rPrDefault>
@@ -501,13 +757,17 @@ function buildDocxBufferFromMarkdown(mdText) {
   </w:style>
 </w:styles>`;
 
+  const pgMarXml = isRuOfficial
+    ? '<w:pgMar w:top="1134" w:right="850" w:bottom="1134" w:left="1417" w:header="708" w:footer="708" w:gutter="0"/>'
+    : '<w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1417" w:header="708" w:footer="708" w:gutter="0"/>';
+
   const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
   <w:body>
     ${bodyBlocks.join("\n    ")}
     <w:sectPr>
       <w:pgSz w:w="11906" w:h="16838"/>
-      <w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1417" w:header="708" w:footer="708" w:gutter="0"/>
+      ${pgMarXml}
     </w:sectPr>
   </w:body>
 </w:document>`;
@@ -522,6 +782,11 @@ function buildDocxBufferFromMarkdown(mdText) {
 }
 
 function buildRtfBufferFromMarkdown(mdText) {
+  const rawMd = String(mdText || "").replace(/\r\n/g, "\n");
+  const isRuOfficial = isRussianOfficialDocumentMarkdown(rawMd);
+  const baseFs = isRuOfficial ? 28 : 22;
+  const fontName = isRuOfficial ? "Times New Roman" : "Calibri";
+
   const escRtf = (str) => {
     let out = "";
     for (const ch of String(str || "")) {
@@ -534,33 +799,93 @@ function buildRtfBufferFromMarkdown(mdText) {
   };
   const inlineRtf = (s) => {
     const src = String(s || "");
-    const re = /(\*\*([^*]+)\*\*|\*([^*]+)\*)/g;
+    const re = /(_{3,})|\*\*([^*\n]+?)\*\*|(?<!_)__(?!_|\s)([^_\n]+?)(?<!\s)__(?!_)|\*([^*\n]+?)\*/g;
     let out = "";
     let last = 0;
     let m;
     while ((m = re.exec(src)) !== null) {
       if (m.index > last) out += escRtf(src.slice(last, m.index));
-      if (m[2] !== undefined) out += `{\\b ${escRtf(m[2])}}`;
-      else if (m[3] !== undefined) out += `{\\i ${escRtf(m[3])}}`;
+      if (m[1] !== undefined) out += escRtf(m[1]);
+      else if (m[2] !== undefined) out += `{\\b ${escRtf(m[2])}}`;
+      else if (m[3] !== undefined) out += `{\\b ${escRtf(m[3])}}`;
+      else if (m[4] !== undefined) out += `{\\i ${escRtf(m[4])}}`;
       last = re.lastIndex;
     }
     if (last < src.length) out += escRtf(src.slice(last));
     return out;
   };
 
-  const lines = String(mdText || "").replace(/\r\n/g, "\n").split("\n");
-  const paras = lines.map((line) => {
-    const t = line.trim();
-    if (!t) return "\\par";
+  const lines = rawMd.split("\n");
+  const paras = [];
+  let activeAlign = "";
+  const formatLine = (lineText, align, isSingle = false) => {
+    const t = String(lineText || "").trim();
     const h = t.match(/^(#{1,3})\s+(.+)$/);
     if (h) {
-      const sz = h[1].length === 1 ? 34 : (h[1].length === 2 ? 28 : 24);
-      return `\\pard\\sa140\\sb180{\\b\\fs${sz} ${escRtf(h[2])}}\\par`;
+      const sz = isRuOfficial ? 28 : (h[1].length === 1 ? 34 : (h[1].length === 2 ? 28 : 24));
+      const aCtrl = align === "right" ? "\\qr" : (align === "center" ? "\\qc" : (align === "justify" ? "\\qj" : ""));
+      return `\\pard${aCtrl}\\sa140\\sb180{\\b\\fs${sz} ${escRtf(h[2])}}\\par`;
     }
-    return `\\pard\\sa100\\fs22 ${inlineRtf(line)}\\par`;
-  }).join("\n");
+    if (align === "right") return `\\pard\\qr\\sb0\\sa0\\fs${baseFs} ${inlineRtf(lineText)}\\par`;
+    if (align === "center") return `\\pard\\qc\\sb${isSingle ? 280 : 120}\\sa${isSingle ? 200 : 120}\\fs${baseFs} ${inlineRtf(lineText)}\\par`;
+    if (align === "justify") return `\\pard\\qj\\fi709\\sa100\\fs${baseFs} ${inlineRtf(lineText)}\\par`;
+    return `\\pard\\sa100\\fs${baseFs} ${inlineRtf(lineText)}\\par`;
+  };
 
-  const doc = `{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Calibri;}}\\uc1\n${paras}\n}`;
+  for (let i = 0; i < lines.length; i++) {
+    let line = lines[i];
+    let t = line.trim();
+    const signInline = t.match(/^\[sign\]([\s\S]*?)\[\/sign\]$/i);
+    if (signInline) {
+      const inner = signInline[1].trim();
+      const pIdx = inner.indexOf("|");
+      if (pIdx !== -1) {
+        paras.push(`\\pard\\sb720\\sa120\\tqr\\tx9638\\fs${baseFs} ${inlineRtf(inner.slice(0, pIdx).trim())}\\tab ${inlineRtf(inner.slice(pIdx + 1).trim())}\\par`);
+      } else {
+        paras.push(`\\pard\\sb720\\sa120\\fs${baseFs} ${inlineRtf(inner)}\\par`);
+      }
+      continue;
+    }
+    if (/^\[sign\]$/i.test(t)) {
+      i++;
+      while (i < lines.length && !/^\[\/sign\]$/i.test(lines[i].trim())) {
+        const inner = lines[i].trim();
+        if (inner) {
+          const pIdx = inner.indexOf("|");
+          if (pIdx !== -1) {
+            paras.push(`\\pard\\sb720\\sa120\\tqr\\tx9638\\fs${baseFs} ${inlineRtf(inner.slice(0, pIdx).trim())}\\tab ${inlineRtf(inner.slice(pIdx + 1).trim())}\\par`);
+          } else {
+            paras.push(`\\pard\\sb720\\sa120\\fs${baseFs} ${inlineRtf(inner)}\\par`);
+          }
+        }
+        i++;
+      }
+      continue;
+    }
+    const openOnly = t.match(/^\[(right|center|justify)\]$/i);
+    if (openOnly) { activeAlign = openOnly[1].toLowerCase(); continue; }
+    if (/^\[\/(right|center|justify)\]$/i.test(t)) { activeAlign = ""; continue; }
+    const inlineM = t.match(/^\[(right|center|justify)\]([\s\S]*?)\[\/\1\]$/i);
+    if (inlineM) {
+      if (inlineM[2].trim()) paras.push(formatLine(inlineM[2].trim(), inlineM[1].toLowerCase(), true));
+      continue;
+    }
+    let closeAfter = false;
+    const openPref = t.match(/^\[(right|center|justify)\](.+)$/i);
+    if (openPref) { activeAlign = openPref[1].toLowerCase(); line = openPref[2].trim(); t = line; }
+    const closeSuf = t.match(/^(.+?)\[\/(right|center|justify)\]$/i);
+    if (closeSuf) { line = closeSuf[1].trim(); t = line; closeAfter = true; }
+
+    if (!t) {
+      paras.push("\\pard\\sa80\\par");
+    } else {
+      paras.push(formatLine(line, activeAlign, false));
+    }
+    if (closeAfter) activeAlign = "";
+  }
+
+  const margins = isRuOfficial ? "\\paperw11906\\paperh16838\\margl1417\\margr850\\margt1134\\margb1134" : "";
+  const doc = `{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 ${fontName};}}${margins}\\uc1\n${paras.join("\n")}\n}`;
   return Buffer.from(doc, "ascii");
 }
 
@@ -598,13 +923,38 @@ function normalizeExcelFormula(raw) {
     [/ВПР\s*\(/gi, "VLOOKUP("]
   ];
   for (const [re, en] of ruMap) f = f.replace(re, en);
-  // В OOXML разделитель аргументов формул всегда запятая (Excel сам покажет «;» в русской локали)
+
+  // Определяем, используется ли «;» как разделитель аргументов вне строковых кавычек (русский стиль Excel)
   let inStr = false;
-  let out = "";
+  let hasSemiOutsideQuotes = false;
   for (let i = 0; i < f.length; i++) {
     const ch = f[i];
     if (ch === '"') inStr = !inStr;
-    out += (!inStr && ch === ";") ? "," : ch;
+    else if (!inStr && ch === ";") { hasSemiOutsideQuotes = true; break; }
+  }
+
+  // Если разделитель аргументов «;» — безопасно заменяем десятичную запятую (\d),(\d) -> $1.$2 вне кавычек,
+  // а затем переводим «;» -> «,» для OOXML. Если разделитель уже «,» — запятые между цифрами НЕ трогаем!
+  inStr = false;
+  let out = "";
+  for (let i = 0; i < f.length; i++) {
+    const ch = f[i];
+    if (ch === '"') {
+      inStr = !inStr;
+      out += ch;
+      continue;
+    }
+    if (!inStr && hasSemiOutsideQuotes) {
+      if (ch === "," && i > 0 && i + 1 < f.length && /\d/.test(f[i - 1]) && /\d/.test(f[i + 1])) {
+        out += ".";
+        continue;
+      }
+      if (ch === ";") {
+        out += ",";
+        continue;
+      }
+    }
+    out += ch;
   }
   return out;
 }
@@ -620,7 +970,7 @@ function parseCsvRowSmart(line, sep) {
       else if (ch === '"') inQ = false;
       else cur += ch;
     } else {
-      if (ch === '"') inQ = true;
+      if (ch === '"' && cur.trim().length === 0) { cur = ""; inQ = true; }
       else if (ch === sep) { cells.push(cur.trim()); cur = ""; }
       else cur += ch;
     }
@@ -761,18 +1111,29 @@ function buildXlsxBufferFromText(rawText) {
         if (!strVal) return `<c r="${ref}" s="${styleId}"/>`;
 
         if (strVal.startsWith("=") && strVal.length > 1) {
-          // Защита от двух формул в одной ячейке (вроде "=SUM(B2:B6) / =AVERAGE(B2:B6)" -> Err:510 в LibreOffice/Excel)
-          let safeFormulaRaw = strVal.replace(/\s*[\/|;]\s*=[\s\S]*$/, "").trim();
+          // Защита только от двух отдельных формул в одной ячейке (вроде "=SUM(B2:B6) / =AVERAGE(B2:B6)"),
+          // при этом операторы >=, <=, <>, = внутри формулы и внутри кавычек полностью разрешены!
+          let safeFormulaRaw = strVal.replace(/\s*[\/|;]\s*=\s*[A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_.]*\s*\([\s\S]*$/, "").trim();
           const formula = normalizeExcelFormula(safeFormulaRaw);
           const openP = (formula.match(/\(/g) || []).length;
           const closeP = (formula.match(/\)/g) || []).length;
-          if (formula && openP === closeP && !formula.includes("=")) {
+          const hasSecondFormula = /[\/|;]\s*=\s*[A-Za-z_][A-Za-z0-9_.]*\s*\(/.test(formula);
+          if (formula && openP === closeP && !hasSecondFormula) {
             return `<c r="${ref}" s="${styleId}"><f>${escXml(formula)}</f></c>`;
           }
           return `<c r="${ref}" t="inlineStr" s="${styleId}"><is><t xml:space="preserve">${escXml(strVal)}</t></is></c>`;
         }
+        // Процентное значение (15%, 12,5%, -3.2%) как реальное число с форматом numFmtId="10"
+        const pctCand = strVal.replace(/\u00A0/g, " ").replace(/(\d)\s+(\d)/g, "$1$2");
+        if (!isHeader && /^-?\d+(?:[.,]\d+)?\s*%$/.test(pctCand)) {
+          const pctNum = Number(pctCand.replace("%", "").replace(",", ".").trim()) / 100;
+          if (Number.isFinite(pctNum)) {
+            const pctStyleId = isTotalRow ? 7 : (rIdx % 2 === 0 ? 6 : 5);
+            return `<c r="${ref}" s="${pctStyleId}"><v>${pctNum}</v></c>`;
+          }
+        }
         // Число (включая пробелы-разделители тысяч и десятичную запятую)
-        const numCand = strVal.replace(/\u00A0/g, " ").replace(/(\d)\s+(\d)/g, "$1$2").replace(",", ".");
+        const numCand = pctCand.replace(",", ".");
         if (!isHeader && /^-?\d+(?:\.\d+)?$/.test(numCand) && !(numCand.length > 1 && /^0\d/.test(numCand))) {
           const n = Number(numCand);
           if (Number.isFinite(n)) {
@@ -825,12 +1186,15 @@ function buildXlsxBufferFromText(rawText) {
     </border>
   </borders>
   <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-  <cellXfs count="5">
+  <cellXfs count="8">
     <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
     <xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
     <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>
     <xf numFmtId="0" fontId="0" fillId="3" borderId="1" xfId="0" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>
     <xf numFmtId="0" fontId="2" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="10" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="10" fontId="0" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="10" fontId="2" fillId="4" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>
   </cellXfs>
 </styleSheet>`;
 
@@ -874,11 +1238,26 @@ function parsePresentationInput(rawText) {
       const parsed = JSON.parse(txt);
       const arr = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.slides) ? parsed.slides : null);
       if (arr && arr.length) {
-        return arr.map((s, i) => ({
+        const mapped = arr.map((s, i) => ({
           title: String((s && s.title) || `Слайд ${i + 1}`).trim(),
           subtitle: String((s && s.subtitle) || "").trim(),
-          bullets: Array.isArray(s && s.bullets) ? s.bullets.map((b) => String(b || "").trim()).filter(Boolean) : []
+          bullets: Array.isArray(s && s.bullets) ? s.bullets.map((b) => String(b || "").trim()).filter(Boolean) : [],
+          table: Array.isArray(s && s.table)
+            ? s.table.map((row) => Array.isArray(row) ? row.map((c) => String(c ?? "").trim()) : [String(row ?? "").trim()]).filter((r) => r.length > 0)
+            : []
         }));
+        if (!Array.isArray(parsed) && parsed && parsed.title && String(parsed.title).trim()) {
+          const topTitle = String(parsed.title).trim();
+          if (mapped[0] && mapped[0].title !== topTitle) {
+            mapped.unshift({
+              title: topTitle,
+              subtitle: String(parsed.subtitle || "").trim(),
+              bullets: [],
+              table: []
+            });
+          }
+        }
+        return mapped;
       }
     } catch (_) {}
   }
@@ -1007,9 +1386,22 @@ function buildPptxBufferFromMarkdown(mdText) {
           Math.max(4, ...tblRows.map((r) => String(r[ci] || "").length))
         );
         const sumLen = maxLens.reduce((a, b) => a + b, 0) || colCount;
-        const colWidths = maxLens.map((l) => Math.max(900000, Math.round((l / sumLen) * totalW)));
-        const diffW = totalW - colWidths.reduce((a, b) => a + b, 0);
-        colWidths[0] += diffW;
+        const minColW = Math.max(200000, Math.min(900000, Math.floor(totalW / colCount)));
+        let colWidths = maxLens.map((l) => Math.max(minColW, Math.round((l / sumLen) * totalW)));
+        let curSumW = colWidths.reduce((a, b) => a + b, 0);
+        if (curSumW > totalW) {
+          const scale = totalW / curSumW;
+          colWidths = colWidths.map((w) => Math.max(150000, Math.floor(w * scale)));
+          curSumW = colWidths.reduce((a, b) => a + b, 0);
+        }
+        const diffW = totalW - curSumW;
+        if (diffW !== 0) {
+          let widestIdx = 0;
+          for (let ci = 1; ci < colWidths.length; ci++) {
+            if (colWidths[ci] > colWidths[widestIdx]) widestIdx = ci;
+          }
+          colWidths[widestIdx] = Math.max(150000, colWidths[widestIdx] + diffW);
+        }
 
         const rowH = tblRows.length <= 5 ? 480000 : (tblRows.length <= 7 ? 410000 : 350000);
         const tblH = rowH * tblRows.length;
@@ -5015,9 +5407,16 @@ function resolvePcAgentPath(rawPath, workspaceDir = "") {
 
   s = s.replace(/\//g, "\\");
 
-  const docs = app.getPath("documents");
-  const downloads = app.getPath("downloads");
+  const safeAppPath = (name, fallback) => {
+    try { return app.getPath(name); } catch (_) { return fallback; }
+  };
+  const docs = safeAppPath("documents", path.join(os.homedir(), "Documents"));
+  const downloads = safeAppPath("downloads", path.join(os.homedir(), "Downloads"));
   const home = os.homedir();
+  const pictures = safeAppPath("pictures", path.join(home, "Pictures"));
+  const music = safeAppPath("music", path.join(home, "Music"));
+  const videos = safeAppPath("videos", path.join(home, "Videos"));
+  const tmpDir = os.tmpdir();
   const appData = process.env.APPDATA || path.join(home, "AppData", "Roaming");
   const localAppData = process.env.LOCALAPPDATA || path.join(home, "AppData", "Local");
 
@@ -5032,6 +5431,26 @@ function resolvePcAgentPath(rawPath, workspaceDir = "") {
   if (/^(?:~\\)?(?:downloads|загрузки)(?:\\|$)/i.test(s)) {
     const rest = s.replace(/^(?:~\\)?(?:downloads|загрузки)\\?/i, "");
     return rest ? path.join(downloads, rest) : downloads;
+  }
+  if (/^(?:~\\)?(?:pictures|изображения|картинки)(?:\\|$)/i.test(s)) {
+    const rest = s.replace(/^(?:~\\)?(?:pictures|изображения|картинки)\\?/i, "");
+    return rest ? path.join(pictures, rest) : pictures;
+  }
+  if (/^(?:~\\)?(?:music|музыка)(?:\\|$)/i.test(s)) {
+    const rest = s.replace(/^(?:~\\)?(?:music|музыка)\\?/i, "");
+    return rest ? path.join(music, rest) : music;
+  }
+  if (/^(?:~\\)?(?:videos|видео)(?:\\|$)/i.test(s)) {
+    const rest = s.replace(/^(?:~\\)?(?:videos|видео)\\?/i, "");
+    return rest ? path.join(videos, rest) : videos;
+  }
+  if (/^(?:~\\)?(?:temp|tmp)(?:\\|$)/i.test(s)) {
+    const rest = s.replace(/^(?:~\\)?(?:temp|tmp)\\?/i, "");
+    return rest ? path.join(tmpDir, rest) : tmpDir;
+  }
+  if (/^(?:~\\)?(?:userprofile|home|профиль)(?:\\|$)/i.test(s)) {
+    const rest = s.replace(/^(?:~\\)?(?:userprofile|home|профиль)\\?/i, "");
+    return rest ? path.join(home, rest) : home;
   }
   if (/^(?:~\\)?(?:localappdata|appdata\\local)(?:\\|$)/i.test(s)) {
     const rest = s.replace(/^(?:~\\)?(?:localappdata|appdata\\local)\\?/i, "");
@@ -5250,6 +5669,27 @@ function isCriticalOsPath(fullPath) {
   if (/^[a-z]:\\?$/i.test(norm)) return true;
   const critical = [sysRoot, "c:\\recovery", "c:\\$recycle.bin", "c:\\system volume information"];
   return critical.some((b) => norm === b || norm.startsWith(b + "\\"));
+}
+
+function isProtectedUserRootPath(fullPath) {
+  const norm = path.resolve(String(fullPath || "")).replace(/[\\/]+$/, "").toLowerCase();
+  const home = os.homedir();
+  const safeGet = (name, fb) => {
+    try { return app.getPath(name); } catch (_) { return fb; }
+  };
+  const roots = [
+    home,
+    safeGet("desktop", path.join(home, "Desktop")),
+    safeGet("documents", path.join(home, "Documents")),
+    safeGet("downloads", path.join(home, "Downloads")),
+    safeGet("pictures", path.join(home, "Pictures")),
+    safeGet("music", path.join(home, "Music")),
+    safeGet("videos", path.join(home, "Videos")),
+    path.join(home, "AppData"),
+    process.env.APPDATA || path.join(home, "AppData", "Roaming"),
+    process.env.LOCALAPPDATA || path.join(home, "AppData", "Local")
+  ].filter(Boolean).map((p) => path.resolve(String(p)).replace(/[\\/]+$/, "").toLowerCase());
+  return roots.includes(norm);
 }
 
 function isProtectedSystemPath(fullPath) {
@@ -6192,22 +6632,47 @@ async function executePcAgentAction(action = {}) {
       const isRtfTarget = /\.rtf$/i.test(fullPath);
       const isXlsxTarget = /\.xlsx$/i.test(fullPath);
       const isPptxTarget = /\.pptx$/i.test(fullPath);
+      let officeSummary = "";
       if (type === "write_file" && isDocxTarget && !content.startsWith("PK")) {
         const docxBuf = buildDocxBufferFromMarkdown(content);
         fs.writeFileSync(fullPath, docxBuf);
+        const isGost = /\[(right|center|justify|sign)\]/i.test(content);
+        officeSummary = isGost
+          ? "Скомпилирован валидный OOXML .docx (ГОСТ: Times New Roman 14pt, A4, поля 30/15/20/20 мм, теги выравнивания и подписи применены)."
+          : "Скомпилирован валидный OOXML .docx (Calibri 11pt, A4).";
       } else if (type === "write_file" && isXlsxTarget && !content.startsWith("PK")) {
         const xlsxBuf = buildXlsxBufferFromText(content);
         fs.writeFileSync(fullPath, xlsxBuf);
+        officeSummary = "Скомпилирован валидный OOXML .xlsx (формулы записаны в <f>, числа и % в числовом формате Excel; проверить содержимое можно через read_file).";
       } else if (type === "write_file" && isPptxTarget && !content.startsWith("PK")) {
         const pptxBuf = buildPptxBufferFromMarkdown(content);
         fs.writeFileSync(fullPath, pptxBuf);
+        officeSummary = "Скомпилирован валидный OOXML .pptx (слайды, списки и таблицы).";
       } else if (type === "write_file" && isRtfTarget && !/^\s*\{\\rtf/i.test(content)) {
         const rtfBuf = buildRtfBufferFromMarkdown(content);
         fs.writeFileSync(fullPath, rtfBuf);
+        officeSummary = "Скомпилирован валидный .rtf (Times New Roman 14pt, кириллица).";
       } else if (type === "append_file" && existed) {
-        fs.appendFileSync(fullPath, content, "utf8");
+        let bomHead = prevBuf ? prevBuf.subarray(0, 3) : null;
+        if (!bomHead) {
+          try {
+            const fd = fs.openSync(fullPath, "r");
+            const tmp = Buffer.alloc(3);
+            const n = fs.readSync(fd, tmp, 0, 3, 0);
+            fs.closeSync(fd);
+            bomHead = tmp.subarray(0, n);
+          } catch (_) {}
+        }
+        if (bomHead && bomHead.length >= 2 && bomHead[0] === 0xFF && bomHead[1] === 0xFE) {
+          fs.appendFileSync(fullPath, Buffer.from(content, "utf16le"));
+        } else if (bomHead && bomHead.length >= 2 && bomHead[0] === 0xFE && bomHead[1] === 0xFF) {
+          fs.appendFileSync(fullPath, encodeUtf16BeBody(content));
+        } else {
+          fs.appendFileSync(fullPath, content, "utf8");
+        }
       } else {
-        fs.writeFileSync(fullPath, content, "utf8");
+        const needsPsBom = /\.(?:ps1|psm1|psd1)$/i.test(fullPath) && /[^\x00-\x7F]/.test(content) && !content.startsWith("\uFEFF");
+        fs.writeFileSync(fullPath, needsPsBom ? ("\uFEFF" + content) : content, "utf8");
       }
       const undoId = `pcu_${++pcUndoSeq}_${Date.now()}`;
       pcAgentUndoMap.set(undoId, { kind: "write", path: fullPath, existed, prevBuf });
@@ -6238,6 +6703,7 @@ async function executePcAgentAction(action = {}) {
         sizeText: formatBytesHuman(bytes),
         created: !existed,
         opened,
+        ...(officeSummary ? { summaryText: officeSummary } : {}),
         ...(openSkippedReason ? { openSkippedReason } : {}),
         undoId
       };
@@ -6256,13 +6722,94 @@ async function executePcAgentAction(action = {}) {
         return { ok: false, type, path: fullPath, error: `Файл слишком большой для read_file (${formatBytesHuman(st.size)}).`, hint: "Используй grep_search или run_command для выборки из файлов >12 МБ." };
       }
       const buf = fs.readFileSync(fullPath);
-      const probeLen = Math.min(buf.length, 8192);
-      for (let i = 0; i < probeLen; i++) {
-        if (buf[i] === 0) {
+      const ext = path.extname(fullPath).toLowerCase();
+      let rawText = "";
+      let extractedFormat = "";
+      let detectedEncoding = "";
+      let extraHint = "";
+
+      if ([".docx", ".xlsx", ".pptx", ".rtf", ".pdf"].includes(ext)) {
+        const v42 = getV42Tools();
+        const isZipMagic = buf.length >= 2 && buf[0] === 0x50 && buf[1] === 0x4B;
+        if (ext === ".docx" || ext === ".xlsx" || ext === ".pptx") {
+          let extracted = "";
+          if (isZipMagic) {
+            try {
+              if (ext === ".docx") extracted = v42.extractTextFromDocx(buf);
+              else if (ext === ".xlsx") extracted = v42.extractTextFromXlsx(buf);
+              else if (ext === ".pptx") extracted = v42.extractTextFromPptx(buf);
+            } catch (_) {
+              extracted = "";
+            }
+          }
+          if (extracted && extracted.trim()) {
+            rawText = extracted;
+            extractedFormat = ext.slice(1);
+          } else {
+            const dec = !isZipMagic ? decodeTextBuffer(buf, 8192) : { ok: false, binary: true };
+            if (dec.ok && dec.text.trim()) {
+              rawText = dec.text;
+              extractedFormat = "text-fallback";
+              detectedEncoding = dec.encoding;
+              extraHint = `Внимание: файл ${path.basename(fullPath)} не является валидным OOXML/ZIP-архивом, но содержит текст — прочитан как обычный текст (${dec.encoding}).`;
+            } else {
+              return {
+                ok: false,
+                type,
+                path: fullPath,
+                error: `Файл ${ext} повреждён или пуст (не является валидным OOXML/ZIP-архивом): ${path.basename(fullPath)} (${formatBytesHuman(buf.length)}).`,
+                hint: `Пересоздай документ через write_file (встроенный компилятор сам соберёт валидный ${ext}).`
+              };
+            }
+          }
+        } else if (ext === ".rtf") {
+          const headStr = buf.subarray(0, 64).toString("latin1");
+          let extracted = "";
+          if (/^\s*\{\\rtf/i.test(headStr)) {
+            try { extracted = v42.extractTextFromRtf(buf); } catch (_) { extracted = ""; }
+          }
+          if (extracted && extracted.trim()) {
+            rawText = extracted;
+            extractedFormat = "rtf";
+          } else {
+            const dec = decodeTextBuffer(buf, 8192);
+            if (dec.ok && dec.text.trim()) {
+              rawText = dec.text;
+              extractedFormat = "text-fallback";
+              detectedEncoding = dec.encoding;
+            } else {
+              return {
+                ok: false,
+                type,
+                path: fullPath,
+                error: `Файл .rtf повреждён или пуст: ${path.basename(fullPath)} (${formatBytesHuman(buf.length)}).`
+              };
+            }
+          }
+        } else if (ext === ".pdf") {
+          let extracted = "";
+          try { extracted = v42.extractTextFromPdf(buf); } catch (_) { extracted = ""; }
+          if (extracted && extracted.trim()) {
+            rawText = extracted;
+            extractedFormat = "pdf";
+          } else {
+            return {
+              ok: false,
+              type,
+              path: fullPath,
+              error: `Не удалось извлечь текст из PDF ${path.basename(fullPath)} (возможно, файл содержит только сканы/изображения или повреждён).`
+            };
+          }
+        }
+      } else {
+        const dec = decodeTextBuffer(buf, 8192);
+        if (!dec.ok) {
           return { ok: false, type, path: fullPath, error: `Файл ${path.basename(fullPath)} является бинарным (${formatBytesHuman(buf.length)}), а не текстовым.` };
         }
+        rawText = dec.text;
+        detectedEncoding = dec.encoding;
       }
-      const rawText = buf.toString("utf8");
+
       const allLines = rawText.split(/\r?\n/);
       const totalLines = allLines.length;
       const reqStart = Number.isInteger(Number(action.start_line)) && Number(action.start_line) > 0
@@ -6289,9 +6836,10 @@ async function executePcAgentAction(action = {}) {
         actualEnd = ln;
       }
       const truncated = actualEnd < totalLines || reqStart > 1 || hitCharLimit;
-      const hint = actualEnd < totalLines
+      const pageHint = actualEnd < totalLines
         ? `Показаны строки ${reqStart}–${actualEnd} из ${totalLines}. Чтобы дочитать дальше, вызови read_file с start_line=${actualEnd + 1}.`
         : "";
+      const hint = [extraHint, pageHint].filter(Boolean).join(" ");
       return {
         ok: true,
         type,
@@ -6299,6 +6847,8 @@ async function executePcAgentAction(action = {}) {
         name: path.basename(fullPath),
         bytes: buf.length,
         sizeText: formatBytesHuman(buf.length),
+        ...(extractedFormat ? { extractedFormat } : {}),
+        ...(detectedEncoding ? { encoding: detectedEncoding } : {}),
         totalLines,
         startLine: reqStart,
         endLine: Math.max(reqStart, actualEnd),
@@ -6405,12 +6955,10 @@ async function executePcAgentAction(action = {}) {
         if (globRe && !globRe.test(baseName)) return;
         let buf;
         try { buf = fs.readFileSync(fullFile); } catch (_) { return; }
-        const probe = Math.min(buf.length, 4096);
-        for (let i = 0; i < probe; i++) {
-          if (buf[i] === 0) return; // пропускаем бинарные файлы
-        }
+        const dec = decodeTextBuffer(buf, 4096);
+        if (!dec.ok) return; // пропускаем бинарные файлы
         filesSearched += 1;
-        const lines = buf.toString("utf8").split(/\r?\n/);
+        const lines = dec.text.split(/\r?\n/);
         const rel = baseRoot === fullFile ? baseName : path.relative(baseRoot, fullFile).replace(/\\/g, "/");
         for (let i = 0; i < lines.length; i++) {
           if (matchRe.test(lines[i])) {
@@ -6466,11 +7014,18 @@ async function executePcAgentAction(action = {}) {
     if (type === "list_dir") {
       const fullPath = resolvePath(action.path || ".");
       if (!fs.existsSync(fullPath)) {
-        return { ok: false, path: fullPath, error: `Папка не найдена: ${fullPath}` };
+        return { ok: false, type, path: fullPath, error: `Папка не найдена: ${fullPath}` };
+      }
+      const stRoot = fs.statSync(fullPath);
+      if (!stRoot.isDirectory()) {
+        return { ok: false, type, path: fullPath, error: `Это файл, а не папка (${path.basename(fullPath)}) — используй read_file.` };
       }
       const ents = fs.readdirSync(fullPath, { withFileTypes: true });
+      ents.sort((a, b) => Number(b.isDirectory()) - Number(a.isDirectory()) || a.name.localeCompare(b.name, "ru"));
+      const MAX_LIST = 80;
+      const sliced = ents.slice(0, MAX_LIST);
       const items = [];
-      for (const e of ents.slice(0, 100)) {
+      for (const e of sliced) {
         let size = 0;
         try {
           if (!e.isDirectory()) size = fs.statSync(path.join(fullPath, e.name)).size;
@@ -6482,15 +7037,19 @@ async function executePcAgentAction(action = {}) {
           sizeText: e.isDirectory() ? "папка" : formatBytesHuman(size)
         });
       }
-      items.sort((a, b) => Number(b.isDir) - Number(a.isDir) || a.name.localeCompare(b.name, "ru"));
-      const summaryLines = items.slice(0, 60).map((it) => `${it.isDir ? "[Папка]" : "[Файл]"} ${it.name}${it.isDir ? "" : ` (${it.sizeText})`}`);
+      const truncated = ents.length > MAX_LIST;
+      const summaryLines = items.map((it) => `${it.isDir ? "[Папка]" : "[Файл]"} ${it.name}${it.isDir ? "" : ` (${it.sizeText})`}`);
+      const headerSuffix = truncated
+        ? ` (показаны первые ${MAX_LIST} из ${ents.length} — используй find_files для поиска остальных)`
+        : ` (всего ${ents.length})`;
       return {
         ok: true,
         type,
         path: fullPath,
         count: ents.length,
-        items: items.slice(0, 60),
-        summaryText: `Содержимое ${fullPath} (всего ${ents.length}):\n${summaryLines.join("\n")}`
+        truncated,
+        items,
+        summaryText: `Содержимое ${fullPath}${headerSuffix}:\n${summaryLines.join("\n")}`
       };
     }
 
@@ -6508,9 +7067,12 @@ async function executePcAgentAction(action = {}) {
 
     if (type === "rename_move") {
       let fromPath = resolvePath(action.from || action.path);
-      const toPath = resolvePath(action.to);
+      let toPath = resolvePath(action.to);
       if (isProtectedSystemPath(fromPath) || isProtectedSystemPath(toPath)) {
-        return { ok: false, error: "Запрещено перемещать системные файлы." };
+        return { ok: false, type, error: "Запрещено перемещать системные файлы." };
+      }
+      if (isProtectedUserRootPath(fromPath)) {
+        return { ok: false, type, path: fromPath, error: `Запрещено перемещать или переименовывать корневую папку пользователя целиком: ${fromPath}` };
       }
       if (!fs.existsSync(fromPath)) {
         // Проверяем также Общий рабочий стол (C:\Users\Public\Desktop), где Windows хранит ярлыки многих программ
@@ -6519,16 +7081,46 @@ async function executePcAgentAction(action = {}) {
         if (fs.existsSync(pubCand)) {
           fromPath = pubCand;
         } else {
-          return { ok: false, error: `Исходный файл не найден: ${fromPath}` };
+          return { ok: false, type, error: `Исходный файл не найден: ${fromPath}` };
         }
+      }
+      // Если цель — уже существующая папка, автоматически кладём объект внутрь неё
+      if (fs.existsSync(toPath)) {
+        try {
+          if (fs.statSync(toPath).isDirectory()) {
+            const normFromLow = path.resolve(fromPath).toLowerCase();
+            const normToLow = path.resolve(toPath).toLowerCase();
+            if (normFromLow !== normToLow) {
+              toPath = path.join(toPath, path.basename(fromPath));
+            }
+          }
+        } catch (_) {}
+      }
+      const samePathCi = path.resolve(fromPath).toLowerCase() === path.resolve(toPath).toLowerCase();
+      if (samePathCi && path.resolve(fromPath) === path.resolve(toPath)) {
+        return {
+          ok: true,
+          type,
+          from: fromPath,
+          to: toPath,
+          path: toPath,
+          name: path.basename(toPath),
+          unchanged: true,
+          summaryText: `Источник и цель совпадают (${toPath}) — файл оставлен без изменений.`
+        };
       }
       fs.mkdirSync(path.dirname(toPath), { recursive: true });
       try {
         fs.renameSync(fromPath, toPath);
       } catch (mvErr) {
-        // Если перенос с другого диска или из Public Desktop — копируем и убираем исходник в Корзину
-        if (mvErr && (mvErr.code === "EXDEV" || mvErr.code === "EPERM" || mvErr.code === "EACCES")) {
-          fs.copyFileSync(fromPath, toPath);
+        // Если перенос с другого диска или из Public Desktop — копируем (поддерживая и папки!) и убираем исходник в Корзину
+        if (!samePathCi && mvErr && (mvErr.code === "EXDEV" || mvErr.code === "EPERM" || mvErr.code === "EACCES")) {
+          const isSrcDir = fs.statSync(fromPath).isDirectory();
+          if (isSrcDir) {
+            fs.cpSync(fromPath, toPath, { recursive: true });
+          } else {
+            fs.copyFileSync(fromPath, toPath);
+          }
           try { await shell.trashItem(fromPath); } catch (_) {}
         } else {
           throw mvErr;
@@ -6591,70 +7183,193 @@ async function executePcAgentAction(action = {}) {
       if (!rawApp) return { ok: false, type, error: "Не указано название программы." };
       if (agentProEscRegistered) updateAgentProHud({ text: `🚀 Запускаю ${rawApp}` });
       const low = rawApp.toLowerCase();
+      const home = os.homedir();
+      const appData = process.env.APPDATA || path.join(home, "AppData", "Roaming");
+      const localAppData = process.env.LOCALAPPDATA || path.join(home, "AppData", "Local");
+      const progFiles = process.env.ProgramFiles || "C:\\Program Files";
+      const progFiles86 = process.env["ProgramFiles(x86)"] || "C:\\Program Files (x86)";
+      const progData = process.env.ProgramData || "C:\\ProgramData";
+      const pubDesktop = path.join(process.env.PUBLIC || "C:\\Users\\Public", "Desktop");
+      let userDesktop = path.join(home, "Desktop");
+      try { userDesktop = app.getPath("desktop"); } catch (_) {}
+
       const quickMap = {
-        notepad: { exe: "notepad.exe", proc: "notepad", titleHint: "блокнот" },
-        блокнот: { exe: "notepad.exe", proc: "notepad", titleHint: "блокнот" },
-        calc: { exe: "calc.exe", proc: "calculator", titleHint: "калькулятор" },
-        калькулятор: { exe: "calc.exe", proc: "calculator", titleHint: "калькулятор" },
-        paint: { exe: "mspaint.exe", proc: "mspaint", titleHint: "paint" },
-        mspaint: { exe: "mspaint.exe", proc: "mspaint", titleHint: "paint" },
-        explorer: { exe: "explorer.exe", proc: "explorer", titleHint: "" },
-        проводник: { exe: "explorer.exe", proc: "explorer", titleHint: "" },
-        cmd: { exe: "cmd.exe", proc: "cmd", titleHint: "cmd" },
-        powershell: { exe: "powershell.exe", proc: "powershell", titleHint: "powershell" },
-        chrome: { exe: "chrome.exe", proc: "chrome", titleHint: "chrome" },
-        msedge: { exe: "msedge.exe", proc: "msedge", titleHint: "edge" },
-        edge: { exe: "msedge.exe", proc: "msedge", titleHint: "edge" },
-        firefox: { exe: "firefox.exe", proc: "firefox", titleHint: "firefox" },
-        browser: { exe: "https://ya.ru", proc: "", titleHint: "" },
-        браузер: { exe: "https://ya.ru", proc: "", titleHint: "" }
+        notepad: { exe: "notepad.exe", proc: "notepad", titleHint: "блокнот", system: true },
+        блокнот: { exe: "notepad.exe", proc: "notepad", titleHint: "блокнот", system: true },
+        calc: { exe: "calc.exe", proc: "calculator", titleHint: "калькулятор", system: true },
+        калькулятор: { exe: "calc.exe", proc: "calculator", titleHint: "калькулятор", system: true },
+        paint: { exe: "mspaint.exe", proc: "mspaint", titleHint: "paint", system: true },
+        mspaint: { exe: "mspaint.exe", proc: "mspaint", titleHint: "paint", system: true },
+        explorer: { exe: "explorer.exe", proc: "explorer", titleHint: "", system: true },
+        проводник: { exe: "explorer.exe", proc: "explorer", titleHint: "", system: true },
+        cmd: { exe: "cmd.exe", proc: "cmd", titleHint: "cmd", system: true },
+        "командная строка": { exe: "cmd.exe", proc: "cmd", titleHint: "cmd", system: true },
+        powershell: { exe: "powershell.exe", proc: "powershell", titleHint: "powershell", system: true },
+        "настройки": { uri: "ms-settings:", proc: "systemsettings", titleHint: "параметры" },
+        "параметры": { uri: "ms-settings:", proc: "systemsettings", titleHint: "параметры" },
+        settings: { uri: "ms-settings:", proc: "systemsettings", titleHint: "параметры" },
+        "диспетчер задач": { exe: "taskmgr.exe", proc: "taskmgr", titleHint: "диспетчер задач", system: true },
+        taskmgr: { exe: "taskmgr.exe", proc: "taskmgr", titleHint: "диспетчер задач", system: true },
+        "task manager": { exe: "taskmgr.exe", proc: "taskmgr", titleHint: "task manager", system: true },
+        browser: { uri: "https://ya.ru", proc: "", titleHint: "" },
+        браузер: { uri: "https://ya.ru", proc: "", titleHint: "" },
+        chrome: { exe: "chrome.exe", proc: "chrome", titleHint: "chrome", keywords: ["google chrome", "chrome"], paths: [path.join(progFiles, "Google", "Chrome", "Application", "chrome.exe"), path.join(progFiles86, "Google", "Chrome", "Application", "chrome.exe"), path.join(localAppData, "Google", "Chrome", "Application", "chrome.exe")] },
+        "google chrome": { exe: "chrome.exe", proc: "chrome", titleHint: "chrome", keywords: ["google chrome", "chrome"], paths: [path.join(progFiles, "Google", "Chrome", "Application", "chrome.exe"), path.join(progFiles86, "Google", "Chrome", "Application", "chrome.exe")] },
+        msedge: { exe: "msedge.exe", proc: "msedge", titleHint: "edge", keywords: ["microsoft edge", "edge"], paths: [path.join(progFiles86, "Microsoft", "Edge", "Application", "msedge.exe"), path.join(progFiles, "Microsoft", "Edge", "Application", "msedge.exe")] },
+        edge: { exe: "msedge.exe", proc: "msedge", titleHint: "edge", keywords: ["microsoft edge", "edge"], paths: [path.join(progFiles86, "Microsoft", "Edge", "Application", "msedge.exe"), path.join(progFiles, "Microsoft", "Edge", "Application", "msedge.exe")] },
+        firefox: { exe: "firefox.exe", proc: "firefox", titleHint: "firefox", keywords: ["firefox"], paths: [path.join(progFiles, "Mozilla Firefox", "firefox.exe"), path.join(progFiles86, "Mozilla Firefox", "firefox.exe")] },
+        word: { exe: "winword.exe", proc: "winword", titleHint: "word", keywords: ["word", "winword", "wps writer"] },
+        winword: { exe: "winword.exe", proc: "winword", titleHint: "word", keywords: ["word", "winword"] },
+        excel: { exe: "excel.exe", proc: "excel", titleHint: "excel", keywords: ["excel", "wps spreadsheets"] },
+        powerpoint: { exe: "powerpnt.exe", proc: "powerpnt", titleHint: "powerpoint", keywords: ["powerpoint", "powerpnt", "wps presentation"] },
+        powerpnt: { exe: "powerpnt.exe", proc: "powerpnt", titleHint: "powerpoint", keywords: ["powerpoint", "powerpnt"] },
+        telegram: { exe: "Telegram.exe", proc: "telegram", titleHint: "telegram", keywords: ["telegram"], paths: [path.join(appData, "Telegram Desktop", "Telegram.exe"), path.join(localAppData, "Telegram Desktop", "Telegram.exe")] },
+        телеграм: { exe: "Telegram.exe", proc: "telegram", titleHint: "telegram", keywords: ["telegram"], paths: [path.join(appData, "Telegram Desktop", "Telegram.exe"), path.join(localAppData, "Telegram Desktop", "Telegram.exe")] },
+        "яндекс браузер": { exe: "browser.exe", proc: "browser", titleHint: "яндекс", keywords: ["яндекс", "yandex"], paths: [path.join(localAppData, "Yandex", "YandexBrowser", "Application", "browser.exe")] },
+        "yandex browser": { exe: "browser.exe", proc: "browser", titleHint: "yandex", keywords: ["yandex", "яндекс"], paths: [path.join(localAppData, "Yandex", "YandexBrowser", "Application", "browser.exe")] },
+        vscode: { exe: "Code.exe", proc: "code", titleHint: "visual studio code", keywords: ["visual studio code", "vscode"], paths: [path.join(localAppData, "Programs", "Microsoft VS Code", "Code.exe"), path.join(progFiles, "Microsoft VS Code", "Code.exe")] },
+        code: { exe: "Code.exe", proc: "code", titleHint: "visual studio code", keywords: ["visual studio code", "vscode"], paths: [path.join(localAppData, "Programs", "Microsoft VS Code", "Code.exe"), path.join(progFiles, "Microsoft VS Code", "Code.exe")] },
+        steam: { exe: "steam.exe", proc: "steam", titleHint: "steam", keywords: ["steam"], paths: [path.join(progFiles86, "Steam", "steam.exe"), path.join(progFiles, "Steam", "steam.exe")] },
+        discord: { exe: "Discord.exe", proc: "discord", titleHint: "discord", keywords: ["discord"], paths: [path.join(localAppData, "Discord", "Update.exe")] }
+      };
+
+      const findInPathEnv = (exeName) => {
+        if (!exeName) return "";
+        const candidates = /\.(?:exe|cmd|bat|com)$/i.test(exeName) ? [exeName] : [`${exeName}.exe`, `${exeName}.cmd`, `${exeName}.bat`];
+        const sysRoot = process.env.SystemRoot || "C:\\Windows";
+        const searchDirs = [
+          path.join(sysRoot, "System32"),
+          sysRoot,
+          ...String(process.env.PATH || "").split(";").map((d) => d.trim()).filter(Boolean)
+        ];
+        for (const dir of searchDirs) {
+          for (const c of candidates) {
+            const full = path.join(dir, c);
+            try {
+              if (fs.existsSync(full) && fs.statSync(full).isFile()) return full;
+            } catch (_) {}
+          }
+        }
+        return "";
+      };
+
+      const findShortcutMatch = (keywords) => {
+        const kwList = (Array.isArray(keywords) ? keywords : [keywords])
+          .map((k) => String(k || "").trim().toLowerCase().replace(/\.exe$/i, ""))
+          .filter((k) => k.length >= 2);
+        if (!kwList.length) return "";
+        const roots = [
+          path.join(appData, "Microsoft", "Windows", "Start Menu", "Programs"),
+          path.join(progData, "Microsoft", "Windows", "Start Menu", "Programs"),
+          userDesktop,
+          pubDesktop
+        ];
+        let partialMatch = "";
+        const scan = (dir, depth) => {
+          if (depth > 3) return "";
+          let ents;
+          try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch (_) { return ""; }
+          for (const ent of ents) {
+            const full = path.join(dir, ent.name);
+            if (ent.isDirectory()) {
+              const found = scan(full, depth + 1);
+              if (found) return found;
+            } else if (/\.(?:lnk|exe|url|appref-ms)$/i.test(ent.name)) {
+              const baseLow = path.basename(ent.name, path.extname(ent.name)).toLowerCase();
+              if (/uninstall|удалить|удаление|readme|help|справка/i.test(baseLow)) continue;
+              for (const kw of kwList) {
+                if (baseLow === kw) return full;
+                if (!partialMatch && baseLow.includes(kw)) partialMatch = full;
+              }
+            }
+          }
+          return "";
+        };
+        for (const r of roots) {
+          if (!r || !fs.existsSync(r)) continue;
+          const exact = scan(r, 1);
+          if (exact) return exact;
+        }
+        return partialMatch;
       };
 
       const prevListRes = await runWinGuiAgent(["list_windows"]);
       const prevHwnds = new Set(((prevListRes && prevListRes.ok && Array.isArray(prevListRes.windows)) ? prevListRes.windows : []).map((w) => Number(w.hwnd)));
 
-      const launchDirectlyOrStart = (exeName) => {
-        const sysRoot = process.env.SystemRoot || "C:\\Windows";
-        const directCandidates = [
-          path.join(sysRoot, "System32", exeName),
-          path.join(sysRoot, exeName)
-        ];
-        const directPath = directCandidates.find((p) => {
-          try { return fs.existsSync(p); } catch (_) { return false; }
-        });
-        if (directPath) {
-          try {
-            const ch = spawn(directPath, [], { detached: true, windowsHide: false, stdio: "ignore" });
-            ch.on("error", () => {});
-            ch.unref();
-            return;
-          } catch (_) {}
-        }
-        const ch = spawn("cmd.exe", ["/c", "start", "", exeName], { detached: true, windowsHide: true, stdio: "ignore" });
-        ch.on("error", () => {});
-        ch.unref();
-      };
-
       let procHint = "";
       let titleHint = "";
-      if (quickMap[low]) {
-        const entry = quickMap[low];
-        procHint = entry.proc;
-        titleHint = entry.titleHint;
-        if (entry.exe.startsWith("http")) {
-          await shell.openExternal(entry.exe);
+      let launched = false;
+      let launchedTarget = "";
+
+      const entry = quickMap[low];
+      if (entry) {
+        procHint = entry.proc || "";
+        titleHint = entry.titleHint || "";
+        if (entry.uri) {
+          await shell.openExternal(entry.uri);
+          launched = true;
+          launchedTarget = entry.uri;
         } else {
-          launchDirectlyOrStart(entry.exe);
+          let targetPath = "";
+          if (Array.isArray(entry.paths)) {
+            targetPath = entry.paths.find((p) => { try { return fs.existsSync(p); } catch (_) { return false; } }) || "";
+          }
+          if (!targetPath && entry.exe) targetPath = findInPathEnv(entry.exe);
+          if (!targetPath && entry.keywords) targetPath = findShortcutMatch(entry.keywords);
+          if (targetPath) {
+            if (/\.exe$/i.test(targetPath) && !/Update\.exe$/i.test(targetPath)) {
+              const ch = spawn(targetPath, [], { detached: true, windowsHide: false, stdio: "ignore" });
+              ch.on("error", () => {});
+              ch.unref();
+              launched = true;
+              launchedTarget = targetPath;
+            } else {
+              const errMsg = await shell.openPath(targetPath);
+              if (!errMsg) { launched = true; launchedTarget = targetPath; }
+            }
+          }
         }
+      } else if (/^(?:ms-settings:|ms-windows-store:|mailto:|https?:\/\/)/i.test(rawApp)) {
+        await shell.openExternal(rawApp);
+        launched = true;
+        launchedTarget = rawApp;
       } else {
-        const resolved = resolvePcAgentPath(rawApp);
+        const resolved = resolvePath(rawApp);
         if (fs.existsSync(resolved)) {
-          await shell.openPath(resolved);
-          procHint = path.basename(resolved, path.extname(resolved)).toLowerCase();
+          const errMsg = await shell.openPath(resolved);
+          if (!errMsg) {
+            launched = true;
+            launchedTarget = resolved;
+            procHint = path.basename(resolved, path.extname(resolved)).toLowerCase();
+          }
         } else {
-          launchDirectlyOrStart(rawApp);
-          procHint = low.replace(/\.exe$/i, "");
+          const fromPath = findInPathEnv(rawApp);
+          const fromShortcut = fromPath ? "" : findShortcutMatch([low]);
+          const foundTarget = fromPath || fromShortcut;
+          if (foundTarget) {
+            procHint = path.basename(foundTarget, path.extname(foundTarget)).toLowerCase();
+            if (/\.exe$/i.test(foundTarget)) {
+              const ch = spawn(foundTarget, [], { detached: true, windowsHide: false, stdio: "ignore" });
+              ch.on("error", () => {});
+              ch.unref();
+              launched = true;
+              launchedTarget = foundTarget;
+            } else {
+              const errMsg = await shell.openPath(foundTarget);
+              if (!errMsg) { launched = true; launchedTarget = foundTarget; }
+            }
+          }
         }
+      }
+
+      if (!launched) {
+        return {
+          ok: false,
+          type,
+          app: rawApp,
+          error: `Программа «${rawApp}» не найдена на ПК.`,
+          hint: "Проверь установленные программы через find_files или предложи установить через search_program."
+        };
       }
 
       // Ждём до 2.0с появления нового окна запущенного приложения и СРАЗУ надёжно выводим его в фокус!
@@ -6704,13 +7419,14 @@ async function executePcAgentAction(action = {}) {
           ok: true,
           type,
           app: rawApp,
+          path: launchedTarget,
           hwnd: openedWin.hwnd,
           title: agentProLastAppTitle,
           focused: isAct,
           summaryText: `Запущена и выведена в фокус программа: «${agentProLastAppTitle}» [${openedWin.process}] (pos=${fx},${fy} ${fw}x${fh}${isAct ? ", активна" : ""}). Можно сразу вводить текст через type_text.`
         };
       }
-      return { ok: true, type, app: rawApp, summaryText: `Запущена программа: ${rawApp} (если окно не в фокусе — вызови window_focus перед вводом текста).` };
+      return { ok: true, type, app: rawApp, path: launchedTarget, summaryText: `Запущена программа: ${rawApp} (${launchedTarget}).` };
     }
 
     if (type === "wait") {
@@ -7352,9 +8068,36 @@ async function executePcAgentAction(action = {}) {
       }
       const rawEdits = Array.isArray(action.edits) && action.edits.length > 0
         ? action.edits
-        : [{ target: action.target, replacement: action.replacement ?? "" }];
+        : [{ target: action.target, replacement: action.replacement }];
 
-      const prevContent = fs.readFileSync(fullPath, "utf8");
+      for (let vi = 0; vi < rawEdits.length; vi++) {
+        const it = rawEdits[vi];
+        if (!it || typeof it !== "object" || typeof it.target !== "string" || !it.target.length) {
+          return { ok: false, type, path: fullPath, error: `Пустой или неверный target в правке #${vi + 1}.` };
+        }
+        if (typeof it.replacement !== "string") {
+          return {
+            ok: false,
+            type,
+            path: fullPath,
+            error: `Не передано поле replacement (правка #${vi + 1}).`,
+            hint: "Передай replacement строкой (для удаления фрагмента передай пустую строку \"\")."
+          };
+        }
+      }
+
+      const prevBuf = fs.readFileSync(fullPath);
+      const decoded = decodeTextBuffer(prevBuf, 8192);
+      if (!decoded.ok) {
+        return {
+          ok: false,
+          type,
+          path: fullPath,
+          error: `Файл ${path.basename(fullPath)} является бинарным (${formatBytesHuman(prevBuf.length)}) и не поддерживает текстовую правку edit_file.`,
+          hint: "Для пересоздания Office-документов (.docx/.xlsx/.pptx/.rtf) используй write_file."
+        };
+      }
+      const prevContent = decoded.text;
       const hadCrlf = prevContent.includes("\r\n");
       const normPrev = prevContent.replace(/\r\n/g, "\n");
 
@@ -7416,7 +8159,6 @@ async function executePcAgentAction(action = {}) {
         }
       }
 
-      const prevBuf = fs.readFileSync(fullPath);
       // Применяем от конца файла к началу, чтобы не сдвигать индексы
       let nextContent = normPrev;
       for (let k = located.length - 1; k >= 0; k--) {
@@ -7424,7 +8166,8 @@ async function executePcAgentAction(action = {}) {
         nextContent = nextContent.slice(0, seg.start) + seg.replacement + nextContent.slice(seg.end);
       }
       if (hadCrlf) nextContent = nextContent.replace(/\n/g, "\r\n");
-      fs.writeFileSync(fullPath, nextContent, "utf8");
+      const outBuf = encodeTextBufferWithMeta(nextContent, decoded, fullPath);
+      fs.writeFileSync(fullPath, outBuf);
       const diffPreview = buildCompactEditDiff(located, normPrev);
       const undoId = `pcu_${++pcUndoSeq}_${Date.now()}`;
       pcAgentUndoMap.set(undoId, { kind: "write", path: fullPath, existed: true, prevBuf });
@@ -7506,9 +8249,11 @@ async function executePcAgentAction(action = {}) {
       }
 
       if (ext === ".js" || ext === ".mjs" || ext === ".cjs") {
+        const rawBuf = fs.readFileSync(fullPath);
+        const dec = decodeTextBuffer(rawBuf, 8192);
+        const code = dec.ok ? dec.text : rawBuf.toString("utf8");
         try {
           const vm = require("vm");
-          const code = fs.readFileSync(fullPath, "utf8");
           new vm.Script(code, { filename: name });
           return {
             ok: true,
@@ -7519,6 +8264,35 @@ async function executePcAgentAction(action = {}) {
           };
         } catch (synErr) {
           const msg = String((synErr && synErr.message) || synErr);
+          if (/Cannot use import statement outside a module|Unexpected token ['"]?export['"]?/i.test(msg)) {
+            const nodeChk = await new Promise((resolve) => {
+              execFile(
+                process.execPath,
+                ["--check", fullPath],
+                { windowsHide: true, timeout: 8000, env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" } },
+                (err, stdout, stderr) => {
+                  resolve({ ok: !err, out: String(stderr || stdout || (err && err.message) || "").trim() });
+                }
+              );
+            });
+            if (nodeChk.ok) {
+              return {
+                ok: true,
+                type,
+                path: fullPath,
+                name,
+                summaryText: `✅ Синтаксис ES-модуля JS (${name}) проверен через Node --check: 0 ошибок.`
+              };
+            }
+            return {
+              ok: false,
+              type,
+              path: fullPath,
+              name,
+              error: nodeChk.out || msg,
+              summaryText: `❌ Синтаксическая ошибка в ES-модуле ${name}:\n${nodeChk.out || msg}\nИсправь через edit_file и проверь снова через verify_code.`
+            };
+          }
           return {
             ok: false,
             type,
@@ -7532,7 +8306,11 @@ async function executePcAgentAction(action = {}) {
 
       if (ext === ".json") {
         try {
-          JSON.parse(fs.readFileSync(fullPath, "utf8"));
+          const rawBuf = fs.readFileSync(fullPath);
+          const dec = decodeTextBuffer(rawBuf, 8192);
+          if (!dec.ok) throw new Error("Файл является бинарным, а не JSON.");
+          const cleanJson = dec.text.replace(/^\uFEFF/, "");
+          JSON.parse(cleanJson);
           return { ok: true, type, path: fullPath, name, summaryText: `✅ JSON (${name}) валиден.` };
         } catch (jErr) {
           const msg = String((jErr && jErr.message) || jErr);
@@ -7541,9 +8319,10 @@ async function executePcAgentAction(action = {}) {
       }
 
       if (ext === ".py") {
-        const runQuick = (exe, args) =>
+        const pyDir = path.dirname(fullPath);
+        const runQuick = (exe, args, opts = {}) =>
           new Promise((resolve) => {
-            execFile(exe, args, { windowsHide: true, timeout: 8000 }, (err, stdout, stderr) => {
+            execFile(exe, args, { windowsHide: true, timeout: 8000, cwd: pyDir, ...opts }, (err, stdout, stderr) => {
               resolve({ ok: !err, stdout: String(stdout || "").trim(), stderr: String(stderr || "").trim(), err });
             });
           });
@@ -7577,15 +8356,20 @@ async function executePcAgentAction(action = {}) {
             summaryText: `❌ Ошибка синтаксиса Python в ${name}:\n${errOut}\nИсправь через edit_file и проверь снова.`
           };
         }
-        // Проверяем импортируемые сторонние модули
-        const src = fs.readFileSync(fullPath, "utf8");
+        // Проверяем импортируемые модули с учётом папки самого файла в sys.path (локальные модули рядом с файлом!)
+        const rawBuf = fs.readFileSync(fullPath);
+        const dec = decodeTextBuffer(rawBuf, 8192);
+        const src = dec.ok ? dec.text : rawBuf.toString("utf8");
         const mods = new Set();
         for (const m of src.matchAll(/^\s*(?:import|from)\s+([a-zA-Z0-9_]+)/gm)) {
           mods.add(m[1]);
         }
         const missing = [];
         for (const mod of Array.from(mods).slice(0, 12)) {
-          const chk = await runQuick(pyExe, ["-c", `import importlib.util, sys; sys.exit(0 if importlib.util.find_spec(${JSON.stringify(mod)}) else 1)`]);
+          const chk = await runQuick(pyExe, [
+            "-c",
+            `import importlib.util, sys; sys.path.insert(0, ${JSON.stringify(pyDir)}); sys.exit(0 if importlib.util.find_spec(${JSON.stringify(mod)}) else 1)`
+          ]);
           if (!chk.ok) missing.push(mod);
         }
         if (missing.length) {
@@ -7603,7 +8387,34 @@ async function executePcAgentAction(action = {}) {
           type,
           path: fullPath,
           name,
-          summaryText: `✅ Python-файл ${name} прошёл проверку: синтаксис OK (py_compile), все импортируемые модули установлены на ПК.`
+          summaryText: `✅ Python-файл ${name} прошёл проверку: синтаксис OK (py_compile), все импортируемые модули доступны.`
+        };
+      }
+
+      if (ext === ".ps1" || ext === ".psm1" || ext === ".psd1") {
+        const escPsPath = fullPath.replace(/'/g, "''");
+        const astCmd = `[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; $errs=$null; [void][System.Management.Automation.Language.Parser]::ParseFile('${escPsPath}', [ref]$null, [ref]$errs); if ($errs -and $errs.Count -gt 0) { $errs | ForEach-Object { Write-Output ($_.Extent.StartLineNumber.ToString() + ':' + $_.Extent.StartColumnNumber.ToString() + ' ' + $_.Message) }; exit 1 }`;
+        const psChk = await new Promise((resolve) => {
+          execFile("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", astCmd], { windowsHide: true, timeout: 10000 }, (err, stdout, stderr) => {
+            resolve({ ok: !err, out: String(stdout || stderr || (err && err.message) || "").trim() });
+          });
+        });
+        if (!psChk.ok) {
+          return {
+            ok: false,
+            type,
+            path: fullPath,
+            name,
+            error: psChk.out || "Ошибка синтаксиса PowerShell",
+            summaryText: `❌ Синтаксическая ошибка PowerShell в ${name}:\n${psChk.out}\nИсправь через edit_file и проверь снова через verify_code.`
+          };
+        }
+        return {
+          ok: true,
+          type,
+          path: fullPath,
+          name,
+          summaryText: `✅ Синтаксис PowerShell (${name}) проверен через AST Parser: 0 ошибок.`
         };
       }
 
@@ -7626,13 +8437,16 @@ async function executePcAgentAction(action = {}) {
     }
 
     if (type === "delete_to_trash") {
+      const fullPath = resolvePath(action.path);
+      if (isProtectedSystemPath(fullPath)) {
+        return { ok: false, type, path: fullPath, error: `Запрещено удалять системный путь: ${fullPath}` };
+      }
+      if (isProtectedUserRootPath(fullPath)) {
+        return { ok: false, type, path: fullPath, error: `Запрещено удалять корневую папку пользователя целиком: ${fullPath} (можно удалять только конкретные файлы или подпапки внутри неё).` };
+      }
       const isTurbo = Boolean(appConfig && appConfig.agentPermissionMode === "turbo");
       if (action.confirmed !== true && !isTurbo) {
         return { ok: false, needsConfirm: true, error: "Требуется подтверждение пользователя." };
-      }
-      const fullPath = resolvePath(action.path);
-      if (isProtectedSystemPath(fullPath)) {
-        return { ok: false, error: `Запрещено удалять системный путь: ${fullPath}` };
       }
       if (!fs.existsSync(fullPath)) {
         return { ok: false, path: fullPath, error: `Файл не найден: ${fullPath}` };
@@ -7641,6 +8455,30 @@ async function executePcAgentAction(action = {}) {
       return { ok: true, type, path: fullPath, name: path.basename(fullPath) };
     }
 
+function isDangerousDestructiveCommand(cmd) {
+  const s = String(cmd || "");
+  if (!s.trim()) return "";
+  if (/\b(?:format(?:\.com)?\s+[a-z]:|diskpart\b|cipher\s+\/w:|bcdedit\s+\/delete)/i.test(s)) {
+    return "Опасная системная команда форматирования/очистки диска запрещена.";
+  }
+  const hasDeleteOp = /(?:\bRemove-Item\b|\bri\s+|\brm\s+|\bdel\s+|\berase\s+|\brd\s+|\brmdir\s+|\bClear-Content\b|DeleteDirectory|DeleteFile|::Delete\s*\(|trashItem|MoveHere\s*\()/i.test(s);
+  if (!hasDeleteOp) return "";
+
+  const low = s.toLowerCase();
+  if (/(?:^|[\s"'=([\\])(?:[a-z]:\\windows\b|[a-z]:\\program\s*files(?:\s*\(x86\))?\b|[a-z]:\\recovery\b|[a-z]:\\\$recycle\.bin\b|[a-z]:\\(?:["'\s*]|$))/i.test(low)) {
+    return "Запрещено удалять системные файлы или корень диска через run_command даже в режиме Турбо.";
+  }
+  const userRootRe = /(?:(?:\$env:userprofile|%userprofile%|c:\\users\\[^\\/\s"']+|~|\\users\\[^\\/\s"']+)(?:[\\/]+(?:desktop|documents|downloads|pictures|music|videos|appdata|localappdata))?|\b(?:desktop|documents|downloads|pictures|music|videos|appdata)\b|getfolderpath\(\s*['"](?:desktop|mydocuments|mypictures|mymusic|myvideos)['"]\s*\))/i;
+  if (userRootRe.test(s)) {
+    const isBulkOrRoot =
+      /(?:get-childitem|\bgci\b|\bdir\b|\bls\b|\bforeach\b|foreach-object|\|\s*(?:remove-item|ri|rm|del|%)|-recurse|\/s\b|\*["'\s;)]|(?:desktop|documents|downloads|pictures|music|videos|appdata|userprofile)["'\s;)]|getfolderpath\()/i.test(s);
+    if (isBulkOrRoot) {
+      return "Запрещено удалять или массово очищать корневые папки пользователя (Desktop, Documents, Downloads, Профиль и т.д.) через run_command даже в режиме Турбо.";
+    }
+  }
+  return "";
+}
+
     if (type === "run_command") {
       const isTurbo = Boolean(appConfig && appConfig.agentPermissionMode === "turbo");
       if (action.confirmed !== true && !isTurbo) {
@@ -7648,15 +8486,41 @@ async function executePcAgentAction(action = {}) {
       }
       const cmd = String(action.command || "").trim();
       if (!cmd) return { ok: false, type, error: "Пустая команда." };
-      const cwd = action.cwd ? resolvePath(action.cwd) : resolvePath("");
-      const safeCwd = fs.existsSync(cwd) ? cwd : os.homedir();
+      const dangerErr = isDangerousDestructiveCommand(cmd);
+      if (dangerErr) {
+        return {
+          ok: false,
+          type,
+          command: cmd,
+          error: dangerErr,
+          hint: "Удаляй только конкретные файлы через delete_to_trash; массовая очистка Desktop/Documents/Downloads/Профиля и системных папок запрещена."
+        };
+      }
 
       // Явный выбор оболочки: powershell (по умолчанию) или cmd — без скрытого переключения по регулярке!
       const shellKind = String(action.shell || "powershell").trim().toLowerCase() === "cmd" ? "cmd" : "powershell";
       const useCmd = shellKind === "cmd";
+
+      const explicitCwd = String(action.cwd || "").trim();
+      const cwd = explicitCwd ? resolvePath(explicitCwd) : resolvePath("");
+      if (explicitCwd && (!fs.existsSync(cwd) || !fs.statSync(cwd).isDirectory())) {
+        return {
+          ok: false,
+          type,
+          shell: shellKind,
+          cwd,
+          command: cmd,
+          exit_code: -1,
+          stdout: "",
+          stderr: "",
+          error: `Рабочая папка cwd не найдена: ${cwd}`
+        };
+      }
+      const safeCwd = (fs.existsSync(cwd) && fs.statSync(cwd).isDirectory()) ? cwd : os.homedir();
+
       const shellExe = useCmd ? "cmd.exe" : "powershell.exe";
       const shellArgs = useCmd
-        ? ["/d", "/s", "/c", `"chcp 65001>nul & (${cmd})"`]
+        ? ["/d", "/s", "/c", `"chcp 65001>nul & ${cmd}"`]
         : [
             "-NoProfile",
             "-ExecutionPolicy",
@@ -7709,8 +8573,17 @@ async function executePcAgentAction(action = {}) {
 
       const rawTimeout = action.timeout_sec !== undefined ? Number(action.timeout_sec) : Number(action.timeout);
       const cmdTimeoutMs = (isFinite(rawTimeout) && rawTimeout > 0)
-        ? Math.max(10000, Math.min(120000, rawTimeout > 500 ? rawTimeout : rawTimeout * 1000))
+        ? Math.max(2000, Math.min(120000, rawTimeout > 500 ? rawTimeout : rawTimeout * 1000))
         : 45000;
+
+      const killProcessTree = (ch) => {
+        if (ch && ch.pid && process.platform === "win32") {
+          try {
+            execFile("taskkill", ["/PID", String(ch.pid), "/T", "/F"], { windowsHide: true, timeout: 5000 }, () => {});
+          } catch (_) {}
+        }
+        try { if (ch) ch.kill(); } catch (_) {}
+      };
 
       return await new Promise((resolve) => {
         const outBuf = createHeadTailBuffer(4096, 16384);
@@ -7770,6 +8643,9 @@ async function executePcAgentAction(action = {}) {
           if (tailErr) errBuf.append(tailErr);
           const cleanOut = outBuf.toString(6000);
           const cleanErr = errBuf.toString(3000);
+          const psChainHint = (!ok && !useCmd && /(?:The token ['"]?(?:&&|\|\|)['"]?|Лексема\s+["']?(?:&&|\|\|)["']?)/i.test(cleanErr + "\n" + cleanOut))
+            ? "Windows PowerShell 5.1 не поддерживает && и ||. Используй ';' для разделения команд или вызови run_command с shell='cmd'."
+            : "";
           resolve({
             ok,
             type,
@@ -7779,18 +8655,19 @@ async function executePcAgentAction(action = {}) {
             exit_code: typeof exitCode === "number" ? exitCode : (ok ? 0 : -1),
             stdout: cleanOut,
             stderr: cleanErr,
+            ...(psChainHint ? { hint: psChainHint } : {}),
             error: ok ? "" : (errMsg || cleanErr.slice(0, 1200) || "Ошибка команды")
           });
         };
 
         const tm = setTimeout(() => {
-          try { child.kill(); } catch (_) {}
+          killProcessTree(child);
           finish(false, -1, `Таймаут команды (${Math.round(cmdTimeoutMs / 1000)}с). Если задача долгая, запусти с background=true.`);
         }, cmdTimeoutMs);
 
         const abortPoll = setInterval(() => {
           if (agentProGlobalAbort) {
-            try { child.kill(); } catch (_) {}
+            killProcessTree(child);
             finish(false, -1, "Остановлено пользователем (Esc).");
           }
         }, 180);
@@ -7932,10 +8809,25 @@ async function executePcAgentAction(action = {}) {
       if (/octet-stream|zip|exe|msi|pdf|image\/|video\/|audio\//i.test(ctype)) {
         return { ok: false, url: rawUrl, error: `Это бинарный файл (${ctype}). Используйте download_file, чтобы скачать его.` };
       }
-      const rawText = (await resp.text()).slice(0, 260000);
+      const rawBuf = Buffer.from(await resp.arrayBuffer()).subarray(0, 320000);
+      const headerCsM = ctype.match(/charset\s*=\s*["']?([a-z0-9_-]+)/i);
+      const headAscii = rawBuf.subarray(0, 2048).toString("latin1");
+      const metaCsM = headAscii.match(/<meta[^>]+charset\s*=\s*["']?\s*([a-z0-9_-]+)/i);
+      const detectedCs = String((headerCsM && headerCsM[1]) || (metaCsM && metaCsM[1]) || "").toLowerCase();
+      let rawText = "";
+      if (/^(?:windows-?1251|cp1251|win-?1251)$/i.test(detectedCs)) {
+        rawText = new TextDecoder("windows-1251").decode(rawBuf).slice(0, 260000);
+      } else {
+        try {
+          rawText = new TextDecoder("utf-8", { fatal: true }).decode(rawBuf).slice(0, 260000);
+        } catch (_) {
+          rawText = new TextDecoder("windows-1251").decode(rawBuf).slice(0, 260000);
+        }
+      }
+      const isPlainOrJson = /(?:application\/json|\+json|text\/plain)/i.test(ctype) && !ctype.includes("html");
       const dlLinks = [];
       const baseHref = resp.url || parsedUrl.toString();
-      if (ctype.includes("html") || /<html|<body/i.test(rawText.slice(0, 500))) {
+      if (!isPlainOrJson && (ctype.includes("html") || /<html|<body/i.test(rawText.slice(0, 500)))) {
         for (const lm of rawText.matchAll(/href=["']([^"'#\s]+)["']/gi)) {
           if (dlLinks.length >= 12) break;
           const rawHref = String(lm[1] || "").trim();
@@ -7975,16 +8867,20 @@ async function executePcAgentAction(action = {}) {
           .replace(/\s+/g, " ")
           .trim();
 
-      const isHtmlDoc = ctype.includes("html") || /<!doctype\s+html|<html\b|<body\b|<script\b|<div\b/i.test(rawText.slice(0, 1200));
+      const isHtmlDoc = !isPlainOrJson && (ctype.includes("html") || /<!doctype\s+html|<html\b|<body\b|<script\b|<div\b/i.test(rawText.slice(0, 1200)));
       let cleanText = "";
-      if (isHtmlDoc) {
-        const mainM = rawText.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i) || rawText.match(/<article\b[^>]*>([\s\S]*?)<\/article>/i);
-        if (mainM) {
-          const mainClean = htmlToPlain(mainM[1]);
-          if (mainClean.length >= 350) cleanText = mainClean;
+      if (isPlainOrJson) {
+        cleanText = rawText.trim();
+      } else {
+        if (isHtmlDoc) {
+          const mainM = rawText.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i) || rawText.match(/<article\b[^>]*>([\s\S]*?)<\/article>/i);
+          if (mainM) {
+            const mainClean = htmlToPlain(mainM[1]);
+            if (mainClean.length >= 350) cleanText = mainClean;
+          }
         }
+        if (!cleanText) cleanText = htmlToPlain(rawText);
       }
-      if (!cleanText) cleanText = htmlToPlain(rawText);
       if ((isHtmlDoc || cleanText.length === 0) && cleanText.length < 80 && dlLinks.length === 0) {
         return {
           ok: false,
@@ -8011,20 +8907,31 @@ async function executePcAgentAction(action = {}) {
     if (type === "search_program") {
       const q = String(action.query || action.name || "").trim();
       if (!q) return { ok: false, error: "Укажите название программы." };
+      const stripAnsi = (s) => String(s || "").replace(/\x1B\[[0-9;?]*[A-Za-z]/g, "").replace(/\x1B\][^\x07]*\x07/g, "");
       return await new Promise((resolve) => {
         execFile(
           "winget",
           ["search", q, "--accept-source-agreements", "--disable-interactivity"],
           { windowsHide: true, timeout: 25000, maxBuffer: 512 * 1024 },
           (err, stdout, stderr) => {
-            const raw = String(stdout || "").replace(/\r/g, "\n");
+            if (err && err.code === "ENOENT") {
+              resolve({
+                ok: false,
+                type,
+                query: q,
+                error: "Менеджер пакетов winget не найден на этом ПК.",
+                hint: "Используй web_search + download_file с официального сайта программы или установи App Installer из Microsoft Store."
+              });
+              return;
+            }
+            const raw = stripAnsi(stdout).replace(/\r/g, "\n");
             const lines = raw
               .split("\n")
               .map((l) => l.trim())
               .filter((l) => l && !/^[-\\|/\s]+$/.test(l) && !/^\d+%/.test(l));
             const cleaned = lines.slice(0, 14).join("\n").slice(0, 2600);
             if (!cleaned) {
-              resolve({ ok: false, type, query: q, error: String(stderr || (err && err.message) || "Ничего не найдено в winget") });
+              resolve({ ok: false, type, query: q, error: stripAnsi(stderr) || (err && err.message) || "Ничего не найдено в winget" });
               return;
             }
             resolve({
@@ -8111,7 +9018,7 @@ async function executePcAgentAction(action = {}) {
       }
       fname = fname.replace(/[<>:"/\\|?*\x00-\x1F]/g, "_").slice(0, 120) || "downloaded_file.bin";
 
-      const targetDir = resolvePcAgentPath(action.folder || "Downloads");
+      const targetDir = resolvePath(action.folder || "Downloads");
       if (isProtectedSystemPath(targetDir)) {
         return { ok: false, error: "Запрещено сохранять в системную папку." };
       }
@@ -13520,7 +14427,7 @@ function setupIpc() {
           }
         };
         const meta = cardMeta.get(win.id);
-        if (meta && meta.ready) sendPayload();
+        if (meta && meta.loaded) sendPayload();
         else win.webContents.once("did-finish-load", () => setTimeout(() => { sendPayload(); }, 120));
       }
       return;
@@ -15240,15 +16147,17 @@ public class WinHDict {
   });
 
   ipcMain.handle("agent-chats-load", () => loadSavedAgentChats());
-  ipcMain.handle("agent-new-chat-insert", async (_ev, { text }) => {
-    const clean = String(text || "").trim();
-    if (!clean) return { success: false };
+  ipcMain.handle("agent-new-chat-insert", async (_ev, payload = {}) => {
+    const clean = String((payload && payload.text) || "").trim();
+    const imgUrl = String((payload && payload.imageDataUrl) || "").trim();
+    const autoSend = Boolean(payload && payload.autoSend);
+    if (!clean && !imgUrl) return { success: false };
     const win = openAgentWindow(false, { keepCurrentTab: true });
     if (!win || win.isDestroyed()) return { success: false };
     const sendNow = () => {
       if (win && !win.isDestroyed()) {
         try { bringWindowAboveEverything(win, true); } catch (_) {}
-        win.webContents.send("agent-new-chat-insert", { text: clean });
+        win.webContents.send("agent-new-chat-insert", { text: clean, autoSend, imageDataUrl: imgUrl });
       }
     };
     const meta = cardMeta.get(win.id);
@@ -15445,10 +16354,6 @@ public class WinHDict {
   });
 
   // История трат и пополнений баланса
-  ipcMain.on("open-balance-history", () => {
-    openBalanceHistoryWindow();
-  });
-
   ipcMain.handle("balance-history-get", async () => {
     loadBalanceHistory();
     await fetchRouterBalance(false);

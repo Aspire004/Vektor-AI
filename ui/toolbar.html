@@ -938,7 +938,7 @@
       hintEl.style.display = "flex";
       hintEl.onclick = () => {
         if (window.desktopAI.insertIntoAgentChat) {
-          window.desktopAI.insertIntoAgentChat(`Перескажи это YouTube-видео кратко с кликабельными таймкодами: ${ytUrl}`);
+          window.desktopAI.insertIntoAgentChat(`Перескажи это YouTube-видео кратко с кликабельными таймкодами: ${ytUrl}`, true);
         }
         window.desktopAI.closeCurrentWindow();
       };

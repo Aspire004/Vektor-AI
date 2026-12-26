@@ -1069,6 +1069,21 @@
     return { customNorm, googleNorm, routerNorm, all: [...routerNorm, ...googleNorm, ...customNorm] };
   }
 
+  function normalizeKeysState(st) {
+    const raw = (st && typeof st === "object") ? st : {};
+    return {
+      ...raw,
+      routerai: (raw.routerai && typeof raw.routerai === "object")
+        ? raw.routerai
+        : { apiKey: "", apiUrl: "https://routerai.ru/api/v1" },
+      google: (raw.google && typeof raw.google === "object")
+        ? raw.google
+        : { apiKey: "" },
+      customProviders: Array.isArray(raw.customProviders) ? raw.customProviders : [],
+      backups: Array.isArray(raw.backups) ? raw.backups : []
+    };
+  }
+
   function syncFiltersUi() {
     const { customNorm, googleNorm, routerNorm } = buildUnifiedCatalog();
     const customApiCnt = customNorm.filter((x) => x.providerGroup === "custom").length;
@@ -1094,14 +1109,15 @@
     document.querySelectorAll(".mflt-btn").forEach((b) => b.classList.toggle("active", b.dataset.mod === activeModality));
     if (searchClrBtn) searchClrBtn.style.display = (searchInp && searchInp.value) ? "inline-flex" : "none";
     if (keysState) {
-      const cnt = (keysState.routerai.apiKey ? 1 : 0) + (keysState.google.apiKey ? 1 : 0) + (keysState.customProviders || []).length;
+      const ks = normalizeKeysState(keysState);
+      const cnt = (ks.routerai.apiKey ? 1 : 0) + (ks.google.apiKey ? 1 : 0) + ks.customProviders.length;
       kmBadge.textContent = cnt > 0 ? `(${cnt})` : "";
     }
   }
 
   function openKeyManagerWithAdd(presetKey = "") {
     window.desktopAI.getApiKeysState().then((st) => {
-      if (st && st.ok) keysState = st;
+      if (st) keysState = normalizeKeysState(st);
       renderKeyManager();
       kmOverlay.classList.add("open");
       if (presetKey) {
@@ -1347,6 +1363,7 @@
 
   function renderKeyManager() {
     if (!keysState) return;
+    keysState = normalizeKeysState(keysState);
     syncFiltersUi();
 
     const gAvail = Array.isArray(keysState.google && keysState.google.availableModels) ? keysState.google.availableModels : [];
@@ -1898,7 +1915,7 @@
       window.desktopAI.getConfig ? window.desktopAI.getConfig().catch(() => null) : Promise.resolve(null)
     ]);
     if (cfg && Array.isArray(cfg.favoriteModels)) favoriteModels = cfg.favoriteModels;
-    if (kSt && kSt.ok) keysState = kSt;
+    if (kSt) keysState = normalizeKeysState(kSt);
     if (res) {
       routerItems = Array.isArray(res.items) ? res.items : [];
       googleModels = Array.isArray(res.googleModels) ? res.googleModels : [];
@@ -2090,7 +2107,7 @@
     if (typeof d.hasGoogleKey === "boolean") hasGoogleKey = d.hasGoogleKey;
     if (Array.isArray(d.googleModels)) googleModels = d.googleModels;
     if (Array.isArray(d.customProviders)) customProviders = d.customProviders;
-    keysState = await window.desktopAI.getApiKeysState();
+    keysState = normalizeKeysState(await window.desktopAI.getApiKeysState().catch(() => null));
     syncFiltersUi();
     renderModels();
     renderKeyManager();
