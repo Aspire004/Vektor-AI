@@ -2,7 +2,9 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8" />
-  <title>Агент Pro HUD</title>
+  <title>Агент Pro HUD — Vektor AI</title>
+  <link rel="stylesheet" href="design-system.css" />
+  <script src="icons.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
@@ -10,8 +12,10 @@
       height: 100%;
       overflow: hidden;
       background: transparent;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      font-family: var(--v-font-sans);
+      color: var(--v-text);
       user-select: none;
+      -webkit-font-smoothing: antialiased;
     }
     .wrap {
       width: 100%;
@@ -46,12 +50,12 @@
       align-items: center;
       gap: 4px;
       padding: 4px 9px;
-      border-radius: 7px;
-      background: rgba(15, 23, 42, 0.94);
-      border: 1px solid rgba(192, 132, 252, 0.65);
-      box-shadow: 0 3px 0 rgba(126, 34, 206, 0.72), 0 6px 16px rgba(0, 0, 0, 0.55);
-      color: #f8fafc;
-      font-family: Consolas, "Courier New", monospace;
+      border-radius: var(--v-radius-btn);
+      background: var(--v-bg-elevated);
+      border: 1px solid var(--v-pro-border);
+      box-shadow: var(--v-shadow-pop);
+      color: var(--v-text-strong);
+      font-family: var(--v-font-mono);
       font-size: 12px;
       font-weight: 700;
       white-space: nowrap;
@@ -60,12 +64,11 @@
       text-overflow: ellipsis;
     }
     .keycap.is-mouse {
-      border-color: rgba(56, 189, 248, 0.75);
-      box-shadow: 0 3px 0 rgba(2, 132, 199, 0.72), 0 6px 16px rgba(0, 0, 0, 0.55);
-      color: #bae6fd;
+      border-color: var(--v-info-border);
+      color: var(--v-info-text);
     }
     .key-plus {
-      color: #c084fc;
+      color: var(--v-pro-text);
       font-size: 11px;
       font-weight: 800;
     }
@@ -74,49 +77,44 @@
       width: 320px;
       max-width: calc(100% - 4px);
       padding: 9px 12px;
-      border-radius: 13px;
-      background: rgba(13, 16, 29, 0.95);
-      border: 1px solid rgba(192, 132, 252, 0.52);
-      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.65), 0 0 18px rgba(147, 51, 234, 0.22);
-      color: #f1f5f9;
+      border-radius: var(--v-radius-shell);
+      background: var(--v-bg-shell);
+      border: 1px solid var(--v-pro-border);
+      box-shadow: var(--v-shadow-pop);
+      color: var(--v-text);
       display: flex;
       flex-direction: column;
       gap: 6px;
       transition: opacity 0.16s ease, border-color 0.2s ease, width 0.16s ease;
     }
     .hud-card.is-done {
-      border-color: rgba(52, 211, 153, 0.68);
-      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.62), 0 0 18px rgba(16, 185, 129, 0.24);
+      border-color: var(--v-ok-border);
     }
     .hud-card.is-aborted {
-      border-color: rgba(248, 113, 113, 0.72);
-      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.62), 0 0 18px rgba(239, 68, 68, 0.28);
+      border-color: var(--v-danger-border);
     }
     .hud-card.is-question {
       width: 372px;
       padding: 11px 12px;
-      border-color: rgba(251, 191, 36, 0.72);
-      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.74), 0 0 22px rgba(245, 158, 11, 0.22);
+      border-color: var(--v-warn-border);
       gap: 8px;
     }
     .hud-card.is-question.is-done-choices {
-      border-color: rgba(52, 211, 153, 0.68);
-      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.74), 0 0 22px rgba(16, 185, 129, 0.22);
+      border-color: var(--v-ok-border);
     }
-    .hud-card.is-question.is-done-choices .hud-brand { color: #6ee7b7; }
-    .hud-card.is-question.is-done-choices .pulse { background: #34d399; box-shadow: none; animation: none; }
+    .hud-card.is-question.is-done-choices .hud-brand { color: var(--v-ok-text); }
+    .hud-card.is-question.is-done-choices .pulse { background: var(--v-ok-dot); animation: none; }
     .hud-card.is-question.is-incomplete {
-      border-color: rgba(251, 146, 60, 0.78);
-      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.74), 0 0 22px rgba(249, 115, 22, 0.26);
+      border-color: var(--v-warn-border);
     }
-    .hud-card.is-question.is-incomplete .hud-brand { color: #fdba74; }
-    .hud-card.is-question.is-incomplete .pulse { background: #fb923c; box-shadow: none; animation: none; }
+    .hud-card.is-question.is-incomplete .hud-brand { color: var(--v-warn-text); }
+    .hud-card.is-question.is-incomplete .pulse { background: var(--v-warn-dot); animation: none; }
     .hud-card.is-question.is-error {
-      border-color: rgba(248, 113, 113, 0.82);
-      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.74), 0 0 22px rgba(239, 68, 68, 0.3);
+      border-color: var(--v-danger-border);
     }
-    .hud-card.is-question.is-error .hud-brand { color: #fca5a5; }
-    .hud-card.is-question.is-error .pulse { background: #f87171; box-shadow: none; animation: none; }
+    .hud-card.is-question.is-error .hud-brand { color: var(--v-danger-text); }
+    .hud-card.is-question.is-error .pulse { background: var(--v-danger-dot); animation: none; }
+
     .hud-top {
       display: flex;
       align-items: center;
@@ -127,25 +125,34 @@
       display: inline-flex;
       align-items: center;
       gap: 7px;
+      font-family: var(--v-font-display);
       font-size: 11.8px;
-      font-weight: 800;
-      color: #e9d5ff;
+      font-weight: 700;
+      color: var(--v-pro-text);
+      min-width: 0;
     }
-    .hud-card.is-done .hud-brand { color: #6ee7b7; }
-    .hud-card.is-aborted .hud-brand { color: #fca5a5; }
-    .hud-card.is-question .hud-brand { color: #fde68a; }
+    #hudTitle {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .hud-card.is-done .hud-brand { color: var(--v-ok-text); }
+    .hud-card.is-aborted .hud-brand { color: var(--v-danger-text); }
+    .hud-card.is-question .hud-brand { color: var(--v-warn-text); }
     .pulse {
-      width: 8px;
-      height: 8px;
+      width: 7px;
+      height: 7px;
       border-radius: 50%;
-      background: #c084fc;
-      box-shadow: 0 0 8px rgba(192, 132, 252, 0.9);
+      background: var(--v-accent);
       animation: pDot 1.2s ease-in-out infinite;
       flex-shrink: 0;
     }
-    .hud-card.is-done .pulse { background: #34d399; box-shadow: none; animation: none; }
-    .hud-card.is-aborted .pulse { background: #f87171; box-shadow: none; animation: none; }
-    .hud-card.is-question .pulse { background: #fbbf24; box-shadow: 0 0 9px rgba(251, 191, 36, 0.9); animation: pDot 1.4s ease-in-out infinite; }
+    .hud-card.is-done .pulse { background: var(--v-ok-dot); animation: none; }
+    .hud-card.is-aborted .pulse { background: var(--v-danger-dot); animation: none; }
+    .hud-card.is-question .pulse { background: var(--v-warn-dot); animation: pDot 1.4s ease-in-out infinite; }
     @keyframes pDot {
       0%, 100% { transform: scale(0.85); opacity: 0.65; }
       50% { transform: scale(1.22); opacity: 1; }
@@ -154,50 +161,61 @@
       display: inline-flex;
       align-items: center;
       gap: 5px;
+      flex-shrink: 0;
     }
     .hud-step {
       font-size: 10.4px;
-      font-weight: 700;
-      color: #cbd5e1;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: var(--v-muted);
       padding: 1px 6px;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.08);
+      border-radius: var(--v-radius-pill);
+      background: var(--v-surface);
+      border: 1px solid var(--v-border);
     }
     .hud-esc {
       font-size: 10px;
       font-weight: 700;
-      color: #fecaca;
+      color: var(--v-danger-text);
       padding: 1px 6px;
-      border-radius: 6px;
-      background: rgba(239, 68, 68, 0.22);
-      border: 1px solid rgba(248, 113, 113, 0.45);
+      border-radius: calc(var(--v-radius-btn) - 2px);
+      background: var(--v-danger-bg);
+      border: 1px solid var(--v-danger-border);
     }
     .hud-mini-btn {
       display: none;
       align-items: center;
       justify-content: center;
-      height: 21px;
+      height: 22px;
+      min-width: 22px;
       padding: 0 7px;
-      border-radius: 6px;
-      border: 1px solid rgba(148, 163, 184, 0.3);
-      background: rgba(255, 255, 255, 0.07);
-      color: #cbd5e1;
+      border-radius: calc(var(--v-radius-btn) - 2px);
+      border: 1px solid var(--v-border-strong);
+      background: var(--v-surface);
+      color: var(--v-muted);
+      font-family: inherit;
       font-size: 10.5px;
       font-weight: 700;
       cursor: pointer;
-      transition: background 0.14s, color 0.14s, border-color 0.14s;
+      transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
     }
     .hud-mini-btn:hover {
-      background: rgba(255, 255, 255, 0.16);
-      color: #fff;
-      border-color: rgba(255, 255, 255, 0.42);
+      background: var(--v-surface-hover);
+      color: var(--v-text-strong);
+      border-color: var(--v-accent-border);
+    }
+    .hud-mini-btn.is-close { padding: 0; width: 22px; }
+    .hud-mini-btn.is-close:hover {
+      background: var(--v-danger-bg);
+      border-color: var(--v-danger-border);
+      color: var(--v-danger-text);
     }
     .hud-card.is-question .hud-mini-btn { display: inline-flex; }
 
     .hud-action {
       font-size: 12.2px;
       line-height: 1.35;
-      color: #f8fafc;
+      color: var(--v-text-strong);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -206,7 +224,7 @@
     .hud-dots {
       display: inline-block;
       min-width: 16px;
-      color: #c084fc;
+      color: var(--v-accent-text);
     }
 
     /* Интерактивный блок вопроса и быстрого ответа */
@@ -220,7 +238,7 @@
     .hud-q-text {
       font-size: 12.2px;
       line-height: 1.42;
-      color: #e2e8f0;
+      color: var(--v-text);
       max-height: 98px;
       overflow-y: auto;
       padding-right: 3px;
@@ -229,7 +247,7 @@
       word-break: break-word;
     }
     .hud-q-text::-webkit-scrollbar { width: 4px; }
-    .hud-q-text::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 4px; }
+    .hud-q-text::-webkit-scrollbar-thumb { background: var(--v-scroll-thumb); border-radius: 4px; }
 
     .hud-choices {
       display: flex;
@@ -241,7 +259,7 @@
     }
     .hud-choices:empty { display: none; }
     .hud-choices::-webkit-scrollbar { width: 4px; }
-    .hud-choices::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 4px; }
+    .hud-choices::-webkit-scrollbar-thumb { background: var(--v-scroll-thumb); border-radius: 4px; }
 
     .hud-ch-btn {
       width: 100%;
@@ -250,37 +268,39 @@
       align-items: flex-start;
       gap: 7px;
       padding: 6px 8px;
-      border-radius: 9px;
-      border: 1px solid rgba(192, 132, 252, 0.34);
-      background: rgba(139, 92, 246, 0.14);
-      color: #f8fafc;
+      border-radius: var(--v-radius-btn);
+      border: 1px solid var(--v-border-strong);
+      background: var(--v-surface);
+      color: var(--v-text);
+      font-family: inherit;
       cursor: pointer;
-      transition: background 0.14s, border-color 0.14s, transform 0.1s;
+      transition: background 0.12s ease, border-color 0.12s ease, transform 0.1s ease;
     }
     .hud-ch-btn:hover {
-      background: rgba(139, 92, 246, 0.28);
-      border-color: rgba(216, 180, 254, 0.72);
+      background: var(--v-accent-soft);
+      border-color: var(--v-accent-border);
+      color: var(--v-text-strong);
     }
     .hud-ch-btn.is-cancel {
-      border-color: rgba(248, 113, 113, 0.36);
-      background: rgba(239, 68, 68, 0.1);
+      border-color: var(--v-danger-border);
+      background: var(--v-danger-bg);
     }
     .hud-ch-btn.is-cancel:hover {
-      background: rgba(239, 68, 68, 0.22);
-      border-color: rgba(252, 165, 165, 0.68);
+      border-color: var(--v-danger-dot);
     }
     .hud-ch-btn.is-cancel .hud-ch-num {
-      background: rgba(248, 113, 113, 0.24);
-      color: #fecaca;
+      background: var(--v-danger-bg);
+      border: 1px solid var(--v-danger-border);
+      color: var(--v-danger-text);
     }
     .hud-ch-btn:active { transform: scale(0.985); }
     .hud-ch-num {
       flex-shrink: 0;
       width: 18px;
       height: 18px;
-      border-radius: 6px;
-      background: rgba(192, 132, 252, 0.25);
-      color: #e9d5ff;
+      border-radius: calc(var(--v-radius-btn) - 2px);
+      background: var(--v-accent-soft);
+      color: var(--v-accent-text);
       font-size: 10.5px;
       font-weight: 800;
       display: inline-flex;
@@ -297,12 +317,12 @@
     .hud-ch-lbl {
       font-size: 12px;
       font-weight: 700;
-      color: #f8fafc;
+      color: var(--v-text-strong);
       line-height: 1.25;
     }
     .hud-ch-desc {
       font-size: 10.6px;
-      color: #94a3b8;
+      color: var(--v-muted);
       line-height: 1.25;
       white-space: nowrap;
       overflow: hidden;
@@ -320,33 +340,39 @@
       min-width: 0;
       height: 31px;
       padding: 0 10px;
-      border-radius: 8px;
-      border: 1px solid rgba(148, 163, 184, 0.34);
-      background: rgba(15, 23, 42, 0.85);
-      color: #f8fafc;
+      border-radius: var(--v-radius-input);
+      border: 1px solid var(--v-border-strong);
+      background: var(--v-code-bg);
+      color: var(--v-text-strong);
+      font-family: inherit;
       font-size: 12px;
       outline: none;
       user-select: text;
+      transition: border-color 0.12s ease;
     }
     .hud-reply-inp:focus {
-      border-color: rgba(251, 191, 36, 0.8);
-      box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.16);
+      border-color: var(--v-accent-border);
     }
-    .hud-reply-inp::placeholder { color: #64748b; }
+    .hud-reply-inp::placeholder { color: var(--v-text-dim); }
     .hud-reply-send {
       height: 31px;
-      padding: 0 11px;
-      border-radius: 8px;
-      border: 1px solid rgba(251, 191, 36, 0.55);
-      background: linear-gradient(135deg, rgba(245, 158, 11, 0.88), rgba(168, 85, 247, 0.88));
-      color: #fff;
-      font-size: 12px;
-      font-weight: 800;
+      width: 34px;
+      padding: 0;
+      border-radius: var(--v-radius-btn);
+      border: 1px solid var(--v-accent);
+      background: var(--v-accent);
+      color: var(--v-accent-on);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
       cursor: pointer;
       flex-shrink: 0;
-      transition: filter 0.14s, transform 0.1s;
+      transition: background 0.12s ease, border-color 0.12s ease, transform 0.1s ease;
     }
-    .hud-reply-send:hover { filter: brightness(1.1); }
+    .hud-reply-send:hover {
+      background: var(--v-accent-hover);
+      border-color: var(--v-accent-hover);
+    }
     .hud-reply-send:active { transform: scale(0.96); }
   </style>
 </head>
@@ -355,12 +381,12 @@
     <div class="keys-tray" id="keysTray"></div>
     <div class="hud-card" id="hudCard">
       <div class="hud-top">
-        <span class="hud-brand"><span class="pulse"></span><span id="hudTitle">⚡ Агент Pro</span></span>
+        <span class="hud-brand"><span class="pulse"></span><span id="hudTitle"><span data-vico="zap" data-vsz="13"></span> Агент Pro</span></span>
         <span class="hud-right">
           <span class="hud-step" id="hudStep">шаг 1</span>
           <span class="hud-esc" id="hudEsc">Esc — Стоп</span>
           <button type="button" class="hud-mini-btn" id="hudOpenF8" title="Открыть полный чат F8">F8</button>
-          <button type="button" class="hud-mini-btn" id="hudCloseBtn" title="Скрыть">✕</button>
+          <button type="button" class="hud-mini-btn is-close" id="hudCloseBtn" title="Скрыть"><span data-vico="x" data-vsz="12"></span></button>
         </span>
       </div>
       <div class="hud-action" id="hudAction">Подготовка<span class="hud-dots" id="hudDots">...</span></div>
@@ -369,13 +395,20 @@
         <div class="hud-choices" id="hudChoices"></div>
         <div class="hud-reply-row">
           <input type="text" class="hud-reply-inp" id="hudReplyInp" placeholder="Напишите ответ агенту..." autocomplete="off" />
-          <button type="button" class="hud-reply-send" id="hudReplySend" title="Отправить ответ">➤</button>
+          <button type="button" class="hud-reply-send" id="hudReplySend" title="Отправить ответ"><span data-vico="send" data-vsz="13"></span></button>
         </div>
       </div>
     </div>
   </div>
 <script>
 (() => {
+  function vIcon(name, size = 13) {
+    return (window.VektorIcons && window.VektorIcons.svg) ? window.VektorIcons.svg(name, size) : "";
+  }
+  document.querySelectorAll("[data-vico]").forEach((el) => {
+    el.innerHTML = vIcon(el.dataset.vico, Number(el.dataset.vsz) || 13);
+  });
+
   const wrap = document.getElementById("wrap");
   const hudCard = document.getElementById("hudCard");
   const hudTitle = document.getElementById("hudTitle");
@@ -513,13 +546,13 @@
       if (hudEsc) hudEsc.style.display = isActive ? "inline-flex" : "none";
       if (hudStep) hudStep.style.display = isInteractive ? "none" : "inline-flex";
       if (hudTitle) {
-        if (isError) hudTitle.textContent = "❌ Ошибка!";
-        else if (isIncomplete) hudTitle.textContent = "⏳ Не завершено: закончились шаги";
-        else if (isDoneChoices) hudTitle.textContent = "✅ Задача выполнена";
-        else if (state === "question") hudTitle.textContent = "💬 Агент Pro ждёт ответ";
-        else if (state === "done") hudTitle.textContent = "✅ Агент Pro завершил";
-        else if (state === "aborted") hudTitle.textContent = "🛑 Агент остановлен";
-        else hudTitle.textContent = "⚡ Агент Pro";
+        if (isError) hudTitle.innerHTML = `${vIcon("octagonX", 13)} Ошибка`;
+        else if (isIncomplete) hudTitle.innerHTML = `${vIcon("clock", 13)} Не завершено: закончились шаги`;
+        else if (isDoneChoices) hudTitle.innerHTML = `${vIcon("check", 13)} Задача выполнена`;
+        else if (state === "question") hudTitle.innerHTML = `${vIcon("messageSquare", 13)} Агент Pro ждёт ответ`;
+        else if (state === "done") hudTitle.innerHTML = `${vIcon("check", 13)} Готово`;
+        else if (state === "aborted") hudTitle.innerHTML = `${vIcon("octagonX", 13)} Агент остановлен`;
+        else hudTitle.innerHTML = `${vIcon("zap", 13)} Агент Pro`;
       }
       if (typeof d.step === "number" && hudStep) {
         hudStep.textContent = d.maxSteps ? `шаг ${d.step}/${d.maxSteps}` : `шаг ${d.step}`;
@@ -544,7 +577,7 @@
             btn.type = "button";
             btn.className = "hud-ch-btn" + (isCancel ? " is-cancel" : "");
             btn.innerHTML = `
-              <span class="hud-ch-num">${isCancel ? "✕" : (idx + 1)}</span>
+              <span class="hud-ch-num">${isCancel ? vIcon("x", 11) : (idx + 1)}</span>
               <span class="hud-ch-body">
                 <span class="hud-ch-lbl">${esc(lbl)}</span>
                 ${desc ? `<span class="hud-ch-desc" title="${esc(desc)}">${esc(desc)}</span>` : ""}
@@ -589,5 +622,6 @@
   }
 })();
 </script>
+<script src="theme-sync.js"></script>
 </body>
 </html>

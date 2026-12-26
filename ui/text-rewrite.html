@@ -3,97 +3,70 @@
 <head>
   <meta charset="UTF-8" />
   <title>Редактор текста — Vektor AI</title>
+  <link rel="stylesheet" href="design-system.css" />
+  <script src="icons.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    :root {
-      --bg-shell: linear-gradient(155deg, rgba(17, 22, 39, 0.98) 0%, rgba(10, 13, 24, 0.99) 100%);
-      --border: rgba(129, 140, 248, 0.42);
-      --panel: rgba(255, 255, 255, 0.05);
-      --panel-border: rgba(255, 255, 255, 0.11);
-      --text: #e2e8f0;
-      --text-strong: #ffffff;
-      --muted: #94a3b8;
-      --accent: #4f46e5;
-      --accent-soft: rgba(99, 102, 241, 0.22);
-      --accent-border: rgba(129, 140, 248, 0.56);
-      --ok-bg: rgba(16, 185, 129, 0.16);
-      --ok-border: rgba(52, 211, 153, 0.48);
-      --ok-text: #6ee7b7;
-      --radius-shell: 15px;
-      --radius-btn: 8px;
-    }
-    html[data-corners="square"], html[data-theme="sharp"] { --radius-shell: 3px; --radius-btn: 3px; }
-    html[data-theme="windows"] {
-      --bg-shell: linear-gradient(180deg, #f8fafc 0%, #eef2f6 100%);
-      --border: #b8c2d1;
-      --panel: #ffffff;
-      --panel-border: #cbd5e1;
-      --text: #1f2937;
-      --text-strong: #0f172a;
-      --muted: #64748b;
-      --accent: #0067c0;
-      --accent-soft: #e5effa;
-      --accent-border: #93c5fd;
-      --ok-bg: #ecfdf5;
-      --ok-border: #6ee7b7;
-      --ok-text: #047857;
-      --radius-shell: 8px;
-      --radius-btn: 5px;
-    }
-    html[data-theme="emerald"] {
-      --bg-shell: linear-gradient(155deg, rgba(7, 26, 22, 0.99), rgba(4, 14, 12, 0.995));
-      --border: rgba(52, 211, 153, 0.4);
-      --accent: #059669;
-    }
-    html[data-theme="crimson"] {
-      --bg-shell: linear-gradient(155deg, rgba(30, 11, 22, 0.99), rgba(14, 7, 14, 0.995));
-      --border: rgba(251, 113, 133, 0.4);
-      --accent: #e11d48;
-    }
-    html[data-theme="oled"] {
-      --bg-shell: #030406;
-      --border: rgba(148, 163, 184, 0.34);
-      --accent: #0284c7;
-    }
     html, body {
       width: 100%; height: 100%;
       background: transparent; overflow: hidden;
-      font-family: "Segoe UI", system-ui, sans-serif;
-      color: var(--text); user-select: none;
+      font-family: var(--v-font-sans);
+      color: var(--v-text); user-select: none;
+      -webkit-font-smoothing: antialiased;
     }
-    body { padding: 16px; }
+    body { padding: 14px; }
     .shell {
       width: 100%; height: 100%;
       display: flex; flex-direction: column;
-      border-radius: var(--radius-shell);
-      background: var(--bg-shell);
-      border: 1px solid var(--border);
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.36), 0 1px 3px rgba(0, 0, 0, 0.24);
+      border-radius: var(--v-radius-shell);
+      background: var(--v-bg-shell);
+      border: 1px solid var(--v-border-shell);
+      box-shadow: var(--v-shadow-shell);
       overflow: hidden;
     }
     .head {
       display: flex; align-items: center; justify-content: space-between; gap: 8px;
-      padding: 11px 14px;
-      border-bottom: 1px solid var(--panel-border);
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--v-divider);
       -webkit-app-region: drag;
       flex-shrink: 0;
     }
     .head-l { display: flex; align-items: center; gap: 8px; min-width: 0; }
-    .head-title { font-size: 13.5px; font-weight: 700; color: var(--text-strong); }
+    .head-title {
+      font-family: var(--v-font-display);
+      font-size: 13.5px; font-weight: 700; color: var(--v-text-strong);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
     .badge {
-      font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 999px;
-      background: var(--ok-bg); border: 1px solid var(--ok-border); color: var(--ok-text);
-      white-space: nowrap;
+      display: inline-flex; align-items: center; gap: 4px;
+      font-size: 10.5px; font-weight: 700; padding: 2px 8px;
+      border-radius: var(--v-radius-pill);
+      background: var(--v-ok-bg); border: 1px solid var(--v-ok-border); color: var(--v-ok-text);
+      white-space: nowrap; flex-shrink: 0;
+      -webkit-app-region: no-drag;
     }
-    .head-acts { display: flex; align-items: center; gap: 5px; -webkit-app-region: no-drag; }
+    .badge.is-busy { background: var(--v-info-bg); border-color: var(--v-info-border); color: var(--v-info-text); }
+    .badge.is-warn { background: var(--v-warn-bg); border-color: var(--v-warn-border); color: var(--v-warn-text); }
+    .badge.is-err { background: var(--v-danger-bg); border-color: var(--v-danger-border); color: var(--v-danger-text); }
+    .inline-key-btn {
+      margin-left: 4px; padding: 1px 7px;
+      border-radius: var(--v-radius-pill);
+      border: 1px solid var(--v-accent);
+      background: var(--v-accent); color: var(--v-accent-on);
+      font-family: inherit; font-size: 10.5px; font-weight: 700; cursor: pointer;
+    }
+    .inline-key-btn:hover { background: var(--v-accent-hover); border-color: var(--v-accent-hover); }
+
+    .head-acts { display: flex; align-items: center; gap: 5px; -webkit-app-region: no-drag; flex-shrink: 0; }
     .h-btn {
-      width: 26px; height: 26px; border-radius: var(--radius-btn);
-      border: 1px solid var(--panel-border); background: var(--panel);
-      color: var(--text); font-size: 14px; cursor: pointer;
+      width: 28px; height: 28px; border-radius: var(--v-radius-btn);
+      border: 1px solid var(--v-border); background: var(--v-surface);
+      color: var(--v-muted); cursor: pointer;
       display: inline-flex; align-items: center; justify-content: center;
+      transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
     }
-    .h-btn:hover { filter: brightness(1.15); }
-    .h-btn.close:hover { background: rgba(239, 68, 68, 0.25); color: #fecaca; }
+    .h-btn:hover { background: var(--v-surface-hover); border-color: var(--v-border-strong); color: var(--v-text-strong); }
+    .h-btn.close:hover { background: var(--v-danger-bg); border-color: var(--v-danger-border); color: var(--v-danger-text); }
 
     .modes {
       display: flex; flex-wrap: wrap; gap: 5px;
@@ -101,16 +74,18 @@
       flex-shrink: 0;
     }
     .m-btn {
-      padding: 5px 9px; border-radius: var(--radius-btn);
-      border: 1px solid var(--panel-border); background: var(--panel);
-      color: var(--text); font-family: inherit; font-size: 11.4px; font-weight: 600;
-      cursor: pointer; transition: all 0.12s;
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 5px 9px; border-radius: var(--v-radius-btn);
+      border: 1px solid var(--v-border); background: var(--v-surface);
+      color: var(--v-text); font-family: inherit; font-size: 11.4px; font-weight: 600;
+      cursor: pointer;
+      transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
     }
-    .m-btn:hover { filter: brightness(1.14); }
+    .m-btn:hover { background: var(--v-surface-hover); border-color: var(--v-border-strong); color: var(--v-text-strong); }
     .m-btn.active {
-      background: var(--accent-soft);
-      border-color: var(--accent-border);
-      color: var(--text-strong);
+      background: var(--v-accent-soft);
+      border-color: var(--v-accent-border);
+      color: var(--v-accent-text);
     }
 
     .body {
@@ -119,106 +94,83 @@
       display: flex; flex-direction: column; gap: 8px;
       overflow-y: auto;
     }
+    .body::-webkit-scrollbar { width: 6px; }
+    .body::-webkit-scrollbar-track { background: var(--v-scroll-track); }
+    .body::-webkit-scrollbar-thumb { background: var(--v-scroll-thumb); border-radius: 99px; }
+
     .lbl {
       display: flex; justify-content: space-between; align-items: center;
-      font-size: 10.8px; color: var(--muted); font-weight: 600;
+      font-size: 10.8px; color: var(--v-muted); font-weight: 600;
     }
     .orig-box {
       max-height: 76px; overflow-y: auto;
-      padding: 7px 9px; border-radius: var(--radius-btn);
-      background: rgba(0, 0, 0, 0.22); border: 1px solid var(--panel-border);
-      font-size: 12px; line-height: 1.42; color: var(--muted);
+      padding: 7px 9px; border-radius: var(--v-radius-input);
+      background: var(--v-code-bg); border: 1px solid var(--v-border);
+      font-size: 12px; line-height: 1.42; color: var(--v-muted);
       white-space: pre-wrap; user-select: text;
     }
-    html[data-theme="windows"] .orig-box { background: #f1f5f9; }
+    .orig-box::-webkit-scrollbar { width: 5px; }
+    .orig-box::-webkit-scrollbar-thumb { background: var(--v-scroll-thumb); border-radius: 99px; }
     .chips { display: flex; flex-wrap: wrap; gap: 4px; }
     .chip {
-      font-size: 10.5px; padding: 2px 6px; border-radius: 6px;
-      background: var(--accent-soft); border: 1px solid var(--accent-border);
-      color: var(--text-strong);
+      font-size: 10.5px; padding: 2px 7px; border-radius: calc(var(--v-radius-btn) - 2px);
+      background: var(--v-accent-soft); border: 1px solid var(--v-accent-border);
+      color: var(--v-accent-text);
     }
     .out-ta {
       flex: 1; min-height: 110px; width: 100%; resize: none;
-      padding: 9px 10px; border-radius: var(--radius-btn);
-      border: 1px solid var(--accent-border);
-      background: var(--panel); color: var(--text-strong);
+      padding: 9px 10px; border-radius: var(--v-radius-input);
+      border: 1px solid var(--v-accent-border);
+      background: var(--v-code-bg); color: var(--v-text-strong);
       font-family: inherit; font-size: 13px; line-height: 1.48;
       outline: none; user-select: text;
+      transition: border-color 0.12s ease;
     }
-    .out-ta:focus { box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.26); }
+    .out-ta::placeholder { color: var(--v-text-dim); }
+    .out-ta:focus { border-color: var(--v-accent); }
+    .out-ta::-webkit-scrollbar { width: 5px; }
+    .out-ta::-webkit-scrollbar-thumb { background: var(--v-scroll-thumb); border-radius: 99px; }
 
     .foot {
       padding: 9px 14px 12px;
-      border-top: 1px solid var(--panel-border);
+      border-top: 1px solid var(--v-divider);
       display: flex; align-items: center; justify-content: space-between; gap: 8px;
       flex-shrink: 0;
     }
     .foot-btns { display: flex; gap: 7px; flex-wrap: wrap; margin-left: auto; }
     .btn {
-      padding: 7px 12px; border-radius: var(--radius-btn);
-      border: 1px solid var(--panel-border); background: var(--panel);
-      color: var(--text); font-family: inherit; font-size: 12px; font-weight: 600;
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+      padding: 7px 12px; border-radius: var(--v-radius-btn);
+      border: 1px solid var(--v-border-strong); background: var(--v-surface);
+      color: var(--v-text); font-family: inherit; font-size: 12px; font-weight: 600;
       cursor: pointer;
+      transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
     }
-    .btn:hover:not(:disabled) { filter: brightness(1.12); }
-    .btn:disabled { opacity: 0.55; cursor: default; }
-    .btn-prim { background: var(--accent); border-color: transparent; color: #fff; }
-  
-    html[data-theme="cyber"] {
-      --bg-shell: repeating-linear-gradient(0deg, rgba(34,211,238,0.032) 0px, rgba(34,211,238,0.032) 1px, transparent 1px, transparent 4px), linear-gradient(155deg, #060d18, #03070e);
-      --bg: linear-gradient(155deg, #060d18, #03070e);
-      --border-shell: rgba(34,211,238,0.52);
-      --border: rgba(34,211,238,0.34);
-      --accent: #06b6d4;
-      --accent-soft: rgba(34,211,238,0.2);
-      --accent-border: rgba(34,211,238,0.6);
-      --accent-text: #a5f3fc;
-    }
-    html[data-theme="paper"] {
-      --bg-shell: linear-gradient(180deg, #f8f3e8, #efe6d5);
-      --bg: linear-gradient(180deg, #f8f3e8, #efe6d5);
-      --border-shell: #c6b69b;
-      --surface: #fdfaf3;
-      --border: #d7cab4;
-      --text: #2a2118;
-      --text-strong: #1f1710;
-      --muted: #6e5d49;
-      --accent: #b45309;
-      --accent-soft: rgba(180,83,9,0.13);
-      --accent-border: rgba(180,83,9,0.5);
-      --accent-text: #92400e;
-    }
-    html[data-theme="frosted"] {
-      --bg-shell: radial-gradient(circle at 12% 10%, rgba(56,189,248,0.26), transparent 48%), radial-gradient(circle at 86% 20%, rgba(192,132,252,0.22), transparent 48%), linear-gradient(155deg, rgba(17,25,45,0.94), rgba(13,18,36,0.96));
-      --bg: linear-gradient(155deg, rgba(17,25,45,0.94), rgba(13,18,36,0.96));
-      --border-shell: rgba(255,255,255,0.28);
-      --border: rgba(255,255,255,0.22);
-      --accent: #8b5cf6;
-      --accent-soft: rgba(168,85,247,0.24);
-      --accent-border: rgba(216,180,254,0.58);
-      --accent-text: #ede9fe;
-    }
-
+    .btn:hover:not(:disabled) { background: var(--v-surface-hover); border-color: var(--v-accent-border); color: var(--v-text-strong); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-prim { background: var(--v-accent); border-color: var(--v-accent); color: var(--v-accent-on); }
+    .btn-prim:hover:not(:disabled) { background: var(--v-accent-hover); border-color: var(--v-accent-hover); color: var(--v-accent-on); }
   </style>
 </head>
 <body>
   <div class="shell">
     <div class="head">
       <div class="head-l">
-        <span class="head-title" id="headTitle">✍️ Проверка и переписывание</span>
-        <span class="badge" id="statusBadge">Загрузка...</span>
+        <span class="v-brand-orb" data-vico="penLine" data-vsz="14"></span>
+        <span class="head-title" id="headTitle">Проверка и переписывание</span>
+        <span class="badge is-busy" id="statusBadge">Загрузка...</span>
       </div>
       <div class="head-acts">
-        <button type="button" class="h-btn close" id="closeBtn" title="Закрыть (Esc)">&times;</button>
+        <button type="button" class="h-btn close" id="closeBtn" title="Закрыть (Esc)" data-vico="x" data-vsz="14"></button>
       </div>
     </div>
 
     <div class="modes" id="modesRow">
-      <button type="button" class="m-btn" data-mode="spell">✍️ Орфография (0 ₽)</button>
-      <button type="button" class="m-btn" data-mode="polite">🎩 Вежливее</button>
-      <button type="button" class="m-btn" data-mode="shorter">✂️ Короче</button>
-      <button type="button" class="m-btn" data-mode="formal">📝 Официально</button>
-      <button type="button" class="m-btn" data-mode="clear">✨ Улучшить</button>
+      <button type="button" class="m-btn" data-mode="spell"><span data-vico="checkSquare" data-vsz="12"></span> Орфография (0 ₽)</button>
+      <button type="button" class="m-btn" data-mode="polite"><span data-vico="feather" data-vsz="12"></span> Вежливее</button>
+      <button type="button" class="m-btn" data-mode="shorter"><span data-vico="scissors" data-vsz="12"></span> Короче</button>
+      <button type="button" class="m-btn" data-mode="formal"><span data-vico="fileText" data-vsz="12"></span> Официально</button>
+      <button type="button" class="m-btn" data-mode="clear"><span data-vico="sparkles" data-vsz="12"></span> Улучшить</button>
     </div>
 
     <div class="body">
@@ -230,15 +182,25 @@
     </div>
 
     <div class="foot">
-      <button type="button" class="btn" id="copyBtn">📋 Копировать</button>
+      <button type="button" class="btn" id="copyBtn"><span data-vico="copy" data-vsz="13"></span> Копировать</button>
       <div class="foot-btns">
         <button type="button" class="btn" id="cancelBtn">Отмена</button>
-        <button type="button" class="btn btn-prim" id="replaceBtn">↩ Заменить в окне</button>
+        <button type="button" class="btn btn-prim" id="replaceBtn"><span data-vico="undo" data-vsz="13"></span> Заменить в окне</button>
       </div>
     </div>
   </div>
 <script>
 (() => {
+  function vIcon(name, size = 12) {
+    return (window.VektorIcons && window.VektorIcons.svg) ? window.VektorIcons.svg(name, size) : "";
+  }
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]));
+  }
+  document.querySelectorAll("[data-vico]").forEach((el) => {
+    el.innerHTML = vIcon(el.dataset.vico, Number(el.dataset.vsz) || 12);
+  });
+
   const statusBadge = document.getElementById("statusBadge");
   const srcInfo = document.getElementById("srcInfo");
   const origBox = document.getElementById("origBox");
@@ -255,8 +217,9 @@
   let activeMode = "spell";
   let reqSeq = 0;
 
-  function applyTheme(t) {
-    document.documentElement.setAttribute("data-theme", ["aurora", "sharp", "windows", "emerald", "crimson", "oled", "cyber", "paper", "frosted"].includes(t) ? t : "aurora");
+  function setBadge(kind, html) {
+    statusBadge.className = "badge" + (kind ? ` is-${kind}` : "");
+    statusBadge.innerHTML = html;
   }
 
   async function runMode(mode) {
@@ -265,7 +228,7 @@
     const seq = ++reqSeq;
     chipsBox.style.display = "none";
     chipsBox.innerHTML = "";
-    statusBadge.textContent = mode === "spell" ? "⏳ Проверяю (0 ₽)..." : "⏳ Переписываю ИИ...";
+    setBadge("busy", `${vIcon("clock", 11)} ${mode === "spell" ? "Проверяю (0 ₽)..." : "Переписываю ИИ..."}`);
     srcInfo.textContent = mode === "spell" ? "0 ₽" : "~0,01 ₽";
     outTa.value = origText;
 
@@ -278,34 +241,34 @@
         outTa.value = after;
         srcInfo.textContent = (res && res.source) ? `${res.source} · 0 ₽` : "0 ₽";
         if (changes.length > 0 || after.trim() !== origText.trim()) {
-          statusBadge.textContent = `✓ Исправлено: ${Math.max(1, changes.length)}`;
+          setBadge("", `${vIcon("check", 11)} Исправлено: ${Math.max(1, changes.length)}`);
           if (changes.length) {
-            chipsBox.innerHTML = changes.slice(0, 8).map((c) => `<span class="chip">${c.from} → <b>${c.to}</b></span>`).join("");
+            chipsBox.innerHTML = changes.slice(0, 8).map((c) => `<span class="chip">${esc(c.from)} → <b>${esc(c.to)}</b></span>`).join("");
             chipsBox.style.display = "flex";
           }
         } else {
-          statusBadge.textContent = "✓ Ошибок не найдено";
+          setBadge("", `${vIcon("check", 11)} Ошибок не найдено`);
         }
       } else {
         const res = await window.desktopAI.rewriteTextAi({ text: origText, style: mode });
         if (seq !== reqSeq) return;
         if (res && res.ok && res.after) {
           outTa.value = res.after;
-          statusBadge.textContent = "✓ Готово";
+          setBadge("", `${vIcon("check", 11)} Готово`);
         } else {
           if (res && (res.errorCode === "ROUTERAI_KEY_MISSING" || res.errorCode === "ROUTERAI_KEY_INVALID")) {
-            statusBadge.innerHTML = `🔑 Нужен ключ <button type="button" id="openRouterGuideInlineBtn" style="margin-left:4px;padding:2px 8px;border-radius:7px;border:1px solid rgba(125,211,252,0.55);background:linear-gradient(135deg,#3b82f6,#6366f1);color:#fff;font-size:11px;font-weight:700;cursor:pointer;">RouterAI</button>`;
+            setBadge("warn", `${vIcon("key", 11)} Нужен ключ <button type="button" id="openRouterGuideInlineBtn" class="inline-key-btn">RouterAI</button>`);
             const rb = document.getElementById("openRouterGuideInlineBtn");
             if (rb) rb.addEventListener("click", () => window.desktopAI && window.desktopAI.openOnboarding && window.desktopAI.openOnboarding("router"));
           } else {
-            statusBadge.textContent = "⚠️ " + ((res && res.error) || "Ошибка ИИ");
+            setBadge("err", `${vIcon("alertTriangle", 11)} ${esc((res && res.error) || "Ошибка ИИ")}`);
           }
         }
       }
       outTa.focus();
     } catch (e) {
       if (seq !== reqSeq) return;
-      statusBadge.textContent = "⚠️ Ошибка";
+      setBadge("err", `${vIcon("alertTriangle", 11)} Ошибка`);
     }
   }
 
@@ -321,8 +284,8 @@
 
   copyBtn.addEventListener("click", () => {
     window.desktopAI.copyText(outTa.value || "");
-    copyBtn.textContent = "✓ Скопировано";
-    setTimeout(() => { copyBtn.textContent = "📋 Копировать"; }, 1100);
+    copyBtn.innerHTML = `${vIcon("check", 13)} Скопировано`;
+    setTimeout(() => { copyBtn.innerHTML = `${vIcon("copy", 13)} Копировать`; }, 1100);
   });
 
   cancelBtn.addEventListener("click", () => window.desktopAI.closeCurrentWindow());
@@ -338,34 +301,15 @@
 
   window.desktopAI.onInitPayload((p) => {
     if (!p) return;
-    if (p.theme) applyTheme(p.theme);
+    if (p.theme && window.__applyVektorTheme) window.__applyVektorTheme(p.theme);
     origText = String(p.text || "");
     sourceHwnd = String(p.sourceHwnd || "");
     origBox.textContent = origText;
-    if (!sourceHwnd) replaceBtn.textContent = "📋 Копировать и вставить";
+    if (!sourceHwnd) replaceBtn.innerHTML = `${vIcon("copy", 13)} Копировать и вставить`;
     runMode(p.initialMode || "spell");
   });
-  if (window.desktopAI.onConfigUpdated) {
-    window.desktopAI.onConfigUpdated((d) => { if (d && d.theme) applyTheme(d.theme); });
-  }
-
-  if (window.desktopAI && window.desktopAI.getConfig) {
-    window.desktopAI.getConfig().then((c) => {
-      if (c && (c.squareFrames || c.theme === "sharp")) document.documentElement.setAttribute("data-corners", "square");
-      else document.documentElement.removeAttribute("data-corners");
-    }).catch(() => {});
-  }
-  if (window.desktopAI && window.desktopAI.onConfigUpdated) {
-    window.desktopAI.onConfigUpdated((d) => {
-      if (!d) return;
-      if (typeof d.squareFrames === "boolean") {
-        if (d.squareFrames) document.documentElement.setAttribute("data-corners", "square");
-        else document.documentElement.removeAttribute("data-corners");
-      }
-    });
-  }
-
 })();
 </script>
+<script src="theme-sync.js"></script>
 </body>
 </html>

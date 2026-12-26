@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <title>Предпросмотр записи — Vektor AI</title>
+  <link rel="stylesheet" href="design-system.css" />
+  <script src="icons.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%;
+      background: transparent;
+      color: var(--v-text);
+      font-family: var(--v-font-sans);
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+    .shell {
+      width: 100%; height: 100%;
+      display: flex;
+      flex-direction: column;
+      background: var(--v-bg-shell);
+      border-radius: var(--v-radius-shell);
+      border: 1px solid var(--v-border-shell);
+      box-shadow: var(--v-shadow-shell);
+      overflow: hidden;
+    }
+    .head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 12px;
+      background: var(--v-surface);
+      border-bottom: 1px solid var(--v-divider);
+      -webkit-app-region: drag;
+      flex-shrink: 0;
+      user-select: none;
+    }
+    .title {
+      font-family: var(--v-font-display);
+      font-size: 12.6px;
+      font-weight: 700;
+      color: var(--v-text-strong);
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .title .v-svg { color: var(--v-accent-text); }
+    .close-btn {
+      width: 26px; height: 26px;
+      border-radius: var(--v-radius-btn);
+      border: 1px solid var(--v-border);
+      background: var(--v-surface);
+      color: var(--v-muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      -webkit-app-region: no-drag;
+      transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+    }
+    .close-btn:hover {
+      background: var(--v-danger-bg);
+      border-color: var(--v-danger-border);
+      color: var(--v-danger-text);
+    }
+    .stage {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+      background: var(--v-code-bg);
+    }
+    video {
+      max-width: 100%;
+      max-height: 100%;
+      border-radius: var(--v-radius-card);
+      border: 1px solid var(--v-border);
+      box-shadow: var(--v-shadow-pop);
+      background: var(--v-bg-elevated);
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="head">
+      <span class="title"><span data-vico="eye" data-vsz="14"></span> Предпросмотр записи</span>
+      <button type="button" class="close-btn" id="closeBtn" title="Закрыть (Esc)" data-vico="x" data-vsz="14"></button>
+    </div>
+    <div class="stage">
+      <video id="vid" controls autoplay loop playsinline></video>
+    </div>
+  </div>
+<script>
+(() => {
+  const vIcon = (name, size = 14) => (window.VektorIcons && window.VektorIcons.svg) ? window.VektorIcons.svg(name, size) : "";
+  document.querySelectorAll("[data-vico]").forEach((el) => {
+    el.innerHTML = vIcon(el.dataset.vico, Number(el.dataset.vsz) || 14);
+  });
+
+  const vid = document.getElementById("vid");
+  const closeBtn = document.getElementById("closeBtn");
+  closeBtn.addEventListener("click", () => window.desktopAI.closeCurrentWindow());
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") window.desktopAI.closeCurrentWindow();
+  });
+  window.desktopAI.onInitPayload((p) => {
+    if (p && p.videoUrl) {
+      vid.src = p.videoUrl;
+      vid.play().catch(() => {});
+    }
+  });
+})();
+</script>
+<script src="theme-sync.js"></script>
+</body>
+</html>

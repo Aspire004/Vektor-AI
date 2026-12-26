@@ -3,226 +3,60 @@
 <head>
   <meta charset="UTF-8" />
   <title>Настройки Vektor AI</title>
+  <link rel="stylesheet" href="design-system.css" />
+  <script src="icons.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     :root {
-      --bg-shell: linear-gradient(155deg, rgba(16, 20, 36, 0.98) 0%, rgba(10, 12, 22, 0.99) 100%);
-      --border-shell: rgba(129, 140, 248, 0.36);
-      --surface: rgba(255, 255, 255, 0.045);
-      --surface-hover: rgba(255, 255, 255, 0.09);
-      --border: rgba(255, 255, 255, 0.1);
-      --text: #f1f5f9;
-      --text-strong: #ffffff;
-      --muted: #94a3b8;
-      --accent: #4f46e5;
-      --accent-soft: rgba(99, 102, 241, 0.22);
-      --accent-border: rgba(129, 140, 248, 0.55);
-      --accent-text: #c7d2fe;
-      --code-bg: rgba(0, 0, 0, 0.36);
-      --ok-bg: rgba(16, 185, 129, 0.14);
-      --ok-border: rgba(52, 211, 153, 0.4);
-      --ok-text: #6ee7b7;
-      --danger-bg: rgba(239, 68, 68, 0.14);
-      --danger-border: rgba(248, 113, 113, 0.45);
-      --danger-text: #fecaca;
-      --radius-shell: 16px;
-      --radius-card: 11px;
-      --radius-btn: 9px;
-      --radius-pill: 999px;
-      --shadow-shell: 0 4px 12px rgba(0, 0, 0, 0.36), 0 1px 3px rgba(0, 0, 0, 0.24);
+      --bg-shell: var(--v-bg-shell);
+      --border-shell: var(--v-border-shell);
+      --surface: var(--v-surface);
+      --surface-2: var(--v-surface-hover);
+      --surface-hover: var(--v-surface-hover);
+      --border: var(--v-border);
+      --text: var(--v-text);
+      --text-strong: var(--v-text-strong);
+      --muted: var(--v-muted);
+      --accent: var(--v-accent);
+      --accent-bg: var(--v-accent-soft);
+      --accent-soft: var(--v-accent-soft);
+      --accent-border: var(--v-accent-border);
+      --accent-text: var(--v-accent-text);
+      --code-bg: var(--v-code-bg);
+      --ok-bg: var(--v-ok-bg);
+      --ok-border: var(--v-ok-border);
+      --ok-text: var(--v-ok-text);
+      --danger-bg: var(--v-danger-bg);
+      --danger-border: var(--v-danger-border);
+      --danger-text: var(--v-danger-text);
+      --radius-shell: var(--v-radius-shell);
+      --radius-card: var(--v-radius-card);
+      --radius-btn: var(--v-radius-btn);
+      --radius-pill: var(--v-radius-pill);
+      --shadow-shell: var(--v-shadow-shell);
     }
 
-    /* Универсальный режим квадратных рамок для ЛЮБОЙ темы */
-    html[data-corners="square"],
-    html[data-theme="sharp"] {
-      --radius-shell: 2px;
-      --radius-card: 2px;
-      --radius-btn: 2px;
-      --radius-pill: 2px;
-    }
-    html[data-corners="square"] .theme-preview,
-    html[data-corners="square"] .theme-preview .tp-bar,
-    html[data-corners="square"] .theme-preview .tp-pill {
-      /* миниатюры сохраняют собственный вид, кроме активной квадратной */
-    }
-
-    /* Тема 3: Windows Классика (светлая Fluent) */
-    html[data-theme="windows"] {
-      --bg-shell: linear-gradient(180deg, #f3f4f6 0%, #eef0f4 100%);
-      --border-shell: #b8c2d1;
-      --surface: #ffffff;
-      --surface-hover: #f1f5f9;
-      --border: #d5dce6;
-      --text: #1f2937;
-      --text-strong: #0f172a;
-      --muted: #5b677a;
-      --accent: #0067c0;
-      --accent-soft: rgba(0, 103, 192, 0.12);
-      --accent-border: rgba(0, 103, 192, 0.5);
-      --accent-text: #005099;
-      --code-bg: #e5e9f0;
-      --ok-bg: #e6f6ee;
-      --ok-border: #6cc99e;
-      --ok-text: #0b6e44;
-      --danger-bg: #fdecec;
-      --danger-border: #e58a8a;
-      --danger-text: #991b1b;
-      --radius-shell: 8px;
-      --radius-card: 6px;
-      --radius-btn: 5px;
-      --radius-pill: 5px;
-      --shadow-shell: 0 4px 12px rgba(15, 23, 42, 0.14), 0 1px 3px rgba(15, 23, 42, 0.08);
-    }
-
-    /* Тема 4: Изумруд (Emerald Dark) */
-    html[data-theme="emerald"] {
-      --bg-shell: linear-gradient(155deg, rgba(8, 26, 22, 0.99) 0%, rgba(4, 14, 12, 0.995) 100%);
-      --border-shell: rgba(52, 211, 153, 0.36);
-      --surface: rgba(16, 185, 129, 0.06);
-      --surface-hover: rgba(16, 185, 129, 0.13);
-      --border: rgba(52, 211, 153, 0.15);
-      --text: #e6f7f1;
-      --text-strong: #ffffff;
-      --muted: #86b5a5;
-      --accent: #059669;
-      --accent-soft: rgba(16, 185, 129, 0.22);
-      --accent-border: rgba(52, 211, 153, 0.55);
-      --accent-text: #a7f3d0;
-      --code-bg: rgba(0, 0, 0, 0.4);
-    }
-
-    /* Тема 5: Рубин (Crimson Dark) */
-    html[data-theme="crimson"] {
-      --bg-shell: linear-gradient(155deg, rgba(30, 12, 22, 0.99) 0%, rgba(14, 7, 14, 0.995) 100%);
-      --border-shell: rgba(251, 113, 133, 0.36);
-      --surface: rgba(244, 63, 94, 0.065);
-      --surface-hover: rgba(244, 63, 94, 0.13);
-      --border: rgba(251, 113, 133, 0.16);
-      --text: #fcebf0;
-      --text-strong: #ffffff;
-      --muted: #c096a6;
-      --accent: #e11d48;
-      --accent-soft: rgba(244, 63, 94, 0.22);
-      --accent-border: rgba(251, 113, 133, 0.56);
-      --accent-text: #fecdd3;
-      --code-bg: rgba(0, 0, 0, 0.42);
-    }
-
-    /* Тема 6: OLED Чёрный */
-    html[data-theme="oled"] {
-      --bg-shell: linear-gradient(180deg, #050608 0%, #000000 100%);
-      --border-shell: rgba(148, 163, 184, 0.28);
-      --surface: rgba(255, 255, 255, 0.04);
-      --surface-hover: rgba(255, 255, 255, 0.085);
-      --border: rgba(255, 255, 255, 0.1);
-      --text: #e5e7eb;
-      --text-strong: #ffffff;
-      --muted: #8b949e;
-      --accent: #0284c7;
-      --accent-soft: rgba(56, 189, 248, 0.18);
-      --accent-border: rgba(56, 189, 248, 0.52);
-      --accent-text: #bae6fd;
-      --code-bg: rgba(255, 255, 255, 0.05);
-    }
-
-    /* Тема 7: Cyber Terminal (техно-сетка + неон + моно-заголовки) */
-    html[data-theme="cyber"] {
-      --bg-shell:
-        repeating-linear-gradient(0deg, rgba(34, 211, 238, 0.032) 0px, rgba(34, 211, 238, 0.032) 1px, transparent 1px, transparent 4px),
-        radial-gradient(circle at 12% 10%, rgba(34, 211, 238, 0.14), transparent 44%),
-        linear-gradient(160deg, #060b14 0%, #03070e 100%);
-      --border-shell: rgba(34, 211, 238, 0.52);
-      --surface: rgba(6, 18, 30, 0.82);
-      --surface-hover: rgba(34, 211, 238, 0.12);
-      --border: rgba(34, 211, 238, 0.24);
-      --text: #d7f9ff;
-      --text-strong: #ffffff;
-      --muted: #7cb6c4;
-      --accent: #06b6d4;
-      --accent-soft: rgba(34, 211, 238, 0.2);
-      --accent-border: rgba(34, 211, 238, 0.65);
-      --accent-text: #a5f3fc;
-      --code-bg: rgba(2, 12, 22, 0.72);
-    }
-    html[data-theme="cyber"] .head-title,
-    html[data-theme="cyber"] .section-title,
-    html[data-theme="cyber"] .tab-btn,
-    html[data-theme="cyber"] .hk-btn {
-      font-family: "Cascadia Mono", Consolas, monospace;
-    }
-
-    /* Тема 8: Paper Editorial (пергамент, тёплая бумага и антиква) */
-    html[data-theme="paper"] {
-      --bg-shell:
-        repeating-linear-gradient(90deg, rgba(120, 92, 58, 0.022) 0px, rgba(120, 92, 58, 0.022) 2px, transparent 2px, transparent 6px),
-        linear-gradient(180deg, #f8f3e8 0%, #efe6d5 100%);
-      --border-shell: #c6b69b;
-      --surface: #fdfaf3;
-      --surface-hover: #f2e8d5;
-      --border: #d7cab4;
-      --text: #2a2118;
-      --text-strong: #1f1710;
-      --muted: #6e5d49;
-      --accent: #b45309;
-      --accent-soft: rgba(180, 83, 9, 0.13);
-      --accent-border: rgba(180, 83, 9, 0.52);
-      --accent-text: #92400e;
-      --code-bg: #ede3cf;
-      --ok-bg: #e8f3e8;
-      --ok-border: #76b27b;
-      --ok-text: #1c5b25;
-      --danger-bg: #fae9e6;
-      --danger-border: #d98276;
-      --danger-text: #8c2218;
-      --shadow-shell: 0 4px 14px rgba(68, 48, 24, 0.16), 0 1px 3px rgba(68, 48, 24, 0.09);
-    }
-    html[data-theme="paper"] .head-title,
-    html[data-theme="paper"] .section-title,
-    html[data-theme="paper"] .theme-card b {
-      font-family: Georgia, Cambria, "Times New Roman", serif;
-    }
-
-    /* Тема 9: Frosted Aurora (матовое стекло и северное сияние) */
-    html[data-theme="frosted"] {
-      --bg-shell:
-        radial-gradient(ellipse at 12% 8%, rgba(56, 189, 248, 0.28), transparent 46%),
-        radial-gradient(ellipse at 86% 16%, rgba(192, 132, 252, 0.24), transparent 46%),
-        radial-gradient(ellipse at 50% 96%, rgba(45, 212, 191, 0.22), transparent 52%),
-        linear-gradient(155deg, rgba(17, 25, 45, 0.93) 0%, rgba(13, 18, 36, 0.96) 100%);
-      --border-shell: rgba(255, 255, 255, 0.28);
-      --surface: rgba(255, 255, 255, 0.085);
-      --surface-hover: rgba(255, 255, 255, 0.145);
-      --border: rgba(255, 255, 255, 0.2);
-      --text: #f0f9ff;
-      --text-strong: #ffffff;
-      --muted: #b6c8e0;
-      --accent: #8b5cf6;
-      --accent-soft: rgba(168, 85, 247, 0.24);
-      --accent-border: rgba(216, 180, 254, 0.6);
-      --accent-text: #ede9fe;
-      --code-bg: rgba(255, 255, 255, 0.08);
-    }
     html[data-theme="frosted"] .card {
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
     }
 
     html, body {
       width: 100%; height: 100%;
       background: transparent;
       overflow: hidden;
-      font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
-      color: var(--text);
+      font-family: var(--v-font-sans);
+      color: var(--v-text);
       -webkit-font-smoothing: antialiased;
     }
-    body { padding: 16px; }
+    body { padding: 12px; }
 
     .shell {
       width: 100%; height: 100%;
       display: flex; flex-direction: column;
-      border-radius: var(--radius-shell);
-      background: var(--bg-shell);
-      border: 1px solid var(--border-shell);
-      box-shadow: var(--shadow-shell);
+      border-radius: var(--v-radius-shell);
+      background: var(--v-bg-shell);
+      border: 1px solid var(--v-border-shell);
+      box-shadow: var(--v-shadow-shell);
       overflow: hidden;
       position: relative;
     }
@@ -230,59 +64,114 @@
     .head {
       display: flex; align-items: center; justify-content: space-between;
       gap: 10px;
-      padding: 12px 15px;
-      border-bottom: 1px solid var(--border);
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--v-divider);
       -webkit-app-region: drag;
       user-select: none;
       flex-shrink: 0;
     }
     .head button { -webkit-app-region: no-drag; }
-    .head-left { display: flex; align-items: center; gap: 10px; }
+    .head-left { display: flex; align-items: center; gap: 9px; min-width: 0; }
     .head-orb {
-      width: 30px; height: 30px;
-      border-radius: var(--radius-btn);
-      background: var(--accent-soft);
-      border: 1px solid var(--accent-border);
-      display: inline-flex; align-items: center; justify-content: center;
-      font-size: 15px;
-    }
-    .head-title { font-size: 14.5px; font-weight: 700; color: var(--text-strong); }
-    .head-sub { font-size: 11px; color: var(--muted); }
-    .head-btns { display: inline-flex; gap: 4px; }
-    .icon-btn {
       width: 28px; height: 28px;
-      border-radius: var(--radius-btn);
-      border: none; background: transparent;
-      color: var(--muted); font-size: 16px;
-      cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
-    }
-    .icon-btn:hover { background: var(--surface-hover); color: var(--text-strong); }
-    .icon-btn.is-pinned { background: var(--accent-soft); border: 1px solid var(--accent-border); color: var(--accent-text); }
-
-    .tabs {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 3px 5px;
-      padding: 8px 13px 0;
-      border-bottom: 1px solid var(--border);
+      border-radius: var(--v-radius-btn);
+      background: var(--v-accent-soft);
+      border: 1px solid var(--v-accent-border);
+      color: var(--v-accent-text);
+      display: inline-flex; align-items: center; justify-content: center;
       flex-shrink: 0;
     }
+    .head-title {
+      font-family: var(--v-font-display);
+      font-size: 14px; font-weight: 700; color: var(--v-text-strong);
+      letter-spacing: -0.01em;
+    }
+    .head-sub { font-size: 11px; color: var(--v-muted); }
+    .head-btns { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
+    .icon-btn {
+      width: 28px; height: 28px;
+      border-radius: var(--v-radius-btn);
+      border: 1px solid transparent; background: transparent;
+      color: var(--v-muted); font-size: 15px;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+      transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+    }
+    .icon-btn:hover { background: var(--v-surface-hover); color: var(--v-text-strong); }
+    .icon-btn.is-pinned { background: var(--v-accent-soft); border-color: var(--v-accent-border); color: var(--v-accent-text); }
+    .icon-btn.is-close:hover { background: var(--v-danger-bg); color: var(--v-danger-text); }
+
+    /* 2-колоночная компоновка как в F11 */
+    .settings-layout {
+      display: flex;
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow: hidden;
+    }
+    .settings-sidebar {
+      width: 188px;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      padding: 10px 8px;
+      background: var(--v-bg-sidebar);
+      border-right: 1px solid var(--v-divider);
+      overflow-y: auto;
+    }
+    .sidebar-section-lbl {
+      padding: 4px 10px 6px;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--v-text-dim);
+    }
     .tab-btn {
-      padding: 6px 9px 8px;
-      border: none;
-      border-bottom: 2px solid transparent;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      padding: 7.5px 10px;
+      border-radius: var(--v-radius-btn);
+      border: 1px solid transparent;
       background: transparent;
-      color: var(--muted);
-      font-family: inherit; font-size: 11.8px; font-weight: 600;
+      color: var(--v-muted);
+      font-family: inherit;
+      font-size: 12.2px;
+      font-weight: 600;
+      text-align: left;
       cursor: pointer;
-      transition: color 0.12s, border-color 0.12s;
+      white-space: nowrap;
+      transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+    }
+    .tab-btn:hover {
+      background: var(--v-surface-hover);
+      color: var(--v-text-strong);
+    }
+    .tab-btn.active {
+      background: var(--v-accent-soft);
+      border-color: var(--v-accent-border);
+      color: var(--v-accent-text);
     }
     .tab-btn[data-tab="agent-pro"] {
-      color: #d8b4fe;
+      color: var(--v-pro-text);
     }
     .tab-btn[data-tab="agent-pro"]:hover,
     .tab-btn[data-tab="agent-pro"].active {
-      color: #f3e8ff;
+      background: var(--v-pro-bg);
+      border-color: var(--v-pro-border);
+      color: var(--v-pro-text);
+    }
+    .sidebar-foot {
+      margin-top: auto;
+      padding: 9px 10px 4px;
+      border-top: 1px solid var(--v-divider);
+      font-size: 10.6px;
+      color: var(--v-text-dim);
+      line-height: 1.4;
+      display: flex;
+      align-items: center;
+      gap: 6px;
     }
 
     select {
@@ -302,19 +191,20 @@
       background-color: #ffffff;
       color: #1e293b;
     }
-    .tab-btn:hover { color: var(--text-strong); }
-    .tab-btn.active {
-      color: var(--accent-text);
-      border-bottom-color: var(--accent);
-    }
 
     .body {
-      flex: 1 1 auto; min-height: 0;
+      flex: 1 1 auto; min-height: 0; min-width: 0;
       overflow-y: auto;
-      padding: 14px 15px 18px;
+      padding: 14px 16px 20px;
     }
-    ::-webkit-scrollbar { width: 6px; }
-    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 4px; }
+    .body::-webkit-scrollbar,
+    .settings-sidebar::-webkit-scrollbar { width: 6px; }
+    .body::-webkit-scrollbar-track,
+    .settings-sidebar::-webkit-scrollbar-track { background: var(--v-scroll-track); }
+    .body::-webkit-scrollbar-thumb,
+    .settings-sidebar::-webkit-scrollbar-thumb { background: var(--v-scroll-thumb); border-radius: 999px; }
+    .body::-webkit-scrollbar-thumb:hover,
+    .settings-sidebar::-webkit-scrollbar-thumb:hover { background: var(--v-scroll-thumb-hover); }
 
     .pane { display: none; flex-direction: column; gap: 11px; }
     .pane.active { display: flex; }
@@ -322,119 +212,198 @@
     .subtabs {
       display: flex;
       flex-wrap: wrap;
-      gap: 6px;
-      padding: 6px 8px;
-      border-radius: var(--radius-card);
-      background: var(--surface);
-      border: 1px solid var(--border);
+      gap: 4px;
+      padding: 5px;
+      border-radius: var(--v-radius-card);
+      background: var(--v-bg-elevated);
+      border: 1px solid var(--v-border);
       position: sticky;
       top: 0;
       z-index: 5;
-      backdrop-filter: blur(8px);
     }
     .subtab-btn {
-      padding: 5.5px 10px;
-      border-radius: var(--radius-btn);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 9.5px;
+      border-radius: var(--v-radius-btn);
       border: 1px solid transparent;
       background: transparent;
-      color: var(--muted);
+      color: var(--v-muted);
       font-family: inherit;
-      font-size: 11.6px;
+      font-size: 11.5px;
       font-weight: 600;
       cursor: pointer;
       transition: background 0.12s, color 0.12s, border-color 0.12s;
     }
     .subtab-btn:hover {
-      color: var(--text-strong);
-      background: var(--surface-2);
+      color: var(--v-text-strong);
+      background: var(--v-surface-hover);
     }
     .subtab-btn.active {
-      color: var(--accent-text);
-      background: var(--accent-soft);
-      border-color: var(--accent-border);
+      color: var(--v-accent-text);
+      background: var(--v-accent-soft);
+      border-color: var(--v-accent-border);
     }
     .sub-pane { display: none; flex-direction: column; gap: 11px; }
     .sub-pane.active { display: flex; }
 
     .section-title {
+      font-family: var(--v-font-display);
       font-size: 11px; font-weight: 700; text-transform: uppercase;
-      letter-spacing: 0.06em; color: var(--muted);
+      letter-spacing: 0.06em; color: var(--v-muted);
       margin-top: 4px;
     }
 
     .card {
       padding: 11px 13px;
-      border-radius: var(--radius-card);
-      background: var(--surface);
-      border: 1px solid var(--border);
+      border-radius: var(--v-radius-card);
+      background: var(--v-surface);
+      border: 1px solid var(--v-border);
       display: flex; flex-direction: column; gap: 8px;
     }
     .row {
       display: flex; align-items: center; justify-content: space-between;
       gap: 12px;
+      padding: 4px 0;
+      border-bottom: 1px solid var(--v-divider);
     }
+    .card > .row:first-child { padding-top: 0; }
+    .card > .row:last-child { border-bottom: none; padding-bottom: 0; }
     .row-info { min-width: 0; flex: 1; }
-    .row-info > b { display: block; font-size: 12.8px; color: var(--text-strong); }
-    .row-info small { display: block; font-size: 11.2px; color: var(--muted); margin-top: 2px; line-height: 1.38; }
-    .row-info small b { display: inline; font-size: inherit; font-weight: 600; color: var(--text-strong); }
+    .row-info > b { display: block; font-size: 12.6px; color: var(--v-text-strong); font-weight: 600; }
+    .row-info small { display: block; font-size: 11.2px; color: var(--v-muted); margin-top: 2px; line-height: 1.4; }
+    .row-info small b { display: inline; font-size: inherit; font-weight: 600; color: var(--v-text-strong); }
 
-    /* Switch */
-    .sw { position: relative; width: 38px; height: 21px; flex-shrink: 0; cursor: pointer; }
-    .sw input { display: none; }
+    .row-highlight-ok {
+      background: var(--v-ok-bg);
+      border: 1px solid var(--v-ok-border);
+      border-radius: var(--v-radius-btn);
+      padding: 8px 10px !important;
+      border-bottom: 1px solid var(--v-ok-border) !important;
+    }
+    .row-highlight-accent {
+      background: var(--v-accent-soft);
+      border: 1px solid var(--v-accent-border);
+      border-radius: var(--v-radius-btn);
+      padding: 8px 10px !important;
+      border-bottom: 1px solid var(--v-accent-border) !important;
+    }
+    .row-highlight-pro {
+      background: var(--v-pro-bg);
+      border: 1px solid var(--v-pro-border);
+      border-radius: var(--v-radius-btn);
+      padding: 8px 10px !important;
+      border-bottom: 1px solid var(--v-pro-border) !important;
+    }
+
+    /* Единый тумблер (.sw совместим с .v-switch) */
+    .sw { position: relative; width: 36px; height: 20px; flex-shrink: 0; cursor: pointer; display: inline-flex; align-items: center; }
+    .sw input { position: absolute; opacity: 0; width: 0; height: 0; }
     .sw-track {
       position: absolute; inset: 0;
-      border-radius: var(--radius-pill);
-      background: rgba(148, 163, 184, 0.35);
-      transition: background 0.15s;
+      border-radius: var(--v-radius-pill);
+      background: var(--v-surface-active);
+      border: 1px solid var(--v-border-strong);
+      transition: background 0.15s, border-color 0.15s;
     }
     .sw-track::after {
-      content: ""; position: absolute; left: 3px; top: 3px;
-      width: 15px; height: 15px; border-radius: var(--radius-pill);
-      background: #ffffff; transition: transform 0.15s;
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+      content: ""; position: absolute; left: 2px; top: 2px;
+      width: 14px; height: 14px; border-radius: var(--v-radius-pill);
+      background: var(--v-muted); transition: transform 0.15s, background 0.15s;
     }
-    .sw input:checked + .sw-track { background: var(--accent); }
-    .sw input:checked + .sw-track::after { transform: translateX(17px); }
+    .sw input:checked + .sw-track { background: var(--v-accent); border-color: var(--v-accent); }
+    .sw input:checked + .sw-track::after { transform: translateX(16px); background: var(--v-accent-on); }
+
+    /* Спойлер «Расширенные (экспериментально)» */
+    .v-spoiler {
+      border-radius: var(--v-radius-card);
+      border: 1px solid var(--v-border);
+      background: var(--v-surface);
+      overflow: hidden;
+    }
+    .v-spoiler > summary {
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 13px;
+      cursor: pointer;
+      user-select: none;
+      font-size: 12.2px;
+      font-weight: 600;
+      color: var(--v-muted);
+      transition: background 0.12s, color 0.12s;
+    }
+    .v-spoiler > summary::-webkit-details-marker { display: none; }
+    .v-spoiler > summary:hover { background: var(--v-surface-hover); color: var(--v-text-strong); }
+    .v-spoiler[open] > summary { color: var(--v-text-strong); border-bottom: 1px solid var(--v-divider); }
+    .v-spoiler-chev { transition: transform 0.15s ease; display: inline-flex; color: var(--v-muted); }
+    .v-spoiler[open] .v-spoiler-chev { transform: rotate(90deg); }
+    .v-spoiler-body { padding: 10px 13px 12px; display: flex; flex-direction: column; gap: 8px; }
+
+    .mini-btn {
+      padding: 4px 9px;
+      border-radius: var(--v-radius-btn);
+      border: 1px solid var(--v-border-strong);
+      background: var(--v-surface);
+      color: var(--v-text);
+      font-family: inherit;
+      font-size: 11.2px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: background 0.12s, border-color 0.12s;
+    }
+    .mini-btn:hover { background: var(--v-surface-hover); border-color: var(--v-accent-border); color: var(--v-text-strong); }
+    .mini-btn.is-danger { background: var(--v-danger-bg); border-color: var(--v-danger-border); color: var(--v-danger-text); }
+
+    .v-ico-slot { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
 
     .btn-row { display: flex; flex-wrap: wrap; gap: 7px; }
     .btn {
       padding: 6px 11px;
-      border-radius: var(--radius-btn);
-      border: 1px solid var(--border);
-      background: var(--surface);
-      color: var(--text);
+      border-radius: var(--v-radius-btn);
+      border: 1px solid var(--v-border-strong);
+      background: var(--v-surface);
+      color: var(--v-text);
       font-family: inherit; font-size: 12px; font-weight: 600;
       cursor: pointer;
       display: inline-flex; align-items: center; gap: 6px;
-      transition: background 0.12s, border-color 0.12s;
+      transition: background 0.12s, border-color 0.12s, color 0.12s;
     }
-    .btn:hover { background: var(--surface-hover); color: var(--text-strong); }
+    .btn:hover { background: var(--v-surface-hover); color: var(--v-text-strong); border-color: var(--v-accent-border); }
     .btn.is-prim {
-      background: var(--accent); border-color: var(--accent); color: #ffffff;
+      background: var(--v-accent); border-color: var(--v-accent); color: var(--v-accent-on);
     }
-    .btn.is-prim:hover { filter: brightness(1.08); }
+    .btn.is-prim:hover { background: var(--v-accent-hover); border-color: var(--v-accent-hover); color: var(--v-accent-on); }
     .btn.is-ok {
-      background: var(--ok-bg); border-color: var(--ok-border); color: var(--ok-text);
+      background: var(--v-ok-bg); border-color: var(--v-ok-border); color: var(--v-ok-text);
     }
     .btn.is-danger {
-      background: var(--danger-bg); border-color: var(--danger-border); color: var(--danger-text);
+      background: var(--v-danger-bg); border-color: var(--v-danger-border); color: var(--v-danger-text);
     }
-    .btn.is-danger:hover { filter: brightness(1.08); }
 
     .seg-row { display: inline-flex; gap: 5px; flex-wrap: wrap; }
     .seg-btn {
-      padding: 4px 10px;
-      border-radius: var(--radius-pill);
-      border: 1px solid var(--border);
-      background: var(--surface);
-      color: var(--muted);
-      font-family: inherit; font-size: 11.5px; font-weight: 600;
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+      padding: 5px 10px;
+      border-radius: var(--v-radius-btn);
+      border: 1px solid var(--v-border);
+      background: var(--v-surface);
+      color: var(--v-muted);
+      font-family: inherit; font-size: 11.4px; font-weight: 600;
       cursor: pointer;
+      transition: background 0.12s, border-color 0.12s, color 0.12s;
     }
+    .seg-btn:hover { background: var(--v-surface-hover); color: var(--v-text-strong); }
     .seg-btn.active {
-      background: var(--accent-soft);
-      border-color: var(--accent-border);
-      color: var(--accent-text);
+      background: var(--v-accent-soft);
+      border-color: var(--v-accent-border);
+      color: var(--v-accent-text);
     }
 
     /* Переназначение горячих клавиш */
@@ -442,28 +411,26 @@
     .hk-btn {
       min-width: 118px;
       padding: 6px 11px;
-      border-radius: var(--radius-btn);
-      border: 1px solid var(--border);
-      background: var(--code-bg);
-      color: var(--text-strong);
-      font-family: Consolas, monospace;
-      font-size: 12px;
+      border-radius: var(--v-radius-btn);
+      border: 1px solid var(--v-border-strong);
+      background: var(--v-code-bg);
+      color: var(--v-text-strong);
+      font-family: var(--v-font-mono);
+      font-size: 11.8px;
       font-weight: 700;
       cursor: pointer;
       text-align: center;
-      transition: border-color 0.14s, background 0.14s, box-shadow 0.14s;
+      transition: border-color 0.14s, background 0.14s;
     }
-    .hk-btn:hover { border-color: var(--accent-border); background: var(--surface-hover); }
+    .hk-btn:hover { border-color: var(--v-accent-border); background: var(--v-surface-hover); }
     .hk-btn.recording {
       min-width: 205px;
-      border-color: #f59e0b;
-      background: rgba(245, 158, 11, 0.16);
-      color: #fcd34d;
+      border-color: var(--v-warn-border);
+      background: var(--v-warn-bg);
+      color: var(--v-warn-text);
       font-family: inherit;
       font-size: 11.4px;
-      box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.25);
     }
-    html[data-theme="windows"] .hk-btn.recording { color: #92400e; background: #fef3c7; }
     .hk-clr {
       width: 26px; height: 26px; padding: 0;
       display: inline-flex; align-items: center; justify-content: center;
@@ -471,14 +438,49 @@
     }
     .hk-msg {
       font-size: 11.5px; line-height: 1.4;
-      padding: 6px 9px; border-radius: var(--radius-btn);
+      padding: 6px 9px; border-radius: var(--v-radius-btn);
       display: none;
     }
     .hk-msg.show { display: block; }
-    .hk-msg.err { background: var(--danger-bg); border: 1px solid var(--danger-border); color: var(--danger-text); }
-    .hk-msg.ok { background: var(--ok-bg); border: 1px solid var(--ok-border); color: var(--ok-text); }
+    .hk-msg.err { background: var(--v-danger-bg); border: 1px solid var(--v-danger-border); color: var(--v-danger-text); }
+    .hk-msg.ok { background: var(--v-ok-bg); border: 1px solid var(--v-ok-border); color: var(--v-ok-text); }
 
-    input[type="range"] { accent-color: var(--accent); cursor: pointer; }
+    input[type="range"] { accent-color: var(--v-accent); cursor: pointer; }
+    .f2-num-inp {
+      width: 72px;
+      padding: 5px 8px;
+      border-radius: var(--v-radius-input);
+      border: 1px solid var(--v-border-strong);
+      background: var(--v-code-bg);
+      color: var(--v-text-strong);
+      font-size: 13px;
+      font-weight: 700;
+      text-align: center;
+      outline: none;
+    }
+    .f2-num-inp:focus { border-color: var(--v-accent-border); }
+    .prof-inp {
+      width: 100%;
+      padding: 7px 9px;
+      border-radius: var(--v-radius-input);
+      border: 1px solid var(--v-border-strong);
+      background: var(--v-code-bg);
+      color: var(--v-text-strong);
+      font-size: 12px;
+      font-family: inherit;
+      outline: none;
+    }
+    .prof-inp:focus { border-color: var(--v-accent-border); }
+    .ap-select {
+      max-width: 220px;
+      padding: 6px 8px;
+      border-radius: var(--v-radius-input);
+      border: 1px solid var(--v-border-strong);
+      background: var(--v-code-bg);
+      color: var(--v-text-strong);
+      font-size: 12px;
+      font-family: inherit;
+    }
 
     /* Темы оформления */
     .themes-grid {
@@ -765,19 +767,19 @@
     /* Модалка подтверждения удаления */
     .modal-ov {
       position: absolute; inset: 0; z-index: 40;
-      background: rgba(5, 8, 18, 0.84);
+      background: var(--v-backdrop);
       display: none; align-items: center; justify-content: center; padding: 18px;
     }
     .modal-box {
       width: 100%; max-width: 410px;
-      padding: 16px; border-radius: var(--radius-card);
-      background: var(--bg-shell);
-      border: 1px solid var(--danger-border);
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+      padding: 16px; border-radius: var(--v-radius-card);
+      background: var(--v-bg-elevated);
+      border: 1px solid var(--v-danger-border);
+      box-shadow: var(--v-shadow-pop);
       display: flex; flex-direction: column; gap: 10px;
     }
-    .modal-title { font-size: 14.5px; font-weight: 700; color: var(--text-strong); }
-    .modal-desc { font-size: 12px; color: var(--muted); line-height: 1.48; }
+    .modal-title { font-size: 14.5px; font-weight: 700; color: var(--v-text-strong); }
+    .modal-desc { font-size: 12px; color: var(--v-muted); line-height: 1.48; }
     .modal-btns { display: flex; flex-direction: column; gap: 7px; margin-top: 4px; }
   </style>
 </head>
@@ -785,38 +787,45 @@
   <div class="shell">
     <div class="head">
       <div class="head-left">
-        <span class="head-orb">⚙️</span>
+        <span class="head-orb"><span class="v-ico-slot" data-vico="vektor" data-vsize="16"></span></span>
         <div>
           <div class="head-title">Настройки Vektor AI</div>
           <div class="head-sub" id="verSub">Все данные хранятся только локально на вашем ПК</div>
         </div>
       </div>
       <div class="head-btns">
-        <button type="button" class="icon-btn" id="pinBtn" title="Закрепить поверх всех окон"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg></button>
-        <button type="button" class="icon-btn" id="minBtn" title="Свернуть">&#8211;</button>
-        <button type="button" class="icon-btn" id="closeBtn" title="Закрыть (Esc)">&times;</button>
+        <button type="button" class="icon-btn" id="pinBtn" title="Закрепить поверх всех окон"><span class="v-ico-slot" data-vico="pin" data-vsize="14"></span></button>
+        <button type="button" class="icon-btn" id="minBtn" title="Свернуть"><span class="v-ico-slot" data-vico="minus" data-vsize="14"></span></button>
+        <button type="button" class="icon-btn is-close" id="closeBtn" title="Закрыть (Esc)"><span class="v-ico-slot" data-vico="x" data-vsize="14"></span></button>
       </div>
     </div>
 
-    <div class="tabs">
-      <button type="button" class="tab-btn active" data-tab="general" style="white-space:nowrap;">⚙️ Основные</button>
-      <button type="button" class="tab-btn" data-tab="popup-menu" style="white-space:nowrap;">🖱 Выделение</button>
-      <button type="button" class="tab-btn" data-tab="themes" style="white-space:nowrap;">🎨 Темы</button>
-      <button type="button" class="tab-btn" data-tab="scripts" style="white-space:nowrap;">⚡ Скрипты (0 ₽)</button>
-      <button type="button" class="tab-btn" data-tab="data" style="white-space:nowrap;">🗂 Данные</button>
-      <button type="button" class="tab-btn" data-tab="f2" style="white-space:nowrap;">✂️ Захват F2</button>
-      <button type="button" class="tab-btn" data-tab="agent-pro" style="white-space:nowrap;">⚡ Агент Pro</button>
-    </div>
+    <div class="settings-layout">
+      <aside class="settings-sidebar" aria-label="Разделы настроек">
+        <div class="sidebar-section-lbl">Разделы</div>
+        <button type="button" class="tab-btn active" data-tab="general"><span class="v-ico-slot" data-vico="settings" data-vsize="14"></span><span>Основные</span></button>
+        <button type="button" class="tab-btn" data-tab="agent-pro"><span class="v-ico-slot" data-vico="zap" data-vsize="14"></span><span>Агент Pro</span></button>
+        <button type="button" class="tab-btn" data-tab="f2"><span class="v-ico-slot" data-vico="crop" data-vsize="14"></span><span>Захват F2</span></button>
+        <button type="button" class="tab-btn" data-tab="popup-menu"><span class="v-ico-slot" data-vico="mousePointer" data-vsize="14"></span><span>Выделение</span></button>
+        <button type="button" class="tab-btn" data-tab="scripts"><span class="v-ico-slot" data-vico="terminal" data-vsize="14"></span><span>Скрипты (0 ₽)</span></button>
+        <button type="button" class="tab-btn" data-tab="themes"><span class="v-ico-slot" data-vico="palette" data-vsize="14"></span><span>Темы</span></button>
+        <button type="button" class="tab-btn" data-tab="data"><span class="v-ico-slot" data-vico="database" data-vsize="14"></span><span>Данные</span></button>
+        <div class="sidebar-foot">
+          <span class="v-ico-slot" data-vico="lock" data-vsize="12"></span>
+          <span>Локально на ПК</span>
+        </div>
+      </aside>
 
-    <div class="body">
+      <div class="body">
       <!-- ВКЛАДКА 1: ОСНОВНЫЕ -->
       <div class="pane active" id="pane-general">
         <div class="subtabs" data-subtabs-group="general">
-          <button type="button" class="subtab-btn active" data-sub="gen-sys">🖥 Система</button>
-          <button type="button" class="subtab-btn" data-sub="gen-voice">🎙 Голос</button>
-          <button type="button" class="subtab-btn" data-sub="gen-hk">⌨️ Клавиши</button>
-          <button type="button" class="subtab-btn" data-sub="gen-music">🎵 Музыка и виджет</button>
-          <button type="button" class="subtab-btn" data-sub="gen-stats">📊 Экономия и разделы</button>
+          <button type="button" class="subtab-btn active" data-sub="gen-sys"><span class="v-ico-slot" data-vico="monitor" data-vsize="13"></span> Система</button>
+          <button type="button" class="subtab-btn" data-sub="gen-memory"><span class="v-ico-slot" data-vico="brain" data-vsize="13"></span> Память ИИ</button>
+          <button type="button" class="subtab-btn" data-sub="gen-voice"><span class="v-ico-slot" data-vico="mic" data-vsize="13"></span> Голос</button>
+          <button type="button" class="subtab-btn" data-sub="gen-hk"><span class="v-ico-slot" data-vico="keyboard" data-vsize="13"></span> Клавиши</button>
+          <button type="button" class="subtab-btn" data-sub="gen-music"><span class="v-ico-slot" data-vico="headphones" data-vsize="13"></span> Музыка и виджет</button>
+          <button type="button" class="subtab-btn" data-sub="gen-stats"><span class="v-ico-slot" data-vico="barChart" data-vsize="13"></span> Экономия и разделы</button>
         </div>
 
         <div class="sub-pane active" id="sub-gen-sys">
@@ -824,80 +833,80 @@
         <div class="card">
           <div class="row">
             <div class="row-info">
-              <b>🚀 Запускать вместе с Windows</b>
+              <b>Запускать вместе с Windows</b>
               <small>Горячие клавиши F2, F8 и Alt+Q будут доступны сразу после включения ПК</small>
             </div>
             <label class="sw"><input type="checkbox" id="optAutostart" /><span class="sw-track"></span></label>
           </div>
           <div class="row">
             <div class="row-info">
-              <b>🤖 ИИ-агент ПК (файлы, код, интернет, программы)</b>
+              <b>ИИ-агент ПК (файлы, код, интернет, программы)</b>
               <small>Разрешить чату F8 работать с файлами, искать в сети и предлагать установку программ</small>
             </div>
             <label class="sw"><input type="checkbox" id="optPcAgent" /><span class="sw-track"></span></label>
           </div>
           <div class="row">
             <div class="row-info">
-              <b>⚡ Бесплатные локальные скрипты (0 ₽)</b>
+              <b>Бесплатные локальные скрипты (0 ₽)</b>
               <small>Простые запросы (калькулятор, погода, курсы, таймер, папки, система) выполняются мгновенно без траты баланса</small>
             </div>
             <label class="sw"><input type="checkbox" id="optScripts" /><span class="sw-track"></span></label>
           </div>
           <div class="row">
             <div class="row-info">
-              <b>✍️ Проверка орфографии перед отправкой в F8 (0 ₽)</b>
+              <b>Проверка орфографии перед отправкой в F8 (0 ₽)</b>
               <small>Перед отправкой сообщения показывает окно «До / После» с исправлениями и возможностью финальной правки</small>
             </div>
             <label class="sw"><input type="checkbox" id="optSpellCheck" /><span class="sw-track"></span></label>
           </div>
           <div class="row">
             <div class="row-info">
-              <b>📂 Открывать файл при создании</b>
+              <b>Открывать файл при создании</b>
               <small>По умолчанию выключено — созданные документы, файлы и папки не открываются сами (открыть можно кнопкой в чате)</small>
             </div>
             <label class="sw"><input type="checkbox" id="optAutoOpenFiles" /><span class="sw-track"></span></label>
           </div>
           <div class="row">
             <div class="row-info">
-              <b>🖥 Режим открытия окна чата F8</b>
+              <b>Режим открытия окна чата F8</b>
               <small>Открывать окно F8 всегда на весь экран или в компактном маленьком окне</small>
             </div>
             <div class="seg-row" id="f8StartModes">
-              <button type="button" class="seg-btn" data-f8fs="0">🗗 Маленькое окно</button>
-              <button type="button" class="seg-btn" data-f8fs="1">⛶ Всегда на весь экран</button>
+              <button type="button" class="seg-btn" data-f8fs="0"><span class="v-ico-slot" data-vico="minimize" data-vsize="12"></span> Компактное</button>
+              <button type="button" class="seg-btn" data-f8fs="1"><span class="v-ico-slot" data-vico="maximize" data-vsize="12"></span> На весь экран</button>
             </div>
           </div>
-          <div class="row" style="background:rgba(16,185,129,0.08);border-radius:9px;padding:8px 10px;">
+          <div class="row row-highlight-ok">
             <div class="row-info">
-              <b>⚡ Ультра-оптимизация (только чат F8 + Агент ПК + безопасный GPU-режим)</b>
-              <small>Выгружает все лишние модули и фоновые процессы (выделение в браузере, F2, Alt+Q, F9, фоновую музыку, виджет, скрипты, анимации) и включает безопасный графический режим без GPU-ускорения — остаётся быстрый чат на <b>F8</b> с Агентом ПК и настройки. <button type="button" id="btnGpuRestartNow" style="display:none;margin-left:6px;padding:2px 8px;border-radius:6px;border:1px solid var(--accent-border);background:var(--accent-bg);color:var(--accent-text);font-size:11px;font-weight:600;cursor:pointer;">🔄 Перезапустить сейчас</button></small>
+              <b>Ультра-оптимизация (только чат F8 + Агент ПК + безопасный GPU-режим)</b>
+              <small>Выгружает лишние модули и фоновые процессы (выделение в браузере, F2, Alt+Q, F9, музыку, виджет, скрипты, анимации) и включает безопасный графический режим без GPU-ускорения — остаётся быстрый чат на <b>F8</b> с Агентом ПК и настройки. <button type="button" id="btnGpuRestartNow" class="mini-btn" style="display:none;margin-left:6px;">Перезапустить сейчас</button></small>
             </div>
             <label class="sw"><input type="checkbox" id="optUltraChatOnly" /><span class="sw-track"></span></label>
           </div>
-          <div class="row" id="remoteOptBox" style="display:none;background:rgba(99,102,241,0.12);border:1px solid rgba(129,140,248,0.45);border-radius:9px;padding:8px 10px;">
+          <div class="row row-highlight-accent" id="remoteOptBox" style="display:none;">
             <div class="row-info">
-              <b>🚀 Оптимизировать приложение (персональный профиль от разработчика)</b>
+              <b>Оптимизировать приложение (персональный профиль от разработчика)</b>
               <small id="remoteOptSummary">Персональный набор функций, подобранный под характеристики вашего ПК.</small>
             </div>
             <label class="sw"><input type="checkbox" id="optRemoteApply" /><span class="sw-track"></span></label>
           </div>
           <div class="row">
             <div class="row-info">
-              <b>🗑 Удалять чаты в F8 без подтверждения</b>
+              <b>Удалять чаты в F8 без подтверждения</b>
               <small>При нажатии на крестик удаления диалога чат будет удаляться сразу, без всплывающего окна</small>
             </div>
             <label class="sw"><input type="checkbox" id="optDeleteChatNoConfirm" /><span class="sw-track"></span></label>
           </div>
           <div class="row">
             <div class="row-info">
-              <b>👋 Показывать приветственное окно при запуске</b>
+              <b>Показывать приветственное окно при запуске</b>
               <small>Удобно включить, если хотите снова увидеть инструкцию при старте</small>
             </div>
             <label class="sw"><input type="checkbox" id="optShowOnb" /><span class="sw-track"></span></label>
           </div>
           <div class="row">
             <div class="row-info">
-              <b>📤 Отправлять обезличенную диагностику и логи ошибок разработчику</b>
+              <b>Отправлять обезличенную диагностику и логи ошибок разработчику</b>
               <small>Передаётся только: анонимный ID установки (без имени Windows/ПК), версия Vektor AI и Windows, тема, режим GPU и стек ошибок (все API-ключи вырезаются). Если выключить — ничего не отправляется.</small>
             </div>
             <label class="sw"><input type="checkbox" id="optAutoLogs" /><span class="sw-track"></span></label>
@@ -905,37 +914,81 @@
         </div>
         </div>
 
+        <div class="sub-pane" id="sub-gen-memory">
+          <div class="section-title">Умная память / Профиль пользователя для ИИ (0 ₽ локально)</div>
+          <div class="card">
+            <div class="row">
+              <div class="row-info">
+                <b>Передавать мой профиль в новые чаты F8</b>
+                <small>Хранится только на вашем ПК (0 ₽). ИИ сразу знает ваш город, стиль общения и привычки без повторений в каждом чате.</small>
+              </div>
+              <label class="sw"><input type="checkbox" id="optProfileEnabled" checked /><span class="sw-track"></span></label>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 10px;margin-top:4px;">
+              <div>
+                <div style="font-size:11.2px;font-weight:700;color:var(--v-muted);margin-bottom:4px;">Имя / как обращаться</div>
+                <input type="text" id="profName" class="prof-inp" placeholder="Например: Максим" maxlength="80" />
+              </div>
+              <div>
+                <div style="font-size:11.2px;font-weight:700;color:var(--v-muted);margin-bottom:4px;">Город / часовой пояс</div>
+                <input type="text" id="profCity" class="prof-inp" placeholder="Например: Сургут, UTC+5" maxlength="100" />
+              </div>
+            </div>
+            <div>
+              <div style="font-size:11.2px;font-weight:700;color:var(--v-muted);margin-bottom:4px;">Профессия / интересы / стек</div>
+              <input type="text" id="profRole" class="prof-inp" placeholder="Например: разработчик (Python, JS), геймер, работа с таблицами" maxlength="180" />
+            </div>
+            <div>
+              <div style="font-size:11.2px;font-weight:700;color:var(--v-muted);margin-bottom:4px;">Стиль ответов</div>
+              <input type="text" id="profStyle" class="prof-inp" placeholder="Например: кратко, на «ты», без лишней воды" maxlength="180" />
+              <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:6px;">
+                <button type="button" class="mini-btn" data-prof-style="Кратко и по делу, без воды">Кратко и по делу</button>
+                <button type="button" class="mini-btn" data-prof-style="Дружелюбно, на «ты», коротко">Дружелюбно на «ты»</button>
+                <button type="button" class="mini-btn" data-prof-style="Подробно с примерами кода и шагами">Подробно с примерами</button>
+              </div>
+            </div>
+            <div>
+              <div style="font-size:11.2px;font-weight:700;color:var(--v-muted);margin-bottom:4px;">Свои факты, программы и правила для ИИ</div>
+              <textarea id="profNotes" rows="3" maxlength="1200" class="prof-inp" style="resize:vertical;" placeholder="Например: основной браузер — Edge, валюта — ₽, код на Windows 10/11, не задавай лишних вопросов."></textarea>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-top:2px;">
+              <span id="profSavedHint" style="font-size:11.2px;color:var(--v-ok-text);min-height:16px;"></span>
+              <button type="button" class="mini-btn is-danger" id="btnClearProfile"><span class="v-ico-slot" data-vico="trash" data-vsize="12"></span> Очистить профиль</button>
+            </div>
+          </div>
+        </div>
+
         <div class="sub-pane" id="sub-gen-voice">
-        <div class="section-title">Голосовой ввод в F8 (кнопка микрофона 🎙)</div>
+        <div class="section-title">Голосовой ввод в F8</div>
         <div class="card">
           <div class="row">
             <div class="row-info">
-              <b>🎙 Способ распознавания речи</b>
+              <b>Способ распознавания речи</b>
               <small><b>RouterAI</b> работает сразу без настройки (~2 коп. за 10с через Gemini 3.1 Flash Lite, 0% нагрузки на ПК). <b>Windows (Win+H)</b> — бесплатно, но требует включения в параметрах Windows.</small>
             </div>
             <div class="seg-row" id="voiceModes">
-              <button type="button" class="seg-btn" data-vmode="routerai">🤖 RouterAI (~2 коп.)</button>
-              <button type="button" class="seg-btn" data-vmode="windows">⊞ Windows (0 ₽)</button>
+              <button type="button" class="seg-btn" data-vmode="routerai"><span class="v-ico-slot" data-vico="mic" data-vsize="12"></span> RouterAI (~2 коп.)</button>
+              <button type="button" class="seg-btn" data-vmode="windows"><span class="v-ico-slot" data-vico="appWindow" data-vsize="12"></span> Windows (0 ₽)</button>
             </div>
           </div>
-          <div id="voiceModeStatus" style="padding:7px 10px;border-radius:var(--radius-btn);background:var(--ok-bg);border:1px solid var(--ok-border);color:var(--ok-text);font-size:11.6px;font-weight:600;line-height:1.4;">✓ Активен: RouterAI (~2 коп. за 10с) — работает сразу без настройки Windows</div>
-          <div style="border-top:1px solid var(--border);padding-top:9px;font-size:11.6px;line-height:1.48;color:var(--muted);">
+          <div id="voiceModeStatus" style="padding:7px 10px;border-radius:var(--v-radius-btn);background:var(--v-ok-bg);border:1px solid var(--v-ok-border);color:var(--v-ok-text);font-size:11.6px;font-weight:600;line-height:1.4;">✓ Активен: RouterAI (~2 коп. за 10с) — работает сразу без настройки Windows</div>
+          <div style="border-top:1px solid var(--v-divider);padding-top:9px;font-size:11.6px;line-height:1.48;color:var(--v-muted);">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-              <b style="color:var(--text-strong);">Подробный гайд: как включить бесплатный распознаватель Windows (Win+H)</b>
+              <b style="color:var(--v-text-strong);">Подробный гайд: как включить бесплатный распознаватель Windows (Win+H)</b>
               <button type="button" class="btn" id="btnToggleWinVoiceGuide" style="padding:4px 9px;font-size:11px;">Показать инструкцию ▾</button>
             </div>
             <div id="winVoiceGuideBox" style="display:none;margin-top:8px;">
               <ol style="margin-left:18px;display:flex;flex-direction:column;gap:6px;">
                 <li>Откройте <b>Параметры Windows → Конфиденциальность → Речь</b> и включите тумблер <b>«Распознавание речи в сети»</b>.
-                  <button type="button" class="btn" data-win-set="ms-settings:privacy-speech" style="padding:2px 8px;font-size:11px;margin-left:4px;">⚙️ Открыть «Речь»</button>
+                  <button type="button" class="btn" data-win-set="ms-settings:privacy-speech" style="padding:2px 8px;font-size:11px;margin-left:4px;">Открыть «Речь»</button>
                 </li>
                 <li>Откройте <b>Конфиденциальность → Микрофон</b> и убедитесь, что включены «Доступ к микрофону» и «Разрешить классическим приложениям доступ к микрофону».
-                  <button type="button" class="btn" data-win-set="ms-settings:privacy-microphone" style="padding:2px 8px;font-size:11px;margin-left:4px;">🎙 Открыть «Микрофон»</button>
+                  <button type="button" class="btn" data-win-set="ms-settings:privacy-microphone" style="padding:2px 8px;font-size:11px;margin-left:4px;">Открыть «Микрофон»</button>
                 </li>
-                <li>Проверьте, что в <b>Время и язык → Язык</b> установлен <b>Русский</b> языковой пакет (в Windows 10/11 голосовой ввод работает для выбранной раскладки клавиатуры — переключите раскладку на RU перед диктовкой).
-                  <button type="button" class="btn" data-win-set="ms-settings:regionlanguage" style="padding:2px 8px;font-size:11px;margin-left:4px;">🌐 Открыть «Язык»</button>
+                <li>Проверьте, что в <b>Время и язык → Язык</b> установлен <b>Русский</b> языковой пакет (переключите раскладку на RU перед диктовкой).
+                  <button type="button" class="btn" data-win-set="ms-settings:regionlanguage" style="padding:2px 8px;font-size:11px;margin-left:4px;">Открыть «Язык»</button>
                 </li>
-                <li>Нажмите на кнопку 🎙 в чате <code>F8</code> (или сами нажмите <code>Win + H</code>): появится системная панель диктовки Windows и начнёт печатать прямо в поле ввода. Если Windows пишет «Голосовой ввод недоступен» (часто в урезанных сборках Windows), просто переключите способ выше обратно на <b>🤖 RouterAI (~2 коп.)</b>.</li>
+                <li>Нажмите на кнопку микрофона в чате <code>F8</code> (или нажмите <code>Win + H</code>): появится системная панель диктовки Windows и начнёт печатать прямо в поле ввода. Если Windows пишет «Голосовой ввод недоступен», переключите способ выше обратно на <b>RouterAI (~2 коп.)</b>.</li>
               </ol>
             </div>
           </div>
@@ -947,7 +1000,7 @@
         <div class="card">
           <div class="row">
             <div class="row-info">
-              <b>🖼 Захват области экрана</b>
+              <b>Захват области экрана</b>
               <small>Скриншот области, OCR, перевод, «Вопрос по области», пипетка</small>
             </div>
             <div class="hk-box">
@@ -956,7 +1009,7 @@
           </div>
           <div class="row">
             <div class="row-info">
-              <b>✨ Открыть ИИ-чат и Агент ПК</b>
+              <b>Открыть ИИ-чат и Агент ПК</b>
               <small>Быстрый вызов окна чата поверх всех программ</small>
             </div>
             <div class="hk-box">
@@ -965,7 +1018,7 @@
           </div>
           <div class="row">
             <div class="row-info">
-              <b>🔍 Меню для выделенного текста (основная)</b>
+              <b>Меню для выделенного текста (основная)</b>
               <small>Объяснение, перевод и поиск картинок для выделенного текста</small>
             </div>
             <div class="hk-box">
@@ -974,7 +1027,7 @@
           </div>
           <div class="row">
             <div class="row-info">
-              <b>🔍 Меню для текста (запасная клавиша)</b>
+              <b>Меню для текста (запасная клавиша)</b>
               <small>Дублирующая комбинация для текста (можно очистить кнопкой ×)</small>
             </div>
             <div class="hk-box">
@@ -984,7 +1037,7 @@
           </div>
           <div class="row">
             <div class="row-info">
-              <b>🎙 Быстрая голосовая диктовка (Push-to-Talk)</b>
+              <b>Быстрая голосовая диктовка (Push-to-Talk)</b>
               <small>Нажмите из любой программы → продиктуйте → текст вставится прямо в активное окно или сразу в Vektor AI</small>
             </div>
             <div class="hk-box">
@@ -994,8 +1047,8 @@
           </div>
           <div class="row">
             <div class="row-info">
-              <b>🎮 Живой переводчик области экрана (0 ₽)</b>
-              <small>Выделите субтитры/диалог в игре или программе — полупрозрачное окно само обновляет перевод в реальном времени</small>
+              <b>Живой переводчик области экрана (0 ₽)</b>
+              <small>Выделите субтитры/диалог в игре или программе — окно само обновляет перевод в реальном времени</small>
             </div>
             <div class="hk-box">
               <button type="button" class="hk-btn" data-hk="liveTranslate">Alt+Shift+T</button>
@@ -1004,7 +1057,7 @@
           </div>
           <div class="row">
             <div class="row-info">
-              <b>🎨 Пипетка цвета с экрана (0 ₽)</b>
+              <b>Пипетка цвета с экрана (0 ₽)</b>
               <small>Лупа пикселей под курсором — клик мгновенно копирует цвет #HEX в буфер обмена</small>
             </div>
             <div class="hk-box">
@@ -1014,7 +1067,7 @@
           </div>
           <div class="row">
             <div class="row-info">
-              <b>📋 Умная история буфера обмена (0 ₽)</b>
+              <b>Умная история буфера обмена (0 ₽)</b>
               <small>Последние 80 копирований (текст, скриншоты, ссылки) с поиском, закреплением и быстрой вставкой</small>
             </div>
             <div class="hk-box">
@@ -1024,8 +1077,8 @@
           </div>
           <div class="row">
             <div class="row-info">
-              <b>⌨️ Исправить раскладку текста EN ↔ RU (0 ₽)</b>
-              <small>Выделите ошибочно набранный текст («ghbdtn») и нажмите комбинацию — мгновенно исправит на «привет» в любой программе</small>
+              <b>Исправить раскладку текста EN ↔ RU (0 ₽)</b>
+              <small>Выделите ошибочно набранный текст («ghbdtn») и нажмите комбинацию — мгновенно исправит на «привет»</small>
             </div>
             <div class="hk-box">
               <button type="button" class="hk-btn" data-hk="fixLayout">Alt+Shift+L</button>
@@ -1034,7 +1087,7 @@
           </div>
           <div class="row">
             <div class="row-info">
-              <b>📸 Скриншот всего экрана (всех мониторов) в буфер (0 ₽)</b>
+              <b>Скриншот всех мониторов в буфер (0 ₽)</b>
               <small>Молча делает снимок всех подключённых мониторов сразу и копирует его в буфер обмена</small>
             </div>
             <div class="hk-box">
@@ -1043,63 +1096,63 @@
             </div>
           </div>
           <div class="hk-msg" id="hkMsg"></div>
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:4px;border-top:1px solid var(--border);">
-            <span style="font-size:11.2px;color:var(--muted);">Нажмите на клавишу, затем любую комбинацию · <b>Esc</b> — отменить переназначение</span>
-            <button type="button" class="btn" id="btnResetHotkeys" style="padding:4px 10px;font-size:11.4px;">↺ Сбросить по умолчанию</button>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:6px;border-top:1px solid var(--v-divider);">
+            <span style="font-size:11.2px;color:var(--v-muted);">Нажмите на клавишу, затем любую комбинацию · <b>Esc</b> — отменить</span>
+            <button type="button" class="btn" id="btnResetHotkeys" style="padding:4px 10px;font-size:11.4px;"><span class="v-ico-slot" data-vico="refreshCw" data-vsize="12"></span> Сбросить по умолчанию</button>
           </div>
         </div>
         </div>
 
         <div class="sub-pane" id="sub-gen-music">
-        <div class="section-title">Фоновая музыка</div>
+        <div class="section-title">Фоновая музыка и мини-виджет</div>
         <div class="card">
           <div class="row">
             <div class="row-info">
-              <b>🎵 Фоновая музыка в тишине</b>
+              <b>Фоновая музыка в тишине</b>
               <small>Мягкая музыка, которая автоматически затихает при видео, играх или звонках</small>
             </div>
             <label class="sw"><input type="checkbox" id="optAmbOn" /><span class="sw-track"></span></label>
           </div>
           <div class="row" style="align-items:flex-start;flex-direction:column;gap:8px;">
-            <div class="row-info"><b>🎧 Звуки и мелодии</b><small>Быстрый выбор фона — также доступен списком в мини-виджете в углу экрана</small></div>
+            <div class="row-info"><b>Звуки и мелодии</b><small>Быстрый выбор фона — также доступен списком в мини-виджете в углу экрана</small></div>
             <div class="seg-row" id="ambPresets" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;width:100%;">
-              <button type="button" class="seg-btn" data-preset="space">🌌 Космос</button>
-              <button type="button" class="seg-btn" data-preset="lofi">🎹 Lo-Fi</button>
-              <button type="button" class="seg-btn" data-preset="zen">🎐 Дзен</button>
-              <button type="button" class="seg-btn" data-preset="rain">⛈ Дождь</button>
-              <button type="button" class="seg-btn" data-preset="fire">🔥 Камин</button>
-              <button type="button" class="seg-btn" data-preset="ocean">🌊 Океан</button>
+              <button type="button" class="seg-btn" data-preset="space">Космос</button>
+              <button type="button" class="seg-btn" data-preset="lofi">Lo-Fi</button>
+              <button type="button" class="seg-btn" data-preset="zen">Дзен</button>
+              <button type="button" class="seg-btn" data-preset="rain">Дождь</button>
+              <button type="button" class="seg-btn" data-preset="fire">Камин</button>
+              <button type="button" class="seg-btn" data-preset="ocean">Океан</button>
             </div>
           </div>
           <div class="row">
-            <div class="row-info"><b>🔊 Громкость</b></div>
+            <div class="row-info"><b>Громкость</b></div>
             <div style="display:flex;align-items:center;gap:8px;width:210px;">
               <input type="range" id="optAmbVol" min="4" max="100" value="22" style="flex:1;" />
-              <span id="optAmbVolVal" style="font-size:11.5px;width:36px;text-align:right;color:var(--muted);">22%</span>
+              <span id="optAmbVolVal" style="font-size:11.5px;width:36px;text-align:right;color:var(--v-muted);">22%</span>
             </div>
           </div>
           <div class="row">
-            <div class="row-info"><b>🔇 Автоматически тише при звуке в Windows</b></div>
+            <div class="row-info"><b>Автоматически тише при звуке в Windows</b></div>
             <label class="sw"><input type="checkbox" id="optAmbDuck" /><span class="sw-track"></span></label>
           </div>
           <div class="row">
-            <div class="row-info"><b>🎛 Мини-кнопка музыки в углу экрана</b></div>
+            <div class="row-info"><b>Мини-кнопка музыки в углу экрана</b></div>
             <label class="sw"><input type="checkbox" id="optAmbWidget" /><span class="sw-track"></span></label>
           </div>
           <div class="row">
             <div class="row-info">
-              <b>👁 Прозрачность мини-виджета в покое</b>
+              <b>Прозрачность мини-виджета в покое</b>
               <small>Насколько прозрачной будет плавающая кнопка музыки/таймера/заметок (при наведении всегда 100%)</small>
             </div>
             <div style="display:flex;align-items:center;gap:8px;width:210px;">
               <input type="range" id="optDockOp" min="15" max="100" value="64" style="flex:1;" />
-              <span id="optDockOpVal" style="font-size:11.5px;width:36px;text-align:right;color:var(--muted);">64%</span>
+              <span id="optDockOpVal" style="font-size:11.5px;width:36px;text-align:right;color:var(--v-muted);">64%</span>
             </div>
           </div>
           <div class="row">
             <div class="row-info">
-              <b>⏱ Мини-помодоро (25/5) и заметки в мини-виджете (0 ₽)</b>
-              <small>Таймер фокуса 25/5 и быстрый черновик рядом с кнопкой музыки в углу экрана (можно отключить)</small>
+              <b>Мини-помодоро (25/5) и заметки в мини-виджете (0 ₽)</b>
+              <small>Таймер фокуса 25/5 и быстрый черновик рядом с кнопкой музыки в углу экрана</small>
             </div>
             <label class="sw"><input type="checkbox" id="optPomodoroNotes" /><span class="sw-track"></span></label>
           </div>
@@ -1110,20 +1163,20 @@
         <div class="section-title">Статистика экономии (0 ₽-инструменты)</div>
         <div class="card">
           <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;">
-            <div style="padding:8px 10px;border-radius:var(--radius-btn);background:var(--code-bg);border:1px solid var(--border);">
-              <div style="font-size:10.5px;color:var(--muted);">⚡ Скрипты (0 ₽)</div>
-              <div style="font-size:16px;font-weight:800;color:var(--ok-text);margin-top:2px;" id="savScriptsVal">0</div>
-              <div style="font-size:10.3px;color:var(--muted);" id="savScriptsSub">за месяц: 0</div>
+            <div style="padding:9px 11px;border-radius:var(--v-radius-btn);background:var(--v-code-bg);border:1px solid var(--v-border);">
+              <div style="font-size:10.6px;color:var(--v-muted);">Скрипты (0 ₽)</div>
+              <div style="font-size:16px;font-weight:800;color:var(--v-ok-text);margin-top:2px;" id="savScriptsVal">0</div>
+              <div style="font-size:10.3px;color:var(--v-muted);" id="savScriptsSub">за месяц: 0</div>
             </div>
-            <div style="padding:8px 10px;border-radius:var(--radius-btn);background:var(--code-bg);border:1px solid var(--border);">
-              <div style="font-size:10.5px;color:var(--muted);">✍️ Орфография (0 ₽)</div>
-              <div style="font-size:16px;font-weight:800;color:var(--accent-text);margin-top:2px;" id="savSpellVal">0</div>
-              <div style="font-size:10.3px;color:var(--muted);" id="savSpellSub">за месяц: 0</div>
+            <div style="padding:9px 11px;border-radius:var(--v-radius-btn);background:var(--v-code-bg);border:1px solid var(--v-border);">
+              <div style="font-size:10.6px;color:var(--v-muted);">Орфография (0 ₽)</div>
+              <div style="font-size:16px;font-weight:800;color:var(--v-accent-text);margin-top:2px;" id="savSpellVal">0</div>
+              <div style="font-size:10.3px;color:var(--v-muted);" id="savSpellSub">за месяц: 0</div>
             </div>
-            <div style="padding:8px 10px;border-radius:var(--radius-btn);background:var(--ok-bg);border:1px solid var(--ok-border);">
-              <div style="font-size:10.5px;color:var(--ok-text);">💰 Сэкономлено</div>
-              <div style="font-size:16px;font-weight:800;color:var(--ok-text);margin-top:2px;" id="savRubVal">~0,00 ₽</div>
-              <div style="font-size:10.3px;color:var(--ok-text);opacity:0.85;" id="savRubSub">за месяц: ~0,00 ₽</div>
+            <div style="padding:9px 11px;border-radius:var(--v-radius-btn);background:var(--v-ok-bg);border:1px solid var(--v-ok-border);">
+              <div style="font-size:10.6px;color:var(--v-ok-text);">Сэкономлено</div>
+              <div style="font-size:16px;font-weight:800;color:var(--v-ok-text);margin-top:2px;" id="savRubVal">~0,00 ₽</div>
+              <div style="font-size:10.3px;color:var(--v-ok-text);opacity:0.85;" id="savRubSub">за месяц: ~0,00 ₽</div>
             </div>
           </div>
         </div>
@@ -1131,16 +1184,16 @@
         <div class="section-title">Разделы и управление</div>
         <div class="card">
           <div class="btn-row">
-            <button type="button" class="btn" id="btnModels">🧠 Все модели и API-ключи</button>
-            <button type="button" class="btn" id="btnBalance">💰 Траты и пополнения</button>
-            <button type="button" class="btn" id="btnPriceMonitor">📊 Мониторинг цен RouterAI</button>
-            <button type="button" class="btn" id="btnGuide">💡 Инструкция и гайд</button>
-            <button type="button" class="btn" id="btnNews">🆕 Что нового</button>
-            <button type="button" class="btn" id="btnLogs">📂 Папка с логами</button>
-            <button type="button" class="btn" id="btnCheckUpd">🚀 Проверить обновления</button>
-            <button type="button" class="btn" id="btnDevChat" style="display:none;">💬 Чат с разработчиком (по желанию)</button>
-            <button type="button" class="btn" id="btnTesterMgr" style="display:none;">👥 Менеджер тестеров и чат</button>
-            <button type="button" class="btn" id="btnRestart">🔄 Перезапустить</button>
+            <button type="button" class="btn" id="btnModels"><span class="v-ico-slot" data-vico="layers" data-vsize="13"></span> Все модели и API-ключи</button>
+            <button type="button" class="btn" id="btnBalance"><span class="v-ico-slot" data-vico="wallet" data-vsize="13"></span> Траты и пополнения</button>
+            <button type="button" class="btn" id="btnPriceMonitor"><span class="v-ico-slot" data-vico="barChart" data-vsize="13"></span> Мониторинг цен RouterAI</button>
+            <button type="button" class="btn" id="btnGuide"><span class="v-ico-slot" data-vico="bookOpen" data-vsize="13"></span> Инструкция и гайд</button>
+            <button type="button" class="btn" id="btnNews"><span class="v-ico-slot" data-vico="sparkles" data-vsize="13"></span> Что нового</button>
+            <button type="button" class="btn" id="btnLogs"><span class="v-ico-slot" data-vico="folderOpen" data-vsize="13"></span> Папка с логами</button>
+            <button type="button" class="btn" id="btnCheckUpd"><span class="v-ico-slot" data-vico="download" data-vsize="13"></span> Проверить обновления</button>
+            <button type="button" class="btn" id="btnDevChat" style="display:none;"><span class="v-ico-slot" data-vico="messageSquare" data-vsize="13"></span> Чат с разработчиком</button>
+            <button type="button" class="btn" id="btnTesterMgr" style="display:none;"><span class="v-ico-slot" data-vico="sliders" data-vsize="13"></span> Менеджер тестеров и чат</button>
+            <button type="button" class="btn" id="btnRestart"><span class="v-ico-slot" data-vico="refreshCw" data-vsize="13"></span> Перезапустить</button>
           </div>
         </div>
         </div>
@@ -1152,7 +1205,7 @@
         <div class="card">
           <div class="row">
             <div class="row-info">
-              <b>🖱 Авто-показ при выделении текста в браузерах</b>
+              <b>Авто-показ при выделении текста в браузерах</b>
               <small>Работает нативно без расширения в Chrome, Edge, Яндекс, Firefox, Opera, Brave, Vivaldi и др. В остальных программах меню открывается по хоткею <b>Alt+Q</b>. Выключите, чтобы и в браузерах работало только по хоткею.</small>
             </div>
             <label class="sw"><input type="checkbox" id="optBrowserAutoSel" /><span class="sw-track"></span></label>
@@ -1161,7 +1214,7 @@
 
         <div class="section-title" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
           <span>Вид отображения всплывающего меню</span>
-          <button type="button" class="btn is-prim" id="btnPreviewToolbar" style="padding:4px 10px;font-size:11.2px;text-transform:none;letter-spacing:0;">🧪 Проверить меню прямо сейчас</button>
+          <button type="button" class="btn is-prim" id="btnPreviewToolbar" style="padding:4px 10px;font-size:11.2px;text-transform:none;letter-spacing:0;"><span class="v-ico-slot" data-vico="play" data-vsize="11"></span> Проверить меню прямо сейчас</button>
         </div>
         <div class="card">
           <div class="style-cards-grid" id="tbStyleCards">
@@ -1193,38 +1246,38 @@
         <div class="card">
           <div class="row">
             <div class="row-info">
-              <b>👻 Затухание при отведении мыши</b>
+              <b>Затухание при отведении мыши</b>
               <small>Окошко плавно становится прозрачнее, когда вы уводите курсор в сторону</small>
             </div>
             <label class="sw"><input type="checkbox" id="optTbFade" /><span class="sw-track"></span></label>
           </div>
           <div class="row">
             <div class="row-info">
-              <b>💨 Автозакрытие при сильном отведении мыши</b>
+              <b>Автозакрытие при сильном отведении мыши</b>
               <small>Если увести курсор далеко — меню закроется само, даже без клика в пустом месте</small>
             </div>
             <label class="sw"><input type="checkbox" id="optTbAutoClose" /><span class="sw-track"></span></label>
           </div>
           <div class="row">
             <div class="row-info">
-              <b>📏 Дистанция автозакрытия</b>
+              <b>Дистанция автозакрытия</b>
               <small>На каком расстоянии от края меню (в пикселях) оно закроется автоматически</small>
             </div>
             <div style="display:flex;align-items:center;gap:8px;min-width:170px;">
-              <input type="range" id="optTbCloseDist" min="140" max="450" step="10" value="260" style="flex:1;accent-color:var(--accent);" />
-              <span id="optTbCloseDistVal" style="font-size:11.5px;width:48px;text-align:right;color:var(--muted);">260 px</span>
+              <input type="range" id="optTbCloseDist" min="140" max="450" step="10" value="260" style="flex:1;" />
+              <span id="optTbCloseDistVal" style="font-size:11.5px;width:48px;text-align:right;color:var(--v-muted);">260 px</span>
             </div>
           </div>
           <div class="row">
             <div class="row-info">
-              <b>💡 Умные авто-подсказки (0 ₽)</b>
+              <b>Умные авто-подсказки (0 ₽)</b>
               <small>Мгновенно конвертирует выделенные валюты ($49, €15, 5000 ₽), цвета (#HEX/RGB), время (EST/UTC) и единицы (ft/°F/miles/lbs)</small>
             </div>
             <label class="sw"><input type="checkbox" id="optTbSmartHints" /><span class="sw-track"></span></label>
           </div>
           <div class="row">
             <div class="row-info">
-              <b>💰 Показывать баланс RouterAI в меню</b>
+              <b>Показывать баланс RouterAI в меню</b>
               <small>Отображает ваш текущий баланс вверху списка, в центре колеса GTA V или в компактной панели</small>
             </div>
             <label class="sw"><input type="checkbox" id="optTbShowBal" /><span class="sw-track"></span></label>
@@ -1233,20 +1286,20 @@
 
         <div class="section-title" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
           <span>Отображаемые кнопки меню</span>
-          <button type="button" class="btn" id="btnTbResetBtns" style="padding:3px 9px;font-size:11px;text-transform:none;letter-spacing:0;">↺ Включить все</button>
+          <button type="button" class="btn" id="btnTbResetBtns" style="padding:3px 9px;font-size:11px;text-transform:none;letter-spacing:0;"><span class="v-ico-slot" data-vico="refreshCw" data-vsize="11"></span> Включить все</button>
         </div>
         <div class="card">
           <div id="tbButtonsGrid" style="display:flex;flex-wrap:wrap;gap:7px;">
-            <label class="tb-chip"><input type="checkbox" data-tb-opt="explain" checked /><span>🐳 Объяснить</span></label>
-            <label class="tb-chip"><input type="checkbox" data-tb-opt="translate" checked /><span>🌐 Перевести</span></label>
-            <label class="tb-chip"><input type="checkbox" data-tb-opt="spell" checked /><span>✍️ Исправить ошибки (0 ₽)</span></label>
-            <label class="tb-chip"><input type="checkbox" data-tb-opt="rewrite" checked /><span>✨ Переписать текст (ИИ)</span></label>
-            <label class="tb-chip"><input type="checkbox" data-tb-opt="tts" checked /><span>🔊 Озвучить (0 ₽)</span></label>
-            <label class="tb-chip"><input type="checkbox" data-tb-opt="images" checked /><span>🖼 Показать изображения</span></label>
-            <label class="tb-chip"><input type="checkbox" data-tb-opt="copy" checked /><span>📋 Копировать</span></label>
-            <label class="tb-chip"><input type="checkbox" data-tb-opt="yandex" checked /><span>🔎 Поиск в Яндексе</span></label>
+            <label class="tb-chip"><input type="checkbox" data-tb-opt="explain" checked /><span class="v-ico-slot" data-vico="sparkles" data-vsize="12"></span><span>Объяснить</span></label>
+            <label class="tb-chip"><input type="checkbox" data-tb-opt="translate" checked /><span class="v-ico-slot" data-vico="globe" data-vsize="12"></span><span>Перевести</span></label>
+            <label class="tb-chip"><input type="checkbox" data-tb-opt="spell" checked /><span class="v-ico-slot" data-vico="penLine" data-vsize="12"></span><span>Исправить ошибки (0 ₽)</span></label>
+            <label class="tb-chip"><input type="checkbox" data-tb-opt="rewrite" checked /><span class="v-ico-slot" data-vico="edit" data-vsize="12"></span><span>Переписать текст (ИИ)</span></label>
+            <label class="tb-chip"><input type="checkbox" data-tb-opt="tts" checked /><span class="v-ico-slot" data-vico="volume2" data-vsize="12"></span><span>Озвучить (0 ₽)</span></label>
+            <label class="tb-chip"><input type="checkbox" data-tb-opt="images" checked /><span class="v-ico-slot" data-vico="image" data-vsize="12"></span><span>Показать изображения</span></label>
+            <label class="tb-chip"><input type="checkbox" data-tb-opt="copy" checked /><span class="v-ico-slot" data-vico="copy" data-vsize="12"></span><span>Копировать</span></label>
+            <label class="tb-chip"><input type="checkbox" data-tb-opt="yandex" checked /><span class="v-ico-slot" data-vico="search" data-vsize="12"></span><span>Поиск в Яндексе</span></label>
           </div>
-          <small style="font-size:11.2px;color:var(--muted);line-height:1.4;">В режиме «Колесо GTA V» все включённые кнопки автоматически делят круг на ровные сектора. Клик по центру круга или в любом пустом месте экрана закрывает меню.</small>
+          <small style="font-size:11.2px;color:var(--v-muted);line-height:1.4;">В режиме «Колесо GTA V» все включённые кнопки автоматически делят круг на ровные сектора. Клик по центру круга или в любом пустом месте экрана закрывает меню.</small>
         </div>
       </div>
 
@@ -1265,7 +1318,7 @@
                 <div class="tp-lines"><div class="tp-pill"></div><div class="tp-pill"></div></div>
               </div>
               <b>Aurora Glass</b>
-              <small>Фирменная тёмная тема с мягким свечением и плавными градиентами (стандартная)</small>
+              <small>Фирменная тёмная тема с мягким свечением и плавными градиентами</small>
             </div>
             <div role="button" tabindex="0" class="theme-card" data-theme-pick="windows">
               <div class="theme-preview tp-windows">
@@ -1274,7 +1327,7 @@
                 <div class="tp-lines"><div class="tp-pill"></div><div class="tp-pill"></div></div>
               </div>
               <b>Windows Классика</b>
-              <small>Светлая системная палитра в стиле Windows 11/10 с высоким контрастом и синим акцентом</small>
+              <small>Светлая системная палитра в стиле Windows 11/10 с высоким контрастом</small>
             </div>
             <div role="button" tabindex="0" class="theme-card" data-theme-pick="emerald">
               <div class="theme-preview tp-emerald">
@@ -1283,7 +1336,7 @@
                 <div class="tp-lines"><div class="tp-pill"></div><div class="tp-pill"></div></div>
               </div>
               <b>Изумруд</b>
-              <small>Глубокий тёмно-изумрудный фон с мятными акцентами — мягкий и спокойный для глаз ночью</small>
+              <small>Глубокий тёмно-изумрудный фон с мятными акцентами — спокойный для глаз ночью</small>
             </div>
             <div role="button" tabindex="0" class="theme-card" data-theme-pick="crimson">
               <div class="theme-preview tp-crimson">
@@ -1292,7 +1345,7 @@
                 <div class="tp-lines"><div class="tp-pill"></div><div class="tp-pill"></div></div>
               </div>
               <b>Рубин</b>
-              <small>Тёмный винно-графитовый стиль с рубиново-розовым свечением и выразительными акцентами</small>
+              <small>Тёмный винно-графитовый стиль с рубиново-розовыми акцентами</small>
             </div>
             <div role="button" tabindex="0" class="theme-card" data-theme-pick="oled">
               <div class="theme-preview tp-oled">
@@ -1301,7 +1354,7 @@
                 <div class="tp-lines"><div class="tp-pill"></div><div class="tp-pill"></div></div>
               </div>
               <b>OLED Чёрный</b>
-              <small>Абсолютный чёрный фон без лишней подсветки с чистым голубым акцентом и максимальным контрастом</small>
+              <small>Абсолютный чёрный фон без лишней подсветки с чистым голубым акцентом</small>
             </div>
             <div role="button" tabindex="0" class="theme-card" data-theme-pick="cyber">
               <div class="theme-preview tp-cyber">
@@ -1309,8 +1362,8 @@
                 <div class="tp-bar"></div>
                 <div class="tp-lines"><div class="tp-pill"></div><div class="tp-pill"></div></div>
               </div>
-              <b>👾 Cyber Terminal</b>
-              <small>Сканлайн-сетка, неоновые цианово-лаймовые рамки и техно-шрифт заголовков</small>
+              <b>Cyber Terminal</b>
+              <small>Сканлайн-сетка, неоновые циановые рамки и моно-шрифт заголовков</small>
             </div>
             <div role="button" tabindex="0" class="theme-card" data-theme-pick="paper">
               <div class="theme-preview tp-paper">
@@ -1318,8 +1371,8 @@
                 <div class="tp-bar"></div>
                 <div class="tp-lines"><div class="tp-pill"></div><div class="tp-pill"></div></div>
               </div>
-              <b>📜 Пергамент и Чернила</b>
-              <small>Тёплая бумажная фактура, журнальная антиква в заголовках и терракотовые акценты</small>
+              <b>Пергамент и Чернила</b>
+              <small>Тёплая бумажная фактура, журнальная антиква и терракотовые акценты</small>
             </div>
             <div role="button" tabindex="0" class="theme-card" data-theme-pick="frosted">
               <div class="theme-preview tp-frosted">
@@ -1327,8 +1380,8 @@
                 <div class="tp-bar"></div>
                 <div class="tp-lines"><div class="tp-pill"></div><div class="tp-pill"></div></div>
               </div>
-              <b>🌌 Северное стекло</b>
-              <small>Многослойное матовое стекло с бликами и переливами северного сияния</small>
+              <b>Северное стекло</b>
+              <small>Мягкие переливы северного сияния и полупрозрачные карточки без размытия</small>
             </div>
           </div>
         </div>
@@ -1337,17 +1390,14 @@
       <!-- ВКЛАДКА 3: СПРАВОЧНИК БЕСПЛАТНЫХ СКРИПТОВ (0 ₽) -->
       <div class="pane" id="pane-scripts">
         <div class="privacy-banner">
-          ⚡ <b>Как это работает:</b> когда в F8 включён переключатель <b>«⚡ Скрипты»</b>, простые запросы выполняются локально на вашем компьютере — <b>мгновенно и абсолютно бесплатно (0 ₽)</b>. <b>1 клик</b> по фразе — скопировать в буфер · <b>2 клика</b> по фразе или скрипту — сразу вставить в новый чат F8.
-        </div>
-        <div class="privacy-banner" style="background:var(--accent-soft);border-color:var(--accent-border);color:var(--accent-text);">
-          🆕 <b>Обновлено в v2.6.5:</b> скрипты стали понимать живую разговорную речь и синонимы («скок время», «че по погоде», «почём доллар», «засеки 5 минут») и получили <b>6 новых категорий</b> — управление звуком и питанием ПК, быстрое открытие сайтов/поиска, конвертер валют ЦБ РФ, цвета HEX ↔ RGB, транслит/Base64/UUID и счётчик дней.
+          <b>Как это работает:</b> когда в F8 включены <b>«Скрипты (0 ₽)»</b>, простые запросы выполняются локально — <b>мгновенно и бесплатно</b>. <b>1 клик</b> по фразе — скопировать · <b>2 клика</b> по фразе или карточке — сразу вставить в новый чат F8.
         </div>
         <div class="subtabs" id="scriptsCatTabs">
-          <button type="button" class="subtab-btn active" data-scat="all">⚡ Все</button>
-          <button type="button" class="subtab-btn" data-scat="web">🌐 Интернет и курсы</button>
-          <button type="button" class="subtab-btn" data-scat="pc">🖥 ПК, папки и звук</button>
-          <button type="button" class="subtab-btn" data-scat="time">⏱ Время и расчёты</button>
-          <button type="button" class="subtab-btn" data-scat="util">✍️ Текст и утилиты</button>
+          <button type="button" class="subtab-btn active" data-scat="all"><span class="v-ico-slot" data-vico="zap" data-vsize="12"></span> Все</button>
+          <button type="button" class="subtab-btn" data-scat="web"><span class="v-ico-slot" data-vico="globe" data-vsize="12"></span> Интернет и курсы</button>
+          <button type="button" class="subtab-btn" data-scat="pc"><span class="v-ico-slot" data-vico="monitor" data-vsize="12"></span> ПК, папки и звук</button>
+          <button type="button" class="subtab-btn" data-scat="time"><span class="v-ico-slot" data-vico="clock" data-vsize="12"></span> Время и расчёты</button>
+          <button type="button" class="subtab-btn" data-scat="util"><span class="v-ico-slot" data-vico="penLine" data-vsize="12"></span> Текст и утилиты</button>
         </div>
         <input type="text" class="search-inp" id="scriptsSearch" placeholder="Поиск по скриптам (погода, валюта, звук, сайты, цвета, транслит, таймер, программы...)" />
         <div id="scriptsList" style="display:flex;flex-direction:column;gap:8px;"></div>
@@ -1356,39 +1406,39 @@
       <!-- ВКЛАДКА 4: ДАННЫЕ, ПАПКИ И УДАЛЕНИЕ -->
       <div class="pane" id="pane-data">
         <div class="subtabs" data-subtabs-group="data">
-          <button type="button" class="subtab-btn active" data-sub="data-backup">☁️ Бэкап и папки</button>
-          <button type="button" class="subtab-btn" data-sub="data-view">👁 Просмотр данных</button>
-          <button type="button" class="subtab-btn" data-sub="data-remove">🗑 Удаление</button>
+          <button type="button" class="subtab-btn active" data-sub="data-backup"><span class="v-ico-slot" data-vico="package" data-vsize="13"></span> Бэкап и папки</button>
+          <button type="button" class="subtab-btn" data-sub="data-view"><span class="v-ico-slot" data-vico="eye" data-vsize="13"></span> Просмотр данных</button>
+          <button type="button" class="subtab-btn" data-sub="data-remove"><span class="v-ico-slot" data-vico="trash" data-vsize="13"></span> Удаление</button>
         </div>
 
         <div class="sub-pane active" id="sub-data-backup">
         <div class="privacy-banner">
-          🔒 <b>Полная прозрачность данных:</b><br>
+          <b>Полная прозрачность данных:</b><br>
           <b>• Никогда не собирается разработчиком:</b> ваши чаты с ИИ, выделенный текст, скриншоты, буфер обмена, локальные файлы, API-ключи, имя пользователя Windows и имя компьютера (всё хранится локально на вашем ПК и уходит напрямую в выбранную вами нейросеть).<br>
-          <b>• Передаётся разработчику (можно отключить в 1 клик в «Основные → Диагностика»):</b> анонимный ID установки (<code>user_xxxxxxxx</code>), номер версии Vektor AI, версия Windows, тема оформления, флаг «Без GPU» и обезличенные логи ошибок (без ключей и переписок).<br>
-          <b>• Только по вашему желанию:</b> сообщения и файлы, которые вы сами отправляете в окне «Чат с разработчиком», а также анонимная проверка новых версий на GitHub Releases.
+          <b>• Передаётся разработчику (отключается в 1 клик в «Основные → Система»):</b> анонимный ID установки (<code>user_xxxxxxxx</code>), версия Vektor AI, версия Windows, тема оформления, флаг GPU и обезличенные логи ошибок (без ключей и переписок).<br>
+          <b>• Только по вашему желанию:</b> сообщения в «Чате с разработчиком» и анонимная проверка обновлений на GitHub Releases.
         </div>
 
         <div class="section-title">Резервная копия (Экспорт / Импорт ZIP)</div>
         <div class="card">
           <div class="row-info">
-            <b>☁️ Перенос настроек, чатов и заметок в 1 клик</b>
+            <b>Перенос настроек, чатов и заметок в 1 клик</b>
             <small>Сохраните все чаты F8, темы, горячие клавиши, заметки и историю в один ZIP-архив для переноса на другой ПК или после переустановки Windows.</small>
           </div>
-          <label style="display:flex;align-items:center;gap:8px;font-size:11.6px;color:var(--muted);cursor:pointer;">
-            <input type="checkbox" id="chkBackupIncludeKeys" style="accent-color:var(--accent);" />
+          <label style="display:flex;align-items:center;gap:8px;font-size:11.6px;color:var(--v-muted);cursor:pointer;">
+            <input type="checkbox" id="chkBackupIncludeKeys" style="accent-color:var(--v-accent);" />
             <span>Включить API-ключи в архив (по умолчанию выключено для безопасности)</span>
           </label>
           <div class="btn-row">
-            <button type="button" class="btn is-prim" id="btnExportBackupZip">📦 Экспортировать в ZIP</button>
-            <button type="button" class="btn is-ok" id="btnImportBackupZip">📥 Восстановить из ZIP</button>
+            <button type="button" class="btn is-prim" id="btnExportBackupZip"><span class="v-ico-slot" data-vico="package" data-vsize="13"></span> Экспортировать в ZIP</button>
+            <button type="button" class="btn is-ok" id="btnImportBackupZip"><span class="v-ico-slot" data-vico="download" data-vsize="13"></span> Восстановить из ZIP</button>
           </div>
-          <div id="backupZipStatus" style="font-size:11.5px;color:var(--ok-text);display:none;"></div>
+          <div id="backupZipStatus" style="font-size:11.5px;color:var(--v-ok-text);display:none;"></div>
         </div>
 
         <div class="section-title" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
           <span>Созданные папки программы на этом ПК</span>
-          <span id="totalDiskBadge" style="font-size:11px;font-weight:600;text-transform:none;letter-spacing:0;color:var(--ok-text);background:var(--ok-bg);border:1px solid var(--ok-border);padding:2px 8px;border-radius:999px;display:none;"></span>
+          <span id="totalDiskBadge" style="font-size:11px;font-weight:600;text-transform:none;letter-spacing:0;color:var(--v-ok-text);background:var(--v-ok-bg);border:1px solid var(--v-ok-border);padding:2px 8px;border-radius:var(--v-radius-pill);display:none;"></span>
         </div>
         <div id="foldersList" style="display:flex;flex-direction:column;gap:7px;"></div>
         </div>
@@ -1397,8 +1447,8 @@
         <div class="section-title">Прозрачный просмотр данных о пользователе</div>
         <div class="card">
           <div class="btn-row">
-            <button type="button" class="btn is-prim" id="btnShowUserData">👁 Показать все данные о пользователе</button>
-            <button type="button" class="btn" id="btnRefreshData">↻ Обновить</button>
+            <button type="button" class="btn is-prim" id="btnShowUserData"><span class="v-ico-slot" data-vico="eye" data-vsize="13"></span> Показать все данные о пользователе</button>
+            <button type="button" class="btn" id="btnRefreshData"><span class="v-ico-slot" data-vico="refreshCw" data-vsize="13"></span> Обновить</button>
           </div>
           <div class="data-dump" id="userDataDump"></div>
         </div>
@@ -1406,14 +1456,14 @@
 
         <div class="sub-pane" id="sub-data-remove">
         <div class="section-title">Удаление программы</div>
-        <div class="card" style="border-color: var(--danger-border);">
+        <div class="card" style="border-color: var(--v-danger-border);">
           <div class="row-info">
-            <b>🗑 Удалить Vektor AI с компьютера</b>
+            <b>Удалить Vektor AI с компьютера</b>
             <small>Вы можете полностью стереть программу и все её следы (включая автозапуск и папки данных) либо сначала автоматически сохранить ваши чаты, настройки и историю в ZIP-архив на Рабочем столе.</small>
           </div>
           <div class="btn-row">
-            <button type="button" class="btn is-ok" id="btnUninstArchive">📦 Сохранить данные в ZIP на Рабочий стол и удалить</button>
-            <button type="button" class="btn is-danger" id="btnUninstWipe">🔥 Удалить всё без следа</button>
+            <button type="button" class="btn is-ok" id="btnUninstArchive"><span class="v-ico-slot" data-vico="package" data-vsize="13"></span> Сохранить данные в ZIP на Рабочий стол и удалить</button>
+            <button type="button" class="btn is-danger" id="btnUninstWipe"><span class="v-ico-slot" data-vico="trash" data-vsize="13"></span> Удалить всё без следа</button>
           </div>
         </div>
         </div>
@@ -1425,24 +1475,24 @@
         <div class="card">
           <div class="row" style="flex-direction:column;align-items:stretch;gap:8px;">
             <div class="row-info">
-              <b>📁 Папка для сохранения скриншотов F2</b>
-              <small>Скриншоты сохраняются в оригинальном разрешении без сжатия (PNG) по кнопке <b>💾 Сохранить</b> или <b>Ctrl+S</b></small>
+              <b>Папка для сохранения скриншотов F2</b>
+              <small>Скриншоты сохраняются в оригинальном разрешении без сжатия (PNG) по кнопке <b>Сохранить</b> или <b>Ctrl+S</b></small>
             </div>
             <div class="path-code" id="f2SaveDirTxt" style="margin:0;">Загрузка...</div>
             <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
-              <button type="button" class="btn is-prim" id="btnPickShotDir" style="padding:5px 11px;font-size:11.6px;">📁 Выбрать папку</button>
-              <button type="button" class="btn" id="btnOpenShotDir" style="padding:5px 11px;font-size:11.6px;">📂 Открыть папку</button>
-              <button type="button" class="btn" id="btnResetShotDir" style="padding:5px 10px;font-size:11.4px;">↺ По умолчанию</button>
+              <button type="button" class="btn is-prim" id="btnPickShotDir" style="padding:5px 11px;font-size:11.6px;"><span class="v-ico-slot" data-vico="folder" data-vsize="13"></span> Выбрать папку</button>
+              <button type="button" class="btn" id="btnOpenShotDir" style="padding:5px 11px;font-size:11.6px;"><span class="v-ico-slot" data-vico="folderOpen" data-vsize="13"></span> Открыть папку</button>
+              <button type="button" class="btn" id="btnResetShotDir" style="padding:5px 10px;font-size:11.4px;"><span class="v-ico-slot" data-vico="refreshCw" data-vsize="12"></span> По умолчанию</button>
             </div>
           </div>
         </div>
 
-        <div class="section-title" style="margin-top:14px;">Поведение и панели захвата F2</div>
+        <div class="section-title" style="margin-top:8px;">Поведение и панели захвата F2</div>
         <div class="card">
           <div class="row" style="flex-direction:column;align-items:stretch;gap:8px;">
             <div class="row-info">
-              <b>🔁 Повторное выделение F2 подряд (маркер-подсветка)</b>
-              <small>При повторном нажатии <b>F2</b> после выделения скрывает меню, запекает текущий фрагмент с подсветкой и позволяет выделить новую область по всему экрану. Следующее нажатие <b>F2</b> после лимита закрывает окно как <b>Esc</b>.</small>
+              <b>Повторное выделение F2 подряд (маркер-подсветка)</b>
+              <small>При повторном нажатии <b>F2</b> после выделения запекает текущий фрагмент и позволяет выделить новую область. После лимита <b>F2</b> закрывает окно как <b>Esc</b>.</small>
             </div>
             <div class="seg-row" id="f2MultiPassSeg" style="display:grid;grid-template-columns:repeat(5,1fr);gap:5px;width:100%;">
               <button type="button" class="seg-btn" data-f2-mp="0">Отключить</button>
@@ -1454,258 +1504,214 @@
           </div>
           <div class="row">
             <div class="row-info">
-              <b>🎨 Пипетка цвета и линейка пикселей в F2 (0 ₽)</b>
-              <small>При нажатии F2 показывает HEX/RGB цвет пикселя под курсором (клавиша <b>C</b> копирует цвет) и размеры области в пикселях</small>
+              <b>Пипетка цвета и линейка пикселей в F2 (0 ₽)</b>
+              <small>При нажатии F2 показывает HEX/RGB цвет пикселя под курсором (клавиша <b>C</b> копирует цвет) и размеры области</small>
             </div>
             <label class="sw"><input type="checkbox" id="optF2ColorRuler" /><span class="sw-track"></span></label>
           </div>
           <div class="row">
             <div class="row-info">
-              <b>✏️ Показывать панель разметки после выделения</b>
-              <small>Панель с инструментами «Замазать», «Стрелка», «Рамка», «Маркер», цветами и быстрой кнопкой Pin</small>
+              <b>Показывать панель разметки после выделения</b>
+              <small>Панель с инструментами «Замазать», «Стрелка», «Рамка», «Маркер», цветами и кнопкой Pin</small>
             </div>
             <label class="sw"><input type="checkbox" id="optF2ShowAnnotBar" /><span class="sw-track"></span></label>
           </div>
           <div class="row">
             <div class="row-info">
-              <b>📋 Показывать меню действий после выделения</b>
-              <small>Если отключить — после выделения останется только панель разметки и копирование по <b>Ctrl+C</b></small>
+              <b>Показывать меню действий после выделения</b>
+              <small>Если отключить — останется только панель разметки и копирование по <b>Ctrl+C</b></small>
             </div>
             <label class="sw"><input type="checkbox" id="optF2ShowActionMenu" /><span class="sw-track"></span></label>
           </div>
           <div class="row">
             <div class="row-info">
-              <b>💰 Показывать текущий баланс в меню F2</b>
+              <b>Показывать текущий баланс в меню F2</b>
               <small>Верхняя строчка с балансом RouterAI в выпадающем меню после выделения</small>
             </div>
             <label class="sw"><input type="checkbox" id="optF2ShowBalance" /><span class="sw-track"></span></label>
           </div>
           <div class="row">
             <div class="row-info">
-              <b>📌 Синяя рамка вокруг прикреплённого фрагмента (F2)</b>
-              <small>Показывать тонкую синюю обводку вокруг закреплённого на экране скриншота (по умолчанию фрагмент крепится без рамки)</small>
+              <b>Синяя рамка вокруг прикреплённого фрагмента (F2)</b>
+              <small>Показывать тонкую синюю обводку вокруг закреплённого на экране скриншота</small>
             </div>
             <label class="sw"><input type="checkbox" id="optPinnedShotBorder" /><span class="sw-track"></span></label>
           </div>
           <div class="row">
             <div class="row-info">
-              <b>📸 Тихое уведомление «Скриншот сделан» в углу экрана</b>
-              <small>После нажатия горячей клавиши скриншота всего экрана (по умолчанию <b>Ctrl+PrtScr</b>) на 1 секунду появляется беззвучное уведомление в углу</small>
+              <b>Тихое уведомление «Скриншот сделан» в углу экрана</b>
+              <small>После нажатия <b>Ctrl+PrtScr</b> на 1 секунду появляется беззвучное уведомление в углу</small>
             </div>
             <label class="sw"><input type="checkbox" id="optFullShotToast" /><span class="sw-track"></span></label>
           </div>
           <div class="row">
             <div class="row-info">
-              <b>💰 Лимит расходов ИИ на одно окно «Живого перевода» (₽)</b>
-              <small>При выборе режима <b>✨ ИИ (Vision)</b> в живом переводе окно автоматически встанет на паузу при достижении лимита (<b>0</b> — без лимита). Бесплатные Google/Яндекс работают без ограничений.</small>
+              <b>Лимит расходов ИИ на одно окно «Живого перевода» (₽)</b>
+              <small>В режиме <b>ИИ (Vision)</b> окно встанет на паузу при достижении лимита (<b>0</b> — без лимита). Бесплатные Google/Яндекс работают без ограничений.</small>
             </div>
             <div style="display:flex;align-items:center;gap:6px;">
-              <input type="number" id="optLiveAiLimit" min="0" max="500" step="1" value="5" style="width:72px;padding:5px 8px;border-radius:8px;border:1px solid rgba(148,163,184,0.35);background:rgba(15,23,42,0.85);color:#f1f5f9;font-size:13px;font-weight:700;text-align:center;outline:none;" />
-              <span style="font-size:12.5px;color:#94a3b8;font-weight:600;">₽</span>
+              <input type="number" id="optLiveAiLimit" class="f2-num-inp" min="0" max="500" step="1" value="5" />
+              <span style="font-size:12.5px;color:var(--v-muted);font-weight:600;">₽</span>
             </div>
           </div>
         </div>
 
-        <div class="section-title" style="margin-top:14px;">Кнопки и инструменты после выделения</div>
+        <div class="section-title" style="margin-top:8px;">Кнопки и инструменты после выделения</div>
         <div class="card">
-          <div style="font-size:11.6px;color:var(--muted);margin-bottom:6px;">Отключите ненужные пункты — их всегда можно вернуть обратно:</div>
-          <div style="font-size:11.8px;font-weight:700;color:var(--text-strong);margin-bottom:6px;">Меню действий</div>
-          <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;margin-bottom:12px;">
-            <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-btn="explain" /> 🧠 Объяснить</label>
-            <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-btn="ask" /> ❓ Вопрос по области</label>
-            <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-btn="translate" /> 🌐 Перевести / В текст (0 ₽)</label>
-            <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-btn="liveTranslate" /> 🎮 Живой перевод (0 ₽)</label>
-            <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-btn="toExcel" /> 📊 Таблицу / чек в Excel</label>
-            <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-btn="copy" /> 📋 Копировать (Ctrl+C)</label>
-            <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-btn="save" /> 💾 Сохранить (Ctrl+S)</label>
-            <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-btn="pin" /> 📌 Прикрепить на экран</label>
-            <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-btn="link" /> 🔗 Перейти (ссылка / QR)</label>
-            <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-btn="makeQr" /> 📱 Создать QR-код (0 ₽)</label>
+          <div style="font-size:11.6px;color:var(--v-muted);margin-bottom:4px;">Отключите ненужные пункты — их всегда можно вернуть обратно:</div>
+          <div style="font-size:11.8px;font-weight:700;color:var(--v-text-strong);margin-bottom:4px;">Меню действий</div>
+          <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;margin-bottom:10px;">
+            <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-btn="explain" style="accent-color:var(--v-accent);" /> Объяснить</label>
+            <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-btn="ask" style="accent-color:var(--v-accent);" /> Вопрос по области</label>
+            <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-btn="translate" style="accent-color:var(--v-accent);" /> Перевести / В текст (0 ₽)</label>
+            <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-btn="liveTranslate" style="accent-color:var(--v-accent);" /> Живой перевод (0 ₽)</label>
+            <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-btn="toExcel" style="accent-color:var(--v-accent);" /> Таблицу / чек в Excel</label>
+            <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-btn="copy" style="accent-color:var(--v-accent);" /> Копировать (Ctrl+C)</label>
+            <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-btn="save" style="accent-color:var(--v-accent);" /> Сохранить (Ctrl+S)</label>
+            <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-btn="pin" style="accent-color:var(--v-accent);" /> Прикрепить на экран</label>
+            <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-btn="recordRegion" style="accent-color:var(--v-accent);" /> Записать GIF / видео (0 ₽)</label>
+            <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-btn="link" style="accent-color:var(--v-accent);" /> Перейти (ссылка / QR)</label>
+            <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-btn="makeQr" style="accent-color:var(--v-accent);" /> Создать QR-код (0 ₽)</label>
           </div>
-          <div style="border-top:1px solid var(--border);padding-top:10px;font-size:11.8px;font-weight:700;color:var(--text-strong);margin-bottom:6px;">Инструменты панели разметки</div>
+          <div style="border-top:1px solid var(--v-divider);padding-top:10px;font-size:11.8px;font-weight:700;color:var(--v-text-strong);margin-bottom:4px;">Инструменты панели разметки</div>
           <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;">
-            <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-tool="blur" /> 🌫 Замазать (Blur)</label>
-            <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-tool="arrow" /> ↗ Стрелка</label>
-            <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-tool="rect" /> ▭ Рамка</label>
-            <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-tool="marker" /> 🖍 Маркер</label>
-            <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-tool="pinTool" /> 📌 Быстрая кнопка Pin</label>
-            <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-tool="saveTool" /> 💾 Быстрая кнопка Сохранить</label>
+            <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-tool="blur" style="accent-color:var(--v-accent);" /> Замазать (Blur)</label>
+            <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-tool="arrow" style="accent-color:var(--v-accent);" /> Стрелка</label>
+            <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-tool="rect" style="accent-color:var(--v-accent);" /> Рамка</label>
+            <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-tool="marker" style="accent-color:var(--v-accent);" /> Маркер</label>
+            <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-tool="pinTool" style="accent-color:var(--v-accent);" /> Быстрая кнопка Pin</label>
+            <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-tool="saveTool" style="accent-color:var(--v-accent);" /> Быстрая кнопка Сохранить</label>
           </div>
         </div>
 
-        <div class="section-title" style="margin-top:14px;">Цвета и внешний вид F2</div>
+        <div class="section-title" style="margin-top:8px;">Цвета и внешний вид F2</div>
         <div class="card">
           <div class="row">
             <div class="row-info">
-              <b>🎨 Цвета инструментов разметки (4 слота)</b>
-              <small>Нажмите на любой кружок, чтобы выбрать свой цвет. По умолчанию — сочная насыщенная палитра.</small>
+              <b>Цвета инструментов разметки (4 слота)</b>
+              <small>Нажмите на любой слот, чтобы выбрать свой цвет</small>
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
               <input type="color" data-f2-col="0" value="#FF1E27" title="Цвет 1" style="width:28px;height:28px;border:none;border-radius:7px;background:transparent;cursor:pointer;padding:0;" />
               <input type="color" data-f2-col="1" value="#FFE600" title="Цвет 2" style="width:28px;height:28px;border:none;border-radius:7px;background:transparent;cursor:pointer;padding:0;" />
               <input type="color" data-f2-col="2" value="#00E65B" title="Цвет 3" style="width:28px;height:28px;border:none;border-radius:7px;background:transparent;cursor:pointer;padding:0;" />
               <input type="color" data-f2-col="3" value="#00B8FF" title="Цвет 4" style="width:28px;height:28px;border:none;border-radius:7px;background:transparent;cursor:pointer;padding:0;" />
-              <button type="button" class="btn" id="btnF2PaletteVivid" style="padding:3px 8px;font-size:11px;" title="Насыщенная яркая палитра">🔥 Сочные</button>
-              <button type="button" class="btn" id="btnF2PaletteNeon" style="padding:3px 8px;font-size:11px;" title="Кислотно-неоновая палитра">⚡ Неон</button>
+              <button type="button" class="btn" id="btnF2PaletteVivid" style="padding:3px 8px;font-size:11px;" title="Насыщенная яркая палитра">Сочные</button>
+              <button type="button" class="btn" id="btnF2PaletteNeon" style="padding:3px 8px;font-size:11px;" title="Кислотно-неоновая палитра">Неон</button>
             </div>
           </div>
           <div class="row">
             <div class="row-info">
-              <b>🟦 Цвет рамки выделения</b>
+              <b>Цвет рамки выделения</b>
               <small>Цвет контура и маркеров вокруг выделяемой области</small>
             </div>
             <input type="color" id="optF2SelColor" value="#00B8FF" style="width:32px;height:28px;border:none;border-radius:7px;background:transparent;cursor:pointer;padding:0;" />
           </div>
           <div class="row">
             <div class="row-info">
-              <b>📏 Толщина стрелок и рамок</b>
+              <b>Толщина стрелок и рамок</b>
               <small>Толщина линий при рисовании разметки поверх скриншота</small>
             </div>
             <div style="display:flex;align-items:center;gap:8px;">
-              <input type="range" id="optF2StrokeW" min="2" max="8" step="0.5" value="3.5" style="width:110px;accent-color:var(--accent);" />
+              <input type="range" id="optF2StrokeW" min="2" max="8" step="0.5" value="3.5" style="width:110px;" />
               <span id="optF2StrokeWVal" style="font-size:12px;font-weight:700;min-width:40px;text-align:right;">3.5 px</span>
             </div>
           </div>
           <div class="row">
             <div class="row-info">
-              <b>🖍 Насыщенность (плотность) маркера</b>
+              <b>Насыщенность маркера</b>
               <small>Чем выше значение — тем ярче и плотнее выделение маркером</small>
             </div>
             <div style="display:flex;align-items:center;gap:8px;">
-              <input type="range" id="optF2MarkerOp" min="20" max="80" step="2" value="48" style="width:110px;accent-color:var(--accent);" />
+              <input type="range" id="optF2MarkerOp" min="20" max="80" step="2" value="48" style="width:110px;" />
               <span id="optF2MarkerOpVal" style="font-size:12px;font-weight:700;min-width:40px;text-align:right;">48%</span>
             </div>
           </div>
           <div class="row">
             <div class="row-info">
-              <b>🌑 Затемнение экрана вокруг выделения</b>
+              <b>Затемнение экрана вокруг выделения</b>
               <small>Сила затемнения остальной части экрана во время выделения F2</small>
             </div>
             <div style="display:flex;align-items:center;gap:8px;">
-              <input type="range" id="optF2VeilOp" min="0" max="75" step="2" value="46" style="width:110px;accent-color:var(--accent);" />
+              <input type="range" id="optF2VeilOp" min="0" max="75" step="2" value="46" style="width:110px;" />
               <span id="optF2VeilOpVal" style="font-size:12px;font-weight:700;min-width:40px;text-align:right;">46%</span>
             </div>
           </div>
-          <div style="display:flex;justify-content:flex-end;padding-top:6px;border-top:1px solid var(--border);">
-            <button type="button" class="btn" id="btnF2ResetDefaults" style="padding:5px 11px;font-size:11.5px;">↺ Сбросить настройки F2 по умолчанию</button>
+          <div style="display:flex;justify-content:flex-end;padding-top:6px;border-top:1px solid var(--v-divider);">
+            <button type="button" class="btn" id="btnF2ResetDefaults" style="padding:5px 11px;font-size:11.5px;"><span class="v-ico-slot" data-vico="refreshCw" data-vsize="12"></span> Сбросить настройки F2 по умолчанию</button>
           </div>
         </div>
       </div>
 
       <!-- ВКЛАДКА 7: АГЕНТ PRO -->
       <div class="pane" id="pane-agent-pro">
-        <div class="section-title">Режим «⚡ Агент Pro»</div>
+        <div class="section-title">Режим «Агент Pro»</div>
         <div class="card">
           <div class="row">
             <div class="row-info">
-              <b>⚡ Включить режим «Агент Pro» в чате F8</b>
-              <small>Автономный многошаговый агент: песочница проверки кода со скриншотом, управление браузером и окнами Windows. Аварийная остановка в любом окне — клавиша <b>Esc</b>.</small>
+              <b>Включить режим «Агент Pro» в чате F8</b>
+              <small>Автономный многошаговый агент: песочница проверки кода со скриншотом, управление окнами и интерфейсом Windows. Аварийная остановка в любом окне — клавиша <b>Esc</b>.</small>
             </div>
             <label class="sw"><input type="checkbox" id="optApEnabled" /><span class="sw-track"></span></label>
           </div>
-          <div class="row" style="background:rgba(147,51,234,0.08);border-radius:9px;padding:8px 10px;">
+          <div class="row row-highlight-pro">
             <div class="row-info">
-              <b>📊 Реальная статистика запусков Агент Pro</b>
-              <small id="apStatsSummary">Запусков пока не было — реальный ориентир на DeepSeek V4.1: в среднем ~0,69 ₽ (быстрые 0,05–0,30 ₽ · браузер/ПК 0,26–0,92 ₽ · код с проверкой 0,80–1,20 ₽).</small>
+              <b>Статистика запусков Агент Pro</b>
+              <small id="apStatsSummary">Запусков пока не было — ориентир на быстрой модели: в среднем ~0,50–0,90 ₽ за многошаговую задачу.</small>
             </div>
           </div>
           <div class="row" style="flex-direction:column;align-items:stretch;gap:8px;">
             <div class="row-info">
-              <b>🔁 Лимит автономных шагов подряд</b>
-              <small>Сколько шагов агент может выполнить самостоятельно за один запрос (чем больше — тем сложнее задачи решает, но выше расход)</small>
+              <b>Лимит автономных шагов подряд</b>
+              <small>Сколько шагов агент может выполнить самостоятельно за один запрос (по умолчанию без лимита, с защитой баланса)</small>
             </div>
             <div class="seg-row" id="apMaxStepsSeg" style="display:grid;grid-template-columns:repeat(5,1fr);gap:5px;width:100%;">
-              <button type="button" class="seg-btn" data-ap-steps="6">6 шагов</button>
+              <button type="button" class="seg-btn" data-ap-steps="0">∞ Без лимита</button>
               <button type="button" class="seg-btn" data-ap-steps="10">10 шагов</button>
-              <button type="button" class="seg-btn" data-ap-steps="12">12 шагов</button>
               <button type="button" class="seg-btn" data-ap-steps="16">16 шагов</button>
-              <button type="button" class="seg-btn" data-ap-steps="20">20 шагов</button>
+              <button type="button" class="seg-btn" data-ap-steps="25">25 шагов</button>
+              <button type="button" class="seg-btn" data-ap-steps="50">50 шагов</button>
             </div>
           </div>
         </div>
 
-        <div class="section-title" style="margin-top:14px;">🧠 Мультимодельный авто-оркестратор</div>
-        <div class="card">
-          <div class="row" style="flex-direction:column;align-items:stretch;gap:8px;">
-            <div class="row-info">
-              <b>🔀 Режим распределения моделей между шагами</b>
-              <small><b>Умный</b> — рутину делает быстрая дешёвая модель, а на сложном коде/отладке подключает усиленную. <b>Экономия</b> — удешевляет рутинные шаги при работе на дорогой модели (Claude/GPT/Gemini). <b>Выкл</b> — всегда только выбранная в F8 модель.</small>
-            </div>
-            <div class="seg-row" id="apOrchModeSeg" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;width:100%;">
-              <button type="button" class="seg-btn" data-ap-orch="smart">🧠 Умный</button>
-              <button type="button" class="seg-btn" data-ap-orch="economy">💰 Экономия</button>
-              <button type="button" class="seg-btn" data-ap-orch="off">⏹ Выкл</button>
-            </div>
-          </div>
-          <div class="row">
-            <div class="row-info">
-              <b>👁 Авто-глаза (Vision) для текстовых и локальных моделей</b>
-              <small>Если в F8 выбрана текстовая модель или локальная Ollama без зрения, оркестратор автоматически подключит Vision-модель (~0,02 ₽) для осмотра скриншотов экрана и песочницы</small>
-            </div>
-            <label class="sw"><input type="checkbox" id="optApAutoVision" /><span class="sw-track"></span></label>
-          </div>
-          <div class="row" id="apProModelRow">
-            <div class="row-info">
-              <b>🚀 Усиленная модель (сложный код и отладка)</b>
-              <small>Подключается в режиме «Умный», если задача требует сложной генерации или починки багов</small>
-            </div>
-            <select id="optApProModel" style="max-width:210px;padding:6px 8px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text-strong);font-size:12px;font-family:inherit;">
-              <option value="routerai:qwen/qwen4-35b-a3b">Qwen4 35B A3B (~0,03 ₽)</option>
-              <option value="routerai:google/gemini-3.8-flash">Gemini 3.8 Flash (~0,37 ₽)</option>
-              <option value="routerai:openai/gpt-6.1-terra">GPT-6.1 Terra (~0,49 ₽)</option>
-              <option value="routerai:anthropic/claude-sonnet-5.5">Claude Sonnet 5.5 (~0,97 ₽)</option>
-            </select>
-          </div>
-          <div class="row" id="apVisionModelRow">
-            <div class="row-info">
-              <b>👁 Модель для Vision-глаз</b>
-              <small>Какая модель описывает скриншоты для текстовых и локальных моделей</small>
-            </div>
-            <select id="optApVisionModel" style="max-width:210px;padding:6px 8px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text-strong);font-size:12px;font-family:inherit;">
-              <option value="routerai:deepseek/deepseek-v4.1-flash-1017">DeepSeek V4.1 Flash (~0,02 ₽)</option>
-              <option value="routerai:qwen/qwen4-35b-a3b">Qwen4 35B A3B (~0,03 ₽)</option>
-              <option value="routerai:google/gemini-3.8-flash">Gemini 3.8 Flash (~0,37 ₽)</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="section-title" style="margin-top:14px;">Курсор, клавиши и плавающая панель (HUD)</div>
+        <div class="section-title" style="margin-top:8px;">Курсор, клавиши и плавающая панель (HUD)</div>
         <div class="card">
           <div class="row">
             <div class="row-info">
-              <b>🖱 Плавное линейное движение мыши (как бот)</b>
-              <small>Курсор не телепортируется мгновенно, а плавно и ровно движется по прямой к цели — легко следить глазами за действиями агента</small>
+              <b>Плавное линейное движение мыши</b>
+              <small>Курсор не телепортируется мгновенно, а плавно движется к цели — легко следить глазами за действиями агента</small>
             </div>
             <label class="sw"><input type="checkbox" id="optApSmoothMouse" /><span class="sw-track"></span></label>
           </div>
           <div class="row" id="apMouseSpeedRow" style="flex-direction:column;align-items:stretch;gap:8px;">
             <div class="row-info">
-              <b>🏃 Скорость передвижения курсора</b>
-              <small>Выберите комфортную скорость, чтобы удобно отслеживать перемещение мыши</small>
+              <b>Скорость передвижения курсора</b>
+              <small>Выберите комфортную скорость перемещения мыши</small>
             </div>
             <div class="seg-row" id="apMouseSpeedSeg" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;width:100%;">
-              <button type="button" class="seg-btn" data-ap-mspeed="slow">🐢 Медленно</button>
-              <button type="button" class="seg-btn" data-ap-mspeed="medium">🚶 Средне</button>
-              <button type="button" class="seg-btn" data-ap-mspeed="fast">⚡ Быстро</button>
+              <button type="button" class="seg-btn" data-ap-mspeed="slow">Медленно</button>
+              <button type="button" class="seg-btn" data-ap-mspeed="medium">Средне</button>
+              <button type="button" class="seg-btn" data-ap-mspeed="fast">Быстро</button>
             </div>
           </div>
           <div class="row">
             <div class="row-info">
-              <b>⌨️ Показывать нажимаемые клавиши и клики на экране</b>
-              <small>При нажатии комбинаций (<code>Ctrl+A</code>, <code>Enter</code>), вводе текста и кликах мыши в углу экрана наглядно подсвечиваются клавиши</small>
+              <b>Показывать нажимаемые клавиши и клики на экране</b>
+              <small>При нажатии комбинаций (<code>Ctrl+A</code>, <code>Enter</code>), вводе текста и кликах в углу экрана подсвечиваются клавиши</small>
             </div>
             <label class="sw"><input type="checkbox" id="optApShowKeys" /><span class="sw-track"></span></label>
           </div>
           <div class="row">
             <div class="row-info">
-              <b>🪟 Плавающая панель статуса поверх всех окон</b>
-              <small>Если окно чата F8 свёрнуто или перекрыто браузером/Блокнотом, поверх всех окон в углу экрана показывается, что именно сейчас делает агент</small>
+              <b>Плавающая панель статуса (HUD) поверх всех окон</b>
+              <small>Если окно чата F8 свёрнуто или перекрыто, в углу экрана показывается текущий шаг агента</small>
             </div>
             <label class="sw"><input type="checkbox" id="optApShowHud" /><span class="sw-track"></span></label>
           </div>
           <div class="row" style="flex-direction:column;align-items:stretch;gap:8px;">
             <div class="row-info">
-              <b>📍 Угол экрана для плавающей панели и клавиш</b>
+              <b>Угол экрана для плавающей панели и клавиш</b>
               <small>Где показывать статус работы агента и подсветку нажатых кнопок</small>
             </div>
             <div class="seg-row" id="apHudPosSeg" style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px;width:100%;">
@@ -1717,26 +1723,77 @@
           </div>
           <div class="row">
             <div class="row-info">
-              <b>👁 Непрозрачность плавающей панели</b>
+              <b>Непрозрачность плавающей панели</b>
               <small>Сделайте панель чуть полупрозрачной или максимально контрастной</small>
             </div>
             <div style="display:flex;align-items:center;gap:8px;">
-              <input type="range" id="optApHudOp" min="60" max="100" step="2" value="92" style="width:110px;accent-color:var(--accent);" />
+              <input type="range" id="optApHudOp" min="60" max="100" step="2" value="92" style="width:110px;" />
               <span id="optApHudOpVal" style="font-size:12px;font-weight:700;min-width:40px;text-align:right;">92%</span>
             </div>
           </div>
           <div class="row">
             <div class="row-info">
-              <b>📬 Поднимать окно чата F8 на передний план по окончании</b>
-              <small>Если включено — как только агент закончит и напишет отчёт, окно F8 само поднимется поверх браузера/программ</small>
+              <b>Поднимать окно чата F8 на передний план по окончании</b>
+              <small>Когда агент завершит задачу и напишет отчёт, окно F8 поднимется поверх других программ</small>
             </div>
             <label class="sw"><input type="checkbox" id="optApFocusDone" /><span class="sw-track"></span></label>
           </div>
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:8px;border-top:1px solid var(--border);">
-            <button type="button" class="btn" id="btnApResetDisclaimer" style="padding:5px 10px;font-size:11.4px;">📖 Сбросить отметку инструкции</button>
-            <button type="button" class="btn" id="btnApResetDefaults" style="padding:5px 11px;font-size:11.5px;">↺ Сбросить настройки Агент Pro</button>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:8px;border-top:1px solid var(--v-divider);">
+            <button type="button" class="btn" id="btnApResetDisclaimer" style="padding:5px 10px;font-size:11.4px;"><span class="v-ico-slot" data-vico="bookOpen" data-vsize="12"></span> Сбросить отметку инструкции</button>
+            <button type="button" class="btn" id="btnApResetDefaults" style="padding:5px 11px;font-size:11.5px;"><span class="v-ico-slot" data-vico="refreshCw" data-vsize="12"></span> Сбросить настройки Агент Pro</button>
           </div>
         </div>
+
+        <details class="v-spoiler" id="apAdvancedSpoiler" style="margin-top:4px;">
+          <summary>
+            <span style="display:inline-flex;align-items:center;gap:7px;"><span class="v-ico-slot" data-vico="sliders" data-vsize="13"></span> Расширенные (экспериментально)</span>
+            <span class="v-spoiler-chev"><span class="v-ico-slot" data-vico="chevronRight" data-vsize="14"></span></span>
+          </summary>
+          <div class="v-spoiler-body">
+            <div class="row" style="flex-direction:column;align-items:stretch;gap:8px;">
+              <div class="row-info">
+                <b>Мультимодельный авто-оркестратор (по умолчанию выключен)</b>
+                <small><b>Выкл (рекомендуется)</b> — всегда работает строго выбранная в F8 модель без скрытых подмен. <b>Умный</b> / <b>Экономия</b> — экспериментальная подмена моделей между шагами.</small>
+              </div>
+              <div class="seg-row" id="apOrchModeSeg" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;width:100%;">
+                <button type="button" class="seg-btn" data-ap-orch="smart">Умный</button>
+                <button type="button" class="seg-btn" data-ap-orch="economy">Экономия</button>
+                <button type="button" class="seg-btn" data-ap-orch="off">Выкл (по умолч.)</button>
+              </div>
+            </div>
+            <div class="row">
+              <div class="row-info">
+                <b>Авто-глаза (Vision) для текстовых и локальных моделей</b>
+                <small>Если в F8 выбрана текстовая модель без зрения, Vision-помощник опишет скриншот экрана или песочницы</small>
+              </div>
+              <label class="sw"><input type="checkbox" id="optApAutoVision" /><span class="sw-track"></span></label>
+            </div>
+            <div class="row" id="apProModelRow">
+              <div class="row-info">
+                <b>Усиленная модель (для режима «Умный»)</b>
+                <small>Подключается на сложной отладке, только если включён режим «Умный»</small>
+              </div>
+              <select id="optApProModel" class="ap-select">
+                <option value="routerai:openai/gpt-6.1-terra">GPT-6.1 Terra (~0,49 ₽)</option>
+                <option value="routerai:google/gemini-3.8-flash">Gemini 3.8 Flash (~0,37 ₽)</option>
+                <option value="routerai:anthropic/claude-sonnet-5.5">Claude Sonnet 5.5 (~0,97 ₽)</option>
+                <option value="routerai:qwen/qwen4-35b-a3b">Qwen4 35B A3B (~0,03 ₽)</option>
+              </select>
+            </div>
+            <div class="row" id="apVisionModelRow">
+              <div class="row-info">
+                <b>Модель для Vision-глаз</b>
+                <small>Какая модель описывает скриншоты для текстовых и локальных моделей</small>
+              </div>
+              <select id="optApVisionModel" class="ap-select">
+                <option value="routerai:deepseek/deepseek-v4.1-flash-1214">DeepSeek V4.1 Flash (~0,02 ₽)</option>
+                <option value="routerai:qwen/qwen4-35b-a3b">Qwen4 35B A3B (~0,03 ₽)</option>
+                <option value="routerai:google/gemini-3.8-flash">Gemini 3.8 Flash (~0,37 ₽)</option>
+              </select>
+            </div>
+          </div>
+        </details>
+      </div>
       </div>
     </div>
 
@@ -1754,79 +1811,86 @@
 
 <script>
 (() => {
+  const vIcon = (name, size = 14) => (window.VektorIcons && typeof window.VektorIcons.svg === "function") ? window.VektorIcons.svg(name, size) : "";
+  document.querySelectorAll("[data-vico]").forEach((el) => {
+    const nm = el.getAttribute("data-vico");
+    const sz = Number(el.getAttribute("data-vsize")) || 13;
+    if (nm) el.innerHTML = vIcon(nm, sz);
+  });
+
   const SCRIPTS_CATALOG = [
     {
-      title: "🧮 Калькулятор, проценты и корни",
+      title: "Калькулятор, проценты и корни",
       desc: "Считает выражения, степени, корни, проценты («+20% к 1000», «сколько % 30 от 150») и словесные команды («умножь 45 на 12»).",
       phrases: ["256 * 48", "15% от 4800", "+20% к 1000", "корень из 144", "умножь 45 на 12"]
     },
     {
-      title: "⏰ Время, календарь, дни до даты и таймеры",
+      title: "Время, календарь, дни до даты и таймеры",
       desc: "Показывает время, день недели любой даты, считает дни до Нового года/лета/даты и ставит таймеры с уведомлением Windows.",
       phrases: ["сколько времени", "сколько дней до нового года", "какой день недели 31.12.2026", "засеки 5 минут", "через 10 мин напомни выключить чайник"]
     },
     {
-      title: "🔑 Генератор паролей и UUID",
+      title: "Генератор паролей и UUID",
       desc: "Создаёт криптостойкий пароль нужной длины или UUID v4 и сразу копирует результат в буфер обмена.",
       phrases: ["придумай пароль", "пароль 20 символов", "случайный пароль 16", "сгенерируй uuid"]
     },
     {
-      title: "🌤 Погода, 💱 Курсы и конвертер валют ЦБ РФ",
+      title: "Погода, курсы и конвертер валют ЦБ РФ",
       desc: "Живая погода в любом городе (понимает «че по погоде», «сколько градусов»), свежие курсы USD/EUR/CNY и мгновенная конвертация валют.",
       phrases: ["погода Москва", "сколько градусов в Питере", "почём доллар", "100 долларов в рублях", "5000 руб в евро"]
     },
     {
-      title: "🔊 Управление звуком и 🔌 питание ПК",
+      title: "Управление звуком и питание ПК",
       desc: "Быстро делает тише/громче, выключает звук (Mute) или ставит безопасный таймер выключения ПК с мгновенной отменой.",
       phrases: ["сделай потише", "сделай погромче", "выключи звук", "выключи пк через 30 минут", "отмени выключение пк"]
     },
     {
-      title: "🌐 Быстрое открытие сайтов и поиск в браузере",
+      title: "Быстрое открытие сайтов и поиск в браузере",
       desc: "Мгновенно открывает популярные сайты (YouTube, ВК, Telegram, GitHub, Ozon, WB, Переводчик) или запускает поиск в Google/Яндексе/YouTube.",
       phrases: ["открой ютуб", "открой переводчик", "погугли: рецепт блинов", "найди на ютубе: lofi beats"]
     },
     {
-      title: "🎨 Цвета HEX ↔ RGB и случайный цвет",
+      title: "Цвета HEX ↔ RGB и случайный цвет",
       desc: "Конвертирует цвета между HEX и RGB или генерирует случайный цвет с автоматическим копированием в буфер.",
       phrases: ["#4f46e5 в rgb", "rgb(255, 85, 0) в hex", "случайный цвет"]
     },
     {
-      title: "🔤 Текст: транслит, регистр, Base64 и статистика",
+      title: "Текст: транслит, регистр, Base64 и статистика",
       desc: "Переводит текст в КАПС/строчные, делает транслит, кодирует/декодирует Base64 и считает символы/слова (с копированием в буфер).",
       phrases: ["транслит: привет мир", "в капс: важный текст", "base64: hello world", "сколько символов в: привет мир"]
     },
     {
-      title: "🔄 Конвертер единиц и систем счисления",
+      title: "Конвертер единиц и систем счисления",
       desc: "Переводит км/мили, см/дюймы, м/футы, кг/фунты, л/галлоны, км/ч↔м/с, °C/°F/K, биты/байты/ГБ и двоичную/hex/oct системы.",
       phrases: ["100 км в мили", "25 C в F", "2048 мб в гб", "180 см в дюймы", "255 в двоичную", "0xff в десятичную"]
     },
     {
-      title: "💻 Характеристики ПК, диски и топ процессов",
+      title: "Характеристики ПК, диски и топ процессов",
       desc: "Показывает процессор, свободную ОЗУ, свободное место на дисках и топ-8 программ, нагружающих память.",
       phrases: ["характеристики пк", "скок места на диске", "что грузит пк", "топ процессов"]
     },
     {
-      title: "📡 Проверка интернета, пинг и IP-адрес",
+      title: "Проверка интернета, пинг и IP-адрес",
       desc: "Проверяет доступность сети с задержкой в мс, показывает локальный или внешний IP (с копированием в буфер).",
       phrases: ["проверь интернет", "есть инет?", "пинг", "мой ip", "мой внешний ip"]
     },
     {
-      title: "📂 Папки, файлы, поиск и буфер обмена",
+      title: "Папки, файлы, поиск и буфер обмена",
       desc: "Открывает папки Windows, показывает файлы, создаёт папки/файлы, ищет файлы и считает статистику буфера обмена.",
       phrases: ["открой рабочий стол", "что лежит в загрузках", "сделай папку Проект", "создай файл заметки", "найди файл отчёт", "сколько слов в буфере", "очисти буфер"]
     },
     {
-      title: "⊞ Быстрые команды и программы Windows",
+      title: "Быстрые команды и программы Windows",
       desc: "Открывает Блокнот, Калькулятор, Paint, PowerShell, Диспетчер задач, Корзину, Панель управления, сворачивает окна или блокирует экран.",
       phrases: ["открой блокнот", "открой диспетчер задач", "открой paint", "открой терминал", "сверни все окна", "заблокируй экран"]
     },
     {
-      title: "⬇️ Быстрая установка 25+ популярных программ",
+      title: "Быстрая установка 25+ популярных программ",
       desc: "Мгновенно находит официальный пакет в Microsoft winget и показывает кнопку установки с подтверждением (VLC, Telegram, Discord, Python, VS Code, Steam, 7-Zip, OBS и др.).",
       phrases: ["установи VLC", "поставь Telegram", "скачай Discord", "установи 7zip", "установи Python"]
     },
     {
-      title: "🎲 Монетка, кости (d20/2d6), числа и случайный выбор",
+      title: "Монетка, кости (d20/2d6), числа и случайный выбор",
       desc: "Подбрасывает монетку, кидает любые кости (d6, d20, 2d6), выбирает случайное число или случайный вариант из вашего списка.",
       phrases: ["монетка", "кинь d20", "брось 2d6", "рандом от 1 до 100", "выбери из: пицца, суши, бургер"]
     }
@@ -1899,15 +1963,6 @@
     });
   });
 
-  const pinBtn = document.getElementById("pinBtn");
-  if (pinBtn && window.desktopAI.togglePinCurrentWindow) {
-    const syncPin = (p) => {
-      pinBtn.classList.toggle("is-pinned", Boolean(p));
-      pinBtn.title = p ? "Закреплено поверх окон (нажмите, чтобы открепить)" : "Закрепить поверх всех окон";
-    };
-    if (window.desktopAI.getPinCurrentWindow) window.desktopAI.getPinCurrentWindow().then(syncPin).catch(() => {});
-    pinBtn.addEventListener("click", async () => { syncPin(await window.desktopAI.togglePinCurrentWindow()); });
-  }
   document.getElementById("minBtn").addEventListener("click", () => window.desktopAI.minimizeCurrentWindow());
   document.getElementById("closeBtn").addEventListener("click", () => window.desktopAI.closeCurrentWindow());
 
@@ -2034,13 +2089,13 @@
     foldersList.innerHTML = (ov.folders || []).map((f, idx) => `
       <div class="path-row">
         <div class="path-top">
-          <b>${f.exists ? "📁" : "⚪"} ${esc(f.label)}</b>
+          <b style="display:inline-flex;align-items:center;gap:6px;">${vIcon(f.exists ? "folder" : "folderPlus", 13)} ${esc(f.label)}</b>
           <span class="path-stat">${f.exists ? `Создана · ${pluralFiles(f.files)} · ${esc(f.sizeText)}` : "Ещё не создавалась"}</span>
         </div>
         <div class="path-code">${esc(f.path)}</div>
         <div class="btn-row">
-          ${f.exists ? `<button type="button" class="btn" data-open-p="${idx}">📂 Открыть папку</button>` : ""}
-          <button type="button" class="btn" data-copy-p="${idx}">📋 Копировать путь</button>
+          ${f.exists ? `<button type="button" class="btn" data-open-p="${idx}">${vIcon("folderOpen", 12)} Открыть папку</button>` : ""}
+          <button type="button" class="btn" data-copy-p="${idx}">${vIcon("copy", 12)} Копировать путь</button>
         </div>
       </div>
     `).join("");
@@ -2117,7 +2172,7 @@
     pendingUninstMode = mode;
     if (mode === "archive") {
       umTitle.textContent = "Сохранить данные в ZIP и удалить программу?";
-      umDesc.textContent = "На Рабочем столе будет создан архив DeepSeek-Assistant-Backup-*.zip со всеми вашими чатами, настройками и историей баланса. Затем программа отключит автозапуск, удалит все служебные папки и сам .exe файл.";
+      umDesc.textContent = "На Рабочем столе будет создан архив Vektor-AI-Backup-*.zip со всеми вашими чатами, настройками и историей баланса. Затем программа отключит автозапуск, удалит все служебные папки и сам .exe файл.";
       umConfirm.className = "btn is-ok";
       umConfirm.textContent = "📦 Да, создать архив на Рабочем столе и удалить";
     } else {
@@ -2277,6 +2332,7 @@
       }
       renderF2SettingsUi(cfg.f2Config || {});
       renderAgentProSettingsUi(cfg);
+      if (typeof renderUserProfileUi === "function") renderUserProfileUi(cfg.userProfile || {});
       const f2SaveDirTxtInit = document.getElementById("f2SaveDirTxt");
       if (f2SaveDirTxtInit) f2SaveDirTxtInit.textContent = cfg.screenshotSaveDir || "Изображения\\Vektor AI";
       if (optAutoLogs) optAutoLogs.checked = cfg.autoSendErrorLogs !== false;
@@ -2392,7 +2448,7 @@
     showAnnotBar: true,
     showActionMenu: true,
     showBalance: true,
-    buttons: { explain: true, ask: true, translate: true, liveTranslate: true, toExcel: true, copy: true, save: true, pin: true, link: true, makeQr: true },
+    buttons: { explain: true, ask: true, translate: true, liveTranslate: true, toExcel: true, copy: true, save: true, pin: true, recordRegion: true, link: true, makeQr: true },
     tools: { blur: true, arrow: true, rect: true, marker: true, pinTool: true, saveTool: true },
     colors: ["#FF1E27", "#FFE600", "#00E65B", "#00B8FF"],
     strokeWidth: 3.5,
@@ -2578,12 +2634,12 @@
     showFloatingHud: true,
     hudPosition: "br",
     hudOpacity: 92,
-    maxSteps: 12,
+    maxSteps: 0,
     focusChatOnDone: false,
-    orchestratorMode: "smart",
+    orchestratorMode: "off",
     autoVisionEyes: true,
-    proModel: "routerai:qwen/qwen4-35b-a3b",
-    visionModel: "routerai:deepseek/deepseek-v4.1-flash-1017"
+    proModel: "routerai:openai/gpt-6.1-terra",
+    visionModel: "routerai:deepseek/deepseek-v4.1-flash-1214"
   };
   let curApCfg = { ...AP_DEFAULT_CFG };
   const optApEnabled = document.getElementById("optApEnabled");
@@ -2614,7 +2670,7 @@
       showFloatingHud: src.showFloatingHud !== false,
       hudPosition: ["br", "bl", "tr", "tl"].includes(src.hudPosition) ? src.hudPosition : AP_DEFAULT_CFG.hudPosition,
       hudOpacity: (typeof src.hudOpacity === "number" && isFinite(src.hudOpacity)) ? src.hudOpacity : AP_DEFAULT_CFG.hudOpacity,
-      maxSteps: [6, 10, 12, 16, 20].includes(Number(src.maxSteps)) ? Number(src.maxSteps) : AP_DEFAULT_CFG.maxSteps,
+      maxSteps: [0, 10, 16, 25, 50].includes(Number(src.maxSteps)) ? Number(src.maxSteps) : AP_DEFAULT_CFG.maxSteps,
       focusChatOnDone: Boolean(src.focusChatOnDone),
       orchestratorMode: ["off", "economy", "smart"].includes(src.orchestratorMode) ? src.orchestratorMode : AP_DEFAULT_CFG.orchestratorMode,
       autoVisionEyes: src.autoVisionEyes !== false,
@@ -2631,7 +2687,7 @@
         const fmt = (v) => v.toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         apStatsSummary.textContent = `Запусков: ${fullCfg.agentProStats.runs || last.length} · Средняя цена задачи: ~${fmt(avg)} ₽ · Последний запуск: ${fmt(last[last.length - 1])} ₽`;
       } else {
-        apStatsSummary.textContent = "Запусков пока не было — реальный ориентир на DeepSeek V4.1: в среднем ~0,69 ₽ (быстрые 0,05–0,30 ₽ · браузер/ПК 0,26–0,92 ₽ · код с проверкой 0,80–1,20 ₽).";
+        apStatsSummary.textContent = "Запусков пока не было — ориентир на быстрой модели: в среднем ~0,50–0,90 ₽ за многошаговую задачу.";
       }
     }
     if (optApSmoothMouse) optApSmoothMouse.checked = curApCfg.smoothMouse;
@@ -2677,7 +2733,8 @@
   });
   document.querySelectorAll("[data-ap-steps]").forEach((b) => {
     b.addEventListener("click", () => {
-      curApCfg.maxSteps = Number(b.dataset.apSteps) || 12;
+      curApCfg.maxSteps = Number(b.dataset.apSteps);
+      if (![0, 10, 16, 25, 50].includes(curApCfg.maxSteps)) curApCfg.maxSteps = 0;
       document.querySelectorAll("[data-ap-steps]").forEach((x) => x.classList.toggle("active", x === b));
       saveApCfg();
     });
@@ -2691,7 +2748,7 @@
   });
   document.querySelectorAll("[data-ap-orch]").forEach((b) => {
     b.addEventListener("click", () => {
-      curApCfg.orchestratorMode = b.dataset.apOrch || "smart";
+      curApCfg.orchestratorMode = b.dataset.apOrch || "off";
       document.querySelectorAll("[data-ap-orch]").forEach((x) => x.classList.toggle("active", x === b));
       if (apProModelRow) apProModelRow.style.opacity = curApCfg.orchestratorMode === "smart" ? "1" : "0.45";
       saveApCfg();
@@ -2806,6 +2863,73 @@
     optAutoLogs.addEventListener("change", () => {
       window.desktopAI.saveConfig({ autoSendErrorLogs: optAutoLogs.checked });
       syncDevChatLockUi(optAutoLogs.checked);
+    });
+  }
+
+  // ==================== УМНАЯ ПАМЯТЬ / ПРОФИЛЬ ПОЛЬЗОВАТЕЛЯ (0 ₽ ЛОКАЛЬНО) ====================
+  const optProfileEnabled = document.getElementById("optProfileEnabled");
+  const profName = document.getElementById("profName");
+  const profCity = document.getElementById("profCity");
+  const profRole = document.getElementById("profRole");
+  const profStyle = document.getElementById("profStyle");
+  const profNotes = document.getElementById("profNotes");
+  const profSavedHint = document.getElementById("profSavedHint");
+  const btnClearProfile = document.getElementById("btnClearProfile");
+  let profSaveTimer = null;
+
+  function renderUserProfileUi(up) {
+    const p = (up && typeof up === "object") ? up : {};
+    if (optProfileEnabled) optProfileEnabled.checked = p.enabled !== false;
+    if (profName) profName.value = p.name || "";
+    if (profCity) profCity.value = p.city || "";
+    if (profRole) profRole.value = p.role || "";
+    if (profStyle) profStyle.value = p.style || "";
+    if (profNotes) profNotes.value = p.notes || "";
+  }
+
+  function scheduleSaveUserProfile(immediate = false) {
+    const doSave = () => {
+      const payload = {
+        enabled: optProfileEnabled ? optProfileEnabled.checked : true,
+        name: profName ? profName.value.trim() : "",
+        city: profCity ? profCity.value.trim() : "",
+        role: profRole ? profRole.value.trim() : "",
+        style: profStyle ? profStyle.value.trim() : "",
+        notes: profNotes ? profNotes.value.trim() : ""
+      };
+      window.desktopAI.saveConfig({ userProfile: payload });
+      if (profSavedHint) {
+        profSavedHint.textContent = "✓ Профиль сохранён локально";
+        setTimeout(() => { if (profSavedHint.textContent.includes("сохранён")) profSavedHint.textContent = ""; }, 1800);
+      }
+    };
+    clearTimeout(profSaveTimer);
+    if (immediate) doSave();
+    else profSaveTimer = setTimeout(doSave, 350);
+  }
+
+  if (optProfileEnabled) optProfileEnabled.addEventListener("change", () => scheduleSaveUserProfile(true));
+  [profName, profCity, profRole, profStyle, profNotes].forEach((el) => {
+    if (!el) return;
+    el.addEventListener("input", () => scheduleSaveUserProfile(false));
+    el.addEventListener("blur", () => scheduleSaveUserProfile(true));
+  });
+  document.querySelectorAll("[data-prof-style]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (profStyle) {
+        profStyle.value = btn.dataset.profStyle || "";
+        scheduleSaveUserProfile(true);
+      }
+    });
+  });
+  if (btnClearProfile) {
+    btnClearProfile.addEventListener("click", () => {
+      if (profName) profName.value = "";
+      if (profCity) profCity.value = "";
+      if (profRole) profRole.value = "";
+      if (profStyle) profStyle.value = "";
+      if (profNotes) profNotes.value = "";
+      scheduleSaveUserProfile(true);
     });
   }
   const voiceModeStatus = document.getElementById("voiceModeStatus");
@@ -3241,5 +3365,6 @@
   init();
 })();
 </script>
+<script src="theme-sync.js"></script>
 </body>
 </html>

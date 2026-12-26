@@ -33,7 +33,7 @@ function sameMajorMinor(a, b) {
 function readJsonSafe(p) {
   try {
     if (!fs.existsSync(p)) return null;
-    return JSON.parse(fs.readFileSync(p, "utf8"));
+    return JSON.parse(fs.readFileSync(p, "utf8").replace(/^\uFEFF/, ""));
   } catch (_) {
     return null;
   }

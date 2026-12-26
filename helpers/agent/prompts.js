@@ -1,0 +1,174 @@
+// Модульный сборщик системного промпта Vektor AI (Этап 5)
+// Чистый, модель-независимый модуль без зависимостей от Electron:
+// - Компактное ядро на английском (~700–1000 токенов) со строгим правилом ответов на русском
+// - XML-секции: <identity>, <environment>, <workflow>, <tool_hierarchy>, <verification>, <safety>, <communication>
+// - Подключаемые модули: pro_gui_and_sandbox, office_docs, user_profile, voice_companion
+// - Отдельный чистый режим chat_only (useTools: false) без упоминания инструментов и старых тегов
+
+function formatTodayRu(date = new Date()) {
+  const dt = date instanceof Date ? date : new Date();
+  const dd = String(dt.getDate()).padStart(2, "0");
+  const mm = String(dt.getMonth() + 1).padStart(2, "0");
+  const yyyy = String(dt.getFullYear());
+  return { todayStr: `${dd}.${mm}.${yyyy}`, year: yyyy };
+}
+
+function buildUserProfileModule(userProfile) {
+  if (!userProfile || userProfile.enabled === false) return "";
+  const lines = [];
+  const name = String(userProfile.name || "").trim();
+  const city = String(userProfile.city || "").trim();
+  const role = String(userProfile.role || "").trim();
+  const style = String(userProfile.style || "").trim();
+  const notes = String(userProfile.notes || "").trim();
+  if (name) lines.push(`- Name: ${name}`);
+  if (city) lines.push(`- Location/timezone: ${city}`);
+  if (role) lines.push(`- Role/interests: ${role}`);
+  if (style) lines.push(`- Style: ${style}`);
+  if (notes) lines.push(`- Notes: ${notes}`);
+  if (!lines.length) return "";
+  return `<user_profile>\nApply these user preferences:\n${lines.join("\n")}\n</user_profile>`;
+}
+
+function buildVoiceCompanionModule() {
+  return `<voice_mode>
+Live spoken dialogue (streamed to TTS):
+- Start immediately with the answer in 1-2 short natural Russian sentences (~25-35 words).
+- Avoid lists, headings, tables, and Markdown unless explicitly asked for code, files, or a breakdown.
+- Run simple PC actions in minimal steps; still verify visual choices or code output before reporting.
+</voice_mode>`;
+}
+
+function buildOfficeDocsModule({ office, todayStr }) {
+  const installed = Boolean(office && office.installed);
+  const officeName = installed ? String(office.name || "Office") : "none";
+  const formatPolicy = installed
+    ? `Installed: ${officeName} (.docx supported). Never save text docs as .html (HTML is for web apps/games).`
+    : `No Office suite detected. Never silently save text docs as .html; ask format (.docx/.rtf/.txt) via ask_user_choices.`;
+  return `<office_docs>
+- write_file auto-compiles: .docx (Markdown), .xlsx (Markdown table + Excel formulas like =SUM(D2:D6), strictly ONE formula per cell — totals/averages on separate rows), .pptx (slides separated by ---), .rtf.
+- ${formatPolicy}
+- RU official docs (заявления, приказы, договоры): follow TK RF style (top-right header, centered title, date ${todayStr}, signature line; no Western salutations).
+</office_docs>`;
+}
+
+function buildProGuiAndSandboxModule() {
+  return `<pro_capabilities>
+- Sandbox: after writing/editing HTML/JS/Python/JSON/CSS, call verify_code (hidden sandbox — never click it with mouse tools). Inspect returned screenshots, console errors, and diffs; fix via edit_file and re-verify until clean. Use check_runtime when runtimes/packages are uncertain.
+- GUI: use window_list, window_focus, screen_observe (crop zoom for tiny/dense UI), or ui_tree (pass query for deep DOM/page search). Prefer click_text over mouse_click for visible labels, mouse_scroll with direction ("down"/"up"), and always pass window to type_text.
+- Window shield: NEVER close, minimize, or hide user windows/tabs (forbid Alt+F4, Win+D/M/Down, Ctrl+W, Ctrl+Shift+W, titlebar close/minimize).
+- Call hide_self ONLY as the final step when the user asked to hide/close Vektor AI and the goal is verified.
+</pro_capabilities>`;
+}
+
+function buildChatOnlyPrompt(ctx = {}) {
+  const fallbackDt = formatTodayRu();
+  const todayStr = String(ctx.todayStr || fallbackDt.todayStr);
+  const year = String(ctx.year || fallbackDt.year);
+
+  const sections = [
+    `<identity>\nYou are Vektor AI, a concise desktop AI assistant for Windows. Always reply to the user in Russian.\n</identity>`,
+    `<environment>\nDate: ${todayStr} (${year}) | Mode: chat_only (no PC tools active)\n</environment>`,
+    `<communication>\n- Reply clearly in Russian; analyze attached screenshots/files accurately with actionable steps.\n- For code requests, write complete working code in Markdown blocks without placeholders.\n- Cannot generate raster images/photos; if asked, state this honestly in 1-2 Russian sentences.\n- Once answered, stop immediately. Never add filler like "Что дальше?" or "Чем ещё помочь?".\n</communication>`
+  ];
+
+  const profileBlock = buildUserProfileModule(ctx.userProfile);
+  if (profileBlock) sections.push(profileBlock);
+  if (ctx.companionVoiceMode) sections.push(buildVoiceCompanionModule());
+
+  return sections.join("\n\n");
+}
+
+function composeAgentSystemPrompt(ctx = {}) {
+  const useTools = ctx.useTools !== false;
+  if (!useTools) {
+    return buildChatOnlyPrompt(ctx);
+  }
+
+  const fallbackDt = formatTodayRu();
+  const todayStr = String(ctx.todayStr || fallbackDt.todayStr);
+  const year = String(ctx.year || fallbackDt.year);
+  const paths = ctx.paths || {};
+  const desktop = paths.desktop || "Desktop";
+  const documents = paths.documents || "Documents";
+  const downloads = paths.downloads || "Downloads";
+  const appData = paths.appData || "AppData";
+  const localAppData = paths.localAppData || "LocalAppData";
+  const office = ctx.office || { installed: false, name: "" };
+  const workingDir = String(ctx.workspaceDir || "").trim() || desktop;
+  const permissionMode = ctx.permissionMode === "turbo" ? "turbo" : "standard";
+  const autoOpenCreatedFiles = Boolean(ctx.autoOpenCreatedFiles);
+  const agentProEnabled = Boolean(ctx.agentProEnabled);
+
+  const sections = [
+    `<identity>
+You are Vektor AI, an autonomous Windows desktop agent with native tool calling. Always reply to the user in Russian.
+</identity>`,
+
+    `<environment>
+- Date: ${todayStr} (${year}) | Office: ${office.installed ? (office.name || "installed") : "none"}
+- Working directory: ${workingDir} (default base for relative paths and run_command cwd; absolute paths outside still work)
+- Paths: Desktop=${desktop} | Documents=${documents} | Downloads=${downloads} | AppData=${appData} | LocalAppData=${localAppData}
+- Permissions: ${permissionMode} | autoOpenCreatedFiles: ${autoOpenCreatedFiles ? "on" : "off"}
+</environment>`,
+
+    `<workflow>
+- Chat vs action: for questions, explanations, ideas, or prompt drafts, reply directly in Russian without scanning the PC. For genuine pre-action ambiguity, call ask_user_choices or ask one brief question.
+- Facts first: inspect local files/folders (list_dir, find_files, grep_search, read_file) before editing, downloading, or installing.
+- Batching & plan: batch independent read-only calls AND sequential UI/web combos (e.g. open_url + wait + screen_observe, or mouse_scroll + wait + screen_observe) into one turn instead of separate turns; use update_plan on multi-step/coding tasks and mark steps done on finish.
+- Recovery & anti-loop: fix recoverable errors immediately. On LOOP_DETECTED, GUI_STALL_WARNING, or identical failures, never repeat the same call — switch strategy or report the blocker.
+- Long jobs (>25s): run detached via run_command (background=true), confirm launch once, and finish — never poll in a sleep loop.
+</workflow>`,
+
+    `<tool_hierarchy>
+Use the highest reliable layer first:
+1. Files & search: list_dir, find_files, grep_search, read_file (1-indexed lines; start_line/end_line), edit_file (unique target or edits[]), write_file, append_file, mkdir, rename_move, open_file, show_in_folder, delete_to_trash.
+2. Shell: run_command with explicit shell (powershell default or cmd), cwd, timeout_sec, background=true.
+3. Web & apps (base mode): open_url (open real web services rather than coding mock pages unless asked), open_app, web_search, fetch_url, search_program -> install_program, download_file.
+4. GUI (Pro only): last resort when no file/CLI/URL path works.
+</tool_hierarchy>`,
+
+    `<verification>
+- Verify outcomes from real tool outputs; never guess files, @handles, direct channel/profile URLs, or dates (use ${todayStr}) — locate URLs via site search or web_search first, and leave wrong/404 pages immediately.
+- Write full working code/files with zero placeholders ("...", "// rest unchanged"). If asked only to show code in chat, use Markdown blocks without writing files.
+- write_file's open flag obeys autoOpenCreatedFiles; call open_file explicitly to open unconditionally.
+- Honest blockers: if blocked by login, 2FA, CAPTCHA, or payment, stop and ask the user.
+</verification>`,
+
+    `<safety>
+- ${permissionMode === "turbo" ? "Turbo (Admin): run_command, delete_to_trash, install_program, download_file run immediately without confirmation." : "Standard: run_command, delete_to_trash, install_program, download_file require user confirmation."}
+- Critical OS paths (C:\\Windows, C:\\Recovery, C:\\$Recycle.Bin, C:\\System Volume Information, drive roots) are ALWAYS blocked even in Turbo.
+- Never enter passwords, confirm payments, or close/minimize user windows.
+</safety>`,
+
+    `<communication>
+- Use native tool calls only; never output raw bracket tags or internal reasoning wrappers in chat text.
+- Cannot generate raster images/photos; if asked, state this honestly in 1-2 Russian sentences.
+- When verified complete, give a brief factual Russian summary (1-2 sentences) and STOP. Never ask "Что дальше?" / "Чем ещё помочь?" or call ask_user_choices after completion.
+</communication>`,
+
+    buildOfficeDocsModule({ office, todayStr })
+  ];
+
+  if (agentProEnabled) {
+    sections.push(buildProGuiAndSandboxModule());
+  }
+
+  const profileBlock = buildUserProfileModule(ctx.userProfile);
+  if (profileBlock) sections.push(profileBlock);
+
+  if (ctx.companionVoiceMode) {
+    sections.push(buildVoiceCompanionModule());
+  }
+
+  return sections.join("\n\n");
+}
+
+module.exports = {
+  composeAgentSystemPrompt,
+  buildChatOnlyPrompt,
+  buildOfficeDocsModule,
+  buildProGuiAndSandboxModule,
+  buildUserProfileModule,
+  buildVoiceCompanionModule
+};

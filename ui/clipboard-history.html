@@ -3,150 +3,211 @@
 <head>
   <meta charset="UTF-8" />
   <title>История буфера обмена — Vektor AI</title>
+  <link rel="stylesheet" href="design-system.css" />
+  <script src="icons.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
       width: 100%; height: 100%;
       background: transparent;
       overflow: hidden;
-      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
-      color: #f1f5f9;
+      font-family: var(--v-font-sans);
+      color: var(--v-text);
       -webkit-font-smoothing: antialiased;
     }
     .shell {
       width: 100%; height: 100%;
       display: flex; flex-direction: column;
-      border-radius: 16px;
-      background: linear-gradient(155deg, rgba(16, 20, 36, 0.98), rgba(10, 12, 22, 0.99));
-      border: 1px solid rgba(129, 140, 248, 0.4);
+      border-radius: var(--v-radius-shell);
+      background: var(--v-bg-shell);
+      border: 1px solid var(--v-border-shell);
+      box-shadow: var(--v-shadow-shell);
       overflow: hidden;
     }
     .head {
       display: flex; align-items: center; justify-content: space-between; gap: 8px;
       padding: 10px 14px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      border-bottom: 1px solid var(--v-divider);
       -webkit-app-region: drag;
       user-select: none;
       flex-shrink: 0;
     }
     .head button { -webkit-app-region: no-drag; }
-    .head-l { display: flex; align-items: center; gap: 8px; }
-    .head-title { font-size: 13.5px; font-weight: 800; }
-    .head-sub { font-size: 11px; color: #94a3b8; }
-    .head-acts { display: flex; gap: 5px; }
-    .ico-btn {
-      width: 27px; height: 27px; border-radius: 8px;
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      background: rgba(255, 255, 255, 0.05);
-      color: #cbd5e1; font-size: 14px; cursor: pointer;
-      display: inline-flex; align-items: center; justify-content: center;
+    .head-l { display: flex; align-items: center; gap: 9px; min-width: 0; }
+    .head-txt { min-width: 0; }
+    .head-title {
+      font-family: var(--v-font-display);
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--v-text-strong);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
-    .ico-btn:hover { background: rgba(255, 255, 255, 0.13); color: #fff; }
-    .ico-btn.is-close:hover { background: rgba(239, 68, 68, 0.28); color: #fecaca; }
+    .head-sub {
+      font-size: 11px;
+      color: var(--v-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .head-acts { display: flex; gap: 5px; flex-shrink: 0; }
+    .ico-btn {
+      width: 28px; height: 28px; border-radius: var(--v-radius-btn);
+      border: 1px solid var(--v-border);
+      background: var(--v-surface);
+      color: var(--v-muted); cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center;
+      transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+    }
+    .ico-btn:hover { background: var(--v-surface-hover); border-color: var(--v-border-strong); color: var(--v-text-strong); }
+    .ico-btn.is-pinned { background: var(--v-accent-soft); border-color: var(--v-accent-border); color: var(--v-accent-text); }
+    .ico-btn.is-close:hover { background: var(--v-danger-bg); border-color: var(--v-danger-border); color: var(--v-danger-text); }
 
     .controls {
-      padding: 9px 14px 7px;
+      padding: 9px 14px 8px;
       display: flex; flex-direction: column; gap: 7px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      border-bottom: 1px solid var(--v-divider);
       flex-shrink: 0;
     }
-    .search-inp {
-      width: 100%; padding: 8px 11px; border-radius: 9px;
-      border: 1px solid rgba(148, 163, 184, 0.3);
-      background: rgba(15, 23, 42, 0.72); color: #fff;
-      font-size: 12.6px; font-family: inherit; outline: none;
+    .search-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
     }
-    .search-inp:focus { border-color: rgba(129, 140, 248, 0.8); }
+    .search-ico {
+      position: absolute;
+      left: 10px;
+      display: inline-flex;
+      color: var(--v-muted);
+      pointer-events: none;
+    }
+    .search-inp {
+      width: 100%; padding: 7px 11px 7px 30px; border-radius: var(--v-radius-input);
+      border: 1px solid var(--v-border-strong);
+      background: var(--v-code-bg); color: var(--v-text-strong);
+      font-size: 12.4px; font-family: inherit; outline: none;
+      transition: border-color 0.12s ease;
+    }
+    .search-inp::placeholder { color: var(--v-text-dim); }
+    .search-inp:focus { border-color: var(--v-accent-border); }
     .flt-row { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
     .flt-btn {
-      padding: 4px 9px; border-radius: 999px;
-      border: 1px solid rgba(148, 163, 184, 0.25);
-      background: rgba(255, 255, 255, 0.04); color: #cbd5e1;
-      font-size: 11px; font-weight: 700; cursor: pointer; font-family: inherit;
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 4px 9px; border-radius: var(--v-radius-pill);
+      border: 1px solid var(--v-border);
+      background: var(--v-surface); color: var(--v-muted);
+      font-size: 11px; font-weight: 600; cursor: pointer; font-family: inherit;
+      transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
     }
-    .flt-btn.active { background: rgba(99, 102, 241, 0.32); border-color: rgba(129, 140, 248, 0.7); color: #fff; }
-    .flt-clear { margin-left: auto; font-size: 10.8px; color: #fca5a5; border-color: rgba(248, 113, 113, 0.35); }
+    .flt-btn:hover { background: var(--v-surface-hover); color: var(--v-text-strong); }
+    .flt-btn.active { background: var(--v-accent-soft); border-color: var(--v-accent-border); color: var(--v-accent-text); }
+    .flt-clear {
+      margin-left: auto;
+      font-size: 10.8px;
+      color: var(--v-danger-text);
+      border-color: var(--v-danger-border);
+      background: var(--v-danger-bg);
+    }
+    .flt-clear:hover { border-color: var(--v-danger-dot); background: var(--v-danger-bg); color: var(--v-danger-text); }
 
     .list {
       flex: 1; min-height: 0; overflow-y: auto;
       padding: 10px 14px 14px;
       display: flex; flex-direction: column; gap: 7px;
     }
+    .list::-webkit-scrollbar { width: 6px; }
+    .list::-webkit-scrollbar-track { background: var(--v-scroll-track); }
+    .list::-webkit-scrollbar-thumb { background: var(--v-scroll-thumb); border-radius: 99px; }
+    .list::-webkit-scrollbar-thumb:hover { background: var(--v-scroll-thumb-hover); }
+
     .clip-item {
-      padding: 9px 11px; border-radius: 10px;
-      border: 1px solid rgba(148, 163, 184, 0.22);
-      background: rgba(255, 255, 255, 0.045);
+      padding: 9px 11px; border-radius: var(--v-radius-card);
+      border: 1px solid var(--v-border);
+      background: var(--v-surface);
       display: flex; flex-direction: column; gap: 6px;
       cursor: pointer;
-      transition: border-color 0.13s, background 0.13s;
+      transition: border-color 0.13s ease, background 0.13s ease;
     }
-    .clip-item:hover { border-color: rgba(129, 140, 248, 0.65); background: rgba(99, 102, 241, 0.12); }
-    .clip-item.is-pinned { border-color: rgba(251, 191, 36, 0.55); background: rgba(251, 191, 36, 0.08); }
+    .clip-item:hover { border-color: var(--v-accent-border); background: var(--v-surface-hover); }
+    .clip-item.is-pinned { border-color: var(--v-warn-border); background: var(--v-warn-bg); }
+    .clip-item.is-pasted { border-color: var(--v-ok-dot); background: var(--v-ok-bg); }
     .clip-top { display: flex; align-items: flex-start; gap: 8px; }
     .clip-txt {
       flex: 1; min-width: 0;
-      font-size: 12.4px; line-height: 1.42;
+      font-size: 12.4px; line-height: 1.42; color: var(--v-text-strong);
       display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical;
       overflow: hidden; word-break: break-word; white-space: pre-wrap;
     }
     .clip-img {
-      max-width: 100%; max-height: 130px; border-radius: 7px;
-      border: 1px solid rgba(255, 255, 255, 0.14); object-fit: contain;
-      background: rgba(0, 0, 0, 0.3);
+      max-width: 100%; max-height: 130px; border-radius: var(--v-radius-btn);
+      border: 1px solid var(--v-border); object-fit: contain;
+      background: var(--v-code-bg);
     }
     .color-chip {
       width: 18px; height: 18px; border-radius: 4px; flex-shrink: 0;
-      border: 1px solid rgba(255, 255, 255, 0.45); margin-top: 2px;
+      border: 1px solid var(--v-border-strong); margin-top: 2px;
     }
     .clip-meta {
       display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;
-      font-size: 10.5px; color: #94a3b8;
+      font-size: 10.5px; color: var(--v-muted);
+    }
+    .clip-meta-info {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-variant-numeric: tabular-nums;
     }
     .clip-acts { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
     .c-btn {
-      padding: 2px 7px; border-radius: 6px;
-      border: 1px solid rgba(255, 255, 255, 0.15);
-      background: rgba(255, 255, 255, 0.05); color: #cbd5e1;
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 3px 7px; border-radius: calc(var(--v-radius-btn) - 2px);
+      border: 1px solid var(--v-border);
+      background: var(--v-surface-3); color: var(--v-muted);
       font-size: 10.6px; font-weight: 600; cursor: pointer; font-family: inherit;
+      transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
     }
-    .c-btn:hover { background: rgba(99, 102, 241, 0.28); color: #fff; border-color: rgba(129, 140, 248, 0.6); }
-    .c-btn.is-pin.on { background: rgba(251, 191, 36, 0.24); border-color: rgba(251, 191, 36, 0.6); color: #fde68a; }
-    .c-btn.is-del:hover { background: rgba(239, 68, 68, 0.28); border-color: rgba(248, 113, 113, 0.6); color: #fecaca; }
-    .empty { text-align: center; color: #94a3b8; font-size: 12.5px; padding: 36px 14px; line-height: 1.5; }
+    .c-btn:hover { background: var(--v-accent-soft); color: var(--v-accent-text); border-color: var(--v-accent-border); }
+    .c-btn.is-pin.on { background: var(--v-warn-bg); border-color: var(--v-warn-border); color: var(--v-warn-text); }
+    .c-btn.is-del:hover { background: var(--v-danger-bg); border-color: var(--v-danger-border); color: var(--v-danger-text); }
+    .empty { text-align: center; color: var(--v-muted); font-size: 12.5px; padding: 36px 14px; line-height: 1.5; }
     .foot {
-      padding: 6px 14px; border-top: 1px solid rgba(255, 255, 255, 0.08);
-      font-size: 10.8px; color: #94a3b8;
+      padding: 6px 14px; border-top: 1px solid var(--v-divider);
+      font-size: 10.8px; color: var(--v-muted);
       display: flex; justify-content: space-between; gap: 8px;
       flex-shrink: 0;
+      user-select: none;
     }
   </style>
-  <link rel="stylesheet" href="themes-extra.css" />
 </head>
 <body>
   <div class="shell">
     <div class="head">
       <div class="head-l">
-        <span style="font-size:16px;">📋</span>
-        <div>
-          <div class="head-title">Умная история буфера обмена (0 ₽)</div>
+        <span class="v-brand-orb" data-vico="clipboard" data-vsz="14"></span>
+        <div class="head-txt">
+          <div class="head-title">История буфера обмена (0 ₽)</div>
           <div class="head-sub" id="subCount">Клик по записи вставит её прямо в активное окно</div>
         </div>
       </div>
       <div class="head-acts">
-        <button type="button" class="ico-btn pin-btn" id="pinBtn" title="Закрепить поверх окон">📌</button>
-        <button type="button" class="ico-btn is-close" id="closeBtn" title="Закрыть (Esc)">&times;</button>
+        <button type="button" class="ico-btn pin-btn" id="pinBtn" title="Закрепить поверх окон" data-vico="pin" data-vsz="14"></button>
+        <button type="button" class="ico-btn is-close" id="closeBtn" title="Закрыть (Esc)" data-vico="x" data-vsz="14"></button>
       </div>
     </div>
 
     <div class="controls">
-      <input type="text" class="search-inp" id="searchInp" placeholder="Поиск по скопированным текстам, ссылкам и цветам..." autofocus />
+      <div class="search-wrap">
+        <span class="search-ico" data-vico="search" data-vsz="13"></span>
+        <input type="text" class="search-inp" id="searchInp" placeholder="Поиск по скопированным текстам, ссылкам и цветам..." autofocus />
+      </div>
       <div class="flt-row">
         <button type="button" class="flt-btn active" data-flt="all">Все</button>
-        <button type="button" class="flt-btn" data-flt="pinned">📌 Закреплённые</button>
-        <button type="button" class="flt-btn" data-flt="text">📝 Текст</button>
-        <button type="button" class="flt-btn" data-flt="image">🖼 Картинки</button>
-        <button type="button" class="flt-btn" data-flt="link">🔗 Ссылки</button>
-        <button type="button" class="flt-btn flt-clear" id="btnClear">🧹 Очистить</button>
+        <button type="button" class="flt-btn" data-flt="pinned"><span data-vico="pin" data-vsz="11"></span> Закреплённые</button>
+        <button type="button" class="flt-btn" data-flt="text"><span data-vico="fileText" data-vsz="11"></span> Текст</button>
+        <button type="button" class="flt-btn" data-flt="image"><span data-vico="image" data-vsz="11"></span> Картинки</button>
+        <button type="button" class="flt-btn" data-flt="link"><span data-vico="link" data-vsz="11"></span> Ссылки</button>
+        <button type="button" class="flt-btn flt-clear" id="btnClear"><span data-vico="eraser" data-vsz="11"></span> Очистить</button>
       </div>
     </div>
 
@@ -157,9 +218,15 @@
       <span id="hintKey">Хоткей настраивается в Настройках</span>
     </div>
   </div>
-  <script src="theme-sync.js"></script>
   <script>
   (() => {
+    function vIcon(name, size = 12) {
+      return (window.VektorIcons && window.VektorIcons.svg) ? window.VektorIcons.svg(name, size) : "";
+    }
+    document.querySelectorAll("[data-vico]").forEach((el) => {
+      el.innerHTML = vIcon(el.dataset.vico, Number(el.dataset.vsz) || 12);
+    });
+
     const listEl = document.getElementById("listEl");
     const searchInp = document.getElementById("searchInp");
     const subCount = document.getElementById("subCount");
@@ -202,29 +269,32 @@
         const isImg = it.kind === "image";
         const hex = !isImg && isHexColor(it.text) ? it.text.trim() : "";
         const bodyHtml = isImg
-          ? `<img class="clip-img" src="${it.thumb || it.dataUrl}" alt="Скриншот" />`
-          : `<div class="clip-top">${hex ? `<span class="color-chip" style="background:${esc(hex)}"></span>` : ""}<div class="clip-txt">${esc(it.text)}</div></div>`;
+          ? `<img class="clip-img" src="${esc(it.thumbUrl || it.thumb || it.dataUrl || "")}" alt="Скриншот" />`
+          : `<div class="clip-top">${hex ? `<span class="color-chip" data-hex="${esc(hex)}"></span>` : ""}<div class="clip-txt">${esc(it.text)}</div></div>`;
         const extraBtns = isImg
-          ? `<button type="button" class="c-btn" data-act="f8" data-id="${esc(it.id)}">💬 В F8</button>`
+          ? `<button type="button" class="c-btn" data-act="f8" data-id="${esc(it.id)}">${vIcon("messageSquare", 11)} В F8</button>`
           : `
-            <button type="button" class="c-btn" data-act="translate" data-id="${esc(it.id)}">🌐 Перевести</button>
-            <button type="button" class="c-btn" data-act="explain" data-id="${esc(it.id)}">💡 Объяснить</button>
-            <button type="button" class="c-btn" data-act="f8" data-id="${esc(it.id)}">💬 В F8</button>
+            <button type="button" class="c-btn" data-act="translate" data-id="${esc(it.id)}">${vIcon("globe", 11)} Перевести</button>
+            <button type="button" class="c-btn" data-act="explain" data-id="${esc(it.id)}">${vIcon("lightbulb", 11)} Объяснить</button>
+            <button type="button" class="c-btn" data-act="f8" data-id="${esc(it.id)}">${vIcon("messageSquare", 11)} В F8</button>
           `;
         return `
           <div class="clip-item ${it.pinned ? "is-pinned" : ""}" data-paste-id="${esc(it.id)}">
             ${bodyHtml}
             <div class="clip-meta">
-              <span>${isImg ? `🖼 ${it.width || "?"}×${it.height || "?"} px` : `📝 ${String(it.text || "").length} симв.`} · ${fmtTime(it.at)}</span>
+              <span class="clip-meta-info">${isImg ? `${vIcon("image", 11)} ${it.width || "?"}×${it.height || "?"} px` : `${vIcon("fileText", 11)} ${String(it.text || "").length} симв.`} · ${fmtTime(it.at)}</span>
               <div class="clip-acts">
-                <button type="button" class="c-btn is-pin ${it.pinned ? "on" : ""}" data-act="pin" data-id="${esc(it.id)}" title="Закрепить / открепить">${it.pinned ? "📌 Закреплено" : "📌"}</button>
+                <button type="button" class="c-btn is-pin ${it.pinned ? "on" : ""}" data-act="pin" data-id="${esc(it.id)}" title="Закрепить / открепить">${vIcon("pin", 11)}${it.pinned ? " Закреплено" : ""}</button>
                 ${extraBtns}
-                <button type="button" class="c-btn is-del" data-act="del" data-id="${esc(it.id)}" title="Удалить">🗑</button>
+                <button type="button" class="c-btn is-del" data-act="del" data-id="${esc(it.id)}" title="Удалить">${vIcon("trash", 11)}</button>
               </div>
             </div>
           </div>
         `;
       }).join("");
+      listEl.querySelectorAll(".color-chip[data-hex]").forEach((el) => {
+        el.style.backgroundColor = el.dataset.hex;
+      });
     }
 
     async function load() {
@@ -256,6 +326,10 @@
       const card = e.target.closest("[data-paste-id]");
       if (card) {
         window.desktopAI.pasteClipboardItem(card.dataset.pasteId);
+        card.classList.add("is-pasted");
+        setTimeout(() => {
+          card.classList.remove("is-pasted");
+        }, 700);
       }
     });
 
@@ -283,5 +357,6 @@
     load();
   })();
   </script>
+  <script src="theme-sync.js"></script>
 </body>
 </html>

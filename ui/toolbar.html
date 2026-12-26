@@ -2,24 +2,28 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8" />
-  <title></title>
+  <title>Меню выделения — Vektor AI</title>
+  <link rel="stylesheet" href="design-system.css" />
+  <script src="icons.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
       width: 100%; height: 100%;
       overflow: hidden;
       background: transparent;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      font-family: var(--v-font-sans);
+      color: var(--v-text);
       user-select: none;
       transition: opacity 0.14s ease-out;
+      -webkit-font-smoothing: antialiased;
     }
     @keyframes tbAppearPulse {
-      0% { transform: scale(0.95); filter: brightness(1.0); }
-      35% { transform: scale(1.015); filter: brightness(1.18); }
-      100% { transform: scale(1); filter: brightness(1.0); }
+      0% { transform: scale(0.96); }
+      40% { transform: scale(1.012); }
+      100% { transform: scale(1); }
     }
     .tb-pulse {
-      animation: tbAppearPulse 0.42s cubic-bezier(0.22, 1, 0.36, 1) 1;
+      animation: tbAppearPulse 0.34s cubic-bezier(0.22, 1, 0.36, 1) 1;
     }
 
     /* ===== КЛАССИЧЕСКИЙ СПИСОК (list) ===== */
@@ -27,78 +31,79 @@
       width: 100%;
       height: auto;
       padding: 6px;
-      border-radius: 12px;
-      background: linear-gradient(150deg, #1b1e2e 0%, #11131e 100%);
-      border: 1px solid rgba(255, 255, 255, 0.16);
-      box-shadow:
-        0 0 0 1px rgba(255, 255, 255, 0.06) inset,
-        0 1px 0 rgba(255, 255, 255, 0.14) inset;
+      border-radius: var(--v-radius-shell);
+      background: var(--v-bg-shell);
+      border: 1px solid var(--v-border-shell);
+      box-shadow: var(--v-shadow-shell);
       display: flex;
       flex-direction: column;
       gap: 2px;
       position: relative;
       overflow: hidden;
     }
-    .menu::before {
-      content: "";
-      position: absolute;
-      inset: 0;
-      border-radius: inherit;
-      background:
-        radial-gradient(ellipse 75% 65% at 18% 18%, rgba(99, 102, 241, 0.24), transparent 64%),
-        radial-gradient(ellipse 70% 60% at 80% 78%, rgba(56, 189, 248, 0.18), transparent 64%);
-      pointer-events: none;
-    }
     .btn {
       position: relative;
-      z-index: 1;
       width: 100%;
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 9px;
       background: transparent;
-      border: none;
-      border-radius: 7px;
+      border: 1px solid transparent;
+      border-radius: var(--v-radius-btn);
       padding: 7px 10px;
-      color: #f3f4f6;
+      color: var(--v-text);
       font-family: inherit;
-      font-size: 13px;
+      font-size: 12.8px;
       font-weight: 500;
       cursor: pointer;
       text-align: left;
       white-space: nowrap;
-      transition: background 0.12s;
+      transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
     }
-    .btn:hover { background: rgba(255, 255, 255, 0.11); }
-    .btn svg { flex-shrink: 0; }
-    .btn-explain:hover { background: rgba(77, 107, 254, 0.22); }
+    .btn:hover {
+      background: var(--v-accent-soft);
+      border-color: var(--v-accent-border);
+      color: var(--v-text-strong);
+    }
+    .act-ico {
+      width: 16px;
+      height: 16px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--v-muted);
+      flex-shrink: 0;
+      transition: color 0.12s ease;
+    }
+    .btn-explain .act-ico {
+      color: var(--v-accent-text);
+    }
+    .btn:hover .act-ico {
+      color: var(--v-accent-text);
+    }
     .bal-bar {
-      position: relative;
-      z-index: 1;
       display: none;
       align-items: center;
       gap: 6px;
       padding: 4px 10px 6px;
       margin-bottom: 2px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-      font-size: 11.5px;
+      border-bottom: 1px solid var(--v-divider);
+      font-size: 11.4px;
       font-weight: 600;
       font-variant-numeric: tabular-nums;
-      color: #86efac;
+      color: var(--v-ok-text);
       user-select: none;
     }
-    .bal-bar.low { color: #fca5a5; }
+    .bal-bar.low { color: var(--v-danger-text); }
     .bal-dot {
       width: 6px;
       height: 6px;
       border-radius: 50%;
-      background: #4ade80;
-      box-shadow: 0 0 6px rgba(74, 222, 128, 0.65);
+      background: var(--v-ok-dot);
       flex-shrink: 0;
     }
     .bal-bar.low .bal-dot {
-      background: #f87171;
-      box-shadow: 0 0 6px rgba(248, 113, 113, 0.65);
+      background: var(--v-danger-dot);
     }
 
     /* ===== УМНАЯ ПОДСКАЗКА (общая для всех 3 стилей) ===== */
@@ -111,43 +116,57 @@
       gap: 8px;
       padding: 7px 10px;
       margin-bottom: 3px;
-      border-radius: 9px;
-      border: 1px solid rgba(56, 189, 248, 0.36);
-      background: linear-gradient(135deg, rgba(18, 28, 46, 0.96), rgba(26, 24, 52, 0.96));
-      color: #f8fafc;
+      border-radius: var(--v-radius-card);
+      border: 1px solid var(--v-info-border);
+      background: var(--v-bg-elevated);
+      color: var(--v-text);
       font-family: inherit;
       text-align: left;
       cursor: pointer;
-      transition: background 0.14s, border-color 0.14s;
+      transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
     }
     .smart-hint:hover {
-      border-color: rgba(125, 211, 252, 0.68);
-      filter: brightness(1.12);
+      border-color: var(--v-accent-border);
+      background: var(--v-surface-hover);
     }
     .smart-hint.copied {
-      background: rgba(16, 185, 129, 0.9);
-      border-color: rgba(110, 231, 183, 0.8);
+      background: var(--v-ok-bg);
+      border-color: var(--v-ok-border);
+      color: var(--v-ok-text);
     }
-    .hint-ico { font-size: 15px; flex-shrink: 0; line-height: 1; }
+    .smart-hint.copied .hint-ico,
+    .smart-hint.copied .hint-primary,
+    .smart-hint.copied .hint-secondary {
+      color: var(--v-ok-text);
+    }
+    .hint-ico {
+      width: 18px;
+      height: 18px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--v-info-text);
+      flex-shrink: 0;
+    }
     .hint-swatch {
       width: 16px;
       height: 16px;
       border-radius: 4px;
-      border: 1px solid rgba(255, 255, 255, 0.45);
+      border: 1px solid var(--v-border-strong);
       flex-shrink: 0;
     }
     .hint-texts { display: flex; flex-direction: column; min-width: 0; flex: 1; gap: 1px; }
     .hint-primary {
-      font-size: 12.4px;
+      font-size: 12.2px;
       font-weight: 700;
-      color: #ffffff;
+      color: var(--v-text-strong);
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
     .hint-secondary {
       font-size: 10.4px;
-      color: #bae6fd;
+      color: var(--v-info-text);
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -173,7 +192,7 @@
     }
     .radial-hint-slot .smart-hint {
       margin-bottom: 0;
-      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55);
+      box-shadow: var(--v-shadow-pop);
     }
     .radial-stage {
       position: relative;
@@ -189,26 +208,19 @@
     }
     .rw-slice {
       cursor: pointer;
-      transition: transform 0.13s cubic-bezier(0.22, 1, 0.36, 1), filter 0.13s ease;
+      transition: transform 0.13s cubic-bezier(0.22, 1, 0.36, 1);
       transform-origin: 152px 152px;
     }
     .rw-slice path.rw-arc {
-      fill: rgba(18, 21, 35, 0.92);
-      stroke: rgba(255, 255, 255, 0.15);
+      fill: var(--v-bg-elevated);
+      stroke: var(--v-border-strong);
       stroke-width: 1.25;
-      transition: fill 0.12s, stroke 0.12s, stroke-width 0.12s;
-    }
-    html[data-theme="windows"] .rw-slice path.rw-arc {
-      fill: rgba(255, 255, 255, 0.95);
-      stroke: rgba(15, 23, 42, 0.14);
+      transition: fill 0.12s ease, stroke 0.12s ease, stroke-width 0.12s ease;
     }
     .rw-slice.is-hot path.rw-arc {
-      fill: var(--seg-bg, rgba(77, 107, 254, 0.34));
-      stroke: var(--seg-col, #818cf8);
+      fill: color-mix(in srgb, var(--v-bg-elevated) 78%, var(--v-accent) 22%);
+      stroke: var(--v-accent);
       stroke-width: 2;
-    }
-    .rw-slice.is-hot {
-      filter: drop-shadow(0 0 10px var(--seg-glow, rgba(99, 102, 241, 0.5)));
     }
     .rw-icon-wrap {
       position: absolute;
@@ -219,11 +231,13 @@
       display: flex;
       align-items: center;
       justify-content: center;
+      color: var(--v-text);
       pointer-events: none;
-      transition: transform 0.13s ease;
+      transition: transform 0.13s ease, color 0.12s ease;
     }
     .rw-icon-wrap.is-hot {
-      transform: scale(1.22);
+      transform: scale(1.18);
+      color: var(--v-accent-text);
     }
     .rw-hub {
       position: absolute;
@@ -234,9 +248,9 @@
       margin-left: -53px;
       margin-top: -53px;
       border-radius: 50%;
-      background: radial-gradient(circle at 30% 25%, rgba(30, 35, 58, 0.98), rgba(12, 14, 24, 0.98));
-      border: 1.5px solid rgba(255, 255, 255, 0.2);
-      box-shadow: 0 0 24px rgba(0, 0, 0, 0.65), 0 0 0 3px rgba(99, 102, 241, 0.12);
+      background: var(--v-bg-elevated);
+      border: 1.5px solid var(--v-border-shell);
+      box-shadow: var(--v-shadow-pop);
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -245,18 +259,14 @@
       padding: 8px;
       gap: 3px;
       cursor: pointer;
-      transition: border-color 0.14s, transform 0.14s;
+      transition: border-color 0.14s ease, transform 0.14s ease;
     }
-    html[data-theme="windows"] .rw-hub {
-      background: radial-gradient(circle at 30% 25%, #ffffff, #f1f5f9);
-      border-color: #cbd5e1;
-      color: #0f172a;
-    }
-    .rw-hub:hover { border-color: rgba(248, 113, 113, 0.65); }
+    .rw-hub:hover { border-color: var(--v-danger-border); }
     .rw-hub-title {
+      font-family: var(--v-font-display);
       font-size: 11.4px;
       font-weight: 700;
-      color: #ffffff;
+      color: var(--v-text-strong);
       line-height: 1.2;
       max-width: 90px;
       overflow: hidden;
@@ -265,16 +275,15 @@
       -webkit-line-clamp: 2;
       -webkit-box-orient: vertical;
     }
-    html[data-theme="windows"] .rw-hub-title { color: #0f172a; }
     .rw-hub-sub {
       font-size: 9.8px;
       font-weight: 600;
-      color: #86efac;
+      color: var(--v-ok-text);
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
     }
-    .rw-hub-sub.is-low { color: #fca5a5; }
-    .rw-hub-sub.is-muted { color: #94a3b8; }
+    .rw-hub-sub.is-low { color: var(--v-danger-text); }
+    .rw-hub-sub.is-muted { color: var(--v-muted); }
 
     /* ===== КОМПАКТНАЯ ПАНЕЛЬ ИКОНОК (compact) ===== */
     .compact-wrap {
@@ -291,14 +300,10 @@
       flex-direction: column;
       gap: 4px;
       padding: 6px;
-      border-radius: 13px;
-      background: linear-gradient(150deg, #1b1e2e 0%, #11131e 100%);
-      border: 1px solid rgba(255, 255, 255, 0.18);
-      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06) inset;
-    }
-    html[data-theme="windows"] .compact-bar {
-      background: #ffffff;
-      border-color: #cbd5e1;
+      border-radius: var(--v-radius-shell);
+      background: var(--v-bg-shell);
+      border: 1px solid var(--v-border-shell);
+      box-shadow: var(--v-shadow-shell);
     }
     .compact-icons {
       display: flex;
@@ -309,47 +314,40 @@
     .c-btn {
       width: 34px;
       height: 34px;
-      border-radius: 9px;
+      border-radius: var(--v-radius-btn);
       border: 1px solid transparent;
-      background: rgba(255, 255, 255, 0.04);
+      background: var(--v-surface);
+      color: var(--v-text);
       display: inline-flex;
       align-items: center;
       justify-content: center;
       cursor: pointer;
-      transition: transform 0.12s, background 0.12s, border-color 0.12s;
+      transition: transform 0.12s ease, background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
     }
     .c-btn:hover {
-      background: rgba(99, 102, 241, 0.24);
-      border-color: rgba(129, 140, 248, 0.55);
-      transform: translateY(-1px) scale(1.06);
+      background: var(--v-accent-soft);
+      border-color: var(--v-accent-border);
+      color: var(--v-accent-text);
+      transform: translateY(-1px);
     }
-    html[data-theme="windows"] .c-btn { background: #f1f5f9; }
-    html[data-theme="windows"] .c-btn:hover { background: #e0f2fe; border-color: #38bdf8; }
     .compact-status {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      padding: 2px 6px 0;
+      padding: 4px 6px 0;
       font-size: 11px;
       font-weight: 600;
-      color: #cbd5e1;
-      border-top: 1px solid rgba(255, 255, 255, 0.08);
-      padding-top: 4px;
-    }
-    html[data-theme="windows"] .compact-status {
-      color: #334155;
-      border-top-color: #e2e8f0;
+      color: var(--v-muted);
+      border-top: 1px solid var(--v-divider);
     }
     .compact-bal {
-      color: #86efac;
+      color: var(--v-ok-text);
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
     }
-    html[data-theme="windows"] .compact-bal { color: #059669; }
-    .compact-bal.low { color: #fca5a5; }
+    .compact-bal.low { color: var(--v-danger-text); }
   </style>
-  <link rel="stylesheet" href="themes-extra.css" />
 </head>
 <body class="is-toolbar">
   <!-- РЕЖИМ 1: КЛАССИЧЕСКИЙ СПИСОК -->
@@ -391,86 +389,66 @@
 
 <script>
 (() => {
+  function vIcon(name, size = 15) {
+    return (window.VektorIcons && window.VektorIcons.svg) ? window.VektorIcons.svg(name, size) : "";
+  }
+
   const ACTIONS = [
     {
       key: "explain",
       label: "Объяснить",
       short: "Объяснить",
       sub: "ИИ-разбор",
-      color: "#4D6BFE",
-      bg: "rgba(77, 107, 254, 0.34)",
-      glow: "rgba(77, 107, 254, 0.65)",
-      svg: `<svg width="16" height="16" viewBox="0 0 24 24" fill="#4D6BFE"><path d="M23.748 4.482c-.254-.124-.364.113-.512.234-.051.039-.094.09-.137.136-.372.397-.806.657-1.373.626-.829-.046-1.537.214-2.163.848-.133-.782-.575-1.248-1.247-1.548-.352-.156-.708-.311-.955-.65-.172-.241-.219-.51-.305-.774-.055-.16-.11-.323-.293-.35-.2-.031-.278.136-.356.276-.313.572-.434 1.202-.422 1.84.027 1.436.633 2.58 1.838 3.393.137.093.172.187.129.323-.082.28-.18.552-.266.833-.055.179-.137.217-.329.14a5.526 5.526 0 01-1.736-1.18c-.857-.828-1.631-1.742-2.597-2.458a11.365 11.365 0 00-.689-.471c-.985-.957.13-1.743.388-1.836.27-.098.093-.432-.779-.428-.872.004-1.67.295-2.687.684a3.055 3.055 0 01-.465.137 9.597 9.597 0 00-2.883-.102c-1.885.21-3.39 1.102-4.497 2.623C.082 8.606-.231 10.684.152 12.85c.403 2.284 1.569 4.175 3.36 5.653 1.858 1.533 3.997 2.284 6.438 2.14 1.482-.085 3.133-.284 4.994-1.86.47.234.962.327 1.78.397.63.059 1.236-.03 1.705-.128.735-.156.684-.837.419-.961-2.155-1.004-1.682-.595-2.113-.926 1.096-1.296 2.746-2.642 3.392-7.003.05-.347.007-.565 0-.845-.004-.17.035-.237.23-.256a4.173 4.173 0 001.545-.475c1.396-.763 1.96-2.015 2.093-3.517.02-.23-.004-.467-.247-.588z"/></svg>`
+      icon: "sparkles"
     },
     {
       key: "translate",
       label: "Перевести",
       short: "Перевести",
       sub: "Google / Янд / ИИ",
-      color: "#60cdff",
-      bg: "rgba(56, 189, 248, 0.3)",
-      glow: "rgba(56, 189, 248, 0.6)",
-      svg: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#60cdff" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>`
+      icon: "globe"
     },
     {
       key: "spell",
       label: "Исправить ошибки (0 ₽)",
       short: "Орфография",
       sub: "Бесплатно · 0 ₽",
-      color: "#34d399",
-      bg: "rgba(16, 185, 129, 0.3)",
-      glow: "rgba(52, 211, 153, 0.6)",
-      svg: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>`
+      icon: "penLine"
     },
     {
       key: "rewrite",
       label: "Переписать текст (ИИ)",
       short: "Переписать",
       sub: "Стиль через ИИ",
-      color: "#c084fc",
-      bg: "rgba(168, 85, 247, 0.3)",
-      glow: "rgba(192, 132, 252, 0.6)",
-      svg: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#c084fc" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8H20l-4.9 3.6 1.9 5.8L12 14.6 7 18.2l1.9-5.8L4 8.8h6.1z"/></svg>`
+      icon: "feather"
     },
     {
       key: "tts",
       label: "Озвучить (0 ₽)",
       short: "Озвучить",
       sub: "Голосом · 0 ₽",
-      color: "#38bdf8",
-      bg: "rgba(14, 165, 233, 0.3)",
-      glow: "rgba(56, 189, 248, 0.6)",
-      svg: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`
+      icon: "volume2"
     },
     {
       key: "images",
       label: "Показать изображения",
       short: "Картинки",
       sub: "Галерея по слову",
-      color: "#7dd3fc",
-      bg: "rgba(56, 189, 248, 0.28)",
-      glow: "rgba(125, 211, 252, 0.55)",
-      svg: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#7dd3fc" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>`
+      icon: "image"
     },
     {
       key: "copy",
       label: "Копировать",
       short: "Копировать",
       sub: "В буфер обмена",
-      color: "#cbd5e1",
-      bg: "rgba(148, 163, 184, 0.28)",
-      glow: "rgba(203, 213, 225, 0.5)",
-      svg: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#e2e8f0" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`
+      icon: "copy"
     },
     {
       key: "yandex",
       label: "Поиск в Яндексе",
       short: "Яндекс",
       sub: "Открыть в браузере",
-      color: "#fc3f1d",
-      bg: "rgba(252, 63, 29, 0.28)",
-      glow: "rgba(252, 63, 29, 0.6)",
-      svg: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fc3f1d" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>`
+      icon: "search"
     }
   ];
 
@@ -551,11 +529,11 @@
     } else if (key === "copy") {
       window.desktopAI.copyText(txt);
       if (triggerBtn) {
-        const sp = triggerBtn.querySelector("span");
-        if (sp) sp.textContent = "Скопировано! ✓";
+        const sp = triggerBtn.querySelector(".btn-lbl");
+        if (sp) sp.textContent = "Скопировано";
       }
-      if (curStyle === "radial" && rwHubTitle) rwHubTitle.textContent = "Скопировано ✓";
-      if (curStyle === "compact" && compactLabel) compactLabel.textContent = "Скопировано ✓";
+      if (curStyle === "radial" && rwHubTitle) rwHubTitle.textContent = "Скопировано";
+      if (curStyle === "compact" && compactLabel) compactLabel.textContent = "Скопировано";
       setTimeout(() => window.desktopAI.closeCurrentWindow(), 360);
     } else if (key === "yandex") {
       window.desktopAI.openExternal(`https://ya.ru/search/?text=${encodeURIComponent(txt)}`);
@@ -598,8 +576,8 @@
 
     listButtons.innerHTML = activeActions.map((a) => `
       <button type="button" class="btn ${a.key === "explain" ? "btn-explain" : ""}" data-act="${a.key}">
-        ${a.svg}
-        <span>${esc(a.label)}</span>
+        <span class="act-ico">${vIcon(a.icon, 15)}</span>
+        <span class="btn-lbl">${esc(a.label)}</span>
       </button>
     `).join("");
 
@@ -617,7 +595,7 @@
 
     compactIcons.innerHTML = activeActions.map((a) => `
       <button type="button" class="c-btn" data-act="${a.key}" title="${esc(a.label)}">
-        ${a.svg}
+        ${vIcon(a.icon, 16)}
       </button>
     `).join("");
 
@@ -665,7 +643,7 @@
       const midRad = toRad(i * step);
       const tx = (Math.cos(midRad) * 5).toFixed(1);
       const ty = (Math.sin(midRad) * 5).toFixed(1);
-      return `<g class="rw-slice" data-idx="${i}" data-act="${a.key}" data-tx="${tx}" data-ty="${ty}" style="--seg-col:${a.color};--seg-bg:${a.bg};--seg-glow:${a.glow};">
+      return `<g class="rw-slice" data-idx="${i}" data-act="${a.key}" data-tx="${tx}" data-ty="${ty}">
         <path class="rw-arc" d="${makeDonutPath(start, end)}" fill-rule="evenodd" />
       </g>`;
     }).join("");
@@ -675,7 +653,7 @@
       const midRad = toRad(i * step);
       const ix = cx + rMid * Math.cos(midRad);
       const iy = cy + rMid * Math.sin(midRad);
-      return `<div class="rw-icon-wrap" data-icon-idx="${i}" style="left:${ix.toFixed(1)}px;top:${iy.toFixed(1)}px;">${a.svg}</div>`;
+      return `<div class="rw-icon-wrap" data-icon-idx="${i}" style="left:${ix.toFixed(1)}px;top:${iy.toFixed(1)}px;">${vIcon(a.icon, 17)}</div>`;
     }).join("");
 
     const setHotIndex = (idx) => {
@@ -794,7 +772,7 @@
     } else if (hours < 0 || hours > 23) return null;
     if (!utcBase && !tzAbbr) {
       const f24 = `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
-      return { kind: "time", icon: "🕒", primary: f24, secondary: "24-ч формат", copyValue: f24 };
+      return { kind: "time", icon: "clock", primary: f24, secondary: "24-ч формат", copyValue: f24 };
     }
     let srcOff = null;
     if (utcBase && utcOffsetStr) {
@@ -815,7 +793,7 @@
     const lSign = locOff >= 0 ? "+" : "-";
     const absL = Math.abs(locOff);
     const lTz = `UTC${lSign}${Math.floor(absL / 60)}${absL % 60 ? ":" + String(absL % 60).padStart(2, "0") : ""}`;
-    return { kind: "time", icon: "🕒", primary: `${ts}${sh}`, secondary: `местное (${lTz})`, copyValue: `${ts}${sh}` };
+    return { kind: "time", icon: "clock", primary: `${ts}${sh}`, secondary: `местное (${lTz})`, copyValue: `${ts}${sh}` };
   }
   function parseUnitHint(raw) {
     const s = raw.trim();
@@ -825,7 +803,7 @@
       if (Number.isFinite(inc) && inc < 12) {
         const cm = (ft * 12 + inc) * 2.54;
         const res = cm >= 100 ? `${formatRuNum(cm, 0)} см (${formatRuNum(cm / 100, 2)} м)` : `${formatRuNum(cm, 1)} см`;
-        return { kind: "unit", icon: "📏", primary: res, secondary: `${ft}'${ftIn[2]}"`, copyValue: res };
+        return { kind: "unit", icon: "ruler", primary: res, secondary: `${ft}'${ftIn[2]}"`, copyValue: res };
       }
     }
     const tempM = s.match(/^(-?\d+(?:[.,]\d+)?)\s*(?:°\s*([FK])|deg(?:rees?)?\s*([FK])|(fahrenheit|kelvin))$/i);
@@ -835,11 +813,11 @@
       if (Number.isFinite(val)) {
         if (u === "f" || u === "fahrenheit") {
           const str = `${formatRuNum((val - 32) * (5 / 9), 1)} °C`;
-          return { kind: "unit", icon: "🌡️", primary: str, secondary: `${formatRuNum(val, 1)} °F`, copyValue: str };
+          return { kind: "unit", icon: "thermometer", primary: str, secondary: `${formatRuNum(val, 1)} °F`, copyValue: str };
         }
         if (u === "k" || u === "kelvin") {
           const str = `${formatRuNum(val - 273.15, 1)} °C`;
-          return { kind: "unit", icon: "🌡️", primary: str, secondary: `${formatRuNum(val, 1)} K`, copyValue: str };
+          return { kind: "unit", icon: "thermometer", primary: str, secondary: `${formatRuNum(val, 1)} K`, copyValue: str };
         }
       }
     }
@@ -849,24 +827,24 @@
     if (!Number.isFinite(val)) return null;
     const ru = um[2].toLowerCase().replace(/\./g, "").replace(/\s+/g, " ");
     const convs = [
-      { keys: ["mile", "miles", "mi"], icon: "📏", fn: (v) => `${formatRuNum(v * 1.60934, 2)} км` },
-      { keys: ["nmi"], icon: "📏", fn: (v) => `${formatRuNum(v * 1.852, 2)} км` },
-      { keys: ["ft", "feet", "foot"], icon: "📏", fn: (v) => (Math.abs(v * 0.3048) < 1 ? `${formatRuNum(v * 30.48, 1)} см` : `${formatRuNum(v * 0.3048, 2)} м`) },
-      { keys: ["in", "inch", "inches"], icon: "📏", fn: (v) => `${formatRuNum(v * 2.54, 1)} см` },
-      { keys: ["yd", "yard", "yards"], icon: "📏", fn: (v) => `${formatRuNum(v * 0.9144, 2)} м` },
-      { keys: ["lb", "lbs", "pound", "pounds"], icon: "⚖️", fn: (v) => `${formatRuNum(v * 0.453592, 2)} кг` },
-      { keys: ["oz", "ounce", "ounces"], icon: "⚖️", fn: (v) => (Math.abs(v * 28.3495) >= 1000 ? `${formatRuNum(v * 0.0283495, 2)} кг` : `${formatRuNum(v * 28.3495, 1)} г`) },
-      { keys: ["st", "stone", "stones"], icon: "⚖️", fn: (v) => `${formatRuNum(v * 6.35029, 1)} кг` },
-      { keys: ["fl oz"], icon: "🧪", fn: (v) => (Math.abs(v * 29.5735) >= 1000 ? `${formatRuNum(v * 0.0295735, 2)} л` : `${formatRuNum(v * 29.5735, 0)} мл`) },
-      { keys: ["gal", "gallon", "gallons"], icon: "🧪", fn: (v) => `${formatRuNum(v * 3.78541, 2)} л` },
-      { keys: ["pt", "pint", "pints"], icon: "🧪", fn: (v) => `${formatRuNum(v * 0.473176, 2)} л` },
-      { keys: ["qt", "quart", "quarts"], icon: "🧪", fn: (v) => `${formatRuNum(v * 0.946353, 2)} л` },
-      { keys: ["mph"], icon: "🚗", fn: (v) => `${formatRuNum(v * 1.60934, 1)} км/ч` },
-      { keys: ["knot", "knots", "kt"], icon: "⛵", fn: (v) => `${formatRuNum(v * 1.852, 1)} км/ч` },
-      { keys: ["sq ft", "ft²", "ft2"], icon: "📐", fn: (v) => `${formatRuNum(v * 0.092903, 2)} м²` },
-      { keys: ["sq mi", "mi²"], icon: "📐", fn: (v) => `${formatRuNum(v * 2.58999, 2)} км²` },
-      { keys: ["acre", "acres"], icon: "📐", fn: (v) => `${formatRuNum(v * 0.404686, 2)} га` },
-      { keys: ["hp"], icon: "⚡", fn: (v) => `${formatRuNum(v * 0.7457, 1)} кВт` }
+      { keys: ["mile", "miles", "mi"], icon: "ruler", fn: (v) => `${formatRuNum(v * 1.60934, 2)} км` },
+      { keys: ["nmi"], icon: "ruler", fn: (v) => `${formatRuNum(v * 1.852, 2)} км` },
+      { keys: ["ft", "feet", "foot"], icon: "ruler", fn: (v) => (Math.abs(v * 0.3048) < 1 ? `${formatRuNum(v * 30.48, 1)} см` : `${formatRuNum(v * 0.3048, 2)} м`) },
+      { keys: ["in", "inch", "inches"], icon: "ruler", fn: (v) => `${formatRuNum(v * 2.54, 1)} см` },
+      { keys: ["yd", "yard", "yards"], icon: "ruler", fn: (v) => `${formatRuNum(v * 0.9144, 2)} м` },
+      { keys: ["lb", "lbs", "pound", "pounds"], icon: "scale", fn: (v) => `${formatRuNum(v * 0.453592, 2)} кг` },
+      { keys: ["oz", "ounce", "ounces"], icon: "scale", fn: (v) => (Math.abs(v * 28.3495) >= 1000 ? `${formatRuNum(v * 0.0283495, 2)} кг` : `${formatRuNum(v * 28.3495, 1)} г`) },
+      { keys: ["st", "stone", "stones"], icon: "scale", fn: (v) => `${formatRuNum(v * 6.35029, 1)} кг` },
+      { keys: ["fl oz"], icon: "flask", fn: (v) => (Math.abs(v * 29.5735) >= 1000 ? `${formatRuNum(v * 0.0295735, 2)} л` : `${formatRuNum(v * 29.5735, 0)} мл`) },
+      { keys: ["gal", "gallon", "gallons"], icon: "flask", fn: (v) => `${formatRuNum(v * 3.78541, 2)} л` },
+      { keys: ["pt", "pint", "pints"], icon: "flask", fn: (v) => `${formatRuNum(v * 0.473176, 2)} л` },
+      { keys: ["qt", "quart", "quarts"], icon: "flask", fn: (v) => `${formatRuNum(v * 0.946353, 2)} л` },
+      { keys: ["mph"], icon: "gauge", fn: (v) => `${formatRuNum(v * 1.60934, 1)} км/ч` },
+      { keys: ["knot", "knots", "kt"], icon: "waves", fn: (v) => `${formatRuNum(v * 1.852, 1)} км/ч` },
+      { keys: ["sq ft", "ft²", "ft2"], icon: "ruler", fn: (v) => `${formatRuNum(v * 0.092903, 2)} м²` },
+      { keys: ["sq mi", "mi²"], icon: "ruler", fn: (v) => `${formatRuNum(v * 2.58999, 2)} км²` },
+      { keys: ["acre", "acres"], icon: "ruler", fn: (v) => `${formatRuNum(v * 0.404686, 2)} га` },
+      { keys: ["hp"], icon: "zap", fn: (v) => `${formatRuNum(v * 0.7457, 1)} кВт` }
     ];
     for (const c of convs) {
       if (c.keys.includes(ru)) {
@@ -931,7 +909,7 @@
       if (/[bcdfghjklmnpqrstvwxz]{4,}|[a-z][\[\];',\.][a-z]|^(ghbdtn|rfr|ltkf|cgfcb,j|gj;fkeqcnf|pltcm|njkmrj|vj;yj|xnj|rnj|ult|yf|gj)\b/i.test(s)) {
         const conv = convert(s, true);
         if (conv !== s && /[аеёиоуыэюяАЕЁИОУЫЭЮЯ]/.test(conv)) {
-          return { kind: "layout", icon: "⌨️", primary: conv.slice(0, 38), secondary: "Исправить раскладку (0 ₽) · клик заменит", copyValue: conv };
+          return { kind: "layout", icon: "keyboard", primary: conv.slice(0, 38), secondary: "Исправить раскладку (0 ₽) · клик заменит", copyValue: conv };
         }
       }
     }
@@ -939,7 +917,7 @@
       if (/^(руддщ|цщкдв|пщщпду|нщгегиу|знерщт)/i.test(s)) {
         const conv = convert(s, false);
         if (conv !== s && /[aeiouyAEIOUY]/.test(conv)) {
-          return { kind: "layout", icon: "⌨️", primary: conv.slice(0, 38), secondary: "Исправить раскладку (0 ₽) · клик заменит", copyValue: conv };
+          return { kind: "layout", icon: "keyboard", primary: conv.slice(0, 38), secondary: "Исправить раскладку (0 ₽) · клик заменит", copyValue: conv };
         }
       }
     }
@@ -956,7 +934,7 @@
     const ytMatch = clean.match(YT_URL_RE);
     if (ytMatch && clean.length <= 240) {
       const ytUrl = ytMatch[0];
-      hintEl.innerHTML = `<span class="hint-ico">🎬</span><span class="hint-texts"><span class="hint-primary">Пересказать YouTube-видео</span><span class="hint-secondary">Таймкоды и главные тезисы в F8</span></span>`;
+      hintEl.innerHTML = `<span class="hint-ico">${vIcon("film", 15)}</span><span class="hint-texts"><span class="hint-primary">Пересказать YouTube-видео</span><span class="hint-secondary">Таймкоды и главные тезисы в F8</span></span>`;
       hintEl.style.display = "flex";
       hintEl.onclick = () => {
         if (window.desktopAI.insertIntoAgentChat) {
@@ -971,7 +949,7 @@
     // 2. Ошибочная раскладка клавиатуры (0 ₽)
     const layHint = detectWrongLayoutHint(clean);
     if (layHint) {
-      hintEl.innerHTML = `<span class="hint-ico">⌨️</span><span class="hint-texts"><span class="hint-primary">${esc(layHint.primary)}</span><span class="hint-secondary">${esc(layHint.secondary)}</span></span>`;
+      hintEl.innerHTML = `<span class="hint-ico">${vIcon(layHint.icon, 15)}</span><span class="hint-texts"><span class="hint-primary">${esc(layHint.primary)}</span><span class="hint-secondary">${esc(layHint.secondary)}</span></span>`;
       hintEl.style.display = "flex";
       hintEl.onclick = async () => {
         if (window.desktopAI.fixLayoutText) {
@@ -995,14 +973,18 @@
         if (!val) return;
         window.desktopAI.copyText(val);
         const pr = el.querySelector(".hint-primary");
-        if (pr) pr.textContent = "Скопировано ✓";
+        if (pr) pr.textContent = "Скопировано";
+        const ic = el.querySelector(".hint-ico");
+        if (ic) ic.innerHTML = vIcon("check", 15);
         el.classList.add("copied");
         setTimeout(() => window.desktopAI.closeCurrentWindow(), 380);
       };
     };
 
     if (hint.kind === "color") {
-      hintEl.innerHTML = `<span class="hint-swatch" style="background:${esc(hint.colorCss)};"></span><span class="hint-texts"><span class="hint-primary">${esc(hint.primary)}</span><span class="hint-secondary">${esc(hint.secondary)} · клик копирует</span></span>`;
+      hintEl.innerHTML = `<span class="hint-swatch" data-swatch="${esc(hint.colorCss)}"></span><span class="hint-texts"><span class="hint-primary">${esc(hint.primary)}</span><span class="hint-secondary">${esc(hint.secondary)} · клик копирует</span></span>`;
+      const sw = hintEl.querySelector(".hint-swatch");
+      if (sw) sw.style.backgroundColor = hint.colorCss;
       hintEl.dataset.copyVal = hint.copyValue;
       hintEl.style.display = "flex";
       bindCopyClick(hintEl);
@@ -1010,7 +992,7 @@
       return;
     }
     if (hint.kind === "time" || hint.kind === "unit") {
-      hintEl.innerHTML = `<span class="hint-ico">${hint.icon}</span><span class="hint-texts"><span class="hint-primary">${esc(hint.primary)}</span><span class="hint-secondary">${esc(hint.secondary)} · клик копирует</span></span>`;
+      hintEl.innerHTML = `<span class="hint-ico">${vIcon(hint.icon, 15)}</span><span class="hint-texts"><span class="hint-primary">${esc(hint.primary)}</span><span class="hint-secondary">${esc(hint.secondary)} · клик копирует</span></span>`;
       hintEl.dataset.copyVal = hint.copyValue;
       hintEl.style.display = "flex";
       bindCopyClick(hintEl);
@@ -1018,7 +1000,7 @@
       return;
     }
     if (hint.kind === "currency" && window.desktopAI.getExchangeRates) {
-      hintEl.innerHTML = `<span class="hint-ico">💱</span><span class="hint-texts"><span class="hint-primary">Загрузка курса…</span><span class="hint-secondary">${esc(formatRuNum(hint.amount, 2))} ${esc(hint.code)}</span></span>`;
+      hintEl.innerHTML = `<span class="hint-ico">${vIcon("wallet", 15)}</span><span class="hint-texts"><span class="hint-primary">Загрузка курса…</span><span class="hint-secondary">${esc(formatRuNum(hint.amount, 2))} ${esc(hint.code)}</span></span>`;
       hintEl.style.display = "flex";
       bindCopyClick(hintEl);
       fitWindowSize();

@@ -86,8 +86,9 @@ namespace DeepSeekSetup
     {
         public const string AppName = "Vektor AI";
         public const string LegacyAppName = "DeepSeek Assistant";
-        public const string ExeName = "DeepSeek Assistant.exe";
-        public const string UninstallerName = "Uninstall DeepSeek Assistant.exe";
+        public const string ExeName = "Vektor AI.exe";
+        public const string LegacyExeName = "DeepSeek Assistant.exe";
+        public const string UninstallerName = "Uninstall Vektor AI.exe";
         public const string UninstallRegPath = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\DeepSeekAssistant";
         public const string RunRegPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
         public const string Magic = "DSASETUP";
@@ -149,7 +150,7 @@ namespace DeepSeekSetup
 
         public static void StopRunningAppProcesses()
         {
-            string[] targets = { "DeepSeek Assistant", "AudioMonitor", "ForegroundHelper", "CopyTrigger" };
+            string[] targets = { "Vektor AI", "DeepSeek Assistant", "AudioMonitor", "ForegroundHelper", "CopyTrigger", "WinGuiAgent", "BrowserSelectWatcher", "FastScreenCap" };
             for (int pass = 0; pass < 3; pass++)
             {
                 foreach (string name in targets)
@@ -253,8 +254,9 @@ namespace DeepSeekSetup
                 {
                     if (key != null)
                     {
-                        if (enabled) key.SetValue("electron.app.DeepSeek Assistant", "\"" + exePath + "\"");
-                        else key.DeleteValue("electron.app.DeepSeek Assistant", false);
+                        key.DeleteValue("electron.app.DeepSeek Assistant", false);
+                        if (enabled) key.SetValue("Vektor AI", "\"" + exePath + "\"");
+                        else key.DeleteValue("Vektor AI", false);
                     }
                 }
             }
@@ -371,6 +373,8 @@ namespace DeepSeekSetup
             }
 
             string exePath = IOPath.Combine(installDir, ExeName);
+            string legacyExePath = IOPath.Combine(installDir, LegacyExeName);
+            try { if (File.Exists(legacyExePath)) File.Delete(legacyExePath); } catch { }
             string uninstPath = IOPath.Combine(installDir, UninstallerName);
 
             onProgress(91, "Создание встроенного деинсталлятора...");
@@ -1403,7 +1407,7 @@ namespace DeepSeekSetup
                         try
                         {
                             string exePath = IOPath.Combine(targetDir, InstallerCore.ExeName);
-                            if (File.Exists(exePath) && Process.GetProcessesByName("DeepSeek Assistant").Length == 0)
+                            if (File.Exists(exePath) && Process.GetProcessesByName("Vektor AI").Length == 0 && Process.GetProcessesByName("DeepSeek Assistant").Length == 0)
                             {
                                 Process.Start(new ProcessStartInfo(exePath) { UseShellExecute = true, WorkingDirectory = targetDir });
                             }

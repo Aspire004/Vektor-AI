@@ -2,15 +2,19 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8" />
-  <title>Vektor AI</title>
+  <title>Озвучка — Vektor AI</title>
+  <link rel="stylesheet" href="design-system.css" />
+  <script src="icons.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
       width: 100%; height: 100%;
       overflow: hidden;
       background: transparent;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      font-family: var(--v-font-sans);
+      color: var(--v-text);
       user-select: none;
+      -webkit-font-smoothing: antialiased;
     }
     .pill {
       width: 100%;
@@ -20,17 +24,11 @@
       justify-content: space-between;
       gap: 10px;
       padding: 6px 8px 6px 12px;
-      border-radius: 999px;
-      background: linear-gradient(145deg, rgba(22, 26, 44, 0.96), rgba(13, 16, 28, 0.98));
-      border: 1px solid rgba(56, 189, 248, 0.45);
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.06) inset;
-      color: #f1f5f9;
-    }
-    html[data-theme="windows"] .pill {
-      background: #ffffff;
-      border-color: #38bdf8;
-      color: #0f172a;
-      box-shadow: 0 6px 20px rgba(15, 23, 42, 0.2);
+      border-radius: var(--v-radius-pill);
+      background: var(--v-bg-shell);
+      border: 1px solid var(--v-accent-border);
+      box-shadow: var(--v-shadow-shell);
+      color: var(--v-text-strong);
     }
     .left {
       display: flex;
@@ -48,7 +46,7 @@
       display: block;
       width: 2.5px;
       border-radius: 99px;
-      background: #38bdf8;
+      background: var(--v-accent);
       animation: ttsBar 0.85s ease-in-out infinite;
     }
     .wave i:nth-child(1) { height: 6px; animation-delay: 0s; }
@@ -62,39 +60,30 @@
       font-size: 12px;
       font-weight: 600;
       white-space: nowrap;
+      color: var(--v-text-strong);
     }
     .stop-btn {
       display: inline-flex;
       align-items: center;
-      gap: 4px;
+      gap: 5px;
       padding: 5px 11px;
-      border-radius: 999px;
-      border: 1px solid rgba(248, 113, 113, 0.55);
-      background: rgba(239, 68, 68, 0.24);
-      color: #fecaca;
+      border-radius: var(--v-radius-pill);
+      border: 1px solid var(--v-danger-border);
+      background: var(--v-danger-bg);
+      color: var(--v-danger-text);
       font-family: inherit;
-      font-size: 11.8px;
+      font-size: 11.6px;
       font-weight: 700;
       cursor: pointer;
       white-space: nowrap;
-      transition: background 0.12s, transform 0.1s;
+      transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
     }
     .stop-btn:hover {
-      background: rgba(239, 68, 68, 0.45);
-      color: #ffffff;
-      transform: scale(1.03);
-    }
-    html[data-theme="windows"] .stop-btn {
-      background: #fee2e2;
-      color: #b91c1c;
-      border-color: #fca5a5;
-    }
-    html[data-theme="windows"] .stop-btn:hover {
-      background: #ef4444;
-      color: #ffffff;
+      background: var(--v-danger-dot);
+      border-color: var(--v-danger-dot);
+      color: var(--v-accent-on);
     }
   </style>
-  <link rel="stylesheet" href="themes-extra.css" />
 </head>
 <body>
   <div class="pill" id="pill" title="Нажмите «Стоп» или правую кнопку мыши, чтобы остановить озвучку">
@@ -102,10 +91,15 @@
       <span class="wave"><i></i><i></i><i></i></span>
       <span class="lbl">Озвучка…</span>
     </div>
-    <button type="button" class="stop-btn" id="stopBtn">⏹ Стоп</button>
+    <button type="button" class="stop-btn" id="stopBtn"><span data-vico="square" data-vsz="11"></span> Стоп</button>
   </div>
 <script>
 (() => {
+  const vIcon = (name, size = 12) => (window.VektorIcons && window.VektorIcons.svg) ? window.VektorIcons.svg(name, size) : "";
+  document.querySelectorAll("[data-vico]").forEach((el) => {
+    el.innerHTML = vIcon(el.dataset.vico, Number(el.dataset.vsz) || 12);
+  });
+
   const doStop = () => {
     if (window.desktopAI && window.desktopAI.stopTextTts) {
       window.desktopAI.stopTextTts();

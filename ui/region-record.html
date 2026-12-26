@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <title>Запись области экрана — Vektor AI</title>
+  <link rel="stylesheet" href="design-system.css" />
+  <script src="icons.js"></script>
+  <script src="gif-enc.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%;
+      background: transparent;
+      overflow: hidden;
+      font-family: var(--v-font-sans);
+      color: var(--v-text);
+      user-select: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 4px;
+      -webkit-font-smoothing: antialiased;
+    }
+    .rec-bar {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 11px;
+      border-radius: var(--v-radius-pill);
+      background: var(--v-bg-shell);
+      border: 1px solid var(--v-border-shell);
+      box-shadow: var(--v-shadow-pop);
+      white-space: nowrap;
+      -webkit-app-region: drag;
+    }
+    .rec-dot {
+      width: 9px; height: 9px;
+      border-radius: 50%;
+      background: var(--v-accent);
+      flex-shrink: 0;
+    }
+    .rec-dot.cd { background: var(--v-warn-dot); }
+    .rec-dot.live {
+      background: var(--v-danger-dot);
+      animation: dotPulse 0.95s ease-in-out infinite;
+    }
+    .rec-dot.paused {
+      background: var(--v-warn-dot);
+      animation: none;
+    }
+    .rec-dot.done {
+      background: var(--v-ok-dot);
+      animation: none;
+    }
+    @keyframes dotPulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(0.65); opacity: 0.45; }
+    }
+    .rec-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 12px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--v-text-strong);
+    }
+    .rec-cd-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 20px; height: 20px;
+      border-radius: 50%;
+      background: var(--v-warn-bg);
+      border: 1px solid var(--v-warn-border);
+      color: var(--v-warn-text);
+      font-size: 12px;
+      font-weight: 800;
+      margin-left: 2px;
+    }
+    .bar-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      padding: 4px 10px;
+      border-radius: var(--v-radius-pill);
+      border: 1px solid var(--v-border-strong);
+      background: var(--v-surface);
+      color: var(--v-text);
+      font-family: inherit;
+      font-size: 11.4px;
+      font-weight: 600;
+      cursor: pointer;
+      -webkit-app-region: no-drag;
+      transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease, transform 0.1s ease;
+    }
+    .bar-btn:hover:not(:disabled) { background: var(--v-surface-hover); border-color: var(--v-accent-border); color: var(--v-text-strong); }
+    .bar-btn:active:not(:disabled) { transform: scale(0.95); }
+    .bar-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .bar-btn.start,
+    .bar-btn.stop {
+      background: var(--v-danger-bg);
+      border-color: var(--v-danger-border);
+      color: var(--v-danger-text);
+    }
+    .bar-btn.start:hover:not(:disabled),
+    .bar-btn.stop:hover:not(:disabled) {
+      background: var(--v-danger-dot);
+      border-color: var(--v-danger-dot);
+      color: var(--v-accent-on);
+    }
+    .bar-btn.pause {
+      background: var(--v-warn-bg);
+      border-color: var(--v-warn-border);
+      color: var(--v-warn-text);
+    }
+    .bar-btn.pause:hover:not(:disabled) { border-color: var(--v-warn-dot); }
+    .bar-btn.primary {
+      background: var(--v-accent-soft);
+      border-color: var(--v-accent-border);
+      color: var(--v-accent-text);
+    }
+    .bar-btn.primary:hover:not(:disabled) {
+      background: var(--v-accent);
+      border-color: var(--v-accent);
+      color: var(--v-accent-on);
+    }
+    .bar-btn.ok {
+      background: var(--v-ok-bg);
+      border-color: var(--v-ok-border);
+      color: var(--v-ok-text);
+    }
+    .bar-btn.ok:hover:not(:disabled) { border-color: var(--v-ok-dot); }
+    .bar-btn.is-icon { padding: 4px 7px; }
+    .bar-btn.is-close:hover:not(:disabled) {
+      background: var(--v-danger-bg);
+      border-color: var(--v-danger-border);
+      color: var(--v-danger-text);
+    }
+  </style>
+</head>
+<body>
+  <div class="rec-bar" id="recBar">
+    <span class="rec-dot" id="recDot"></span>
+    <span class="rec-label" id="recLabel">Готово к записи</span>
+    <button type="button" class="bar-btn start" id="startBtn" title="Начать отсчёт 3с и запись (или нажмите F2)"><span data-vico="play" data-vsz="11"></span> Старт</button>
+    <button type="button" class="bar-btn pause" id="pauseBtn" style="display:none;" title="Поставить запись на паузу"><span data-vico="pause" data-vsz="11"></span> Пауза</button>
+    <button type="button" class="bar-btn stop" id="stopBtn" style="display:none;" title="Остановить запись (или нажмите F2)"><span data-vico="square" data-vsz="11"></span> Стоп</button>
+    <button type="button" class="bar-btn" id="previewBtn" style="display:none;" title="Посмотреть записанный результат"><span data-vico="eye" data-vsz="12"></span> Посмотреть</button>
+    <button type="button" class="bar-btn primary" id="saveWebmBtn" style="display:none;" title="Сохранить видео WebM"><span data-vico="save" data-vsz="12"></span> WebM</button>
+    <button type="button" class="bar-btn primary" id="saveGifBtn" style="display:none;" title="Сохранить качественный GIF (0 ₽)"><span data-vico="film" data-vsz="12"></span> GIF</button>
+    <button type="button" class="bar-btn ok" id="copyFileBtn" style="display:none;" title="Скопировать файл в буфер (Ctrl+V в Telegram / Discord)"><span data-vico="clipboard" data-vsz="12"></span> В буфер</button>
+    <button type="button" class="bar-btn is-icon" id="openDirBtn" style="display:none;" title="Показать в папке" data-vico="folderOpen" data-vsz="13"></button>
+    <button type="button" class="bar-btn is-icon is-close" id="cancelBtn" title="Отменить / закрыть (Esc)" data-vico="x" data-vsz="13"></button>
+  </div>
+
+<script>
+(() => {
+  const vIcon = (name, size = 12) => (window.VektorIcons && window.VektorIcons.svg) ? window.VektorIcons.svg(name, size) : "";
+  document.querySelectorAll("[data-vico]").forEach((el) => {
+    el.innerHTML = vIcon(el.dataset.vico, Number(el.dataset.vsz) || 12);
+  });
+
+  const recBar = document.getElementById("recBar");
+  const recDot = document.getElementById("recDot");
+  const recLabel = document.getElementById("recLabel");
+  const startBtn = document.getElementById("startBtn");
+  const pauseBtn = document.getElementById("pauseBtn");
+  const stopBtn = document.getElementById("stopBtn");
+  const previewBtn = document.getElementById("previewBtn");
+  const saveWebmBtn = document.getElementById("saveWebmBtn");
+  const saveGifBtn = document.getElementById("saveGifBtn");
+  const copyFileBtn = document.getElementById("copyFileBtn");
+  const openDirBtn = document.getElementById("openDirBtn");
+  const cancelBtn = document.getElementById("cancelBtn");
+
+  let cfg = null;
+  let phase = "ready"; // "ready" | "countdown" | "recording" | "paused" | "done"
+  let cdTimer = null;
+  let tickTimer = null;
+  let recStartAt = 0;
+  let pausedAt = 0;
+  let pausedTotalMs = 0;
+  let mediaStream = null;
+  let videoEl = null;
+  let drawCanvas = null;
+  let drawCtx = null;
+  let gifCanvas = null;
+  let gifCtx = null;
+  let gifFrames = [];
+  let lastGifSnapAt = 0;
+  let gifW = 0;
+  let gifH = 0;
+  let drawRaf = null;
+  let recorder = null;
+  let webmChunks = [];
+  let webmBlob = null;
+  let lastSavedPath = "";
+
+  const notifyPhase = (ph) => {
+    if (window.desktopAI && window.desktopAI.setRegionRecordPhase) {
+      window.desktopAI.setRegionRecordPhase(ph);
+    }
+  };
+
+  function fitBarWindow() {
+    requestAnimationFrame(() => {
+      if (!recBar || !window.desktopAI || !window.desktopAI.resizeRegionRecordBar) return;
+      const r = recBar.getBoundingClientRect();
+      const needW = Math.max(240, Math.ceil(r.width) + 22);
+      const needH = Math.max(48, Math.ceil(r.height) + 14);
+      window.desktopAI.resizeRegionRecordBar({ width: needW, height: needH });
+    });
+  }
+
+  function cleanupMedia() {
+    if (cdTimer) { clearInterval(cdTimer); cdTimer = null; }
+    if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }
+    if (drawRaf) { cancelAnimationFrame(drawRaf); drawRaf = null; }
+    if (mediaStream) {
+      try { mediaStream.getTracks().forEach((t) => t.stop()); } catch (_) {}
+      mediaStream = null;
+    }
+    if (videoEl) {
+      try { videoEl.pause(); videoEl.srcObject = null; } catch (_) {}
+      videoEl = null;
+    }
+  }
+
+  function startCountdown() {
+    if (!cfg || phase !== "ready") return;
+    phase = "countdown";
+    notifyPhase("countdown");
+    startBtn.style.display = "none";
+    recDot.className = "rec-dot cd";
+    let left = 3;
+    recLabel.innerHTML = `Старт через <span class="rec-cd-num">${left}</span>`;
+    fitBarWindow();
+    cdTimer = setInterval(() => {
+      left -= 1;
+      if (left <= 0) {
+        clearInterval(cdTimer);
+        cdTimer = null;
+        beginRecording();
+      } else {
+        recLabel.innerHTML = `Старт через <span class="rec-cd-num">${left}</span>`;
+      }
+    }, 1000);
+  }
+
+  function getActiveElapsedMs() {
+    if (!recStartAt) return 0;
+    const now = phase === "paused" && pausedAt ? pausedAt : Date.now();
+    return Math.max(0, now - recStartAt - pausedTotalMs);
+  }
+
+  async function beginRecording() {
+    if (!cfg || phase !== "countdown") return;
+    phase = "recording";
+    pausedTotalMs = 0;
+    pausedAt = 0;
+    notifyPhase("recording");
+    recDot.className = "rec-dot live";
+    recLabel.textContent = "0:00";
+    pauseBtn.style.display = "inline-flex";
+    pauseBtn.innerHTML = `${vIcon("pause", 11)} Пауза`;
+    stopBtn.style.display = "inline-flex";
+    fitBarWindow();
+
+    try {
+      const srcInfo = await window.desktopAI.getRegionRecordSource(cfg.displayId);
+      if (!srcInfo || !srcInfo.ok || !srcInfo.sourceId) {
+        recLabel.innerHTML = `${vIcon("alertTriangle", 12)} Нет доступа к экрану`;
+        fitBarWindow();
+        return;
+      }
+      mediaStream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: {
+          mandatory: {
+            chromeMediaSource: "desktop",
+            chromeMediaSourceId: srcInfo.sourceId,
+            maxFrameRate: 30,
+            minWidth: 320,
+            maxWidth: Math.max(1920, Math.round(cfg.dispW * cfg.scale)),
+            minHeight: 200,
+            maxHeight: Math.max(1080, Math.round(cfg.dispH * cfg.scale))
+          }
+        }
+      });
+
+      videoEl = document.createElement("video");
+      videoEl.muted = true;
+      videoEl.srcObject = mediaStream;
+      await videoEl.play();
+
+      const outW = Math.max(32, Math.round(cfg.rectW * cfg.scale));
+      const outH = Math.max(32, Math.round(cfg.rectH * cfg.scale));
+      drawCanvas = document.createElement("canvas");
+      drawCanvas.width = outW;
+      drawCanvas.height = outH;
+      drawCtx = drawCanvas.getContext("2d", { alpha: false });
+      drawCtx.imageSmoothingEnabled = true;
+      drawCtx.imageSmoothingQuality = "high";
+
+      // Повышенное качество GIF: до 720px и ~12.5 fps (80мс кадр) с адаптивной 256-цветной палитрой!
+      const gifScale = Math.min(1, 720 / Math.max(outW, outH));
+      gifW = Math.max(32, Math.round(outW * gifScale));
+      gifH = Math.max(32, Math.round(outH * gifScale));
+      gifCanvas = document.createElement("canvas");
+      gifCanvas.width = gifW;
+      gifCanvas.height = gifH;
+      gifCtx = gifCanvas.getContext("2d", { willReadFrequently: true });
+      gifCtx.imageSmoothingEnabled = true;
+      gifCtx.imageSmoothingQuality = "high";
+      gifFrames = [];
+      lastGifSnapAt = 0;
+
+      const stream = drawCanvas.captureStream(30);
+      const mime = MediaRecorder.isTypeSupported("video/webm;codecs=vp9")
+        ? "video/webm;codecs=vp9"
+        : (MediaRecorder.isTypeSupported("video/webm;codecs=vp8") ? "video/webm;codecs=vp8" : "video/webm");
+      webmChunks = [];
+      recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 4500000 });
+      recorder.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) webmChunks.push(ev.data); };
+      recorder.onstop = onRecordingFinished;
+      recorder.start(200);
+      recStartAt = Date.now();
+
+      const pump = (now) => {
+        if (phase !== "recording" && phase !== "paused") return;
+        if (phase === "recording" && videoEl && drawCtx) {
+          const vw = videoEl.videoWidth || Math.round(cfg.dispW * cfg.scale);
+          const vh = videoEl.videoHeight || Math.round(cfg.dispH * cfg.scale);
+          const rx = Math.max(0, Math.round((cfg.relX / cfg.dispW) * vw));
+          const ry = Math.max(0, Math.round((cfg.relY / cfg.dispH) * vh));
+          const rw = Math.max(16, Math.min(vw - rx, Math.round((cfg.rectW / cfg.dispW) * vw)));
+          const rh = Math.max(16, Math.min(vh - ry, Math.round((cfg.rectH / cfg.dispH) * vh)));
+          drawCtx.drawImage(videoEl, rx, ry, rw, rh, 0, 0, outW, outH);
+
+          if (gifCtx && gifFrames.length < 260 && (now - lastGifSnapAt >= 80)) {
+            lastGifSnapAt = now;
+            gifCtx.drawImage(drawCanvas, 0, 0, gifW, gifH);
+            try {
+              gifFrames.push(new Uint8Array(gifCtx.getImageData(0, 0, gifW, gifH).data));
+            } catch (_) {}
+          }
+        }
+        drawRaf = requestAnimationFrame(pump);
+      };
+      drawRaf = requestAnimationFrame(pump);
+
+      tickTimer = setInterval(() => {
+        if (phase !== "recording") return;
+        const sec = Math.floor(getActiveElapsedMs() / 1000);
+        recLabel.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+        if (sec >= 60) stopRecording();
+      }, 250);
+    } catch (err) {
+      cleanupMedia();
+      recLabel.innerHTML = `${vIcon("alertTriangle", 12)} Ошибка захвата`;
+      fitBarWindow();
+    }
+  }
+
+  function togglePause() {
+    if (phase === "recording") {
+      phase = "paused";
+      pausedAt = Date.now();
+      try { if (recorder && recorder.state === "recording") recorder.pause(); } catch (_) {}
+      notifyPhase("paused");
+      recDot.className = "rec-dot paused";
+      pauseBtn.innerHTML = `${vIcon("play", 11)} Продолжить`;
+      fitBarWindow();
+    } else if (phase === "paused") {
+      if (pausedAt) pausedTotalMs += (Date.now() - pausedAt);
+      pausedAt = 0;
+      phase = "recording";
+      try { if (recorder && recorder.state === "paused") recorder.resume(); } catch (_) {}
+      notifyPhase("recording");
+      recDot.className = "rec-dot live";
+      pauseBtn.innerHTML = `${vIcon("pause", 11)} Пауза`;
+      fitBarWindow();
+    }
+  }
+
+  function stopRecording() {
+    if (phase !== "recording" && phase !== "paused") return;
+    if (phase === "paused" && pausedAt) {
+      pausedTotalMs += (Date.now() - pausedAt);
+      pausedAt = 0;
+    }
+    phase = "done";
+    if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }
+    if (drawRaf) { cancelAnimationFrame(drawRaf); drawRaf = null; }
+    if (recorder && recorder.state !== "inactive") {
+      try {
+        if (recorder.state === "paused") recorder.resume();
+        recorder.stop();
+      } catch (_) { onRecordingFinished(); }
+    } else {
+      onRecordingFinished();
+    }
+  }
+
+  function onRecordingFinished() {
+    cleanupMedia();
+    notifyPhase("done");
+    webmBlob = new Blob(webmChunks, { type: "video/webm" });
+    const sec = Math.max(1, Math.round(getActiveElapsedMs() / 1000));
+    recDot.className = "rec-dot done";
+    recLabel.textContent = `Готово (${sec}с)`;
+    pauseBtn.style.display = "none";
+    stopBtn.style.display = "none";
+    previewBtn.style.display = "inline-flex";
+    saveWebmBtn.style.display = "inline-flex";
+    saveGifBtn.style.display = gifFrames.length >= 2 ? "inline-flex" : "none";
+    copyFileBtn.style.display = "inline-flex";
+    fitBarWindow();
+  }
+
+  function uint8ToBase64(u8) {
+    let bin = "";
+    const step = 0x8000;
+    for (let i = 0; i < u8.length; i += step) {
+      bin += String.fromCharCode.apply(null, u8.subarray(i, i + step));
+    }
+    return btoa(bin);
+  }
+
+  async function saveWebm(copyToClipboard = false) {
+    if (!webmBlob) return null;
+    const buf = new Uint8Array(await webmBlob.arrayBuffer());
+    const base64 = uint8ToBase64(buf);
+    const res = await window.desktopAI.saveRegionRecording({ base64, ext: "webm", copyToClipboard });
+    if (res && res.ok && res.path) {
+      lastSavedPath = res.path;
+      openDirBtn.style.display = "inline-flex";
+      fitBarWindow();
+    }
+    return res;
+  }
+
+  async function saveGif(copyToClipboard = false) {
+    if (!gifFrames.length || !window.VektorGif) return null;
+    const gifBytes = window.VektorGif.encodeGif(gifFrames, gifW, gifH, 8);
+    const base64 = uint8ToBase64(gifBytes);
+    const res = await window.desktopAI.saveRegionRecording({ base64, ext: "gif", copyToClipboard });
+    if (res && res.ok && res.path) {
+      lastSavedPath = res.path;
+      openDirBtn.style.display = "inline-flex";
+      fitBarWindow();
+    }
+    return res;
+  }
+
+  startBtn.addEventListener("click", startCountdown);
+  pauseBtn.addEventListener("click", togglePause);
+  stopBtn.addEventListener("click", stopRecording);
+
+  previewBtn.addEventListener("click", async () => {
+    if (!webmBlob || !window.desktopAI.openRegionRecordPreview) return;
+    previewBtn.disabled = true;
+    const buf = new Uint8Array(await webmBlob.arrayBuffer());
+    const base64 = uint8ToBase64(buf);
+    await window.desktopAI.openRegionRecordPreview({
+      base64,
+      width: Math.max(360, Math.round(cfg.rectW)),
+      height: Math.max(240, Math.round(cfg.rectH))
+    });
+    previewBtn.disabled = false;
+  });
+
+  saveWebmBtn.addEventListener("click", async () => {
+    saveWebmBtn.disabled = true;
+    saveWebmBtn.innerHTML = `${vIcon("clock", 12)} ...`;
+    const r = await saveWebm(false);
+    saveWebmBtn.innerHTML = (r && r.ok) ? `${vIcon("check", 12)} WebM` : `${vIcon("alertTriangle", 12)} Ошибка`;
+    fitBarWindow();
+    setTimeout(() => { saveWebmBtn.disabled = false; saveWebmBtn.innerHTML = `${vIcon("save", 12)} WebM`; fitBarWindow(); }, 1800);
+  });
+
+  saveGifBtn.addEventListener("click", async () => {
+    saveGifBtn.disabled = true;
+    saveGifBtn.innerHTML = `${vIcon("clock", 12)} GIF...`;
+    fitBarWindow();
+    await new Promise((r) => setTimeout(r, 30));
+    const r = await saveGif(false);
+    saveGifBtn.innerHTML = (r && r.ok) ? `${vIcon("check", 12)} GIF` : `${vIcon("alertTriangle", 12)} Ошибка`;
+    fitBarWindow();
+    setTimeout(() => { saveGifBtn.disabled = false; saveGifBtn.innerHTML = `${vIcon("film", 12)} GIF`; fitBarWindow(); }, 1800);
+  });
+
+  copyFileBtn.addEventListener("click", async () => {
+    copyFileBtn.disabled = true;
+    copyFileBtn.innerHTML = `${vIcon("clock", 12)} ...`;
+    fitBarWindow();
+    await new Promise((r) => setTimeout(r, 30));
+    const r = (gifFrames.length >= 2 && gifFrames.length <= 180) ? await saveGif(true) : await saveWebm(true);
+    copyFileBtn.innerHTML = (r && r.ok) ? `${vIcon("check", 12)} В буфере` : `${vIcon("alertTriangle", 12)} Ошибка`;
+    fitBarWindow();
+    setTimeout(() => { copyFileBtn.disabled = false; copyFileBtn.innerHTML = `${vIcon("clipboard", 12)} В буфер`; fitBarWindow(); }, 2000);
+  });
+
+  openDirBtn.addEventListener("click", () => {
+    if (lastSavedPath && window.desktopAI.pcAgentOpenPath) {
+      window.desktopAI.pcAgentOpenPath(lastSavedPath, true);
+    }
+  });
+
+  cancelBtn.addEventListener("click", () => {
+    cleanupMedia();
+    window.desktopAI.closeCurrentWindow();
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      cleanupMedia();
+      window.desktopAI.closeCurrentWindow();
+    }
+  });
+
+  if (window.desktopAI && window.desktopAI.onRegionRecordStop) {
+    window.desktopAI.onRegionRecordStop(() => {
+      if (phase === "ready") startCountdown();
+      else if (phase === "recording" || phase === "paused") stopRecording();
+      else {
+        cleanupMedia();
+        window.desktopAI.closeCurrentWindow();
+      }
+    });
+  }
+
+  window.desktopAI.onInitPayload((p) => {
+    if (!p) return;
+    cfg = p;
+    phase = "ready";
+    notifyPhase("ready");
+    recDot.className = "rec-dot";
+    recLabel.textContent = `${cfg.rectW}×${cfg.rectH}`;
+    startBtn.style.display = "inline-flex";
+    fitBarWindow();
+  });
+})();
+</script>
+<script src="theme-sync.js"></script>
+</body>
+</html>

@@ -3,45 +3,16 @@
 <head>
   <meta charset="UTF-8" />
   <title>Голосовая диктовка — Vektor AI</title>
+  <link rel="stylesheet" href="design-system.css" />
+  <script src="icons.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    :root {
-      --pill-bg: rgba(28, 31, 40, 0.96);
-      --pill-border: rgba(255, 255, 255, 0.16);
-      --meta-bg: rgba(18, 21, 30, 0.9);
-      --text: #e2e8f0;
-      --text-strong: #ffffff;
-      --muted: #94a3b8;
-      --btn-bg: rgba(255, 255, 255, 0.09);
-      --btn-hover: rgba(255, 255, 255, 0.18);
-      --accent: #3b82f6;
-      --wave-color: rgba(241, 245, 249, 0.92);
-      --wave-dot: rgba(203, 213, 225, 0.42);
-    }
-    html[data-theme="windows"],
-    html[data-theme="paper"] {
-      --pill-bg: rgba(248, 250, 252, 0.98);
-      --pill-border: #cbd5e1;
-      --meta-bg: rgba(255, 255, 255, 0.95);
-      --text: #1e293b;
-      --text-strong: #0f172a;
-      --muted: #64748b;
-      --btn-bg: #e2e8f0;
-      --btn-hover: #cbd5e1;
-      --accent: #2563eb;
-      --wave-color: rgba(15, 23, 42, 0.86);
-      --wave-dot: rgba(100, 116, 139, 0.4);
-    }
-    html[data-theme="emerald"] { --pill-bg: rgba(8, 26, 22, 0.96); --pill-border: rgba(52, 211, 153, 0.42); --accent: #10b981; }
-    html[data-theme="crimson"] { --pill-bg: rgba(34, 12, 23, 0.96); --pill-border: rgba(251, 113, 133, 0.42); --accent: #f43f5e; }
-    html[data-theme="oled"] { --pill-bg: rgba(8, 10, 14, 0.98); --pill-border: rgba(56, 189, 248, 0.35); --accent: #0ea5e9; }
-    html[data-theme="cyber"] { --pill-bg: rgba(18, 14, 38, 0.96); --pill-border: rgba(192, 132, 252, 0.48); --accent: #a855f7; }
-
     html, body {
       width: 100%; height: 100%;
       background: transparent; overflow: hidden;
-      font-family: "Segoe UI", system-ui, sans-serif;
-      color: var(--text); user-select: none;
+      font-family: var(--v-font-sans);
+      color: var(--v-text); user-select: none;
+      -webkit-font-smoothing: antialiased;
     }
     body {
       padding: 8px 12px 12px;
@@ -63,106 +34,107 @@
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      background: var(--meta-bg);
-      border: 1px solid var(--pill-border);
-      border-radius: 999px;
+      background: var(--v-bg-elevated);
+      border: 1px solid var(--v-border-shell);
+      border-radius: var(--v-radius-pill);
       padding: 3px 9px;
-      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.28);
+      box-shadow: var(--v-shadow-shell);
       min-width: 0;
     }
     .rec-dot {
       width: 7px; height: 7px; border-radius: 50%;
-      background: #ef4444;
-      box-shadow: 0 0 8px rgba(239, 68, 68, 0.85);
+      background: var(--v-danger-dot);
       animation: pulse 1.1s ease-in-out infinite;
       flex-shrink: 0;
     }
-    .rec-dot.busy { background: #38bdf8; box-shadow: 0 0 8px rgba(56, 189, 248, 0.85); }
-    .rec-dot.countdown { background: #f59e0b; box-shadow: 0 0 8px rgba(245, 158, 11, 0.9); }
-    .rec-dot.ok { background: #22c55e; box-shadow: 0 0 8px rgba(34, 197, 94, 0.9); animation: none; }
-    .rec-dot.cancel { background: #ef4444; box-shadow: 0 0 8px rgba(239, 68, 68, 0.85); animation: none; }
+    .rec-dot.busy { background: var(--v-accent); }
+    .rec-dot.countdown { background: var(--v-warn-dot); }
+    .rec-dot.ok { background: var(--v-ok-dot); animation: none; }
+    .rec-dot.cancel { background: var(--v-danger-dot); animation: none; }
     @keyframes pulse { 0%,100% { transform: scale(1); opacity: 1; } 50% { transform: scale(0.7); opacity: 0.5; } }
     .status-txt {
-      font-size: 11px; font-weight: 600; color: var(--text-strong);
+      font-size: 11px; font-weight: 600; color: var(--v-text-strong);
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
       max-width: 245px;
     }
     .timer {
-      font-size: 11px; font-weight: 700; color: var(--muted);
+      font-size: 11px; font-weight: 700; color: var(--v-muted);
       font-variant-numeric: tabular-nums; flex-shrink: 0;
     }
 
     .seg {
       display: inline-flex;
-      gap: 4px;
-      background: var(--meta-bg);
-      border: 1px solid var(--pill-border);
-      border-radius: 999px;
+      gap: 3px;
+      background: var(--v-bg-elevated);
+      border: 1px solid var(--v-border-shell);
+      border-radius: var(--v-radius-pill);
       padding: 2px;
-      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.26);
+      box-shadow: var(--v-shadow-shell);
       -webkit-app-region: no-drag;
     }
     .mode-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
       padding: 2px 9px;
-      border-radius: 999px;
-      border: none;
+      border-radius: var(--v-radius-pill);
+      border: 1px solid transparent;
       background: transparent;
-      color: var(--muted);
+      color: var(--v-muted);
       font-family: inherit;
       font-size: 10.6px;
       font-weight: 700;
       cursor: pointer;
       white-space: nowrap;
-      transition: background 0.14s, color 0.14s;
+      transition: background 0.12s ease, color 0.12s ease;
     }
-    .mode-btn:hover { color: var(--text-strong); }
-    .mode-btn.active { background: var(--accent); color: #ffffff; }
+    .mode-btn:hover { color: var(--v-text-strong); background: var(--v-surface-hover); }
+    .mode-btn.active { background: var(--v-accent); color: var(--v-accent-on); }
 
     .wave-pill {
       width: 100%;
       height: 48px;
-      border-radius: 999px;
-      background: var(--pill-bg);
-      border: 1px solid var(--pill-border);
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      border-radius: var(--v-radius-pill);
+      background: var(--v-bg-shell);
+      border: 1px solid var(--v-border-shell);
+      box-shadow: var(--v-shadow-pop);
       padding: 0 8px;
       display: flex;
       align-items: center;
       gap: 8px;
       -webkit-app-region: drag;
     }
-    .wave-pill.is-busy .wave-canvas { opacity: 0.4; }
+    .wave-pill.is-busy .wave-canvas { opacity: 0.35; }
 
     .circle-btn {
       width: 32px;
       height: 32px;
       border-radius: 50%;
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      background: var(--btn-bg);
-      color: var(--text-strong);
+      border: 1px solid var(--v-border-strong);
+      background: var(--v-surface);
+      color: var(--v-text-strong);
       display: inline-flex;
       align-items: center;
       justify-content: center;
       cursor: pointer;
       flex-shrink: 0;
       -webkit-app-region: no-drag;
-      transition: background 0.14s, transform 0.1s, border-color 0.14s;
+      transition: background 0.12s ease, transform 0.1s ease, border-color 0.12s ease, color 0.12s ease;
     }
-    .circle-btn:hover:not(:disabled) { background: var(--btn-hover); }
+    .circle-btn:hover:not(:disabled) { background: var(--v-surface-hover); border-color: var(--v-accent-border); }
     .circle-btn:active:not(:disabled) { transform: scale(0.92); }
-    .circle-btn:disabled { opacity: 0.52; cursor: default; }
+    .circle-btn:disabled { opacity: 0.5; cursor: not-allowed; }
     .circle-btn.cancel:hover:not(:disabled) {
-      background: rgba(239, 68, 68, 0.25);
-      border-color: rgba(248, 113, 113, 0.55);
-      color: #fecaca;
+      background: var(--v-danger-bg);
+      border-color: var(--v-danger-border);
+      color: var(--v-danger-text);
     }
     .circle-btn.send {
-      background: var(--accent);
-      border-color: transparent;
-      color: #ffffff;
-      box-shadow: 0 2px 12px rgba(59, 130, 246, 0.45);
+      background: var(--v-accent);
+      border-color: var(--v-accent);
+      color: var(--v-accent-on);
     }
-    .circle-btn.send:hover:not(:disabled) { filter: brightness(1.1); }
+    .circle-btn.send:hover:not(:disabled) { background: var(--v-accent-hover); border-color: var(--v-accent-hover); }
 
     .wave-track {
       position: relative;
@@ -187,10 +159,10 @@
       align-items: center;
       gap: 6px;
       padding: 3px 11px;
-      border-radius: 999px;
-      background: rgba(15, 23, 42, 0.88);
-      border: 1px solid rgba(125, 211, 252, 0.4);
-      color: #e0f2fe;
+      border-radius: var(--v-radius-pill);
+      background: var(--v-bg-elevated);
+      border: 1px solid var(--v-info-border);
+      color: var(--v-info-text);
       font-size: 11.2px;
       font-weight: 600;
       white-space: nowrap;
@@ -216,34 +188,34 @@
       gap: 8px;
       font-size: 11.4px;
       font-weight: 700;
-      color: var(--text-strong);
+      color: var(--v-text-strong);
       white-space: nowrap;
       font-variant-numeric: tabular-nums;
     }
     .countdown-hint {
       font-size: 10.6px;
       font-weight: 600;
-      color: #fbbf24;
+      color: var(--v-warn-text);
     }
     .countdown-bar {
       width: 100%;
       height: 4px;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.14);
+      border-radius: var(--v-radius-pill);
+      background: var(--v-code-bg);
       overflow: hidden;
     }
     .countdown-fill {
       height: 100%;
       width: 100%;
-      border-radius: 999px;
-      background: linear-gradient(90deg, #f59e0b, #22c55e);
+      border-radius: var(--v-radius-pill);
+      background: var(--v-ok-dot);
       transition: width 45ms linear;
     }
     .spin {
       width: 11px; height: 11px;
       border-radius: 50%;
-      border: 2px solid rgba(125, 211, 252, 0.3);
-      border-top-color: #38bdf8;
+      border: 2px solid var(--v-border-strong);
+      border-top-color: var(--v-accent);
       animation: spin 0.7s linear infinite;
     }
     @keyframes spin { to { transform: rotate(360deg); } }
@@ -257,16 +229,14 @@
       <span class="timer" id="timerTxt">0:00</span>
     </div>
     <div class="seg">
-      <button type="button" class="mode-btn" id="modePaste" title="Вставить распознанный текст прямо в активное окно (Ctrl+V)">📋 В окно</button>
-      <button type="button" class="mode-btn" id="modeType" title="Для игр: тишина → ввод в чат → 3с предпросмотр (Esc — отмена) → авто-Enter">🎮 В игру</button>
-      <button type="button" class="mode-btn" id="modeAgent" title="Отправить продиктованный вопрос сразу в Vektor AI (F8)">✨ В чат F8</button>
+      <button type="button" class="mode-btn" id="modePaste" title="Вставить распознанный текст прямо в активное окно (Ctrl+V)"><span data-vico="clipboard" data-vsz="11"></span> В окно</button>
+      <button type="button" class="mode-btn" id="modeType" title="Для игр: тишина → ввод в чат → 3с предпросмотр (Esc — отмена) → авто-Enter"><span data-vico="gamepad" data-vsz="11"></span> В игру</button>
+      <button type="button" class="mode-btn" id="modeAgent" title="Отправить продиктованный вопрос сразу в Vektor AI (F8)"><span data-vico="sparkles" data-vsz="11"></span> В чат F8</button>
     </div>
   </div>
 
   <div class="wave-pill" id="wavePill">
-    <button type="button" class="circle-btn cancel" id="cancelBtn" title="Отменить (Esc)">
-      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
-    </button>
+    <button type="button" class="circle-btn cancel" id="cancelBtn" title="Отменить (Esc)" data-vico="x" data-vsz="14"></button>
     <div class="wave-track">
       <canvas class="wave-canvas" id="waveCanvas"></canvas>
       <div class="busy-pill" id="busyPill"><span class="spin"></span><span id="busyTxt">Распознаю речь...</span></div>
@@ -278,15 +248,16 @@
         <div class="countdown-bar"><div class="countdown-fill" id="countdownFill"></div></div>
       </div>
     </div>
-    <button type="button" class="circle-btn stop" id="stopBtn" title="Остановить и распознать (Enter / хоткей)">
-      <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="16" height="16" rx="3"/></svg>
-    </button>
-    <button type="button" class="circle-btn send" id="doneBtn" title="Отправить (Enter / хоткей)">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
-    </button>
+    <button type="button" class="circle-btn stop" id="stopBtn" title="Остановить и распознать (Enter / хоткей)" data-vico="square" data-vsz="12"></button>
+    <button type="button" class="circle-btn send" id="doneBtn" title="Отправить (Enter / хоткей)" data-vico="arrowUp" data-vsz="15"></button>
   </div>
 <script>
 (() => {
+  const vIcon = (name, size = 12) => (window.VektorIcons && window.VektorIcons.svg) ? window.VektorIcons.svg(name, size) : "";
+  document.querySelectorAll("[data-vico]").forEach((el) => {
+    el.innerHTML = vIcon(el.dataset.vico, Number(el.dataset.vsz) || 12);
+  });
+
   const recDot = document.getElementById("recDot");
   const statusTxt = document.getElementById("statusTxt");
   const timerTxt = document.getElementById("timerTxt");
@@ -320,7 +291,7 @@
   let countdownActionDone = false;
   let countdownTimerId = null;
 
-  // Авто-стоп по тишине в игровом режиме («🎮 В игру») + 3с предпросмотр перед авто-Enter
+  // Авто-стоп по тишине в игровом режиме («В игру») + 3с предпросмотр перед авто-Enter
   const GAME_SILENCE_STOP_MS = 1400;
   const GAME_AUTOSEND_DELAY_MS = 3000;
   let recStartedPerf = 0;
@@ -340,14 +311,9 @@
   let peakAccum = 0;
 
   function getRecordingStatusText() {
-    if (targetMode === "type") return `🎮 Говорите... (тишина → чат → авто-Enter 3с)`;
+    if (targetMode === "type") return `Говорите... (тишина → чат → авто-Enter 3с)`;
     if (targetMode === "agent") return `Говорите... (${hotkeyLbl} — в чат F8)`;
     return `Говорите... (${hotkeyLbl} — вставить в окно)`;
-  }
-
-  function applyTheme(t) {
-    const valid = ["aurora", "windows", "paper", "emerald", "crimson", "oled", "cyber", "frosted"];
-    document.documentElement.setAttribute("data-theme", valid.includes(t) ? t : "aurora");
   }
 
   function syncModeBtns() {
@@ -392,7 +358,7 @@
       const amp = Math.min(1, Math.max(rms * 4.4, mx * 1.45));
       if (amp > peakAccum) peakAccum = amp;
 
-      // Адаптивный детектор речи/тишины для игрового режима («🎮 В игру»)
+      // Адаптивный детектор речи/тишины для игрового режима («В игру»)
       if (recStartedPerf > 0 && (now - recStartedPerf) > 280) {
         if (amp < noiseFloor) noiseFloor = noiseFloor * 0.85 + amp * 0.15;
         else if (amp < noiseFloor + 0.035) noiseFloor = noiseFloor * 0.985 + amp * 0.015;
@@ -427,8 +393,8 @@
     }
 
     const styles = getComputedStyle(document.documentElement);
-    const barColor = styles.getPropertyValue("--wave-color").trim() || "rgba(241,245,249,0.92)";
-    const dotColor = styles.getPropertyValue("--wave-dot").trim() || "rgba(203,213,225,0.42)";
+    const barColor = styles.getPropertyValue("--v-text-strong").trim() || "#ffffff";
+    const dotColor = styles.getPropertyValue("--v-muted").trim() || "#94a3b8";
 
     ctx.save();
     ctx.scale(dpr, dpr);
@@ -446,13 +412,14 @@
       else if (x > w - fadeW) alpha = Math.max(0, (w - x) / fadeW);
 
       const v = history[i];
-      ctx.globalAlpha = alpha;
       if (v <= 0.01) {
+        ctx.globalAlpha = alpha * 0.45;
         ctx.fillStyle = dotColor;
         ctx.beginPath();
         ctx.arc(x, midY, 1.05, 0, Math.PI * 2);
         ctx.fill();
       } else {
+        ctx.globalAlpha = alpha * 0.92;
         const bh = Math.max(3.5, v * maxH);
         const y = midY - bh / 2;
         ctx.fillStyle = barColor;
@@ -555,13 +522,13 @@
       }
       const text = String((res && res.text) || "").trim();
       if (!res || !res.ok || !text) {
-        statusTxt.textContent = "⚠️ " + ((res && res.error) || "Речь не распознана");
-        if (busyTxt) busyTxt.textContent = (res && res.error) || "Речь не распознана";
+        statusTxt.textContent = (res && res.error) || "Речь не распознана";
+        if (busyTxt) busyTxt.textContent = statusTxt.textContent;
         setTimeout(() => window.desktopAI.closeCurrentWindow(), 1500);
         return;
       }
       if (targetMode === "agent") {
-        statusTxt.textContent = "✓ Отправляю в Vektor AI...";
+        statusTxt.textContent = "Отправляю в Vektor AI...";
         if (busyTxt) busyTxt.textContent = statusTxt.textContent;
         await window.desktopAI.pttSendToAgent(text);
         window.desktopAI.closeCurrentWindow();
@@ -570,7 +537,7 @@
       if (targetMode === "type") {
         // В игровом режиме: убираем переносы строк (чтобы не отправилось раньше времени), печатаем в чат и даём 3 сек на проверку (Esc — отмена)
         const gameText = text.replace(/\r?\n+/g, " ").replace(/\s{2,}/g, " ").trim();
-        statusTxt.textContent = "⌨️ Ввожу в чат игры...";
+        statusTxt.textContent = "Ввожу в чат игры...";
         if (busyTxt) busyTxt.textContent = "Ввожу текст в чат игры...";
         await window.desktopAI.pasteTextToWindow({
           text: gameText,
@@ -585,7 +552,7 @@
         await runGameAutoSendCountdown();
         return;
       }
-      statusTxt.textContent = "✓ Вставляю в окно...";
+      statusTxt.textContent = "Вставляю в окно...";
       if (busyTxt) busyTxt.textContent = statusTxt.textContent;
       await window.desktopAI.pasteTextToWindow({
         text,
@@ -594,7 +561,7 @@
       });
       window.desktopAI.closeCurrentWindow();
     } catch (e) {
-      statusTxt.textContent = "⚠️ Ошибка распознавания";
+      statusTxt.textContent = "Ошибка распознавания";
       setTimeout(() => window.desktopAI.closeCurrentWindow(), 1500);
     }
   }
@@ -635,7 +602,7 @@
       const leftMs = Math.max(0, GAME_AUTOSEND_DELAY_MS - elapsed);
       const pct = Math.max(0, Math.min(100, (leftMs / GAME_AUTOSEND_DELAY_MS) * 100));
       const secStr = (leftMs / 1000).toFixed(1);
-      statusTxt.textContent = `🎮 Отправка через ${Math.ceil(leftMs / 1000)}с · Esc — отмена`;
+      statusTxt.textContent = `Отправка через ${Math.ceil(leftMs / 1000)}с · Esc — отмена`;
       timerTxt.textContent = `${secStr}с`;
       if (countdownTxt) countdownTxt.textContent = `Отправка через ${secStr}с`;
       if (countdownFill) countdownFill.style.width = `${pct}%`;
@@ -651,11 +618,11 @@
     countdownActionDone = true;
     const outcome = (res && res.result) || "CANCELLED";
     if (outcome === "SENT" || outcome === "ENTER") {
-      finishCountdownUi("ok", "✓ Отправлено в чат!", 350);
+      finishCountdownUi("ok", "Отправлено в чат", 350);
     } else if (outcome === "BLUR") {
-      finishCountdownUi("cancel", "⚠️ Окно игры не активно — отменено", 950);
+      finishCountdownUi("cancel", "Окно игры не активно — отменено", 950);
     } else {
-      finishCountdownUi("cancel", "✕ Отправка отменена (Esc)", 650);
+      finishCountdownUi("cancel", "Отправка отменена (Esc)", 650);
     }
   }
 
@@ -665,7 +632,7 @@
     if (window.desktopAI.pttGameAutoSendCancel) {
       try { await window.desktopAI.pttGameAutoSendCancel(); } catch (_) {}
     }
-    finishCountdownUi("cancel", "✕ Отправка отменена", 400);
+    finishCountdownUi("cancel", "Отправка отменена", 400);
   }
 
   async function sendCountdownNow() {
@@ -674,7 +641,7 @@
     if (window.desktopAI.pttGameAutoSendNow) {
       try { await window.desktopAI.pttGameAutoSendNow({ hwnd: sourceHwnd }); } catch (_) {}
     }
-    finishCountdownUi("ok", "✓ Отправлено в чат!", 300);
+    finishCountdownUi("ok", "Отправлено в чат", 300);
   }
 
   function finishAndTranscribe() {
@@ -753,7 +720,7 @@
 
   window.desktopAI.onInitPayload((p) => {
     if (!p) return;
-    if (p.theme) applyTheme(p.theme);
+    if (p.theme && window.__applyVektorTheme) window.__applyVektorTheme(p.theme);
     sourceHwnd = String(p.sourceHwnd || "");
     if (p.pttTarget === "agent") targetMode = "agent";
     else targetMode = p.pttInputMethod === "type" ? "type" : "paste";
@@ -763,5 +730,6 @@
   });
 })();
 </script>
+<script src="theme-sync.js"></script>
 </body>
 </html>

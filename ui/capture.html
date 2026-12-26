@@ -2,7 +2,8 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8" />
-  <title></title>
+  <title>Захват области экрана — Vektor AI</title>
+  <link rel="stylesheet" href="design-system.css" />
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
@@ -53,20 +54,21 @@
       align-items: center;
       gap: 8px;
       padding: 7px 14px;
-      border-radius: 999px;
-      background: rgba(16, 18, 28, 0.92);
-      border: 1px solid rgba(148, 163, 184, 0.3);
-      color: #f1f5f9;
+      border-radius: var(--v-radius-pill);
+      background: var(--v-bg-elevated);
+      border: 1px solid var(--v-border-shell);
+      box-shadow: var(--v-shadow-pop);
+      color: var(--v-text-strong);
       font-size: 12.5px;
       pointer-events: none;
     }
     .hint-badge {
-      background: linear-gradient(135deg, #4D6BFE, #6366f1);
-      color: #fff;
+      background: var(--v-accent);
+      color: var(--v-accent-on);
       font-weight: 700;
       font-size: 11px;
       padding: 2px 7px;
-      border-radius: 999px;
+      border-radius: var(--v-radius-pill);
     }
     .sel-rect {
       position: fixed;
@@ -131,13 +133,11 @@
       gap: 2px;
       min-width: 220px;
       padding: 5px;
-      border-radius: 12px;
-      background:
-        radial-gradient(circle at 20% 20%, rgba(99, 102, 241, 0.25), transparent 58%),
-        radial-gradient(circle at 85% 80%, rgba(56, 189, 248, 0.18), transparent 58%),
-        linear-gradient(145deg, rgba(24, 26, 38, 0.96), rgba(14, 16, 25, 0.98));
-      border: 1px solid rgba(255, 255, 255, 0.18);
-      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.6);
+      border-radius: var(--v-radius-shell);
+      background: var(--v-bg-shell);
+      border: 1px solid var(--v-border-shell);
+      box-shadow: var(--v-shadow-pop);
+      color: var(--v-text);
       transition: opacity 0.08s linear;
     }
     @keyframes f2MenuFlash {
@@ -176,10 +176,10 @@
       right: 6px;
       width: 20px;
       height: 20px;
-      border-radius: 6px;
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(148, 163, 184, 0.28);
-      color: #cbd5e1;
+      border-radius: calc(var(--v-radius-btn) - 2px);
+      background: var(--v-surface);
+      border: 1px solid var(--v-border);
+      color: var(--v-muted);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -189,16 +189,16 @@
       transition: background 0.12s, border-color 0.12s, color 0.12s;
     }
     .menu-drag-corner:hover {
-      background: rgba(56, 189, 248, 0.24);
-      border-color: rgba(125, 211, 252, 0.78);
-      color: #ffffff;
+      background: var(--v-accent-soft);
+      border-color: var(--v-accent-border);
+      color: var(--v-accent-text);
     }
     .menu-drag-corner:active,
     .menu.is-dragging .menu-drag-corner {
       cursor: grabbing;
-      background: rgba(56, 189, 248, 0.42);
-      border-color: #ffffff;
-      color: #ffffff;
+      background: var(--v-accent);
+      border-color: var(--v-accent);
+      color: var(--v-accent-on);
     }
     .bal-bar { cursor: grab; padding-right: 28px !important; }
     .menu.is-dragging .bal-bar { cursor: grabbing; }
@@ -226,10 +226,10 @@
       align-items: center;
       gap: 8px;
       background: transparent;
-      border: none;
-      border-radius: 7px;
+      border: 1px solid transparent;
+      border-radius: var(--v-radius-btn);
       padding: 7px 10px;
-      color: #f3f4f6;
+      color: var(--v-text);
       font-family: inherit;
       font-size: 13px;
       font-weight: 500;
@@ -237,47 +237,45 @@
       text-align: left;
       white-space: nowrap;
     }
-    .btn:hover { background: rgba(255, 255, 255, 0.12); }
+    .btn:hover { background: var(--v-accent-soft); border-color: var(--v-accent-border); color: var(--v-text-strong); }
     .bal-bar {
       display: none;
       align-items: center;
       gap: 6px;
       padding: 4px 10px 6px;
       margin-bottom: 2px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+      border-bottom: 1px solid var(--v-divider);
       font-size: 11.5px;
       font-weight: 600;
       font-variant-numeric: tabular-nums;
-      color: #86efac;
+      color: var(--v-ok-text);
       user-select: none;
     }
-    .bal-bar.low { color: #fca5a5; }
+    .bal-bar.low { color: var(--v-danger-text); }
     .bal-dot {
       width: 6px;
       height: 6px;
       border-radius: 50%;
-      background: #4ade80;
-      box-shadow: 0 0 6px rgba(74, 222, 128, 0.65);
+      background: var(--v-ok-dot);
       flex-shrink: 0;
     }
     .bal-bar.low .bal-dot {
-      background: #f87171;
-      box-shadow: 0 0 6px rgba(248, 113, 113, 0.65);
+      background: var(--v-danger-dot);
     }
     .kbd-hint {
       margin-left: auto;
       padding: 1px 6px;
-      border-radius: 5px;
-      font-family: Consolas, "Courier New", monospace;
+      border-radius: calc(var(--v-radius-btn) - 2px);
+      font-family: var(--v-font-mono);
       font-size: 10.5px;
       font-weight: 600;
-      color: rgba(203, 213, 225, 0.72);
-      background: rgba(255, 255, 255, 0.07);
-      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: var(--v-muted);
+      background: var(--v-surface);
+      border: 1px solid var(--v-border);
     }
     .btn.is-copied {
-      background: rgba(34, 197, 94, 0.22);
-      color: #86efac;
+      background: var(--v-ok-bg);
+      color: var(--v-ok-text);
     }
     .cr-hud {
       position: fixed;
@@ -352,7 +350,7 @@
       gap: 6px;
       padding: 6px 4px 4px;
       margin-top: 4px;
-      border-top: 1px solid rgba(255, 255, 255, 0.12);
+      border-top: 1px solid var(--v-divider);
       width: 295px;
     }
     .ask-row {
@@ -364,25 +362,24 @@
       flex: 1;
       min-width: 0;
       padding: 7px 9px;
-      border-radius: 8px;
-      border: 1px solid rgba(125, 160, 255, 0.45);
-      background: rgba(10, 12, 22, 0.92);
-      color: #f8fafc;
+      border-radius: var(--v-radius-input);
+      border: 1px solid var(--v-border-strong);
+      background: var(--v-code-bg);
+      color: var(--v-text-strong);
       font-family: inherit;
       font-size: 12.5px;
       outline: none;
     }
     .ask-inp:focus {
-      border-color: #60a5fa;
-      box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.25);
+      border-color: var(--v-accent-border);
     }
     .ask-send {
       width: 31px;
       height: 31px;
-      border-radius: 8px;
-      border: none;
-      background: linear-gradient(135deg, #4D6BFE, #6366f1);
-      color: #ffffff;
+      border-radius: var(--v-radius-btn);
+      border: 1px solid var(--v-accent);
+      background: var(--v-accent);
+      color: var(--v-accent-on);
       font-size: 14px;
       font-weight: 700;
       cursor: pointer;
@@ -391,10 +388,20 @@
       align-items: center;
       justify-content: center;
     }
-    .ask-send:hover { filter: brightness(1.12); }
+    .ask-send:hover { background: var(--v-accent-hover); border-color: var(--v-accent-hover); }
+    .ask-send.is-cancel {
+      background: var(--v-surface);
+      border-color: var(--v-border-strong);
+      color: var(--v-muted);
+    }
+    .ask-send.is-cancel:hover {
+      background: var(--v-danger-bg);
+      border-color: var(--v-danger-border);
+      color: var(--v-danger-text);
+    }
     .ask-hint {
       font-size: 10.6px;
-      color: #94a3b8;
+      color: var(--v-muted);
       padding: 0 2px;
     }
     .annot-canvas {
@@ -410,30 +417,30 @@
       align-items: center;
       gap: 4px;
       padding: 4px 6px;
-      border-radius: 10px;
-      background: rgba(15, 18, 30, 0.95);
-      border: 1px solid rgba(148, 163, 184, 0.34);
-      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55);
+      border-radius: var(--v-radius-card);
+      background: var(--v-bg-shell);
+      border: 1px solid var(--v-border-shell);
+      box-shadow: var(--v-shadow-pop);
     }
     .ab-btn {
       padding: 4px 7px;
-      border-radius: 6px;
+      border-radius: calc(var(--v-radius-btn) - 2px);
       border: 1px solid transparent;
-      background: rgba(255, 255, 255, 0.06);
-      color: #e2e8f0;
+      background: var(--v-surface);
+      color: var(--v-text);
       font-size: 11.5px;
       font-weight: 600;
       cursor: pointer;
       font-family: inherit;
       white-space: nowrap;
     }
-    .ab-btn:hover { background: rgba(255, 255, 255, 0.14); }
+    .ab-btn:hover { background: var(--v-surface-hover); color: var(--v-text-strong); }
     .ab-btn.active {
-      background: rgba(99, 102, 241, 0.38);
-      border-color: rgba(129, 140, 248, 0.8);
-      color: #fff;
+      background: var(--v-accent-soft);
+      border-color: var(--v-accent-border);
+      color: var(--v-accent-text);
     }
-    .ab-sep { width: 1px; height: 18px; background: rgba(255, 255, 255, 0.14); margin: 0 2px; }
+    .ab-sep { width: 1px; height: 18px; background: var(--v-divider); margin: 0 2px; }
     .ab-col {
       width: 16px; height: 16px; border-radius: 50%;
       border: 2px solid rgba(255, 255, 255, 0.35);
@@ -522,7 +529,7 @@
       <span id="bal"></span>
     </div>
     <button class="btn" id="btnExplain">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="#4D6BFE"><path d="M23.748 4.482c-.254-.124-.364.113-.512.234-.051.039-.094.09-.137.136-.372.397-.806.657-1.373.626-.829-.046-1.537.214-2.163.848-.133-.782-.575-1.248-1.247-1.548-.352-.156-.708-.311-.955-.65-.172-.241-.219-.51-.305-.774-.055-.16-.11-.323-.293-.35-.2-.031-.278.136-.356.276-.313.572-.434 1.202-.422 1.84.027 1.436.633 2.58 1.838 3.393.137.093.172.187.129.323-.082.28-.18.552-.266.833-.055.179-.137.217-.329.14a5.526 5.526 0 01-1.736-1.18c-.857-.828-1.631-1.742-2.597-2.458a11.365 11.365 0 00-.689-.471c-.985-.957.13-1.743.388-1.836.27-.098.093-.432-.779-.428-.872.004-1.67.295-2.687.684a3.055 3.055 0 01-.465.137 9.597 9.597 0 00-2.883-.102c-1.885.21-3.39 1.102-4.497 2.623C.082 8.606-.231 10.684.152 12.85c.403 2.284 1.569 4.175 3.36 5.653 1.858 1.533 3.997 2.284 6.438 2.14 1.482-.085 3.133-.284 4.994-1.86.47.234.962.327 1.78.397.63.059 1.236-.03 1.705-.128.735-.156.684-.837.419-.961-2.155-1.004-1.682-.595-2.113-.926 1.096-1.296 2.746-2.642 3.392-7.003.05-.347.007-.565 0-.845-.004-.17.035-.237.23-.256a4.173 4.173 0 001.545-.475c1.396-.763 1.96-2.015 2.093-3.517.02-.23-.004-.467-.247-.588z"/></svg>
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--v-accent-text)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.6 4.9L18.5 9.5l-4.9 1.6L12 16l-1.6-4.9L5.5 9.5l4.9-1.6L12 3z"/><path d="M19 15l.7 2.1L21.8 18l-2.1.7L19 20.8l-.7-2.1L16.2 18l2.1-.9L19 15z"/></svg>
       <span>Объяснить</span>
     </button>
     <button class="btn" id="btnAsk">
@@ -533,7 +540,7 @@
       <div class="ask-row">
         <input type="text" class="ask-inp" id="askInp" placeholder="Задайте вопрос по выделенному..." autocomplete="off" />
         <button type="button" class="ask-send" id="askSendBtn" title="Отправить (Enter)">→</button>
-        <button type="button" class="ask-send" id="askCancelBtn" style="background:rgba(255,255,255,0.1);color:#cbd5e1;" title="Закрыть (Esc)">&times;</button>
+        <button type="button" class="ask-send is-cancel" id="askCancelBtn" title="Закрыть (Esc)">&times;</button>
       </div>
       <div class="ask-hint">Enter — спросить ИИ · Esc или клик мимо — отмена</div>
     </div>
@@ -562,6 +569,10 @@
     <button class="btn" id="btnPinRegion" title="Закрепить скриншот поверх всех окон (колёсико — масштаб, ПКМ / Esc — закрыть)">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="2" stroke-linecap="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
       <span>Прикрепить на экран</span>
+    </button>
+    <button class="btn" id="btnRecordRegion" title="Записать короткое видео WebM или GIF из выделенной области (отсчёт 3с, 0 ₽)">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#f87171" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5" fill="#ef4444" stroke="none"/></svg>
+      <span>Записать GIF / видео <span style="opacity:.62;font-size:11px;font-weight:400;">(0 ₽)</span></span>
     </button>
     <button class="btn" id="btnLink">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2" stroke-linecap="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
@@ -652,7 +663,7 @@
     showAnnotBar: true,
     showActionMenu: true,
     showBalance: true,
-    buttons: { explain: true, ask: true, translate: true, liveTranslate: true, toExcel: true, copy: true, save: true, pin: true, link: true, makeQr: true },
+    buttons: { explain: true, ask: true, translate: true, liveTranslate: true, toExcel: true, copy: true, save: true, pin: true, recordRegion: true, link: true, makeQr: true },
     tools: { blur: true, arrow: true, rect: true, marker: true, saveTool: true, pinTool: true },
     colors: ["#FF1E27", "#FFE600", "#00E65B", "#00B8FF"],
     strokeWidth: 3.5,
@@ -709,6 +720,7 @@
       copy: "btnCopyRegion",
       save: "btnSaveRegion",
       pin: "btnPinRegion",
+      recordRegion: "btnRecordRegion",
       link: "btnLink",
       makeQr: "btnMakeQr"
     };
@@ -1948,6 +1960,13 @@
       finish("pin_region", null);
     });
   }
+  const btnRecordRegion = document.getElementById("btnRecordRegion");
+  if (btnRecordRegion) {
+    btnRecordRegion.addEventListener("click", (e) => {
+      e.stopPropagation();
+      finish("record_region", null);
+    });
+  }
   document.getElementById("btnExplain").addEventListener("click", () => finish("ocr_explain"));
   document.getElementById("btnTranslate").addEventListener("click", () => finish("ocr_translate"));
   const btnLiveTranslate = document.getElementById("btnLiveTranslate");
@@ -2008,5 +2027,6 @@
   });
 })();
 </script>
+<script src="theme-sync.js"></script>
 </body>
 </html>

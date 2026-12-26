@@ -2,40 +2,36 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8" />
-  <title></title>
+  <title>Выбор версии агента — Vektor AI</title>
+  <link rel="stylesheet" href="design-system.css" />
+  <script src="icons.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
       width: 100%; height: 100%;
       background: transparent;
       overflow: hidden;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      color: #f1f5f9;
+      font-family: var(--v-font-sans);
+      color: var(--v-text);
       user-select: none;
+      -webkit-font-smoothing: antialiased;
     }
     body { padding: 10px; }
 
     @keyframes popIn {
-      from { opacity: 0; transform: scale(0.93) translateY(6px); }
+      from { opacity: 0; transform: scale(0.95) translateY(5px); }
       to { opacity: 1; transform: scale(1) translateY(0); }
-    }
-    @keyframes driftA {
-      0% { transform: translate3d(-18%, -15%, 0) scale(1); }
-      50% { transform: translate3d(24%, 14%, 0) scale(1.12); }
-      100% { transform: translate3d(-18%, -15%, 0) scale(1); }
     }
 
     .shell {
       position: relative;
       width: 100%;
       height: 100%;
-      border-radius: 18px;
-      padding: 16px 18px 18px;
-      background: linear-gradient(155deg, rgba(18, 21, 36, 0.96), rgba(11, 13, 24, 0.98));
-      border: 1px solid rgba(135, 165, 255, 0.36);
-      box-shadow:
-        0 14px 36px rgba(0, 0, 0, 0.62),
-        0 1px 0 rgba(255, 255, 255, 0.16) inset;
+      border-radius: var(--v-radius-shell);
+      padding: 16px 18px 16px;
+      background: var(--v-bg-shell);
+      border: 1px solid var(--v-border-shell);
+      box-shadow: var(--v-shadow-shell);
       display: flex;
       flex-direction: column;
       justify-content: space-between;
@@ -43,56 +39,44 @@
       animation: popIn 0.14s ease-out;
     }
 
-    .shell::before {
-      content: "";
-      position: absolute;
-      inset: 0;
-      background:
-        radial-gradient(ellipse 68% 58% at 22% 28%, rgba(77, 107, 254, 0.24), transparent 62%),
-        radial-gradient(ellipse 68% 58% at 80% 72%, rgba(139, 92, 246, 0.22), transparent 62%);
-      pointer-events: none;
-    }
-
     .head {
-      position: relative;
-      z-index: 1;
       text-align: center;
       margin-bottom: 12px;
+      -webkit-app-region: drag;
     }
     .kicker {
       display: inline-block;
-      font-size: 10.5px;
+      font-size: 10.4px;
       font-weight: 700;
-      letter-spacing: 0.7px;
+      letter-spacing: 0.6px;
       text-transform: uppercase;
-      color: #93c5fd;
-      background: rgba(77, 107, 254, 0.18);
-      border: 1px solid rgba(96, 165, 250, 0.35);
-      border-radius: 999px;
+      color: var(--v-accent-text);
+      background: var(--v-accent-soft);
+      border: 1px solid var(--v-accent-border);
+      border-radius: var(--v-radius-pill);
       padding: 2px 9px;
       margin-bottom: 6px;
     }
     .title {
+      font-family: var(--v-font-display);
       font-size: 15px;
       font-weight: 700;
-      color: #f8fafc;
+      color: var(--v-text-strong);
     }
 
     .btns {
-      position: relative;
-      z-index: 1;
       display: grid;
-      grid-template-columns: 1fr 1.32fr 1fr;
+      grid-template-columns: 1fr 1.25fr 1fr;
       align-items: stretch;
       gap: 10px;
       flex: 1;
     }
 
     .choice {
-      border-radius: 14px;
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      background: rgba(255, 255, 255, 0.055);
-      color: #f1f5f9;
+      border-radius: var(--v-radius-card);
+      border: 1px solid var(--v-border-strong);
+      background: var(--v-surface);
+      color: var(--v-text);
       font-family: inherit;
       cursor: pointer;
       display: flex;
@@ -101,119 +85,111 @@
       justify-content: center;
       gap: 7px;
       padding: 12px 10px;
-      transition: transform 0.13s ease, background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+      transition: transform 0.12s ease, background 0.12s ease, border-color 0.12s ease;
     }
-
-    .choice:hover {
-      transform: translateY(-2px);
-    }
-    .choice:active {
-      transform: scale(0.97);
-    }
+    .choice:hover { transform: translateY(-2px); }
+    .choice:active { transform: scale(0.97); }
 
     .ico {
       width: 36px;
       height: 36px;
-      border-radius: 11px;
+      border-radius: var(--v-radius-btn);
       display: inline-flex;
       align-items: center;
       justify-content: center;
     }
-
     .lbl {
       font-size: 13px;
       font-weight: 700;
+      color: var(--v-text-strong);
     }
     .sub {
       font-size: 10.5px;
-      color: #94a3b8;
+      color: var(--v-muted);
       text-align: center;
       line-height: 1.25;
     }
 
-    /* Слева: Браузер */
     .choice-browser {
-      background: linear-gradient(155deg, rgba(56, 189, 248, 0.15), rgba(77, 107, 254, 0.12));
-      border-color: rgba(96, 165, 250, 0.34);
+      background: var(--v-info-bg);
+      border-color: var(--v-info-border);
     }
     .choice-browser .ico {
-      background: rgba(56, 189, 248, 0.2);
-      color: #7dd3fc;
-      border: 1px solid rgba(125, 211, 252, 0.35);
+      background: var(--v-bg-elevated);
+      color: var(--v-info-text);
+      border: 1px solid var(--v-info-border);
     }
     .choice-browser:hover {
-      background: linear-gradient(155deg, rgba(56, 189, 248, 0.28), rgba(77, 107, 254, 0.24));
-      border-color: rgba(125, 211, 252, 0.72);
-      box-shadow: 0 10px 24px rgba(56, 189, 248, 0.22);
+      border-color: var(--v-accent);
     }
 
-    /* Посередине: Отмена (крупнее и заметнее остальных) */
     .choice-cancel {
-      background: linear-gradient(155deg, rgba(244, 63, 94, 0.16), rgba(255, 255, 255, 0.06));
-      border-color: rgba(251, 113, 133, 0.38);
-      padding: 16px 12px;
-      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.32);
+      background: var(--v-danger-bg);
+      border-color: var(--v-danger-border);
+      padding: 14px 12px;
     }
     .choice-cancel .ico {
-      width: 44px;
-      height: 44px;
-      border-radius: 13px;
-      background: rgba(244, 63, 94, 0.22);
-      color: #fda4af;
-      border: 1px solid rgba(251, 113, 133, 0.42);
+      width: 42px;
+      height: 42px;
+      background: var(--v-bg-elevated);
+      color: var(--v-danger-text);
+      border: 1px solid var(--v-danger-border);
     }
     .choice-cancel .lbl {
-      font-size: 14.5px;
-      color: #ffe4e6;
+      font-size: 14px;
+      color: var(--v-danger-text);
     }
     .choice-cancel:hover {
-      background: linear-gradient(155deg, rgba(244, 63, 94, 0.28), rgba(251, 113, 133, 0.16));
-      border-color: rgba(253, 164, 175, 0.75);
-      box-shadow: 0 12px 28px rgba(244, 63, 94, 0.24);
+      border-color: var(--v-danger-dot);
     }
 
-    /* Справа: Desktop */
     .choice-desktop {
-      background: linear-gradient(155deg, rgba(139, 92, 246, 0.18), rgba(77, 107, 254, 0.14));
-      border-color: rgba(167, 139, 250, 0.36);
+      background: var(--v-pro-bg);
+      border-color: var(--v-pro-border);
     }
     .choice-desktop .ico {
-      background: rgba(139, 92, 246, 0.22);
-      color: #c4b5fd;
-      border: 1px solid rgba(196, 181, 253, 0.38);
+      background: var(--v-bg-elevated);
+      color: var(--v-pro-text);
+      border: 1px solid var(--v-pro-border);
     }
     .choice-desktop:hover {
-      background: linear-gradient(155deg, rgba(139, 92, 246, 0.3), rgba(77, 107, 254, 0.26));
-      border-color: rgba(196, 181, 253, 0.76);
-      box-shadow: 0 10px 24px rgba(139, 92, 246, 0.24);
+      border-color: var(--v-accent);
     }
 
     .foot {
-      position: relative;
-      z-index: 1;
       margin-top: 10px;
       display: flex;
       justify-content: center;
     }
     .install-link {
-      border: 1px solid rgba(125, 211, 252, 0.24);
-      background: rgba(56, 189, 248, 0.08);
-      color: #93c5fd;
-      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border: 1px solid var(--v-info-border);
+      background: var(--v-info-bg);
+      color: var(--v-info-text);
+      border-radius: var(--v-radius-pill);
       padding: 4px 12px;
       font-size: 11px;
       font-weight: 600;
       font-family: inherit;
       cursor: pointer;
-      transition: background 0.15s, color 0.15s, border-color 0.15s;
+      transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
     }
     .install-link:hover {
-      background: rgba(56, 189, 248, 0.2);
-      border-color: rgba(125, 211, 252, 0.55);
-      color: #fff;
+      background: var(--v-accent-soft);
+      border-color: var(--v-accent-border);
+      color: var(--v-accent-text);
+    }
+    .install-link.is-installed {
+      background: var(--v-ok-bg);
+      border-color: var(--v-ok-border);
+      color: var(--v-ok-text);
+    }
+    .install-link.is-installed:hover {
+      border-color: var(--v-ok-dot);
     }
   </style>
-  <link rel="stylesheet" href="themes-extra.css" />
 </head>
 <body>
   <div class="shell">
@@ -222,43 +198,35 @@
       <div class="title">Какую версию открыть?</div>
     </div>
     <div class="btns">
-      <button class="choice choice-browser" id="btnBrowser" title="Открыть браузерную версию (видит код сайта)">
-        <span class="ico">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/>
-            <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
-          </svg>
-        </span>
+      <button type="button" class="choice choice-browser" id="btnBrowser" title="Открыть браузерную версию (видит код сайта)">
+        <span class="ico" data-vico="globe" data-vsz="20"></span>
         <span class="lbl">Браузер</span>
         <span class="sub">код сайта и элементы</span>
       </button>
 
-      <button class="choice choice-cancel" id="btnCancel" title="Отмена (Esc)">
-        <span class="ico">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
-            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
-          </svg>
-        </span>
+      <button type="button" class="choice choice-cancel" id="btnCancel" title="Отмена (Esc)">
+        <span class="ico" data-vico="x" data-vsz="22"></span>
         <span class="lbl">Отмена</span>
         <span class="sub">Esc</span>
       </button>
 
-      <button class="choice choice-desktop" id="btnDesktop" title="Открыть десктопную версию (поверх Windows)">
-        <span class="ico">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/>
-          </svg>
-        </span>
+      <button type="button" class="choice choice-desktop" id="btnDesktop" title="Открыть десктопную версию (поверх Windows)">
+        <span class="ico" data-vico="monitor" data-vsz="20"></span>
         <span class="lbl">Desktop</span>
         <span class="sub">весь компьютер</span>
       </button>
     </div>
     <div class="foot">
-      <button class="install-link" id="btnInstallExt">🧩 Нет расширения в браузере? Установить</button>
+      <button type="button" class="install-link" id="btnInstallExt"><span data-vico="puzzle" data-vsz="12"></span> Нет расширения в браузере? Установить</button>
     </div>
   </div>
 <script>
 (() => {
+  const vIcon = (name, size = 14) => (window.VektorIcons && window.VektorIcons.svg) ? window.VektorIcons.svg(name, size) : "";
+  document.querySelectorAll("[data-vico]").forEach((el) => {
+    el.innerHTML = vIcon(el.dataset.vico, Number(el.dataset.vsz) || 14);
+  });
+
   const choose = (choice) => window.desktopAI.chooseF8Mode(choice);
   document.getElementById("btnBrowser").addEventListener("click", () => choose("browser"));
   document.getElementById("btnCancel").addEventListener("click", () => choose("cancel"));
@@ -268,10 +236,8 @@
   window.desktopAI.getExtensionInfo().then((info) => {
     const installed = (info && info.browsers || []).some((b) => b.installed);
     if (installed) {
-      btnInstallExt.textContent = "✓ Управление расширениями браузеров";
-      btnInstallExt.style.color = "#6ee7b7";
-      btnInstallExt.style.borderColor = "rgba(52, 211, 153, 0.36)";
-      btnInstallExt.style.background = "rgba(16, 185, 129, 0.1)";
+      btnInstallExt.classList.add("is-installed");
+      btnInstallExt.innerHTML = `${vIcon("check", 12)} Управление расширениями браузеров`;
     }
   }).catch(() => {});
   window.addEventListener("keydown", (e) => {

@@ -3,31 +3,35 @@
 <head>
   <meta charset="UTF-8" />
   <title>Закреплённый скриншот — Vektor AI</title>
+  <link rel="stylesheet" href="design-system.css" />
+  <script src="icons.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
       width: 100%; height: 100%;
       background: transparent;
       overflow: hidden;
-      font-family: "Segoe UI", system-ui, sans-serif;
+      font-family: var(--v-font-sans);
+      color: var(--v-text);
       user-select: none;
+      -webkit-font-smoothing: antialiased;
     }
     body { padding: 10px; }
     .shot-wrap {
       position: relative;
       width: 100%;
       height: 100%;
-      border-radius: 10px;
+      border-radius: var(--v-radius-card);
       overflow: hidden;
       border: none;
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.44), 0 1px 3px rgba(0, 0, 0, 0.28);
-      background: rgba(11, 14, 24, 0.96);
+      box-shadow: var(--v-shadow-shell);
+      background: color-mix(in srgb, var(--v-bg-elevated) var(--shot-bg-pct, 94%), transparent);
       cursor: grab;
       transition: border-color 0.14s ease, background-color 0.1s ease;
     }
-    .shot-wrap.has-border { border: 1.5px solid rgba(96, 165, 250, 0.72); }
+    .shot-wrap.has-border { border: 1.5px solid color-mix(in srgb, var(--v-accent) var(--shot-bd-pct, 78%), transparent); }
     .shot-wrap.dragging { cursor: grabbing; }
-    .shot-wrap.has-border.dragging { border-color: rgba(56, 189, 248, 0.95); }
+    .shot-wrap.has-border.dragging { border-color: var(--v-accent-hover); }
     .shot-img {
       width: 100%;
       height: 100%;
@@ -47,9 +51,10 @@
       justify-content: flex-end;
       gap: 4px;
       padding: 3px 6px;
-      border-radius: 14px;
-      background: rgba(11, 14, 26, 0.88);
-      border: 1px solid rgba(148, 163, 184, 0.36);
+      border-radius: var(--v-radius-pill);
+      background: var(--v-bg-elevated);
+      border: 1px solid var(--v-border-shell);
+      box-shadow: var(--v-shadow-pop);
       opacity: 0;
       transition: opacity 0.14s ease;
       pointer-events: none;
@@ -63,27 +68,29 @@
       align-items: center;
       gap: 4px;
       padding: 0 4px;
-      border-right: 1px solid rgba(148, 163, 184, 0.24);
+      border-right: 1px solid var(--v-divider);
       margin-right: 1px;
     }
     .hud-op-ico {
       border: none;
       background: transparent;
-      color: #93c5fd;
-      font-size: 12px;
-      line-height: 1;
+      color: var(--v-accent-text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
       cursor: pointer;
-      padding: 1px 2px;
+      padding: 2px;
       border-radius: 4px;
+      transition: background 0.12s ease, color 0.12s ease;
     }
-    .hud-op-ico:hover { background: rgba(255, 255, 255, 0.14); color: #fff; }
+    .hud-op-ico:hover { background: var(--v-surface-hover); color: var(--v-text-strong); }
     .hud-range {
       -webkit-appearance: none;
       appearance: none;
       width: 58px;
       height: 4px;
       border-radius: 999px;
-      background: rgba(148, 163, 184, 0.36);
+      background: var(--v-border-strong);
       outline: none;
       cursor: pointer;
     }
@@ -93,13 +100,13 @@
       width: 11px;
       height: 11px;
       border-radius: 50%;
-      background: #60a5fa;
-      border: 1.5px solid #ffffff;
+      background: var(--v-accent);
+      border: 1.5px solid var(--v-bg-elevated);
       cursor: pointer;
     }
     .hud-op-val {
       font-size: 10px;
-      color: #cbd5e1;
+      color: var(--v-muted);
       font-weight: 700;
       min-width: 28px;
       text-align: right;
@@ -108,22 +115,23 @@
     .hud-btn {
       border: none;
       background: transparent;
-      color: #e2e8f0;
+      color: var(--v-text);
       font-family: inherit;
       font-size: 11px;
       font-weight: 700;
-      padding: 2px 6px;
-      border-radius: 999px;
+      padding: 3px 6px;
+      border-radius: var(--v-radius-pill);
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       justify-content: center;
+      transition: background 0.12s ease, color 0.12s ease;
     }
-    .hud-btn:hover { background: rgba(255, 255, 255, 0.16); color: #fff; }
-    .hud-btn.close:hover { background: rgba(239, 68, 68, 0.65); color: #fff; }
+    .hud-btn:hover { background: var(--v-surface-hover); color: var(--v-text-strong); }
+    .hud-btn.close:hover { background: var(--v-danger-bg); color: var(--v-danger-text); }
     .hud-meta {
       font-size: 10px;
-      color: #93c5fd;
+      color: var(--v-accent-text);
       font-weight: 700;
       padding: 0 4px;
       font-variant-numeric: tabular-nums;
@@ -135,11 +143,11 @@
       bottom: 6px;
       width: fit-content;
       max-width: calc(100% - 12px);
-      padding: 2px 7px;
-      border-radius: 6px;
-      background: rgba(11, 14, 26, 0.82);
-      border: 1px solid rgba(148, 163, 184, 0.26);
-      color: #cbd5e1;
+      padding: 2px 8px;
+      border-radius: var(--v-radius-btn);
+      background: var(--v-bg-elevated);
+      border: 1px solid var(--v-border);
+      color: var(--v-muted);
       font-size: 10px;
       opacity: 0;
       transition: opacity 0.14s ease;
@@ -162,19 +170,24 @@
     <img class="shot-img" id="shotImg" alt="" />
     <div class="hud" id="hud">
       <div class="hud-op" title="Прозрачность стикера (или Ctrl + колёсико)">
-        <button type="button" class="hud-op-ico" id="btnOpToggle" title="Быстро: полупрозрачный / 100%">◐</button>
+        <button type="button" class="hud-op-ico" id="btnOpToggle" title="Быстро: полупрозрачный / 100%" data-vico="contrast" data-vsz="12"></button>
         <input type="range" class="hud-range" id="opRange" min="15" max="100" step="1" value="100" />
         <span class="hud-op-val" id="opVal">100%</span>
       </div>
       <span class="hud-meta" id="zoomLbl">100%</span>
-      <button type="button" class="hud-btn" id="btnCopy" title="Копировать изображение (Ctrl+C)">📋</button>
+      <button type="button" class="hud-btn" id="btnCopy" title="Копировать изображение (Ctrl+C)" data-vico="copy" data-vsz="12"></button>
       <button type="button" class="hud-btn" id="btnReset" title="Сбросить масштаб 100% и прозрачность">1:1</button>
-      <button type="button" class="hud-btn close" id="btnClose" title="Закрыть (ПКМ / Esc)">✕</button>
+      <button type="button" class="hud-btn close" id="btnClose" title="Закрыть (ПКМ / Esc)" data-vico="x" data-vsz="12"></button>
     </div>
     <div class="hint-bar">Колёсико — масштаб · Ctrl+колёсико — прозрачность · ПКМ / Esc — закрыть</div>
   </div>
 <script>
 (() => {
+  const vIcon = (name, size = 12) => (window.VektorIcons && window.VektorIcons.svg) ? window.VektorIcons.svg(name, size) : "";
+  document.querySelectorAll("[data-vico]").forEach((el) => {
+    el.innerHTML = vIcon(el.dataset.vico, Number(el.dataset.vsz) || 12);
+  });
+
   const wrap = document.getElementById("shotWrap");
   const img = document.getElementById("shotImg");
   const zoomLbl = document.getElementById("zoomLbl");
@@ -200,11 +213,9 @@
   function applyOpacityUi() {
     const pct = Math.round(opacity * 100);
     img.style.opacity = opacity.toFixed(2);
-    wrap.style.backgroundColor = `rgba(11, 14, 24, ${(opacity * 0.94).toFixed(2)})`;
+    wrap.style.setProperty("--shot-bg-pct", `${Math.round(opacity * 94)}%`);
+    wrap.style.setProperty("--shot-bd-pct", `${Math.max(28, Math.round(opacity * 78))}%`);
     wrap.classList.toggle("has-border", showBorder);
-    wrap.style.borderColor = showBorder
-      ? `rgba(96, 165, 250, ${Math.max(0.28, opacity * 0.72).toFixed(2)})`
-      : "";
     if (opRange) opRange.value = String(pct);
     if (opVal) opVal.textContent = `${pct}%`;
   }
@@ -308,8 +319,8 @@
     e.stopPropagation();
     if (!dataUrl) return;
     await window.desktopAI.copyImageDataUrl(dataUrl);
-    btnCopy.textContent = "✓";
-    setTimeout(() => { btnCopy.textContent = "📋"; }, 900);
+    btnCopy.innerHTML = vIcon("check", 12);
+    setTimeout(() => { btnCopy.innerHTML = vIcon("copy", 12); }, 900);
   });
   btnReset.addEventListener("click", (e) => {
     e.stopPropagation();
@@ -343,5 +354,6 @@
   });
 })();
 </script>
+<script src="theme-sync.js"></script>
 </body>
 </html>

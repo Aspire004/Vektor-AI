@@ -2,62 +2,42 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8" />
-  <title></title>
+  <title>Расширение для браузера — Vektor AI</title>
+  <link rel="stylesheet" href="design-system.css" />
+  <script src="icons.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
       width: 100%; height: 100%;
       background: transparent;
       overflow: hidden;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      color: #f1f5f9;
+      font-family: var(--v-font-sans);
+      color: var(--v-text);
       user-select: none;
+      -webkit-font-smoothing: antialiased;
     }
     body { padding: 8px; }
-
-    @keyframes auroraA {
-      0% { transform: translate3d(-16%, -12%, 0) scale(1); }
-      50% { transform: translate3d(20%, 16%, 0) scale(1.12); }
-      100% { transform: translate3d(-16%, -12%, 0) scale(1); }
-    }
-    @keyframes pulseDot {
-      0%, 100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.65); }
-      50% { box-shadow: 0 0 0 5px rgba(52, 211, 153, 0); }
-    }
 
     .shell {
       position: relative;
       width: 100%;
       height: 100%;
-      border-radius: 18px;
-      background: linear-gradient(160deg, rgba(17, 20, 35, 0.97), rgba(10, 12, 23, 0.99));
-      border: 1px solid rgba(135, 165, 255, 0.34);
-      box-shadow:
-        0 14px 36px rgba(0, 0, 0, 0.62),
-        0 1px 0 rgba(255, 255, 255, 0.16) inset;
+      border-radius: var(--v-radius-shell);
+      background: var(--v-bg-shell);
+      border: 1px solid var(--v-border-shell);
+      box-shadow: var(--v-shadow-shell);
       display: flex;
       flex-direction: column;
       overflow: hidden;
     }
 
-    .shell::before {
-      content: "";
-      position: absolute;
-      inset: 0;
-      background:
-        radial-gradient(ellipse 64% 52% at 18% 20%, rgba(56, 189, 248, 0.2), transparent 58%),
-        radial-gradient(ellipse 64% 52% at 84% 78%, rgba(139, 92, 246, 0.22), transparent 60%);
-      pointer-events: none;
-    }
-
     .head {
-      position: relative;
-      z-index: 2;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 13px 16px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      gap: 10px;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--v-divider);
       -webkit-app-region: drag;
       flex-shrink: 0;
     }
@@ -70,137 +50,136 @@
     .head-ico {
       width: 28px;
       height: 28px;
-      border-radius: 9px;
-      background: linear-gradient(135deg, rgba(56, 189, 248, 0.28), rgba(99, 102, 241, 0.38));
-      border: 1px solid rgba(125, 211, 252, 0.44);
+      border-radius: var(--v-radius-btn);
+      background: var(--v-accent-soft);
+      border: 1px solid var(--v-accent-border);
+      color: var(--v-accent-text);
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      font-size: 14px;
       flex-shrink: 0;
     }
     .head-title {
+      font-family: var(--v-font-display);
       font-size: 14px;
       font-weight: 700;
-      color: #f8fafc;
+      color: var(--v-text-strong);
+      letter-spacing: -0.01em;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
     .head-ver {
-      font-size: 11px;
-      font-weight: 600;
-      color: #93c5fd;
-      background: rgba(77, 107, 254, 0.18);
-      border: 1px solid rgba(96, 165, 250, 0.34);
-      padding: 2px 8px;
-      border-radius: 999px;
+      font-family: var(--v-font-mono);
+      font-size: 10.6px;
+      font-weight: 700;
+      color: var(--v-accent-text);
+      background: var(--v-accent-soft);
+      border: 1px solid var(--v-accent-border);
+      padding: 1.5px 7px;
+      border-radius: var(--v-radius-pill);
       flex-shrink: 0;
     }
     .head-right {
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 4px;
       -webkit-app-region: no-drag;
       flex-shrink: 0;
     }
     .icon-btn {
       width: 28px;
       height: 28px;
-      border-radius: 8px;
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      background: rgba(255, 255, 255, 0.05);
-      color: #cbd5e1;
-      font-size: 13px;
+      border-radius: var(--v-radius-btn);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--v-muted);
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      transition: background 0.15s, color 0.15s, border-color 0.15s;
+      transition: background 0.12s, color 0.12s, border-color 0.12s;
     }
-    .icon-btn:hover { background: rgba(255, 255, 255, 0.14); color: #fff; }
-    .close-btn:hover { background: rgba(244, 63, 94, 0.28); border-color: rgba(251, 113, 133, 0.45); color: #fff; }
+    .icon-btn:hover { background: var(--v-surface-hover); color: var(--v-text-strong); }
+    .icon-btn.is-pinned {
+      background: var(--v-accent-soft);
+      border-color: var(--v-accent-border);
+      color: var(--v-accent-text);
+    }
+    .close-btn:hover { background: var(--v-danger-bg); color: var(--v-danger-text); }
 
     .body {
-      position: relative;
-      z-index: 2;
       flex: 1;
       min-height: 0;
-      padding: 14px 16px 12px;
+      padding: 12px 14px;
       display: flex;
       flex-direction: column;
-      gap: 11px;
+      gap: 10px;
       overflow-y: auto;
       overflow-x: hidden;
     }
-
-    /* Красивый тонкий кастомный скроллбар */
-    .body::-webkit-scrollbar {
-      width: 6px;
-    }
-    .body::-webkit-scrollbar-track {
-      background: transparent;
-      margin: 6px 0;
-    }
-    .body::-webkit-scrollbar-thumb {
-      background: rgba(148, 163, 184, 0.24);
-      border-radius: 999px;
-      transition: background 0.15s;
-    }
-    .body::-webkit-scrollbar-thumb:hover {
-      background: rgba(125, 211, 252, 0.48);
-    }
+    .body::-webkit-scrollbar { width: 6px; }
+    .body::-webkit-scrollbar-track { background: var(--v-scroll-track); }
+    .body::-webkit-scrollbar-thumb { background: var(--v-scroll-thumb); border-radius: 999px; }
+    .body::-webkit-scrollbar-thumb:hover { background: var(--v-scroll-thumb-hover); }
 
     .summary-bar {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      padding: 10px 13px;
-      border-radius: 13px;
-      background: rgba(255, 255, 255, 0.045);
-      border: 1px solid rgba(255, 255, 255, 0.09);
+      padding: 9px 12px;
+      border-radius: var(--v-radius-card);
+      background: var(--v-surface);
+      border: 1px solid var(--v-border);
       flex-shrink: 0;
     }
     .summary-bar.live {
-      background: rgba(16, 185, 129, 0.1);
-      border-color: rgba(52, 211, 153, 0.34);
+      background: var(--v-ok-bg);
+      border-color: var(--v-ok-border);
     }
     .summary-left {
       display: flex;
       align-items: center;
-      gap: 9px;
-      font-size: 12.2px;
+      gap: 8px;
+      font-size: 12px;
       font-weight: 600;
-      color: #e2e8f0;
+      color: var(--v-text-strong);
       min-width: 0;
     }
+    .summary-bar.live .summary-left { color: var(--v-ok-text); }
     .live-dot {
       width: 8px;
       height: 8px;
-      border-radius: 999px;
-      background: #64748b;
+      border-radius: 50%;
+      background: var(--v-text-dim);
       flex-shrink: 0;
     }
     .summary-bar.live .live-dot {
-      background: #34d399;
-      animation: pulseDot 2.2s infinite;
+      background: var(--v-ok-dot);
     }
     .reload-pill {
-      border: 1px solid rgba(125, 211, 252, 0.34);
-      background: rgba(56, 189, 248, 0.14);
-      color: #bae6fd;
-      border-radius: 8px;
-      padding: 5px 10px;
-      font-size: 11.5px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      border: 1px solid var(--v-info-border);
+      background: var(--v-info-bg);
+      color: var(--v-info-text);
+      border-radius: var(--v-radius-btn);
+      padding: 4.5px 10px;
+      font-size: 11.4px;
       font-weight: 600;
       font-family: inherit;
       cursor: pointer;
       white-space: nowrap;
       flex-shrink: 0;
-      transition: background 0.15s, color 0.15s;
+      transition: background 0.12s, color 0.12s, border-color 0.12s;
     }
-    .reload-pill:hover { background: rgba(56, 189, 248, 0.28); color: #fff; }
+    .reload-pill:hover {
+      background: var(--v-accent);
+      border-color: var(--v-accent);
+      color: var(--v-accent-on);
+    }
 
     .sec-row {
       display: flex;
@@ -210,61 +189,63 @@
       flex-shrink: 0;
     }
     .sec-label {
-      font-size: 11px;
+      font-size: 10.6px;
       font-weight: 700;
       text-transform: uppercase;
-      letter-spacing: 0.6px;
-      color: #94a3b8;
+      letter-spacing: 0.05em;
+      color: var(--v-muted);
     }
     .sec-count {
       font-size: 11px;
-      color: #64748b;
+      color: var(--v-text-dim);
       font-weight: 600;
+      font-variant-numeric: tabular-nums;
     }
 
     .browser-cards {
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 7px;
     }
 
     .b-card {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
-      padding: 11px 13px;
-      border-radius: 14px;
-      background: rgba(255, 255, 255, 0.045);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      transition: background 0.15s, border-color 0.15s, transform 0.12s;
+      gap: 11px;
+      padding: 10px 12px;
+      border-radius: var(--v-radius-card);
+      background: var(--v-surface);
+      border: 1px solid var(--v-border);
+      transition: background 0.12s, border-color 0.12s;
     }
     .b-card:hover {
-      background: rgba(255, 255, 255, 0.075);
-      border-color: rgba(148, 163, 184, 0.28);
+      background: var(--v-surface-hover);
+      border-color: var(--v-border-strong);
     }
     .b-card.installed {
-      background: linear-gradient(135deg, rgba(16, 185, 129, 0.09), rgba(255, 255, 255, 0.04));
-      border-color: rgba(52, 211, 153, 0.34);
+      background: var(--v-ok-bg);
+      border-color: var(--v-ok-border);
     }
     .b-card.outdated {
-      background: linear-gradient(135deg, rgba(245, 158, 11, 0.1), rgba(255, 255, 255, 0.04));
-      border-color: rgba(251, 191, 36, 0.42);
+      background: var(--v-warn-bg);
+      border-color: var(--v-warn-border);
     }
 
     .b-left {
       display: flex;
       align-items: center;
-      gap: 11px;
+      gap: 10px;
       min-width: 0;
       flex: 1;
     }
     .b-ico {
       width: 34px;
       height: 34px;
-      border-radius: 10px;
-      background: rgba(255, 255, 255, 0.07);
-      border: 1px solid rgba(255, 255, 255, 0.11);
+      border-radius: var(--v-radius-btn);
+      background: var(--v-code-bg);
+      border: 1px solid var(--v-border);
+      color: var(--v-accent-text);
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -272,8 +253,8 @@
       overflow: hidden;
     }
     .b-ico img {
-      width: 24px;
-      height: 24px;
+      width: 22px;
+      height: 22px;
       object-fit: contain;
     }
     .b-meta {
@@ -289,9 +270,9 @@
       min-width: 0;
     }
     .b-name {
-      font-size: 13.5px;
+      font-size: 13.2px;
       font-weight: 700;
-      color: #f8fafc;
+      color: var(--v-text-strong);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -300,39 +281,35 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 18px;
-      height: 18px;
-      border-radius: 999px;
-      background: rgba(16, 185, 129, 0.22);
-      border: 1px solid rgba(52, 211, 153, 0.58);
-      color: #6ee7b7;
-      font-size: 11px;
-      font-weight: 800;
+      width: 17px;
+      height: 17px;
+      border-radius: 50%;
+      background: var(--v-ok-bg);
+      border: 1px solid var(--v-ok-border);
+      color: var(--v-ok-text);
       flex-shrink: 0;
     }
     .b-warn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 18px;
-      height: 18px;
-      border-radius: 999px;
-      background: rgba(245, 158, 11, 0.22);
-      border: 1px solid rgba(251, 191, 36, 0.62);
-      color: #fde68a;
-      font-size: 11px;
-      font-weight: 800;
+      width: 17px;
+      height: 17px;
+      border-radius: 50%;
+      background: var(--v-warn-bg);
+      border: 1px solid var(--v-warn-border);
+      color: var(--v-warn-text);
       flex-shrink: 0;
     }
     .b-sub {
       font-size: 11.2px;
-      color: #94a3b8;
+      color: var(--v-muted);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    .b-sub.ok { color: #6ee7b7; }
-    .b-sub.warn { color: #fde68a; }
+    .b-sub.ok { color: var(--v-ok-text); }
+    .b-sub.warn { color: var(--v-warn-text); }
 
     .b-actions {
       display: flex;
@@ -341,85 +318,125 @@
       flex-shrink: 0;
     }
     .act-btn {
-      border-radius: 10px;
-      padding: 7px 13px;
-      font-size: 12px;
-      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      border-radius: var(--v-radius-btn);
+      padding: 6px 12px;
+      font-size: 11.8px;
+      font-weight: 600;
       font-family: inherit;
       cursor: pointer;
       border: 1px solid transparent;
-      transition: transform 0.12s, filter 0.15s, background 0.15s, border-color 0.15s;
+      transition: background 0.12s, border-color 0.12s, color 0.12s;
       white-space: nowrap;
     }
-    .act-btn:active { transform: scale(0.96); }
+    .act-btn:disabled { opacity: 0.55; cursor: not-allowed; }
 
     .act-install {
-      background: linear-gradient(135deg, #3b82f6, #6366f1);
-      border-color: rgba(125, 211, 252, 0.5);
-      color: #fff;
-      box-shadow: 0 5px 14px rgba(79, 70, 229, 0.34);
+      background: var(--v-accent);
+      border-color: var(--v-accent);
+      color: var(--v-accent-on);
     }
-    .act-install:hover { filter: brightness(1.09); }
+    .act-install:hover:not(:disabled) {
+      background: var(--v-accent-hover);
+      border-color: var(--v-accent-hover);
+    }
 
     .act-remove {
-      background: rgba(244, 63, 94, 0.14);
-      border-color: rgba(251, 113, 133, 0.42);
-      color: #fda4af;
+      background: var(--v-danger-bg);
+      border-color: var(--v-danger-border);
+      color: var(--v-danger-text);
     }
-    .act-remove:hover {
-      background: rgba(244, 63, 94, 0.28);
-      border-color: rgba(253, 164, 175, 0.72);
-      color: #fff;
+    .act-remove:hover:not(:disabled) {
+      background: var(--v-danger-dot);
+      border-color: var(--v-danger-dot);
+      color: #ffffff;
     }
 
     .act-del-custom {
       width: 26px;
       height: 26px;
-      border-radius: 8px;
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      background: rgba(255, 255, 255, 0.04);
-      color: #94a3b8;
-      font-size: 14px;
+      border-radius: var(--v-radius-btn);
+      border: 1px solid var(--v-border);
+      background: var(--v-surface);
+      color: var(--v-muted);
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       justify-content: center;
+      transition: background 0.12s, color 0.12s, border-color 0.12s;
     }
-    .act-del-custom:hover { background: rgba(244, 63, 94, 0.24); color: #fff; }
+    .act-del-custom:hover {
+      background: var(--v-danger-bg);
+      border-color: var(--v-danger-border);
+      color: var(--v-danger-text);
+    }
 
     .hint-banner {
       display: none;
-      padding: 10px 12px;
-      border-radius: 12px;
-      background: rgba(56, 189, 248, 0.12);
-      border: 1px solid rgba(125, 211, 252, 0.36);
-      font-size: 12px;
-      line-height: 1.45;
-      color: #e0f2fe;
+      padding: 9px 11px;
+      border-radius: var(--v-radius-card);
+      background: var(--v-info-bg);
+      border: 1px solid var(--v-info-border);
+      font-size: 11.8px;
+      line-height: 1.46;
+      color: var(--v-info-text);
       flex-shrink: 0;
     }
     .hint-banner.show { display: block; }
-    .hint-banner b { color: #fff; }
+    .hint-banner b { color: var(--v-text-strong); }
+    .hint-banner code {
+      font-family: var(--v-font-mono);
+      font-size: 11px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--v-code-bg);
+      color: var(--v-text-strong);
+    }
+
+    .info-note {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 11.2px;
+      line-height: 1.46;
+      color: var(--v-muted);
+      padding: 9px 11px;
+      border-radius: var(--v-radius-card);
+      background: var(--v-surface);
+      border: 1px solid var(--v-border);
+    }
+    .info-note-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 7px;
+    }
+    .info-note-ico {
+      color: var(--v-accent-text);
+      margin-top: 2px;
+      flex-shrink: 0;
+    }
+    .info-note b { color: var(--v-text-strong); }
 
     .empty-state {
       text-align: center;
       padding: 24px 16px;
-      border-radius: 14px;
-      background: rgba(255, 255, 255, 0.035);
-      border: 1px dashed rgba(255, 255, 255, 0.14);
-      color: #94a3b8;
-      font-size: 12.5px;
+      border-radius: var(--v-radius-card);
+      background: var(--v-surface);
+      border: 1px dashed var(--v-border-strong);
+      color: var(--v-muted);
+      font-size: 12.2px;
       line-height: 1.5;
     }
+    .empty-state b { color: var(--v-text-strong); }
 
     .foot {
-      position: relative;
-      z-index: 2;
-      padding: 11px 16px 13px;
-      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      padding: 10px 14px 11px;
+      border-top: 1px solid var(--v-divider);
       display: flex;
       flex-direction: column;
-      gap: 7px;
+      gap: 6px;
       flex-shrink: 0;
     }
     .foot-row {
@@ -429,12 +446,12 @@
     }
     .pick-btn {
       flex: 1;
-      border-radius: 11px;
-      padding: 9px 13px;
-      border: 1px solid rgba(148, 163, 184, 0.26);
-      background: rgba(255, 255, 255, 0.06);
-      color: #e2e8f0;
-      font-size: 12.4px;
+      border-radius: var(--v-radius-btn);
+      padding: 8px 12px;
+      border: 1px solid var(--v-border-strong);
+      background: var(--v-surface);
+      color: var(--v-text-strong);
+      font-size: 12px;
       font-weight: 600;
       font-family: inherit;
       cursor: pointer;
@@ -442,66 +459,45 @@
       align-items: center;
       justify-content: center;
       gap: 7px;
-      transition: background 0.15s, border-color 0.15s, color 0.15s;
+      transition: background 0.12s, border-color 0.12s, color 0.12s;
     }
     .pick-btn:hover {
-      background: rgba(99, 102, 241, 0.2);
-      border-color: rgba(129, 140, 248, 0.55);
-      color: #fff;
+      background: var(--v-accent-soft);
+      border-color: var(--v-accent-border);
+      color: var(--v-accent-text);
     }
     .folder-btn {
-      border-radius: 11px;
-      padding: 9px 12px;
-      border: 1px solid rgba(255, 255, 255, 0.13);
-      background: rgba(255, 255, 255, 0.05);
-      color: #cbd5e1;
-      font-size: 12.4px;
-      font-weight: 600;
-      font-family: inherit;
+      border-radius: var(--v-radius-btn);
+      padding: 8px 11px;
+      border: 1px solid var(--v-border-strong);
+      background: var(--v-surface);
+      color: var(--v-text);
       cursor: pointer;
-      transition: background 0.15s, color 0.15s;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.12s, color 0.12s, border-color 0.12s;
     }
-    .folder-btn:hover { background: rgba(255, 255, 255, 0.13); color: #fff; }
+    .folder-btn:hover {
+      background: var(--v-surface-hover);
+      border-color: var(--v-accent-border);
+      color: var(--v-text-strong);
+    }
 
     .toast {
-      font-size: 11.8px;
-      min-height: 16px;
+      font-size: 11.6px;
+      min-height: 15px;
       text-align: center;
       font-weight: 600;
-      color: #6ee7b7;
+      color: var(--v-ok-text);
     }
-    .toast.err { color: #fda4af; }
+    .toast.err { color: var(--v-danger-text); }
 
-    /* Плавное масштабирование окна без системной белой рамки Windows */
-    .rz-r {
-      position: absolute;
-      top: 14px;
-      right: 0;
-      bottom: 16px;
-      width: 6px;
-      cursor: ew-resize;
-      z-index: 20;
-    }
-    .rz-b {
-      position: absolute;
-      left: 14px;
-      right: 16px;
-      bottom: 0;
-      height: 6px;
-      cursor: ns-resize;
-      z-index: 20;
-    }
-    .rz-se {
-      position: absolute;
-      right: 2px;
-      bottom: 2px;
-      width: 16px;
-      height: 16px;
-      cursor: nwse-resize;
-      z-index: 21;
-      opacity: 0.45;
-      transition: opacity 0.15s;
-    }
+    .v-ico-slot { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+
+    .rz-r { position: absolute; top: 14px; right: 0; bottom: 16px; width: 6px; cursor: ew-resize; z-index: 20; }
+    .rz-b { position: absolute; left: 14px; right: 16px; bottom: 0; height: 6px; cursor: ns-resize; z-index: 20; }
+    .rz-se { position: absolute; right: 2px; bottom: 2px; width: 16px; height: 16px; cursor: nwse-resize; z-index: 21; opacity: 0.45; transition: opacity 0.15s; }
     .rz-se:hover { opacity: 0.95; }
     .rz-se::before {
       content: "";
@@ -510,26 +506,25 @@
       bottom: 4px;
       width: 7px;
       height: 7px;
-      border-right: 2px solid #94a3b8;
-      border-bottom: 2px solid #94a3b8;
+      border-right: 2px solid var(--v-muted);
+      border-bottom: 2px solid var(--v-muted);
       border-bottom-right-radius: 2px;
     }
   </style>
-  <link rel="stylesheet" href="themes-extra.css" />
 </head>
 <body>
   <div class="shell">
     <div class="head">
       <div class="head-left">
-        <span class="head-ico">🧩</span>
+        <span class="head-ico"><span class="v-ico-slot" data-vico="puzzle" data-vsize="15"></span></span>
         <span class="head-title">Расширение для браузера</span>
         <span class="head-ver" id="extVer">v2.28</span>
       </div>
       <div class="head-right">
-        <button class="icon-btn" id="refreshBtn" title="Проверить браузеры заново">↻</button>
-        <button class="icon-btn pin-btn" id="pinBtn" title="Закрепить поверх всех окон"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg></button>
-        <button class="icon-btn" id="minBtn" title="Свернуть в панель задач">&#8211;</button>
-        <button class="icon-btn close-btn" id="closeBtn" title="Закрыть (Esc)">&times;</button>
+        <button type="button" class="icon-btn" id="refreshBtn" title="Проверить браузеры заново"><span class="v-ico-slot" data-vico="refreshCw" data-vsize="14"></span></button>
+        <button type="button" class="icon-btn pin-btn" id="pinBtn" title="Закрепить поверх всех окон"><span class="v-ico-slot" data-vico="pin" data-vsize="14"></span></button>
+        <button type="button" class="icon-btn" id="minBtn" title="Свернуть в панель задач"><span class="v-ico-slot" data-vico="minus" data-vsize="14"></span></button>
+        <button type="button" class="icon-btn close-btn" id="closeBtn" title="Закрыть (Esc)"><span class="v-ico-slot" data-vico="x" data-vsize="14"></span></button>
       </div>
     </div>
 
@@ -539,7 +534,7 @@
           <span class="live-dot"></span>
           <span id="summaryText">Поиск установленных браузеров...</span>
         </div>
-        <button class="reload-pill" id="reloadAllBtn" style="display:none;" title="Обновить расширение во всех открытых браузерах">🔄 Обновить</button>
+        <button type="button" class="reload-pill" id="reloadAllBtn" style="display:none;" title="Обновить расширение во всех открытых браузерах"><span class="v-ico-slot" data-vico="refreshCw" data-vsize="12"></span><span>Обновить</span></button>
       </div>
 
       <div class="hint-banner" id="hintBanner"></div>
@@ -551,16 +546,22 @@
 
       <div class="browser-cards" id="browserCards"></div>
 
-      <div style="font-size:11px;line-height:1.45;color:#94a3b8;padding:8px 11px;border-radius:10px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);">
-        💡 <b>Как проходит установка:</b> нажмите «Установить» — откроется только простая страница-инструкция в браузере (на 15 секунд, Проводник сам не выскочит на весь экран). После установки обновления прилетают сами.<br>
-        🗑 <b>Автоудаление:</b> в открытом браузере с версией ≥ 2.28 кнопка «Удалить» убирает расширение сама.
+      <div class="info-note">
+        <div class="info-note-row">
+          <span class="info-note-ico"><span class="v-ico-slot" data-vico="info" data-vsize="13"></span></span>
+          <span><b>Как проходит установка:</b> нажмите «Установить» — откроется простая страница-инструкция в браузере (на 15 секунд, Проводник сам не выскочит на весь экран). После установки обновления прилетают сами.</span>
+        </div>
+        <div class="info-note-row">
+          <span class="info-note-ico"><span class="v-ico-slot" data-vico="trash" data-vsize="13"></span></span>
+          <span><b>Автоудаление:</b> в открытом браузере с версией ≥ 2.28 кнопка «Удалить» убирает расширение сама.</span>
+        </div>
       </div>
     </div>
 
     <div class="foot">
       <div class="foot-row">
-        <button class="pick-btn" id="pickBrowserBtn">🔍 Найти другой браузер (проверка Chromium)</button>
-        <button class="folder-btn" id="openFolderBtn" title="Открыть папку расширения в Проводнике">📁</button>
+        <button type="button" class="pick-btn" id="pickBrowserBtn"><span class="v-ico-slot" data-vico="search" data-vsize="13"></span><span>Найти другой браузер (проверка Chromium)</span></button>
+        <button type="button" class="folder-btn" id="openFolderBtn" title="Открыть папку расширения в Проводнике"><span class="v-ico-slot" data-vico="folderOpen" data-vsize="14"></span></button>
       </div>
       <div class="toast" id="toast"></div>
     </div>
@@ -571,7 +572,14 @@
 
 <script>
 (() => {
-  const FALLBACK_BROWSER_SVG = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#93c5fd" stroke-width="1.9"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="3.6"/><line x1="12" y1="8.4" x2="20.6" y2="8.4"/><line x1="8.9" y1="13.8" x2="4.6" y2="6.4"/><line x1="15.1" y1="13.8" x2="10.8" y2="21.2"/></svg>`;
+  const vIcon = (name, size = 13) => (window.VektorIcons && typeof window.VektorIcons.svg === "function") ? window.VektorIcons.svg(name, size) : "";
+  document.querySelectorAll("[data-vico]").forEach((el) => {
+    const nm = el.getAttribute("data-vico");
+    const sz = Number(el.getAttribute("data-vsize")) || 13;
+    if (nm) el.innerHTML = vIcon(nm, sz);
+  });
+
+  const FALLBACK_BROWSER_SVG = vIcon("globe", 18);
 
   const extVerEl = document.getElementById("extVer");
   const summaryBar = document.getElementById("summaryBar");
@@ -631,13 +639,12 @@
       summaryText.textContent = "Выберите браузер ниже и нажмите «Установить»";
     }
 
-    // Если браузер, в который пользователь ставил расширение, уже отметился установленным — прячем подсказку
     if (installingBrowserId) {
       const target = latestBrowsers.find((b) => b.id === installingBrowserId);
       if (target && target.installed) {
         installingBrowserId = "";
         showHint("");
-        showToast(`Расширение установлено в ${target.name} ✓`);
+        showToast(`Расширение установлено в ${target.name}`);
       }
     }
 
@@ -682,13 +689,13 @@
         const chk = document.createElement("span");
         chk.className = "b-check";
         chk.title = "Расширение установлено";
-        chk.textContent = "✓";
+        chk.innerHTML = vIcon("check", 11);
         nameRow.appendChild(chk);
       } else if (needsUpdate) {
         const wrn = document.createElement("span");
         wrn.className = "b-warn";
         wrn.title = "Обнаружена старая или отключённая версия";
-        wrn.textContent = "!";
+        wrn.innerHTML = vIcon("alertTriangle", 11);
         nameRow.appendChild(wrn);
       }
 
@@ -716,6 +723,7 @@
 
       const createRemoveBtn = () => {
         const rmBtn = document.createElement("button");
+        rmBtn.type = "button";
         rmBtn.className = "act-btn act-remove";
         rmBtn.textContent = "Удалить";
         rmBtn.title = b.connected
@@ -743,6 +751,7 @@
         actions.appendChild(createRemoveBtn());
       } else {
         const instBtn = document.createElement("button");
+        instBtn.type = "button";
         instBtn.className = "act-btn act-install";
         instBtn.textContent = needsUpdate ? "Обновить" : "Установить";
         instBtn.addEventListener("click", async () => {
@@ -751,7 +760,7 @@
           if (res && res.ok) {
             showHint(
               needsUpdate
-                ? `<b>Открыта подсказка прямо в ${b.name}!</b> Адрес <code>${res.extUrl}</code> уже скопирован — вставьте его в адресную строку (<b>Ctrl+V → Enter</b>) и нажмите <b>🔄</b> на карточке расширения.`
+                ? `<b>Открыта подсказка прямо в ${b.name}!</b> Адрес <code>${res.extUrl}</code> уже скопирован — вставьте его в адресную строку (<b>Ctrl+V → Enter</b>) и нажмите <b>Обновить</b> на карточке расширения.`
                 : `<b>Открыта пошаговая инструкция прямо в ${b.name}!</b> Адрес <code>${res.extUrl}</code> уже скопирован — просто следуйте 3 шагам в открывшейся вкладке.`
             );
             showToast(`Инструкция открыта в ${b.name} (${res.extUrl} скопирован)`);
@@ -767,9 +776,10 @@
 
       if (b.isCustom) {
         const delCustom = document.createElement("button");
+        delCustom.type = "button";
         delCustom.className = "act-del-custom";
         delCustom.title = "Убрать этот браузер из списка";
-        delCustom.innerHTML = "&times;";
+        delCustom.innerHTML = vIcon("x", 13);
         delCustom.addEventListener("click", async () => {
           await window.desktopAI.removeCustomBrowser(b.id);
           refreshInfo();
@@ -794,7 +804,7 @@
     const res = await window.desktopAI.pickCustomBrowser();
     if (!res || res.canceled) return;
     if (res.ok) {
-      showToast(`✓ ${res.name} проверен (движок ${res.engine}) и добавлен в список!`);
+      showToast(`${res.name} проверен (движок ${res.engine}) и добавлен в список`);
       refreshInfo();
     } else {
       showToast(res.error || "Этот браузер не на движке Chromium", true);
@@ -808,7 +818,7 @@
 
   reloadAllBtn.addEventListener("click", async () => {
     await window.desktopAI.forceReloadExtension();
-    showToast("Сигнал обновления отправлен в браузер!");
+    showToast("Сигнал обновления отправлен в браузер");
   });
 
   document.getElementById("refreshBtn").addEventListener("click", () => {
@@ -851,7 +861,6 @@
     refreshInfo(Boolean(d && d.forceRefresh));
   });
 
-  // Кастомное плавное изменение размера окна (без системной белой полосы Windows)
   function attachResize(el, mode) {
     if (!el) return;
     el.addEventListener("mousedown", (e) => {

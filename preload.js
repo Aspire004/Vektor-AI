@@ -24,6 +24,7 @@ contextBridge.exposeInMainWorld("desktopAI", {
   openDataPath: (targetPath) => ipcRenderer.invoke("open-data-path", { targetPath }),
   uninstallApp: (mode) => ipcRenderer.invoke("uninstall-app", { mode }),
   getModelsCatalog: (force = false) => ipcRenderer.invoke("get-models-catalog", { force }),
+  getModelCapabilities: (modelId) => ipcRenderer.invoke("get-model-capabilities", modelId),
   selectAgentModel: (modelId) => ipcRenderer.invoke("select-agent-model", { modelId }),
   toggleFavoriteModel: (modelId) => ipcRenderer.invoke("toggle-favorite-model", { modelId }),
   getApiKeysState: () => ipcRenderer.invoke("api-keys-get"),
@@ -37,6 +38,7 @@ contextBridge.exposeInMainWorld("desktopAI", {
     return () => ipcRenderer.removeListener("google-models-probe-progress", handler);
   },
   setGoogleEnabledModels: (enabledIds) => ipcRenderer.invoke("google-models-set-enabled", { enabledIds }),
+  fetchCustomProviderModels: (payload) => ipcRenderer.invoke("api-keys-fetch-custom-models", payload),
   upsertCustomProvider: (payload) => ipcRenderer.invoke("api-keys-upsert-custom", payload),
   deleteCustomProvider: (payload) => ipcRenderer.invoke("api-keys-delete-custom", payload),
   restoreApiKeyBackup: (backupId) => ipcRenderer.invoke("api-keys-restore-backup", { backupId }),
@@ -139,8 +141,25 @@ contextBridge.exposeInMainWorld("desktopAI", {
   copyText: (text) => ipcRenderer.send("copy-text", { text }),
   copyImageDataUrl: (dataUrl) => ipcRenderer.invoke("copy-image-data-url", { dataUrl }),
   saveScreenshotFile: (dataUrl) => ipcRenderer.invoke("save-screenshot-file", { dataUrl }),
+  getRegionRecordSource: (displayId) => ipcRenderer.invoke("region-record-get-source", { displayId }),
+  saveRegionRecording: (payload) => ipcRenderer.invoke("region-record-save", payload),
+  setRegionRecordPhase: (phase) => ipcRenderer.send("region-record-phase", { phase }),
+  resizeRegionRecordBar: (payload) => ipcRenderer.send("region-record-resize", payload),
+  openRegionRecordPreview: (payload) => ipcRenderer.invoke("region-record-preview", payload),
+  onRegionRecordPhase: (cb) => {
+    const handler = (_ev, phase) => cb(phase);
+    ipcRenderer.on("region-record-phase", handler);
+    return () => ipcRenderer.removeListener("region-record-phase", handler);
+  },
+  onRegionRecordStop: (cb) => {
+    const handler = () => cb();
+    ipcRenderer.on("region-record-stop", handler);
+    return () => ipcRenderer.removeListener("region-record-stop", handler);
+  },
   pickScreenshotDir: () => ipcRenderer.invoke("pick-screenshot-dir"),
   openScreenshotDir: () => ipcRenderer.invoke("open-screenshot-dir"),
+  pickWorkspaceDir: () => ipcRenderer.invoke("pick-workspace-dir"),
+  validateWorkspaceDir: (dirPath) => ipcRenderer.invoke("validate-workspace-dir", { dirPath }),
   openCard: (payload) => ipcRenderer.send("open-card", payload),
   minimizeCurrentWindow: () => ipcRenderer.send("window-minimize-self"),
   closeCurrentWindow: () => ipcRenderer.send("window-close-self"),
@@ -281,6 +300,11 @@ contextBridge.exposeInMainWorld("desktopAI", {
   // Голосовой ввод в F8 (RouterAI Gemini 3.1 Flash Lite или встроенная диктовка Windows Win+H)
   transcribeVoiceAudio: (payload) => ipcRenderer.invoke("voice-transcribe-audio", payload),
   triggerWindowsDictation: () => ipcRenderer.invoke("voice-trigger-win-dictation"),
+  onPcCmdLive: (cb) => {
+    const handler = (_ev, data) => cb(data);
+    ipcRenderer.on("pc-cmd-live", handler);
+    return () => ipcRenderer.removeListener("pc-cmd-live", handler);
+  },
 
   // Менеджер тестеров (разработчик) и прямой чат с разработчиком (тестер)
   openTesterManager: () => ipcRenderer.send("open-tester-manager"),

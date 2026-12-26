@@ -2,257 +2,431 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8" />
-  <title></title>
+  <title>Каталог моделей — Vektor AI</title>
+  <link rel="stylesheet" href="design-system.css" />
+  <script src="icons.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
       width: 100%; height: 100%;
       background: transparent;
       overflow: hidden;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      color: #f1f5f9;
+      font-family: var(--v-font-sans);
+      color: var(--v-text);
       user-select: none;
+      -webkit-font-smoothing: antialiased;
     }
-    body { padding: 8px; }
+    body { padding: 10px; }
+
     .shell {
       position: relative;
       width: 100%; height: 100%;
-      border-radius: 18px;
-      background: linear-gradient(160deg, rgba(16, 19, 34, 0.97), rgba(10, 12, 23, 0.99));
-      border: 1px solid rgba(135, 165, 255, 0.36);
-      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65), 0 1px 0 rgba(255, 255, 255, 0.14) inset;
+      border-radius: var(--v-radius-shell);
+      background: var(--v-bg-shell);
+      border: 1px solid var(--v-border-shell);
+      box-shadow: var(--v-shadow-shell);
       display: flex;
       flex-direction: column;
       overflow: hidden;
     }
+
     .head {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 12px 15px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      gap: 10px;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--v-divider);
       -webkit-app-region: drag;
       flex-shrink: 0;
     }
-    .head-left { display: flex; align-items: center; gap: 9px; }
+    .head-left { display: flex; align-items: center; gap: 9px; min-width: 0; }
     .head-ico {
-      width: 30px; height: 30px;
-      border-radius: 10px;
-      background: linear-gradient(135deg, rgba(59, 130, 246, 0.34), rgba(139, 92, 246, 0.36));
-      border: 1px solid rgba(147, 197, 253, 0.45);
+      width: 28px; height: 28px;
+      border-radius: var(--v-radius-btn);
+      background: var(--v-accent-soft);
+      border: 1px solid var(--v-accent-border);
+      color: var(--v-accent-text);
       display: inline-flex; align-items: center; justify-content: center;
-      font-size: 15px;
+      flex-shrink: 0;
     }
-    .head-title { font-size: 14.5px; font-weight: 800; color: #f8fafc; }
-    .head-sub { font-size: 11px; color: #94a3b8; }
+    .head-title {
+      font-family: var(--v-font-display);
+      font-size: 14px; font-weight: 700; color: var(--v-text-strong);
+      letter-spacing: -0.01em;
+    }
+    .head-sub { font-size: 11px; color: var(--v-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .head-right {
       -webkit-app-region: no-drag;
-      display: flex; align-items: center; gap: 6px;
+      display: flex; align-items: center; gap: 4px; flex-shrink: 0;
     }
     .icon-btn {
       width: 28px; height: 28px;
-      border-radius: 8px;
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      background: rgba(255, 255, 255, 0.05);
-      color: #cbd5e1;
-      font-size: 15px;
+      border-radius: var(--v-radius-btn);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--v-muted);
       cursor: pointer;
       display: inline-flex; align-items: center; justify-content: center;
+      transition: background 0.12s, color 0.12s, border-color 0.12s;
     }
-    .icon-btn:hover { background: rgba(255, 255, 255, 0.16); color: #fff; }
-    .close-btn:hover { background: rgba(244, 63, 94, 0.28); color: #fff; }
+    .icon-btn:hover { background: var(--v-surface-hover); color: var(--v-text-strong); }
+    .icon-btn.is-pinned,
+    .icon-btn.active { background: var(--v-accent-soft); border-color: var(--v-accent-border); color: var(--v-accent-text); }
+    .close-btn:hover { background: var(--v-danger-bg); color: var(--v-danger-text); }
+
+    .info-pop {
+      display: none;
+      margin: 8px 14px 0;
+      padding: 8px 11px;
+      border-radius: var(--v-radius-card);
+      background: var(--v-info-bg);
+      border: 1px solid var(--v-info-border);
+      color: var(--v-info-text);
+      font-size: 11.4px;
+      line-height: 1.44;
+      flex-shrink: 0;
+    }
+    .info-pop.open { display: block; }
+    .info-pop b { color: var(--v-text-strong); }
 
     .top-bar {
-      padding: 11px 15px 9px;
+      padding: 10px 14px 9px;
       display: flex;
       flex-direction: column;
       gap: 8px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+      border-bottom: 1px solid var(--v-divider);
       flex-shrink: 0;
     }
-    .tip-banner {
-      padding: 9px 11px;
-      border-radius: 11px;
-      background: linear-gradient(135deg, rgba(16, 185, 129, 0.13), rgba(59, 130, 246, 0.11));
-      border: 1px solid rgba(52, 211, 153, 0.34);
-      font-size: 11.7px;
-      line-height: 1.44;
-      color: #d1fae5;
+    .search-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
     }
-    .tip-banner b { color: #ffffff; }
+    .search-wrap {
+      position: relative;
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      align-items: center;
+    }
+    .search-ico {
+      position: absolute;
+      left: 10px;
+      color: var(--v-muted);
+      display: inline-flex;
+      pointer-events: none;
+    }
     .search-inp {
       width: 100%;
-      border-radius: 9px;
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      background: rgba(10, 12, 22, 0.84);
-      color: #f8fafc;
-      padding: 7px 10px;
+      border-radius: var(--v-radius-input);
+      border: 1px solid var(--v-border-strong);
+      background: var(--v-code-bg);
+      color: var(--v-text-strong);
+      padding: 7px 28px 7px 31px;
       font-size: 12.5px;
       font-family: inherit;
       outline: none;
+      transition: border-color 0.12s;
     }
-    .search-inp:focus { border-color: rgba(125, 211, 252, 0.65); }
-    .filters { display: flex; flex-wrap: wrap; gap: 5px; }
-    .flt-btn {
-      border-radius: 999px;
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      background: rgba(255, 255, 255, 0.05);
-      color: #cbd5e1;
-      padding: 4px 10px;
-      font-size: 11.2px;
+    .search-inp::placeholder { color: var(--v-text-dim); }
+    .search-inp:focus { border-color: var(--v-accent-border); }
+    .search-clr {
+      position: absolute;
+      right: 6px;
+      width: 20px; height: 20px;
+      border-radius: 50%;
+      border: none;
+      background: transparent;
+      color: var(--v-muted);
+      cursor: pointer;
+      display: none;
+      align-items: center;
+      justify-content: center;
+    }
+    .search-clr:hover { background: var(--v-surface-hover); color: var(--v-text-strong); }
+
+    .tools-toggle-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 6.5px 10px;
+      border-radius: var(--v-radius-input);
+      border: 1px solid var(--v-border-strong);
+      background: var(--v-surface);
+      color: var(--v-muted);
+      font-family: inherit;
+      font-size: 11.6px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.12s, border-color 0.12s, color 0.12s;
+    }
+    .tools-toggle-btn:hover { background: var(--v-surface-hover); color: var(--v-text-strong); }
+    .tools-toggle-btn.active {
+      background: var(--v-ok-bg);
+      border-color: var(--v-ok-border);
+      color: var(--v-ok-text);
+    }
+
+    .prov-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .prov-seg {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px;
+      border-radius: var(--v-radius-btn);
+      border: 1px solid var(--v-border);
+      background: var(--v-code-bg);
+      flex-wrap: wrap;
+    }
+    .prov-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4.5px 10px;
+      border-radius: calc(var(--v-radius-btn) - 2px);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--v-muted);
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.12s, color 0.12s, border-color 0.12s;
+    }
+    .prov-btn:hover { color: var(--v-text-strong); }
+    .prov-btn.active {
+      background: var(--v-accent-soft);
+      border-color: var(--v-accent-border);
+      color: var(--v-accent-text);
+    }
+    .prov-cnt {
+      font-size: 10.2px;
+      opacity: 0.72;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .fav-pill-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4.5px 10px;
+      border-radius: var(--v-radius-pill);
+      border: 1px solid var(--v-warn-border);
+      background: transparent;
+      color: var(--v-warn-text);
+      font-family: inherit;
+      font-size: 11.4px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.12s, border-color 0.12s;
+    }
+    .fav-pill-btn:hover { background: var(--v-warn-bg); }
+    .fav-pill-btn.active { background: var(--v-warn-bg); border-color: var(--v-warn-dot); }
+
+    .sub-filters-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .filters, .mod-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+    .flt-btn, .mflt-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      border-radius: var(--v-radius-pill);
+      border: 1px solid var(--v-border);
+      background: var(--v-surface);
+      color: var(--v-muted);
+      padding: 3px 9px;
+      font-size: 10.9px;
       font-weight: 600;
       font-family: inherit;
       cursor: pointer;
       white-space: nowrap;
+      transition: background 0.12s, color 0.12s, border-color 0.12s;
     }
-    .flt-btn:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
+    .flt-btn:hover, .mflt-btn:hover { background: var(--v-surface-hover); color: var(--v-text-strong); }
     .flt-btn.active {
-      background: rgba(99, 102, 241, 0.3);
-      border-color: rgba(129, 140, 248, 0.65);
-      color: #fff;
+      background: var(--v-accent-soft);
+      border-color: var(--v-accent-border);
+      color: var(--v-accent-text);
+    }
+    .mflt-btn.active {
+      background: var(--v-info-bg);
+      border-color: var(--v-info-border);
+      color: var(--v-info-text);
     }
 
     .list {
       flex: 1;
       min-height: 0;
       overflow-y: auto;
-      padding: 10px 15px 12px;
+      padding: 10px 14px 12px;
       display: flex;
       flex-direction: column;
-      gap: 7px;
+      gap: 6px;
     }
-    .list::-webkit-scrollbar, .km-body::-webkit-scrollbar { width: 6px; }
-    .list::-webkit-scrollbar-track, .km-body::-webkit-scrollbar-track { background: transparent; }
-    .list::-webkit-scrollbar-thumb, .km-body::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.28); border-radius: 999px; }
+    .list::-webkit-scrollbar, .km-body::-webkit-scrollbar, .gm-list::-webkit-scrollbar { width: 6px; }
+    .list::-webkit-scrollbar-track, .km-body::-webkit-scrollbar-track, .gm-list::-webkit-scrollbar-track { background: var(--v-scroll-track); }
+    .list::-webkit-scrollbar-thumb, .km-body::-webkit-scrollbar-thumb, .gm-list::-webkit-scrollbar-thumb { background: var(--v-scroll-thumb); border-radius: 999px; }
+    .list::-webkit-scrollbar-thumb:hover, .km-body::-webkit-scrollbar-thumb:hover { background: var(--v-scroll-thumb-hover); }
 
     .m-card {
       padding: 9px 11px;
-      border-radius: 12px;
-      background: rgba(255, 255, 255, 0.04);
-      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: var(--v-radius-card);
+      background: var(--v-surface);
+      border: 1px solid var(--v-border);
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
       transition: background 0.12s, border-color 0.12s;
     }
-    .m-card:hover { background: rgba(255, 255, 255, 0.075); border-color: rgba(148, 163, 184, 0.25); }
-    .m-card.selected { background: rgba(59, 130, 246, 0.16); border-color: rgba(96, 165, 250, 0.56); }
+    .m-card:hover { background: var(--v-surface-hover); border-color: var(--v-border-strong); }
+    .m-card.selected { background: var(--v-accent-soft); border-color: var(--v-accent-border); }
     .m-info { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 3px; }
     .m-name-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-    .m-name { font-size: 12.8px; font-weight: 700; color: #f8fafc; }
-    .m-id { font-family: Consolas, monospace; font-size: 10.5px; color: #94a3b8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .m-name { font-size: 12.8px; font-weight: 700; color: var(--v-text-strong); }
+    .m-id { font-family: var(--v-font-mono); font-size: 10.6px; color: var(--v-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .m-meta-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 1px; }
-    .tier-badge { font-size: 10px; font-weight: 700; padding: 1px 7px; border-radius: 999px; white-space: nowrap; }
-    .tier-cheap { background: rgba(16, 185, 129, 0.18); border: 1px solid rgba(52, 211, 153, 0.45); color: #6ee7b7; }
-    .tier-medium { background: rgba(56, 189, 248, 0.16); border: 1px solid rgba(125, 211, 252, 0.44); color: #bae6fd; }
-    .tier-expensive { background: rgba(245, 158, 11, 0.18); border: 1px solid rgba(251, 191, 36, 0.48); color: #fde68a; }
-    .tier-very_expensive { background: rgba(244, 63, 94, 0.2); border: 1px solid rgba(251, 113, 133, 0.52); color: #fecdd3; }
-    .tier-google { background: rgba(139, 92, 246, 0.2); border: 1px solid rgba(167, 139, 250, 0.5); color: #ddd6fe; }
-    .tier-custom { background: rgba(236, 72, 153, 0.18); border: 1px solid rgba(244, 114, 182, 0.48); color: #fbcfe8; }
-    .def-badge { font-size: 9.8px; font-weight: 700; padding: 1px 6px; border-radius: 999px; background: rgba(77, 107, 254, 0.25); border: 1px solid rgba(129, 140, 248, 0.5); color: #c7d2fe; }
-    .m-price { font-size: 11px; font-weight: 600; color: #e2e8f0; font-variant-numeric: tabular-nums; }
-    .m-ctx { font-size: 10.5px; color: #64748b; }
 
-    .pick-btn {
-      border-radius: 9px;
-      border: 1px solid rgba(255, 255, 255, 0.16);
-      background: rgba(255, 255, 255, 0.08);
-      color: #f8fafc;
-      padding: 6px 12px;
-      font-size: 11.8px;
-      font-weight: 700;
-      font-family: inherit;
-      cursor: pointer;
+    .tier-badge {
+      font-size: 10px; font-weight: 700; padding: 1px 7px;
+      border-radius: var(--v-radius-pill); white-space: nowrap;
+      border: 1px solid var(--v-border);
+    }
+    .tier-cheap { background: var(--v-ok-bg); border-color: var(--v-ok-border); color: var(--v-ok-text); }
+    .tier-medium { background: var(--v-info-bg); border-color: var(--v-info-border); color: var(--v-info-text); }
+    .tier-expensive { background: var(--v-warn-bg); border-color: var(--v-warn-border); color: var(--v-warn-text); }
+    .tier-very_expensive { background: var(--v-danger-bg); border-color: var(--v-danger-border); color: var(--v-danger-text); }
+    .tier-google { background: var(--v-pro-bg); border-color: var(--v-pro-border); color: var(--v-pro-text); }
+    .tier-custom { background: var(--v-accent-soft); border-color: var(--v-accent-border); color: var(--v-accent-text); }
+    .tier-ollama { background: var(--v-ok-bg); border-color: var(--v-ok-border); color: var(--v-ok-text); }
+    .def-badge {
+      font-size: 9.8px; font-weight: 700; padding: 1px 6px;
+      border-radius: var(--v-radius-pill);
+      background: var(--v-accent-soft); border: 1px solid var(--v-accent-border); color: var(--v-accent-text);
+    }
+    .m-price { font-size: 11.2px; font-weight: 600; color: var(--v-text-strong); font-variant-numeric: tabular-nums; }
+    .m-ctx { font-size: 10.6px; color: var(--v-muted); font-variant-numeric: tabular-nums; }
+
+    .cap-tags { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 2px; }
+    .cap-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 1.5px 6px;
+      border-radius: var(--v-radius-pill);
+      font-size: 10px;
+      font-weight: 600;
       white-space: nowrap;
-      flex-shrink: 0;
+      border: 1px solid var(--v-border);
+      background: var(--v-code-bg);
+      color: var(--v-muted);
     }
-    .pick-btn:hover { background: rgba(59, 130, 246, 0.34); border-color: rgba(125, 211, 252, 0.6); }
-    .m-card.selected .pick-btn { background: linear-gradient(135deg, #10b981, #059669); border-color: rgba(110, 231, 183, 0.6); color: #fff; }
-    .flt-btn.flt-fav {
-      border-color: rgba(251, 191, 36, 0.34);
-      color: #fde68a;
-    }
-    .flt-btn.flt-fav.active {
-      background: rgba(245, 158, 11, 0.25);
-      border-color: rgba(251, 191, 36, 0.72);
-      color: #fef3c7;
-    }
+    .cap-tag.is-tools { background: var(--v-ok-bg); border-color: var(--v-ok-border); color: var(--v-ok-text); }
+    .cap-tag.is-vision { background: var(--v-info-bg); border-color: var(--v-info-border); color: var(--v-info-text); }
+    .cap-tag.is-reason { background: var(--v-pro-bg); border-color: var(--v-pro-border); color: var(--v-pro-text); }
+    .cap-tag.is-chat-only { background: var(--v-surface-3, var(--v-code-bg)); border-color: var(--v-border); color: var(--v-text-dim); }
+
     .m-actions {
       display: flex;
       align-items: center;
       gap: 6px;
       flex-shrink: 0;
     }
+    .m-slot-kbd {
+      font-family: var(--v-font-mono);
+      font-size: 9.8px;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 4px;
+      border: 1px solid var(--v-warn-border);
+      background: var(--v-warn-bg);
+      color: var(--v-warn-text);
+      white-space: nowrap;
+    }
     .m-star-btn {
-      width: 30px;
-      height: 30px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      border-radius: 8px;
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      background: rgba(255, 255, 255, 0.04);
-      color: #94a3b8;
-      font-size: 16px;
-      line-height: 1;
+      width: 29px; height: 29px;
+      display: inline-flex; align-items: center; justify-content: center;
+      border-radius: var(--v-radius-btn);
+      border: 1px solid var(--v-border);
+      background: var(--v-surface);
+      color: var(--v-muted);
       cursor: pointer;
       flex-shrink: 0;
-      transition: transform 0.12s, color 0.12s, background 0.12s, border-color 0.12s;
+      transition: color 0.12s, background 0.12s, border-color 0.12s;
     }
-    .m-star-btn:hover {
-      color: #fbbf24;
-      background: rgba(251, 191, 36, 0.14);
-      border-color: rgba(251, 191, 36, 0.45);
-      transform: scale(1.06);
+    .m-star-btn:hover { color: var(--v-warn-dot); background: var(--v-warn-bg); border-color: var(--v-warn-border); }
+    .m-star-btn.is-fav { color: var(--v-warn-dot); background: var(--v-warn-bg); border-color: var(--v-warn-border); }
+    .m-star-btn.is-fav svg { fill: currentColor; }
+    .m-star-btn.is-sm { width: 24px; height: 24px; }
+
+    .pick-btn {
+      display: inline-flex; align-items: center; gap: 5px;
+      border-radius: var(--v-radius-btn);
+      border: 1px solid var(--v-border-strong);
+      background: var(--v-surface);
+      color: var(--v-text-strong);
+      padding: 5.5px 11px;
+      font-size: 11.6px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background 0.12s, border-color 0.12s, color 0.12s;
     }
-    .m-star-btn.is-fav {
-      color: #fbbf24;
-      background: rgba(251, 191, 36, 0.16);
-      border-color: rgba(251, 191, 36, 0.5);
-      text-shadow: 0 0 8px rgba(251, 191, 36, 0.45);
-    }
-    .m-star-btn.is-sm {
-      width: 24px;
-      height: 24px;
-      font-size: 14px;
-      border-radius: 6px;
-    }
+    .pick-btn:hover { background: var(--v-accent-soft); border-color: var(--v-accent-border); color: var(--v-accent-text); }
+    .m-card.selected .pick-btn { background: var(--v-ok-bg); border-color: var(--v-ok-border); color: var(--v-ok-text); }
 
     .foot {
-      padding: 9px 15px 11px;
-      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      padding: 9px 14px;
+      border-top: 1px solid var(--v-divider);
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      font-size: 11.5px;
-      color: #94a3b8;
+      font-size: 11.4px;
+      color: var(--v-muted);
       flex-shrink: 0;
     }
     .km-open-btn {
-      border-radius: 10px;
-      border: 1px solid rgba(129, 140, 248, 0.48);
-      background: linear-gradient(135deg, rgba(59, 130, 246, 0.24), rgba(139, 92, 246, 0.24));
-      color: #e0e7ff;
-      padding: 6px 12px;
-      font-size: 12px;
-      font-weight: 700;
+      border-radius: var(--v-radius-btn);
+      border: 1px solid var(--v-accent-border);
+      background: var(--v-accent-soft);
+      color: var(--v-accent-text);
+      padding: 6px 11px;
+      font-size: 11.8px;
+      font-weight: 600;
       font-family: inherit;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       gap: 6px;
       white-space: nowrap;
+      transition: background 0.12s, color 0.12s;
     }
-    .km-open-btn:hover { filter: brightness(1.14); color: #fff; }
+    .km-open-btn:hover { background: var(--v-accent); border-color: var(--v-accent); color: var(--v-accent-on); }
 
     /* ===== МЕНЕДЖЕР API-КЛЮЧЕЙ (ОВЕРЛЕЙ ВНУТРИ ОКНА) ===== */
     .km-overlay {
       position: absolute;
       inset: 0;
       z-index: 40;
-      background: #0c0f1d;
+      background: var(--v-bg-elevated);
       display: none;
       flex-direction: column;
       overflow: hidden;
@@ -262,25 +436,25 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 12px 15px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--v-divider);
       flex-shrink: 0;
     }
     .km-body {
       flex: 1;
       min-height: 0;
       overflow-y: auto;
-      padding: 12px 15px 16px;
+      padding: 12px 14px 16px;
       display: flex;
       flex-direction: column;
       gap: 11px;
     }
     .km-sec-title {
-      font-size: 11px;
-      font-weight: 800;
+      font-size: 10.8px;
+      font-weight: 700;
       text-transform: uppercase;
-      letter-spacing: 0.45px;
-      color: #93c5fd;
+      letter-spacing: 0.05em;
+      color: var(--v-muted);
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -290,386 +464,282 @@
       flex-direction: column;
       gap: 7px;
       padding: 9px 11px;
-      border-radius: 10px;
-      background: rgba(56, 189, 248, 0.1);
-      border: 1px solid rgba(56, 189, 248, 0.34);
-      color: #bae6fd;
+      border-radius: var(--v-radius-card);
+      background: var(--v-info-bg);
+      border: 1px solid var(--v-info-border);
+      color: var(--v-info-text);
       font-size: 11.4px;
       line-height: 1.44;
     }
-    .gm-vpn-hint b { color: #e0f2fe; }
-    .gm-vpn-hint-row {
-      display: flex;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 7px;
-    }
-    html[data-theme="windows"] .gm-vpn-hint {
-      background: #eff6ff;
-      border-color: #93c5fd;
-      color: #1e3a8a;
-    }
-    html[data-theme="windows"] .gm-vpn-hint b { color: #0f172a; }
+    .gm-vpn-hint b { color: var(--v-text-strong); }
+    .gm-vpn-hint-row { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
+
     .km-card {
       padding: 10px 12px;
-      border-radius: 12px;
-      background: rgba(255, 255, 255, 0.042);
-      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: var(--v-radius-card);
+      background: var(--v-surface);
+      border: 1px solid var(--v-border);
       display: flex;
       flex-direction: column;
       gap: 7px;
     }
-    .km-card.is-active { border-color: rgba(52, 211, 153, 0.34); background: rgba(16, 185, 129, 0.06); }
-    .km-card-top {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-    }
-    .km-name { font-size: 13px; font-weight: 700; color: #f8fafc; }
-    .km-sub { font-size: 10.8px; color: #94a3b8; font-family: Consolas, monospace; word-break: break-all; }
+    .km-card.is-active { border-color: var(--v-ok-border); }
+    .km-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .km-name { font-size: 13px; font-weight: 700; color: var(--v-text-strong); }
+    .km-sub { font-size: 10.8px; color: var(--v-muted); font-family: var(--v-font-mono); word-break: break-all; }
     .km-key-row {
       display: flex;
       align-items: center;
       gap: 6px;
-      background: rgba(0, 0, 0, 0.38);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      border-radius: 8px;
+      background: var(--v-code-bg);
+      border: 1px solid var(--v-border);
+      border-radius: var(--v-radius-btn);
       padding: 5px 8px;
     }
     .km-key-val {
-      flex: 1;
-      min-width: 0;
-      font-family: Consolas, monospace;
+      flex: 1; min-width: 0;
+      font-family: var(--v-font-mono);
       font-size: 11.5px;
-      color: #bae6fd;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      color: var(--v-accent-text);
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
       user-select: text;
     }
     .km-btn-row { display: flex; flex-wrap: wrap; gap: 5px; }
     .s-btn {
-      border-radius: 8px;
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      background: rgba(255, 255, 255, 0.06);
-      color: #e2e8f0;
-      padding: 4px 9px;
+      display: inline-flex; align-items: center; gap: 5px;
+      border-radius: var(--v-radius-btn);
+      border: 1px solid var(--v-border-strong);
+      background: var(--v-surface);
+      color: var(--v-text);
+      padding: 4.5px 9px;
       font-size: 11.2px;
       font-weight: 600;
       font-family: inherit;
       cursor: pointer;
       white-space: nowrap;
+      transition: background 0.12s, border-color 0.12s, color 0.12s;
     }
-    .s-btn:hover { background: rgba(255, 255, 255, 0.14); color: #fff; }
-    .s-btn.prim { background: linear-gradient(135deg, #3b82f6, #6366f1); border-color: rgba(125, 211, 252, 0.5); color: #fff; }
-    .s-btn.ok { background: rgba(16, 185, 129, 0.2); border-color: rgba(52, 211, 153, 0.48); color: #a7f3d0; }
-    .s-btn.danger { background: rgba(239, 68, 68, 0.14); border-color: rgba(248, 113, 113, 0.42); color: #fecdd3; }
-    .s-btn.danger:hover { background: rgba(239, 68, 68, 0.28); color: #fff; }
+    .s-btn:hover:not(:disabled) { background: var(--v-surface-hover); color: var(--v-text-strong); border-color: var(--v-accent-border); }
+    .s-btn:disabled { opacity: 0.48; cursor: not-allowed; }
+    .s-btn.prim { background: var(--v-accent); border-color: var(--v-accent); color: var(--v-accent-on); }
+    .s-btn.prim:hover:not(:disabled) { background: var(--v-accent-hover); border-color: var(--v-accent-hover); color: var(--v-accent-on); }
+    .s-btn.ok { background: var(--v-ok-bg); border-color: var(--v-ok-border); color: var(--v-ok-text); }
+    .s-btn.danger { background: var(--v-danger-bg); border-color: var(--v-danger-border); color: var(--v-danger-text); }
 
     .km-form {
       display: none;
       flex-direction: column;
       gap: 6px;
-      padding-top: 6px;
-      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      padding-top: 7px;
+      border-top: 1px solid var(--v-divider);
     }
     .km-form.open { display: flex; }
     .km-inp {
       width: 100%;
-      border-radius: 8px;
-      border: 1px solid rgba(255, 255, 255, 0.15);
-      background: rgba(8, 10, 20, 0.9);
-      color: #f8fafc;
+      border-radius: var(--v-radius-input);
+      border: 1px solid var(--v-border-strong);
+      background: var(--v-code-bg);
+      color: var(--v-text-strong);
       padding: 6px 9px;
       font-size: 11.8px;
-      font-family: Consolas, monospace;
+      font-family: var(--v-font-mono);
       outline: none;
       user-select: text;
     }
-    .km-inp:focus { border-color: rgba(125, 211, 252, 0.65); }
-    .km-inp.sans { font-family: inherit; }
+    .km-inp:focus { border-color: var(--v-accent-border); }
+    .km-inp.sans { font-family: var(--v-font-sans); }
     .presets-row { display: flex; flex-wrap: wrap; gap: 5px; }
 
-    /* Выбор живых моделей Google AI Studio внутри Управление API */
+    /* Выбор живых моделей Google AI Studio */
     .gm-panel {
       display: none;
       flex-direction: column;
       gap: 7px;
       padding-top: 8px;
       margin-top: 2px;
-      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      border-top: 1px solid var(--v-divider);
     }
     .gm-panel.open { display: flex; }
     .gm-meta {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 6px;
-      flex-wrap: wrap;
-      font-size: 11px;
-      color: #94a3b8;
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 6px; flex-wrap: wrap; font-size: 11px; color: var(--v-muted);
     }
     .gm-err {
-      padding: 7px 9px;
-      border-radius: 8px;
-      background: rgba(239, 68, 68, 0.14);
-      border: 1px solid rgba(248, 113, 113, 0.42);
-      color: #fecaca;
-      font-size: 11.4px;
-      line-height: 1.4;
+      padding: 7px 9px; border-radius: var(--v-radius-btn);
+      background: var(--v-danger-bg); border: 1px solid var(--v-danger-border);
+      color: var(--v-danger-text); font-size: 11.4px; line-height: 1.4;
     }
-    .gm-tools {
-      display: flex;
-      align-items: center;
-      gap: 5px;
-      flex-wrap: wrap;
-    }
+    .gm-tools { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
     .gm-tools .km-inp { flex: 1; min-width: 140px; padding: 5px 8px; font-size: 11.4px; }
     .gm-list {
-      max-height: 220px;
-      overflow-y: auto;
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-      padding-right: 2px;
+      max-height: 220px; overflow-y: auto;
+      display: flex; flex-direction: column; gap: 4px; padding-right: 2px;
     }
-    .gm-list::-webkit-scrollbar { width: 5px; }
-    .gm-list::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 5px; }
     .gm-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      padding: 6px 8px;
-      border-radius: 8px;
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      background: rgba(0, 0, 0, 0.22);
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 6px 8px; border-radius: var(--v-radius-btn);
+      border: 1px solid var(--v-border); background: var(--v-code-bg);
     }
-    .gm-row.is-on {
-      border-color: rgba(56, 189, 248, 0.38);
-      background: rgba(56, 189, 248, 0.08);
-    }
-    .gm-chk-wrap {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex: 1;
-      min-width: 0;
-      cursor: pointer;
-    }
-    .gm-chk-wrap input { accent-color: #38bdf8; cursor: pointer; flex-shrink: 0; }
+    .gm-row.is-on { border-color: var(--v-accent-border); background: var(--v-accent-soft); }
+    .gm-chk-wrap { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; cursor: pointer; }
+    .gm-chk-wrap input { accent-color: var(--v-accent); cursor: pointer; flex-shrink: 0; }
     .gm-info { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-    .gm-title { font-size: 11.8px; font-weight: 700; color: #f1f5f9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .gm-id { font-size: 10.4px; font-family: Consolas, monospace; color: #94a3b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .gm-title { font-size: 11.8px; font-weight: 700; color: var(--v-text-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .gm-id { font-size: 10.4px; font-family: var(--v-font-mono); color: var(--v-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .gm-filters { display: flex; flex-wrap: wrap; gap: 4px; }
     .gm-flt {
-      border-radius: 999px;
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      background: rgba(255, 255, 255, 0.04);
-      color: #cbd5e1;
+      border-radius: var(--v-radius-pill);
+      border: 1px solid var(--v-border);
+      background: var(--v-surface);
+      color: var(--v-muted);
       padding: 3px 8px;
-      font-size: 10.8px;
-      font-weight: 600;
-      font-family: inherit;
-      cursor: pointer;
+      font-size: 10.8px; font-weight: 600; font-family: inherit; cursor: pointer;
     }
-    .gm-flt.active { background: rgba(56, 189, 248, 0.22); border-color: rgba(56, 189, 248, 0.55); color: #fff; }
+    .gm-flt.active { background: var(--v-accent-soft); border-color: var(--v-accent-border); color: var(--v-accent-text); }
     .gm-badge {
-      display: inline-flex;
-      align-items: center;
-      padding: 1px 6px;
-      border-radius: 999px;
-      font-size: 9.8px;
-      font-weight: 700;
-      margin-left: 5px;
-      white-space: nowrap;
-      flex-shrink: 0;
+      display: inline-flex; align-items: center; padding: 1px 6px;
+      border-radius: var(--v-radius-pill); font-size: 9.8px; font-weight: 700;
+      margin-left: 5px; white-space: nowrap; flex-shrink: 0;
     }
-    .gm-badge.free { background: rgba(16, 185, 129, 0.18); border: 1px solid rgba(52, 211, 153, 0.48); color: #6ee7b7; }
-    .gm-badge.paid { background: rgba(245, 158, 11, 0.18); border: 1px solid rgba(251, 191, 36, 0.5); color: #fcd34d; }
-    .gm-badge.unavailable { background: rgba(239, 68, 68, 0.16); border: 1px solid rgba(248, 113, 113, 0.45); color: #fca5a5; }
-    .gm-badge.unknown { background: rgba(148, 163, 184, 0.12); border: 1px solid rgba(148, 163, 184, 0.3); color: #94a3b8; }
+    .gm-badge.free { background: var(--v-ok-bg); border: 1px solid var(--v-ok-border); color: var(--v-ok-text); }
+    .gm-badge.paid { background: var(--v-warn-bg); border: 1px solid var(--v-warn-border); color: var(--v-warn-text); }
+    .gm-badge.unavailable { background: var(--v-danger-bg); border: 1px solid var(--v-danger-border); color: var(--v-danger-text); }
+    .gm-badge.unknown { background: var(--v-surface); border: 1px solid var(--v-border); color: var(--v-muted); }
 
-    /* Маленькие теги модальностей (текст / изображения / аудио / видео) */
-    .mod-tags {
-      display: inline-flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 4px;
-      margin-top: 2px;
-    }
-    .mod-tag {
-      display: inline-flex;
-      align-items: center;
-      gap: 2px;
-      padding: 1px 6px;
-      border-radius: 999px;
-      font-size: 9.6px;
-      font-weight: 700;
-      letter-spacing: 0.1px;
-      white-space: nowrap;
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      background: rgba(255, 255, 255, 0.05);
-      color: #cbd5e1;
-    }
-    .mod-tag.mt-text { background: rgba(148, 163, 184, 0.12); border-color: rgba(148, 163, 184, 0.3); color: #cbd5e1; }
-    .mod-tag.mt-image { background: rgba(56, 189, 248, 0.13); border-color: rgba(56, 189, 248, 0.36); color: #7dd3fc; }
-    .mod-tag.mt-audio { background: rgba(168, 85, 247, 0.14); border-color: rgba(192, 132, 252, 0.38); color: #d8b4fe; }
-    .mod-tag.mt-video { background: rgba(244, 114, 182, 0.14); border-color: rgba(244, 114, 182, 0.38); color: #f9a8d4; }
-    .mod-filters {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 5px;
-    }
-    .mflt-btn {
-      border-radius: 999px;
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      background: rgba(255, 255, 255, 0.04);
-      color: #94a3b8;
-      padding: 3px 9px;
-      font-size: 10.8px;
-      font-weight: 600;
-      font-family: inherit;
-      cursor: pointer;
-    }
-    .mflt-btn:hover { background: rgba(255, 255, 255, 0.1); color: #f8fafc; }
-    .mflt-btn.active { background: rgba(56, 189, 248, 0.22); border-color: rgba(56, 189, 248, 0.55); color: #ffffff; }
     .gm-empty-box {
-      padding: 14px;
-      border-radius: 12px;
-      border: 1px solid rgba(56, 189, 248, 0.3);
-      background: rgba(56, 189, 248, 0.07);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 9px;
-      text-align: center;
-      font-size: 12px;
-      color: #cbd5e1;
-      line-height: 1.45;
+      padding: 18px 16px;
+      border-radius: var(--v-radius-card);
+      border: 1px solid var(--v-border);
+      background: var(--v-surface);
+      display: flex; flex-direction: column; align-items: center; gap: 10px;
+      text-align: center; font-size: 12px; color: var(--v-muted); line-height: 1.48;
     }
+    .gm-empty-box b { color: var(--v-text-strong); }
 
-    /* Модалка обязательного подтверждения при удалении / редактировании */
+    /* Модалка подтверждения */
     .cfm-overlay {
-      position: absolute;
-      inset: 0;
-      z-index: 70;
-      background: rgba(5, 7, 14, 0.84);
-      display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 18px;
+      position: absolute; inset: 0; z-index: 70;
+      background: var(--v-backdrop);
+      display: none; align-items: center; justify-content: center; padding: 18px;
     }
     .cfm-overlay.open { display: flex; }
     .cfm-box {
-      width: 100%;
-      max-width: 420px;
-      border-radius: 16px;
+      width: 100%; max-width: 420px;
+      border-radius: var(--v-radius-shell);
       padding: 16px 18px;
-      background: linear-gradient(160deg, rgba(22, 26, 46, 0.99), rgba(12, 14, 26, 0.99));
-      border: 1px solid rgba(251, 191, 36, 0.5);
-      box-shadow: 0 22px 54px rgba(0, 0, 0, 0.78);
-      display: flex;
-      flex-direction: column;
-      gap: 11px;
+      background: var(--v-bg-elevated);
+      border: 1px solid var(--v-warn-border);
+      box-shadow: var(--v-shadow-pop);
+      display: flex; flex-direction: column; gap: 11px;
     }
-    .cfm-title { font-size: 14.5px; font-weight: 800; color: #fef3c7; }
-    .cfm-desc { font-size: 12.2px; color: #cbd5e1; line-height: 1.46; }
-    .cfm-chk { display: flex; align-items: center; gap: 7px; font-size: 12px; color: #a7f3d0; cursor: pointer; }
-    .cfm-chk input { accent-color: #10b981; cursor: pointer; }
+    .cfm-title { font-size: 14.5px; font-weight: 700; color: var(--v-text-strong); }
+    .cfm-desc { font-size: 12px; color: var(--v-muted); line-height: 1.46; }
+    .cfm-chk { display: flex; align-items: center; gap: 7px; font-size: 11.8px; color: var(--v-ok-text); cursor: pointer; }
+    .cfm-chk input { accent-color: var(--v-accent); cursor: pointer; }
     .cfm-btns { display: flex; flex-direction: column; gap: 6px; }
     .cfm-btn {
-      width: 100%;
-      border-radius: 10px;
-      padding: 8px 12px;
-      font-size: 12.2px;
-      font-weight: 700;
-      font-family: inherit;
-      cursor: pointer;
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      background: rgba(255, 255, 255, 0.06);
-      color: #e2e8f0;
+      width: 100%; border-radius: var(--v-radius-btn); padding: 8px 12px;
+      font-size: 12px; font-weight: 600; font-family: inherit; cursor: pointer;
+      border: 1px solid var(--v-border-strong); background: var(--v-surface); color: var(--v-text);
       text-align: center;
     }
-    .cfm-btn:hover { background: rgba(255, 255, 255, 0.14); color: #fff; }
-    .cfm-btn.save-del { background: linear-gradient(135deg, rgba(16, 185, 129, 0.28), rgba(59, 130, 246, 0.24)); border-color: rgba(52, 211, 153, 0.52); color: #d1fae5; }
-    .cfm-btn.file-del { background: rgba(59, 130, 246, 0.18); border-color: rgba(125, 211, 252, 0.45); color: #bae6fd; }
-    .cfm-btn.danger { background: rgba(239, 68, 68, 0.2); border-color: rgba(248, 113, 113, 0.52); color: #fecdd3; }
-    .cfm-btn.prim { background: linear-gradient(135deg, #3b82f6, #6366f1); border-color: rgba(125, 211, 252, 0.55); color: #fff; }
+    .cfm-btn:hover { background: var(--v-surface-hover); color: var(--v-text-strong); }
+    .cfm-btn.save-del { background: var(--v-ok-bg); border-color: var(--v-ok-border); color: var(--v-ok-text); }
+    .cfm-btn.file-del { background: var(--v-info-bg); border-color: var(--v-info-border); color: var(--v-info-text); }
+    .cfm-btn.danger { background: var(--v-danger-bg); border-color: var(--v-danger-border); color: var(--v-danger-text); }
+    .cfm-btn.prim { background: var(--v-accent); border-color: var(--v-accent); color: var(--v-accent-on); }
 
     .toast-bar {
-      position: absolute;
-      left: 50%;
-      bottom: 58px;
+      position: absolute; left: 50%; bottom: 54px;
       transform: translateX(-50%) translateY(8px);
-      z-index: 90;
-      padding: 7px 14px;
-      border-radius: 999px;
-      background: rgba(16, 185, 129, 0.95);
-      color: #052e16;
-      font-size: 12px;
-      font-weight: 800;
-      opacity: 0;
-      pointer-events: none;
+      z-index: 90; padding: 6px 13px;
+      border-radius: var(--v-radius-pill);
+      background: var(--v-ok-bg);
+      border: 1px solid var(--v-ok-border);
+      color: var(--v-ok-text);
+      box-shadow: var(--v-shadow-pop);
+      font-size: 11.8px; font-weight: 700;
+      opacity: 0; pointer-events: none;
       transition: opacity 0.16s, transform 0.16s;
       white-space: nowrap;
     }
     .toast-bar.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
-    .empty { text-align: center; padding: 30px 12px; color: #94a3b8; font-size: 12.5px; }
+    .empty { text-align: center; padding: 28px 12px; color: var(--v-muted); font-size: 12.2px; }
+    .v-ico-slot { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
     .rz-r { position: absolute; top: 14px; right: 0; bottom: 16px; width: 6px; cursor: ew-resize; z-index: 20; }
     .rz-b { position: absolute; left: 14px; right: 16px; bottom: 0; height: 6px; cursor: ns-resize; z-index: 20; }
     .rz-se { position: absolute; right: 2px; bottom: 2px; width: 16px; height: 16px; cursor: nwse-resize; z-index: 21; opacity: 0.45; }
     .rz-se:hover { opacity: 0.95; }
     .rz-se::before {
       content: ""; position: absolute; right: 4px; bottom: 4px; width: 7px; height: 7px;
-      border-right: 2px solid #94a3b8; border-bottom: 2px solid #94a3b8; border-bottom-right-radius: 2px;
+      border-right: 2px solid var(--v-muted); border-bottom: 2px solid var(--v-muted); border-bottom-right-radius: 2px;
     }
   </style>
-  <link rel="stylesheet" href="themes-extra.css" />
 </head>
 <body>
   <div class="shell">
     <div class="head">
       <div class="head-left">
-        <span class="head-ico">🧠</span>
-        <div>
-          <div class="head-title">Все доступные ИИ-модели</div>
+        <span class="head-ico"><span class="v-ico-slot" data-vico="layers" data-vsize="15"></span></span>
+        <div style="min-width:0;">
+          <div class="head-title">Каталог моделей</div>
           <div class="head-sub" id="subCount">Загрузка каталога RouterAI...</div>
         </div>
       </div>
       <div class="head-right">
-        <button class="icon-btn" id="refreshBtn" title="Обновить список моделей">↻</button>
-        <button class="icon-btn pin-btn" id="pinBtn" title="Закрепить поверх всех окон"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg></button>
-        <button class="icon-btn" id="minBtn" title="Свернуть в панель задач">&#8211;</button>
-        <button class="icon-btn close-btn" id="closeBtn" title="Закрыть (Esc)">&times;</button>
+        <button type="button" class="icon-btn" id="infoTipBtn" title="Подсказка по ценам и выбору моделей"><span class="v-ico-slot" data-vico="helpCircle" data-vsize="14"></span></button>
+        <button type="button" class="icon-btn" id="refreshBtn" title="Обновить список моделей"><span class="v-ico-slot" data-vico="refreshCw" data-vsize="14"></span></button>
+        <button type="button" class="icon-btn pin-btn" id="pinBtn" title="Закрепить поверх всех окон"><span class="v-ico-slot" data-vico="pin" data-vsize="14"></span></button>
+        <button type="button" class="icon-btn" id="minBtn" title="Свернуть в панель задач"><span class="v-ico-slot" data-vico="minus" data-vsize="14"></span></button>
+        <button type="button" class="icon-btn close-btn" id="closeBtn" title="Закрыть (Esc)"><span class="v-ico-slot" data-vico="x" data-vsize="14"></span></button>
       </div>
     </div>
 
+    <div class="info-pop" id="infoPop">
+      <b>Подсказка:</b> быстрые модели (~0,01–0,03 ₽ за запрос) справляются с 95% повседневных задач, кодом и переводами. Цена указана ориентировочно за стандартный запрос (~1500 входных + 600 выходных токенов). Звёздочкой отметьте до 5 избранных моделей — они переключаются в F8 клавишами <b>Ctrl+1..5</b>.
+    </div>
+
     <div class="top-bar">
-      <div class="tip-banner">
-        💡 <b>Дешёво — не значит, что модель тупая!</b> Современные быстрые модели вроде <b>DeepSeek V4.1 Flash</b> стоят копейки (~0,01 ₽ за запрос), но отлично пишут код, переводят и справляются с 95% повседневных задач. Цена указана ориентировочно за стандартный запрос (~1500 входных + 600 выходных токенов).
+      <div class="search-row">
+        <div class="search-wrap">
+          <span class="search-ico"><span class="v-ico-slot" data-vico="search" data-vsize="14"></span></span>
+          <input type="text" class="search-inp" id="searchInp" placeholder="Поиск модели по имени, ID или провайдеру…" autocomplete="off" spellcheck="false" />
+          <button type="button" class="search-clr" id="searchClrBtn" title="Очистить поиск"><span class="v-ico-slot" data-vico="x" data-vsize="12"></span></button>
+        </div>
+        <button type="button" class="tools-toggle-btn active" id="toolsFilterBtn" title="Показывать только модели с поддержкой нативных инструментов ПК (Tool Calling)">
+          <span class="v-ico-slot" data-vico="wrench" data-vsize="13"></span>
+          <span id="toolsFilterLbl">С инструментами</span>
+        </button>
       </div>
-      <input type="text" class="search-inp" id="searchInp" placeholder="🔎 Поиск модели (например: deepseek, claude, gemini, gpt, qwen)..." />
-      <div class="filters" id="filters">
-        <button class="flt-btn active" data-tier="all">Все</button>
-        <button class="flt-btn flt-fav" data-tier="favorites" id="fltFav" title="Показать модели быстрого доступа (до 5 штук)">★ Быстрый доступ <span id="favCntBadge">(1/5)</span></button>
-        <button class="flt-btn" data-tier="cheap">Дешёво</button>
-        <button class="flt-btn" data-tier="medium">Средняя цена</button>
-        <button class="flt-btn" data-tier="expensive">Дорого</button>
-        <button class="flt-btn" data-tier="very_expensive">Очень дорого</button>
-        <button class="flt-btn" data-tier="google" id="fltGoogle" style="display:none;">Google ключ</button>
-        <button class="flt-btn" data-tier="custom" id="fltCustom" style="display:none;">Свои ИИ</button>
+
+      <div class="prov-row">
+        <div class="prov-seg" id="provSeg" role="tablist" aria-label="Провайдеры">
+          <button type="button" class="prov-btn active" data-prov="routerai">RouterAI <span class="prov-cnt" id="cntRouter"></span></button>
+          <button type="button" class="prov-btn" data-prov="google">Google <span class="prov-cnt" id="cntGoogle"></span></button>
+          <button type="button" class="prov-btn" data-prov="custom">Свои API <span class="prov-cnt" id="cntCustom"></span></button>
+          <button type="button" class="prov-btn" data-prov="ollama">Ollama <span class="prov-cnt" id="cntOllama"></span></button>
+        </div>
+        <button type="button" class="fav-pill-btn" id="fltFav" title="Показать избранные модели быстрого доступа (Ctrl+1..5)">
+          <span class="v-ico-slot" data-vico="star" data-vsize="12"></span>
+          <span>Быстрый доступ <span id="favCntBadge">(1/5)</span></span>
+        </button>
       </div>
-      <div class="mod-filters" id="modFilters">
-        <span style="font-size:10.6px;color:#64748b;margin-right:2px;">Работает с:</span>
-        <button class="mflt-btn active" data-mod="all">Любое</button>
-        <button class="mflt-btn" data-mod="text">📝 Текст</button>
-        <button class="mflt-btn" data-mod="image">🖼 Изображения</button>
-        <button class="mflt-btn" data-mod="audio">🎵 Аудио</button>
-        <button class="mflt-btn" data-mod="video">🎬 Видео</button>
+
+      <div class="sub-filters-row" id="routerSubFilters">
+        <div class="filters" id="filters">
+          <button type="button" class="flt-btn active" data-tier="all">Любая цена</button>
+          <button type="button" class="flt-btn" data-tier="cheap">Дешёво</button>
+          <button type="button" class="flt-btn" data-tier="medium">Средняя</button>
+          <button type="button" class="flt-btn" data-tier="expensive">Дорого</button>
+          <button type="button" class="flt-btn" data-tier="very_expensive">Премиум</button>
+        </div>
+        <div class="mod-filters" id="modFilters">
+          <button type="button" class="mflt-btn active" data-mod="all">Все типы</button>
+          <button type="button" class="mflt-btn" data-mod="image"><span class="v-ico-slot" data-vico="eye" data-vsize="11"></span> Зрение</button>
+          <button type="button" class="mflt-btn" data-mod="audio"><span class="v-ico-slot" data-vico="volume2" data-vsize="11"></span> Аудио</button>
+          <button type="button" class="mflt-btn" data-mod="video"><span class="v-ico-slot" data-vico="play" data-vsize="11"></span> Видео</button>
+        </div>
       </div>
     </div>
 
@@ -679,20 +749,20 @@
 
     <div class="foot">
       <span id="footCount">Показано: 0</span>
-      <button class="km-open-btn" id="openKmBtn">🔑 Менеджер API-ключей <span id="kmBadge"></span></button>
+      <button type="button" class="km-open-btn" id="openKmBtn"><span class="v-ico-slot" data-vico="key" data-vsize="13"></span> Менеджер API-ключей <span id="kmBadge"></span></button>
     </div>
 
     <!-- ===== ОВЕРЛЕЙ: МЕНЕДЖЕР API-КЛЮЧЕЙ ===== -->
     <div class="km-overlay" id="kmOverlay">
       <div class="km-head">
         <div class="head-left">
-          <span class="head-ico">🔑</span>
+          <span class="head-ico"><span class="v-ico-slot" data-vico="key" data-vsize="15"></span></span>
           <div>
-            <div class="head-title">Менеджер API-ключей и ИИ</div>
-            <div class="head-sub">Просмотр, редактирование, резервные копии и любые OpenAI-совместимые ИИ</div>
+            <div class="head-title">Менеджер API-ключей и провайдеров</div>
+            <div class="head-sub">Просмотр, редактирование, резервные копии и любые OpenAI-совместимые API</div>
           </div>
         </div>
-        <button class="s-btn prim" id="kmBackBtn">← К моделям</button>
+        <button type="button" class="s-btn prim" id="kmBackBtn"><span class="v-ico-slot" data-vico="arrowLeft" data-vsize="13"></span> К моделям</button>
       </div>
 
       <div class="km-body" id="kmBody">
@@ -701,54 +771,63 @@
 
         <div class="km-sec-title" style="margin-top:4px;">
           <span>Совместимые сторонние ИИ (OpenAI API)</span>
-          <button class="s-btn prim" id="kmToggleAddBtn">+ Привязать свой ИИ</button>
+          <button type="button" class="s-btn prim" id="kmToggleAddBtn"><span class="v-ico-slot" data-vico="plus" data-vsize="12"></span> Привязать свой API</button>
         </div>
 
-        <!-- Форма добавления нового совместимого ИИ -->
-        <div class="km-card" id="kmAddCard" style="display:none;border-color:rgba(129,140,248,0.48);">
-          <div style="font-size:12px;font-weight:700;color:#e0e7ff;">Привязать новый OpenAI-совместимый ИИ</div>
+        <div class="km-card" id="kmAddCard" style="display:none;border-color:var(--v-accent-border);">
+          <div style="font-size:12px;font-weight:700;color:var(--v-text-strong);">Привязать новый OpenAI-совместимый API</div>
           <div class="presets-row">
-            <button class="s-btn" data-preset="openrouter">OpenRouter</button>
-            <button class="s-btn" data-preset="openai">OpenAI</button>
-            <button class="s-btn" data-preset="deepseek">DeepSeek API</button>
-            <button class="s-btn" data-preset="groq">Groq</button>
-            <button class="s-btn" data-preset="ollama">Ollama (локально)</button>
+            <button type="button" class="s-btn" data-preset="openrouter">OpenRouter</button>
+            <button type="button" class="s-btn" data-preset="openai">OpenAI</button>
+            <button type="button" class="s-btn" data-preset="deepseek">DeepSeek API</button>
+            <button type="button" class="s-btn" data-preset="groq">Groq</button>
+            <button type="button" class="s-btn" data-preset="ollama">Ollama (локально)</button>
           </div>
-          <input type="text" class="km-inp sans" id="addName" placeholder="Название (например: OpenRouter Claude)" />
-          <input type="text" class="km-inp" id="addUrl" placeholder="URL чата (https://.../v1/chat/completions)" />
-          <input type="text" class="km-inp" id="addModel" placeholder="ID модели (например: openai/gpt-4o, deepseek-chat, llama3)" />
+          <input type="text" class="km-inp sans" id="addName" placeholder="Название (например: XingChi API)" />
+          <input type="text" class="km-inp" id="addUrl" placeholder="URL чата (https://api.example.com/v1/chat/completions)" />
           <input type="password" class="km-inp" id="addKey" placeholder="API-ключ (можно пустым для локальной Ollama)" autocomplete="off" />
+          <div style="display:flex;gap:6px;align-items:center;">
+            <input type="text" class="km-inp" id="addModel" style="flex:1;" placeholder="ID модели (например: gpt-4o, deepseek-chat)" />
+            <button type="button" class="s-btn" id="addFetchModelsBtn" style="white-space:nowrap;flex-shrink:0;" title="Запросить список доступных моделей с /v1/models"><span class="v-ico-slot" data-vico="search" data-vsize="12"></span> Модели</button>
+          </div>
+          <div id="addFetchedModelsBox" style="display:none;flex-direction:column;gap:6px;padding:8px;border-radius:var(--v-radius-card);background:var(--v-code-bg);border:1px solid var(--v-accent-border);">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+              <span id="addFetchedModelsInfo" style="font-size:11px;color:var(--v-accent-text);font-weight:600;">Доступные модели</span>
+              <input type="text" class="km-inp" id="addFetchedModelsFilter" placeholder="Фильтр..." style="max-width:150px;padding:3px 7px;font-size:11px;" />
+            </div>
+            <div id="addFetchedModelsList" style="display:flex;flex-wrap:wrap;gap:5px;max-height:130px;overflow-y:auto;"></div>
+          </div>
           <div class="km-btn-row">
-            <button class="s-btn prim" id="addSaveBtn">✓ Добавить провайдер</button>
-            <button class="s-btn" id="addCancelBtn">Отмена</button>
+            <button type="button" class="s-btn prim" id="addSaveBtn"><span class="v-ico-slot" data-vico="check" data-vsize="12"></span> Добавить провайдер</button>
+            <button type="button" class="s-btn" id="addCancelBtn">Отмена</button>
           </div>
         </div>
 
         <div id="kmCustoms" style="display:flex;flex-direction:column;gap:8px;"></div>
 
         <div id="kmBackupsWrap" style="display:none;flex-direction:column;gap:8px;margin-top:4px;">
-          <div class="km-sec-title" style="color:#6ee7b7;">
-            <span>📦 Сохранённые копии ключей (можно восстановить)</span>
+          <div class="km-sec-title" style="color:var(--v-ok-text);">
+            <span>Сохранённые копии ключей (можно восстановить)</span>
           </div>
           <div id="kmBackups" style="display:flex;flex-direction:column;gap:7px;"></div>
         </div>
       </div>
     </div>
 
-    <!-- ===== МОДАЛКА ПОДТВЕРЖДЕНИЯ ПРИ УДАЛЕНИИ / РЕДАКТИРОВАНИИ ===== -->
+    <!-- ===== МОДАЛКА ПОДТВЕРЖДЕНИЯ ===== -->
     <div class="cfm-overlay" id="cfmOverlay">
       <div class="cfm-box">
         <div class="cfm-title" id="cfmTitle">Подтвердите действие</div>
         <div class="cfm-desc" id="cfmDesc"></div>
         <label class="cfm-chk" id="cfmBackupChkWrap" style="display:none;">
           <input type="checkbox" id="cfmBackupChk" checked />
-          <span>💾 Сохранить старый ключ в резерв (чтобы можно было восстановить)</span>
+          <span>Сохранить старый ключ в резерв (чтобы можно было восстановить)</span>
         </label>
         <div class="cfm-btns" id="cfmBtns"></div>
       </div>
     </div>
 
-    <div class="toast-bar" id="toastBar">Готово ✓</div>
+    <div class="toast-bar" id="toastBar">Готово</div>
 
     <div class="rz-r" id="rzR"></div>
     <div class="rz-b" id="rzB"></div>
@@ -757,6 +836,13 @@
 
 <script>
 (() => {
+  const vIcon = (name, size = 13) => (window.VektorIcons && typeof window.VektorIcons.svg === "function") ? window.VektorIcons.svg(name, size) : "";
+  document.querySelectorAll("[data-vico]").forEach((el) => {
+    const nm = el.getAttribute("data-vico");
+    const sz = Number(el.getAttribute("data-vsize")) || 13;
+    if (nm) el.innerHTML = vIcon(nm, sz);
+  });
+
   const PROVIDER_PRESETS = {
     openrouter: { name: "OpenRouter", url: "https://openrouter.ai/api/v1/chat/completions", model: "openai/gpt-4o-mini" },
     openai: { name: "OpenAI", url: "https://api.openai.com/v1/chat/completions", model: "gpt-4o-mini" },
@@ -767,11 +853,20 @@
 
   const subCount = document.getElementById("subCount");
   const searchInp = document.getElementById("searchInp");
+  const searchClrBtn = document.getElementById("searchClrBtn");
+  const toolsFilterBtn = document.getElementById("toolsFilterBtn");
+  const toolsFilterLbl = document.getElementById("toolsFilterLbl");
+  const infoTipBtn = document.getElementById("infoTipBtn");
+  const infoPop = document.getElementById("infoPop");
+  const routerSubFilters = document.getElementById("routerSubFilters");
   const modelsList = document.getElementById("modelsList");
   const footCount = document.getElementById("footCount");
-  const fltGoogle = document.getElementById("fltGoogle");
-  const fltCustom = document.getElementById("fltCustom");
+  const fltFav = document.getElementById("fltFav");
   const favCntBadge = document.getElementById("favCntBadge");
+  const cntRouter = document.getElementById("cntRouter");
+  const cntGoogle = document.getElementById("cntGoogle");
+  const cntCustom = document.getElementById("cntCustom");
+  const cntOllama = document.getElementById("cntOllama");
   const kmBadge = document.getElementById("kmBadge");
   const kmOverlay = document.getElementById("kmOverlay");
   const kmBuiltins = document.getElementById("kmBuiltins");
@@ -793,8 +888,10 @@
   let activeModel = "routerai:deepseek/deepseek-v4.1-flash-1017";
   let favoriteModels = ["routerai:deepseek/deepseek-v4.1-flash-1017"];
   let hasGoogleKey = false;
-  let activeTier = "all";
-  let activeModality = "all"; // "all" | "text" | "image" | "audio" | "video"
+  let activeProvider = "routerai"; // "routerai" | "google" | "custom" | "ollama" | "favorites"
+  let activeTier = "all"; // "all" | "cheap" | "medium" | "expensive" | "very_expensive"
+  let activeModality = "all"; // "all" | "image" | "audio" | "video"
+  let onlyTools = true;
   let keysState = null;
   let toastTimer = null;
   let googlePickerOpen = false;
@@ -803,22 +900,12 @@
   let googleProbeText = "";
   let googleModelsError = "";
   let googleSearchQuery = "";
-  let googleStatusFilter = "all"; // "all" | "free" | "paid" | "unavailable"
-  let googleModalityFilter = "all"; // "all" | "text" | "image" | "audio" | "video"
+  let googleStatusFilter = "all";
+  let googleModalityFilter = "all";
   const revealedKeys = new Set();
 
-  const MOD_META = {
-    text: { label: "📝 Текст", cls: "mt-text" },
-    image: { label: "🖼 Фото", cls: "mt-image" },
-    audio: { label: "🎵 Аудио", cls: "mt-audio" },
-    video: { label: "🎬 Видео", cls: "mt-video" }
-  };
-  function renderModTagsHtml(modalities) {
-    const arr = (Array.isArray(modalities) && modalities.length) ? modalities : ["text"];
-    return `<span class="mod-tags">${arr.map((k) => {
-      const m = MOD_META[k];
-      return m ? `<span class="mod-tag ${m.cls}">${m.label}</span>` : "";
-    }).join("")}</span>`;
+  function isOllamaUrl(url) {
+    return /127\.0\.0\.1:11434|localhost:11434/i.test(String(url || ""));
   }
 
   function esc(s) {
@@ -839,17 +926,18 @@
     return s.slice(0, 6) + "••••••••" + s.slice(-4);
   }
 
-  function fmtRub(v) {
+  function fmtRub(v, isLocal = false) {
+    if (isLocal) return "0 ₽ · Локально";
     if (typeof v !== "number" || !isFinite(v)) return "Свой тариф";
     if (v <= 0) return "Бесплатный лимит / свой ключ";
-    if (v < 0.01) return "~<0,01 ₽ / запрос";
-    return `~${v.toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ₽ / запрос`;
+    if (v < 0.01) return "~<0,01 ₽";
+    return `~${v.toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ₽`;
   }
 
   function fmtCtx(n) {
     if (!n) return "";
-    if (n >= 1000000) return `${(n / 1000000).toFixed(1)}M токенов`;
-    return `${Math.round(n / 1000)}K токенов`;
+    if (n >= 1000000) return `${(n / 1000000).toFixed(1)}M`;
+    return `${Math.round(n / 1000)}K`;
   }
 
   function fmtDate(iso) {
@@ -859,7 +947,47 @@
     } catch (_) { return ""; }
   }
 
-  // Универсальный диалог подтверждения при удалении или редактировании ключа
+  function getCapabilities(m) {
+    const mods = (Array.isArray(m.modalities) && m.modalities.length) ? m.modalities : ["text"];
+    let supportsTools = m.supportsTools;
+    if (typeof supportsTools !== "boolean") {
+      if (m.tier === "google" || m.provider === "google-direct") {
+        supportsTools = !/gemma/i.test(String(m.id || m.rawId || ""));
+      } else {
+        supportsTools = false;
+      }
+    }
+    const supportsVision = typeof m.supportsVision === "boolean" ? m.supportsVision : mods.includes("image");
+    const supportsReasoning = typeof m.supportsReasoning === "boolean"
+      ? m.supportsReasoning
+      : /(?:^|\/|-)(?:r1|o1|o3|o4|thinking|reasoner)|deepseek-v4|claude-sonnet|gemini-2\.5|gemini-3|gemini-4/i.test(String(m.id || m.rawId || ""));
+    return { supportsTools, supportsVision, supportsReasoning, mods };
+  }
+
+  function renderCapTagsHtml(m) {
+    const caps = getCapabilities(m);
+    const out = [];
+    if (caps.supportsTools) {
+      out.push(`<span class="cap-tag is-tools" title="Поддерживает нативные инструменты ПК (Tool Calling)">${vIcon("wrench", 10)} Инструменты</span>`);
+    }
+    if (caps.supportsVision) {
+      out.push(`<span class="cap-tag is-vision" title="Понимает скриншоты и изображения">${vIcon("eye", 10)} Зрение</span>`);
+    }
+    if (caps.supportsReasoning) {
+      out.push(`<span class="cap-tag is-reason" title="Поддерживает рассуждения (Reasoning)">${vIcon("brain", 10)} Мышление</span>`);
+    }
+    if (caps.mods.includes("audio")) {
+      out.push(`<span class="cap-tag">${vIcon("volume2", 10)} Аудио</span>`);
+    }
+    if (caps.mods.includes("video")) {
+      out.push(`<span class="cap-tag">${vIcon("play", 10)} Видео</span>`);
+    }
+    if (out.length === 0) {
+      out.push(`<span class="cap-tag is-chat-only" title="Подходит для обычного чата (без инструментов ПК)">${vIcon("messageSquare", 10)} Только чат</span>`);
+    }
+    return `<div class="cap-tags">${out.join("")}</div>`;
+  }
+
   function openConfirmDialog({ title, desc, showBackupChk = false, buttons = [] }) {
     cfmTitle.textContent = title;
     cfmDesc.innerHTML = desc;
@@ -880,27 +1008,28 @@
     cfmOverlay.classList.add("open");
   }
 
-  function isFavModel(id) {
-    return favoriteModels.includes(String(id || "").trim());
+  function favSlotIndex(id) {
+    return favoriteModels.indexOf(String(id || "").trim());
   }
-
+  function isFavModel(id) {
+    return favSlotIndex(id) !== -1;
+  }
   function starTitle(id) {
-    return isFavModel(id)
-      ? `В быстром доступе (${favoriteModels.length}/5) · нажмите, чтобы убрать`
-      : "Добавить в быстрый доступ";
+    const idx = favSlotIndex(id);
+    return idx !== -1
+      ? `В быстром доступе · Ctrl+${idx + 1} (${favoriteModels.length}/5) — нажмите, чтобы убрать`
+      : "Добавить в быстрый доступ (Ctrl+1..5)";
   }
 
   async function toggleStarModel(modelId) {
     if (!modelId || !window.desktopAI.toggleFavoriteModel) return;
     const res = await window.desktopAI.toggleFavoriteModel(modelId);
-    if (res && Array.isArray(res.favoriteModels)) {
-      favoriteModels = res.favoriteModels;
-    }
+    if (res && Array.isArray(res.favoriteModels)) favoriteModels = res.favoriteModels;
     if (res && res.limitReached) {
       showToast(`В быстром доступе максимум ${res.max || 5} моделей — сначала уберите одну`);
     } else if (res && res.ok) {
       showToast(res.action === "added"
-        ? `Добавлено в быстрый доступ (${favoriteModels.length}/5) ★`
+        ? `Добавлено в быстрый доступ (${favoriteModels.length}/5)`
         : `Убрано из быстрого доступа (${favoriteModels.length}/5)`);
     }
     syncFiltersUi();
@@ -908,60 +1037,137 @@
     renderKeyManager();
   }
 
+  function buildUnifiedCatalog() {
+    const customNorm = customProviders.map((cp) => {
+      const isOll = isOllamaUrl(cp.apiUrl);
+      return {
+        id: `custom:${cp.id}`,
+        rawId: `${cp.model} · ${cp.apiUrl}`,
+        name: `${cp.name} — ${cp.model}`,
+        providerGroup: isOll ? "ollama" : "custom",
+        avgRub: isOll ? 0 : NaN,
+        isLocal: isOll,
+        tier: isOll ? "ollama" : "custom",
+        tierLabel: isOll ? "0 ₽ · Локально" : "Свой API",
+        contextLength: 0,
+        supportsTools: true,
+        supportsVision: false,
+        modalities: ["text"],
+        isDefault: false
+      };
+    });
+    const googleNorm = (hasGoogleKey ? googleModels : []).map((gm) => ({
+      ...gm,
+      providerGroup: "google",
+      tierLabel: String(gm.tierLabel || "Google API").replace(/^[🟢💳🚫]\s*/, ""),
+      supportsTools: typeof gm.supportsTools === "boolean" ? gm.supportsTools : !/gemma/i.test(String(gm.id || ""))
+    }));
+    const routerNorm = routerItems.map((rm) => ({
+      ...rm,
+      providerGroup: "routerai"
+    }));
+    return { customNorm, googleNorm, routerNorm, all: [...routerNorm, ...googleNorm, ...customNorm] };
+  }
+
   function syncFiltersUi() {
+    const { customNorm, googleNorm, routerNorm } = buildUnifiedCatalog();
+    const customApiCnt = customNorm.filter((x) => x.providerGroup === "custom").length;
+    const ollamaCnt = customNorm.filter((x) => x.providerGroup === "ollama").length;
+    if (cntRouter) cntRouter.textContent = routerNorm.length ? `(${routerNorm.length})` : "";
+    if (cntGoogle) cntGoogle.textContent = hasGoogleKey ? `(${googleNorm.length})` : "";
+    if (cntCustom) cntCustom.textContent = customApiCnt ? `(${customApiCnt})` : "";
+    if (cntOllama) cntOllama.textContent = ollamaCnt ? `(${ollamaCnt})` : "";
     if (favCntBadge) favCntBadge.textContent = `(${favoriteModels.length}/5)`;
-    fltGoogle.style.display = hasGoogleKey ? "inline-flex" : "none";
-    fltCustom.style.display = customProviders.length > 0 ? "inline-flex" : "none";
-    if (!hasGoogleKey && activeTier === "google") activeTier = "all";
-    if (!customProviders.length && activeTier === "custom") activeTier = "all";
+
+    document.querySelectorAll("#provSeg .prov-btn").forEach((b) => {
+      b.classList.toggle("active", b.dataset.prov === activeProvider);
+    });
+    if (fltFav) fltFav.classList.toggle("active", activeProvider === "favorites");
+    if (routerSubFilters) {
+      routerSubFilters.style.display = (activeProvider === "routerai" || activeProvider === "favorites") ? "flex" : "none";
+    }
+    if (toolsFilterBtn) {
+      toolsFilterBtn.classList.toggle("active", onlyTools);
+      if (toolsFilterLbl) toolsFilterLbl.textContent = onlyTools ? "С инструментами" : "Все модели";
+    }
     document.querySelectorAll(".flt-btn").forEach((b) => b.classList.toggle("active", b.dataset.tier === activeTier));
+    document.querySelectorAll(".mflt-btn").forEach((b) => b.classList.toggle("active", b.dataset.mod === activeModality));
+    if (searchClrBtn) searchClrBtn.style.display = (searchInp && searchInp.value) ? "inline-flex" : "none";
     if (keysState) {
       const cnt = (keysState.routerai.apiKey ? 1 : 0) + (keysState.google.apiKey ? 1 : 0) + (keysState.customProviders || []).length;
       kmBadge.textContent = cnt > 0 ? `(${cnt})` : "";
     }
   }
 
+  function openKeyManagerWithAdd(presetKey = "") {
+    window.desktopAI.getApiKeysState().then((st) => {
+      if (st && st.ok) keysState = st;
+      renderKeyManager();
+      kmOverlay.classList.add("open");
+      if (presetKey) {
+        kmAddCard.style.display = "flex";
+        const p = PROVIDER_PRESETS[presetKey];
+        if (p) {
+          document.getElementById("addName").value = p.name;
+          document.getElementById("addUrl").value = p.url;
+          document.getElementById("addModel").value = p.model;
+        }
+      }
+    });
+  }
+
   function renderModels() {
     const q = (searchInp.value || "").trim().toLowerCase();
-    const customModelItems = customProviders.map((cp) => ({
-      id: `custom:${cp.id}`,
-      rawId: `${cp.model} · ${cp.apiUrl}`,
-      name: `${cp.name} — ${cp.model}`,
-      provider: "custom",
-      avgRub: NaN,
-      tier: "custom",
-      tierLabel: "Свой ИИ",
-      contextLength: 0,
-      isDefault: false
-    }));
+    const { all } = buildUnifiedCatalog();
 
-    const all = [
-      ...customModelItems,
-      ...(hasGoogleKey ? googleModels : []),
-      ...routerItems
-    ];
     const filtered = all.filter((m) => {
-      if (activeTier === "favorites") {
+      if (activeProvider === "favorites") {
         if (!isFavModel(m.id)) return false;
-      } else if (activeTier !== "all" && m.tier !== activeTier) {
+      } else if (m.providerGroup !== activeProvider) {
         return false;
       }
-      const mods = (Array.isArray(m.modalities) && m.modalities.length) ? m.modalities : ["text"];
-      if (activeModality !== "all" && !mods.includes(activeModality)) return false;
-      if (q && !m.name.toLowerCase().includes(q) && !m.rawId.toLowerCase().includes(q)) return false;
+      if ((activeProvider === "routerai" || activeProvider === "favorites") && activeTier !== "all") {
+        if (m.tier !== activeTier) return false;
+      }
+      const caps = getCapabilities(m);
+      if (onlyTools && activeProvider !== "favorites" && !caps.supportsTools) return false;
+      if ((activeProvider === "routerai" || activeProvider === "favorites") && activeModality !== "all") {
+        if (!caps.mods.includes(activeModality)) return false;
+      }
+      if (q && !m.name.toLowerCase().includes(q) && !String(m.rawId || "").toLowerCase().includes(q)) return false;
       return true;
     });
 
+    if (activeProvider === "favorites") {
+      filtered.sort((a, b) => favSlotIndex(a.id) - favSlotIndex(b.id));
+    }
+
     footCount.textContent = `Показано: ${filtered.length} из ${all.length}`;
     if (!filtered.length) {
-      if (activeTier === "google" && hasGoogleKey && !q) {
+      if (activeProvider === "google" && !hasGoogleKey && !q) {
         modelsList.innerHTML = `
           <div class="gm-empty-box">
-            <div><b>Модели по вашему Google API-ключу ещё не загружены (или все сняты).</b><br/>Нажмите кнопку ниже, чтобы подтянуть актуальный список моделей напрямую из Google AI Studio.</div>
+            <div><b>Google AI Studio пока не подключён</b><br/>Подключите свой бесплатный или платный API-ключ Gemini напрямую в менеджере ключей (для Google API нужен VPN).</div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;">
+              <button type="button" class="s-btn prim" id="catOpenKmGoogleAdd">${vIcon("key", 13)} Добавить Google API-ключ</button>
+              <button type="button" class="s-btn" id="catExtGoogleKey">${vIcon("externalLink", 12)} Получить ключ на aistudio.google.com</button>
+            </div>
+          </div>
+        `;
+        const kb = document.getElementById("catOpenKmGoogleAdd");
+        if (kb) kb.addEventListener("click", () => openKeyManagerWithAdd(""));
+        const eb = document.getElementById("catExtGoogleKey");
+        if (eb) eb.addEventListener("click", () => window.desktopAI.openExternal && window.desktopAI.openExternal("https://aistudio.google.com/app/apikey"));
+        return;
+      }
+      if (activeProvider === "google" && hasGoogleKey && !q && !all.some((m) => m.providerGroup === "google")) {
+        modelsList.innerHTML = `
+          <div class="gm-empty-box">
+            <div><b>Модели по вашему Google API-ключу ещё не загружены.</b><br/>Подтяните актуальный список напрямую из Google AI Studio.</div>
             ${googleModelsError ? `<div class="gm-err" style="width:100%;text-align:left;">${esc(googleModelsError)}</div>` : ""}
             <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;">
-              <button type="button" class="s-btn prim" id="catRefreshGoogleBtn" ${googleModelsLoading ? "disabled" : ""}>${googleModelsLoading ? "⏳ Загрузка..." : "🔄 Обновить список моделей Google"}</button>
-              <button type="button" class="s-btn" id="catOpenKmGoogleBtn">🔑 Управление API</button>
+              <button type="button" class="s-btn prim" id="catRefreshGoogleBtn" ${googleModelsLoading ? "disabled" : ""}>${vIcon("refreshCw", 12)} ${googleModelsLoading ? "Загрузка..." : "Обновить модели Google"}</button>
+              <button type="button" class="s-btn" id="catOpenKmGoogleBtn">${vIcon("key", 12)} Управление API</button>
             </div>
           </div>
         `;
@@ -976,32 +1182,76 @@
         });
         return;
       }
-      modelsList.innerHTML = `<div class="empty">По этому фильтру моделей не найдено.</div>`;
+      if (activeProvider === "custom" && !q && !all.some((m) => m.providerGroup === "custom")) {
+        modelsList.innerHTML = `
+          <div class="gm-empty-box">
+            <div><b>Свои OpenAI-совместимые API не добавлены</b><br/>Вы можете подключить OpenRouter, OpenAI, DeepSeek API, Groq или любой другой провайдер со своим ключом.</div>
+            <button type="button" class="s-btn prim" id="catAddCustomBtn">${vIcon("plus", 13)} Привязать свой API</button>
+          </div>
+        `;
+        const ab = document.getElementById("catAddCustomBtn");
+        if (ab) ab.addEventListener("click", () => openKeyManagerWithAdd("openrouter"));
+        return;
+      }
+      if (activeProvider === "ollama" && !q && !all.some((m) => m.providerGroup === "ollama")) {
+        modelsList.innerHTML = `
+          <div class="gm-empty-box">
+            <div><b>Локальные модели Ollama не найдены</b><br/>Запустите модели прямо на своём ПК бесплатно (0 ₽) и полностью приватно.</div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;">
+              <button type="button" class="s-btn prim" id="catOpenOllamaLib">${vIcon("cpu", 13)} Открыть библиотеку Ollama (0 ₽)</button>
+              <button type="button" class="s-btn" id="catAddOllamaManual">${vIcon("plus", 12)} Добавить вручную</button>
+            </div>
+          </div>
+        `;
+        const ob = document.getElementById("catOpenOllamaLib");
+        if (ob) ob.addEventListener("click", () => window.desktopAI.openOllamaLibrary && window.desktopAI.openOllamaLibrary());
+        const mb = document.getElementById("catAddOllamaManual");
+        if (mb) mb.addEventListener("click", () => openKeyManagerWithAdd("ollama"));
+        return;
+      }
+      if (onlyTools && activeProvider !== "favorites") {
+        modelsList.innerHTML = `
+          <div class="gm-empty-box">
+            <div><b>По фильтру «С инструментами» моделей не найдено</b><br/>Возможно, нужная модель подходит только для обычного чата (без инструментов ПК).</div>
+            <button type="button" class="s-btn prim" id="catShowAllModelsBtn">${vIcon("layers", 13)} Показать все модели (включая только чат)</button>
+          </div>
+        `;
+        const showAllBtn = document.getElementById("catShowAllModelsBtn");
+        if (showAllBtn) showAllBtn.addEventListener("click", () => {
+          onlyTools = false;
+          syncFiltersUi();
+          renderModels();
+        });
+        return;
+      }
+      modelsList.innerHTML = `<div class="empty">По текущим фильтрам моделей не найдено.</div>`;
       return;
     }
 
     const slice = filtered.slice(0, 150);
     modelsList.innerHTML = slice.map((m) => {
       const sel = m.id === activeModel;
-      const fav = isFavModel(m.id);
+      const slot = favSlotIndex(m.id);
+      const fav = slot !== -1;
       return `
         <div class="m-card ${sel ? "selected" : ""}">
           <div class="m-info">
             <div class="m-name-row">
               <span class="m-name">${esc(m.name)}</span>
-              ${m.isDefault ? `<span class="def-badge">Стандартная</span>` : ""}
+              ${m.isDefault ? `<span class="def-badge">По умолч.</span>` : ""}
               <span class="tier-badge tier-${esc(m.tier)}">${esc(m.tierLabel)}</span>
             </div>
             <div class="m-id">${esc(m.rawId)}</div>
             <div class="m-meta-row">
-              <span class="m-price">${esc(fmtRub(m.avgRub))}</span>
+              <span class="m-price">${esc(fmtRub(m.avgRub, Boolean(m.isLocal)))}</span>
               ${m.contextLength ? `<span class="m-ctx">· контекст ${esc(fmtCtx(m.contextLength))}</span>` : ""}
             </div>
-            ${renderModTagsHtml(m.modalities)}
+            ${renderCapTagsHtml(m)}
           </div>
           <div class="m-actions">
-            <button type="button" class="m-star-btn ${fav ? "is-fav" : ""}" data-star="${esc(m.id)}" title="${esc(starTitle(m.id))}">${fav ? "★" : "☆"}</button>
-            <button class="pick-btn" data-pick="${esc(m.id)}">${sel ? "✓ Выбрана" : "Выбрать"}</button>
+            ${fav ? `<span class="m-slot-kbd" title="Быстрое переключение в F8">Ctrl+${slot + 1}</span>` : ""}
+            <button type="button" class="m-star-btn ${fav ? "is-fav" : ""}" data-star="${esc(m.id)}" title="${esc(starTitle(m.id))}">${vIcon("star", 14)}</button>
+            <button type="button" class="pick-btn" data-pick="${esc(m.id)}">${sel ? `${vIcon("check", 12)} Выбрана` : "Выбрать"}</button>
           </div>
         </div>
       `;
@@ -1020,7 +1270,7 @@
         if (res && res.ok) {
           activeModel = res.agentModel;
           renderModels();
-          showToast("Модель выбрана ✓");
+          showToast("Модель выбрана для F8");
         }
       });
     });
@@ -1039,7 +1289,7 @@
       if (res && Array.isArray(res.googleModels)) googleModels = res.googleModels;
       if (res && res.ok) {
         googleModelsError = "";
-        showToast(`Найдено моделей Google: ${res.count} ✓`);
+        showToast(`Найдено моделей Google: ${res.count}`);
       } else {
         googleModelsError = (res && res.error) || "Не удалось загрузить модели Google API.";
         showToast("Не удалось обновить модели Google");
@@ -1048,6 +1298,7 @@
       googleModelsError = (err && err.message) || "Ошибка обновления моделей Google.";
     } finally {
       googleModelsLoading = false;
+      syncFiltersUi();
       renderKeyManager();
       renderModels();
     }
@@ -1066,7 +1317,7 @@
       if (res && Array.isArray(res.googleModels)) googleModels = res.googleModels;
       if (res && res.ok) {
         googleModelsError = "";
-        showToast(`Проверено: 🟢 ${res.freeCount} беспл. · 💳 ${res.paidCount} платн. · 🚫 ${res.unavailCount}`);
+        showToast(`Проверено: ${res.freeCount} беспл. · ${res.paidCount} платн. · ${res.unavailCount} недоступно`);
       } else {
         googleModelsError = (res && res.error) || "Не удалось проверить модели Google.";
         showToast("Проверка моделей не удалась");
@@ -1076,6 +1327,7 @@
     } finally {
       googleProbing = false;
       googleProbeText = "";
+      syncFiltersUi();
       renderKeyManager();
       renderModels();
     }
@@ -1089,7 +1341,7 @@
         keysState.google.statuses = p.statuses;
       }
       const btn = document.getElementById("gmProbeBtn");
-      if (btn) btn.textContent = `⏳ Проверка ${googleProbeText}…`;
+      if (btn) btn.textContent = `Проверка ${googleProbeText}…`;
     });
   }
 
@@ -1111,9 +1363,9 @@
     const badgeHtml = (id) => {
       const st = statusOf(id);
       const nt = noteOf(id);
-      if (st === "free") return `<span class="gm-badge free" title="${esc(nt)}">🟢 Бесплатно</span>`;
-      if (st === "paid") return `<span class="gm-badge paid" title="${esc(nt)}">💳 Платно</span>`;
-      if (st === "unavailable") return `<span class="gm-badge unavailable" title="${esc(nt)}">🚫 Недоступна</span>`;
+      if (st === "free") return `<span class="gm-badge free" title="${esc(nt)}">Бесплатно</span>`;
+      if (st === "paid") return `<span class="gm-badge paid" title="${esc(nt)}">Платно</span>`;
+      if (st === "unavailable") return `<span class="gm-badge unavailable" title="${esc(nt)}">Недоступна</span>`;
       return hasProbedAny ? `<span class="gm-badge unknown">Не проверена</span>` : "";
     };
 
@@ -1144,37 +1396,38 @@
         googlePickerHtml = `
           <div class="gm-panel ${googlePickerOpen ? "open" : ""}" id="googleModelsPanel">
             <div class="gm-meta">
-              <span>${gAvail.length ? `Доступно по ключу: <b>${gAvail.length}</b> · Выбрано: <b>${gEnabled.length}</b>` : "Список моделей ещё не загружен — нажмите «🔄 Обновить модели»"}</span>
+              <span>${gAvail.length ? `Доступно по ключу: <b>${gAvail.length}</b> · Выбрано: <b>${gEnabled.length}</b>` : "Список моделей ещё не загружен — нажмите «Обновить модели»"}</span>
               <span>${gUpdatedAt ? `Обновлено: ${esc(fmtDate(gUpdatedAt))}` : ""}</span>
             </div>
             ${googleModelsError ? `<div class="gm-err">${esc(googleModelsError)}</div>` : ""}
             ${gAvail.length ? `
               <div class="gm-filters">
                 <button type="button" class="gm-flt ${googleStatusFilter === "all" ? "active" : ""}" data-gm-flt="all">Все (${gAvail.length})</button>
-                <button type="button" class="gm-flt ${googleStatusFilter === "free" ? "active" : ""}" data-gm-flt="free">🟢 Бесплатно (${cntFree})</button>
-                <button type="button" class="gm-flt ${googleStatusFilter === "paid" ? "active" : ""}" data-gm-flt="paid">💳 Платно (${cntPaid})</button>
-                <button type="button" class="gm-flt ${googleStatusFilter === "unavailable" ? "active" : ""}" data-gm-flt="unavailable">🚫 Недоступны (${cntUnavail})</button>
+                <button type="button" class="gm-flt ${googleStatusFilter === "free" ? "active" : ""}" data-gm-flt="free">Бесплатно (${cntFree})</button>
+                <button type="button" class="gm-flt ${googleStatusFilter === "paid" ? "active" : ""}" data-gm-flt="paid">Платно (${cntPaid})</button>
+                <button type="button" class="gm-flt ${googleStatusFilter === "unavailable" ? "active" : ""}" data-gm-flt="unavailable">Недоступны (${cntUnavail})</button>
               </div>
               <div class="gm-filters">
-                <span style="font-size:10.2px;color:#64748b;align-self:center;margin-right:2px;">Формат:</span>
+                <span style="font-size:10.2px;color:var(--v-muted);align-self:center;margin-right:2px;">Формат:</span>
                 <button type="button" class="gm-flt ${googleModalityFilter === "all" ? "active" : ""}" data-gm-mflt="all">Любой</button>
-                <button type="button" class="gm-flt ${googleModalityFilter === "text" ? "active" : ""}" data-gm-mflt="text">📝 Текст</button>
-                <button type="button" class="gm-flt ${googleModalityFilter === "image" ? "active" : ""}" data-gm-mflt="image">🖼 Фото</button>
-                <button type="button" class="gm-flt ${googleModalityFilter === "audio" ? "active" : ""}" data-gm-mflt="audio">🎵 Аудио</button>
-                <button type="button" class="gm-flt ${googleModalityFilter === "video" ? "active" : ""}" data-gm-mflt="video">🎬 Видео</button>
+                <button type="button" class="gm-flt ${googleModalityFilter === "text" ? "active" : ""}" data-gm-mflt="text">Текст</button>
+                <button type="button" class="gm-flt ${googleModalityFilter === "image" ? "active" : ""}" data-gm-mflt="image">Зрение</button>
+                <button type="button" class="gm-flt ${googleModalityFilter === "audio" ? "active" : ""}" data-gm-mflt="audio">Аудио</button>
+                <button type="button" class="gm-flt ${googleModalityFilter === "video" ? "active" : ""}" data-gm-mflt="video">Видео</button>
               </div>
               <div class="gm-tools">
-                <input type="text" class="km-inp sans" id="gmSearchInp" value="${esc(googleSearchQuery)}" placeholder="Поиск модели Google (например: flash, pro, gemma)..." autocomplete="off" />
-                ${cntFree > 0 ? `<button class="s-btn ok" data-gm-preset="free">🟢 Только бесплатные (${cntFree})</button>` : ""}
-                <button class="s-btn" data-gm-preset="gemini">Только Gemini</button>
-                <button class="s-btn" data-gm-preset="all">Все</button>
-                <button class="s-btn" data-gm-preset="none">Снять</button>
+                <input type="text" class="km-inp sans" id="gmSearchInp" value="${esc(googleSearchQuery)}" placeholder="Поиск модели Google (flash, pro, gemma)..." autocomplete="off" />
+                ${cntFree > 0 ? `<button type="button" class="s-btn ok" data-gm-preset="free">Только бесплатные (${cntFree})</button>` : ""}
+                <button type="button" class="s-btn" data-gm-preset="gemini">Только Gemini</button>
+                <button type="button" class="s-btn" data-gm-preset="all">Все</button>
+                <button type="button" class="s-btn" data-gm-preset="none">Снять</button>
               </div>
               <div class="gm-list" id="gmListBox">
                 ${filteredG.length ? filteredG.map((m) => {
                   const checked = gEnabledSet.has(m.id);
                   const isAct = activeModel === m.id;
                   const fav = isFavModel(m.id);
+                  const gmItem = { ...m, tier: "google", supportsTools: !/gemma/i.test(String(m.id || "")) };
                   return `
                     <div class="gm-row ${checked ? "is-on" : ""}">
                       <label class="gm-chk-wrap">
@@ -1182,14 +1435,14 @@
                         <span class="gm-info">
                           <span class="gm-title">${esc(m.name || m.id)}${badgeHtml(m.id)}</span>
                           <span class="gm-id">${esc(m.id)}${m.contextLength ? ` · ${esc(fmtCtx(m.contextLength))}` : ""}</span>
-                          ${renderModTagsHtml(m.modalities)}
+                          ${renderCapTagsHtml(gmItem)}
                         </span>
                       </label>
-                      <button type="button" class="m-star-btn is-sm ${fav ? "is-fav" : ""}" data-gm-star="${esc(m.id)}" title="${esc(starTitle(m.id))}">${fav ? "★" : "☆"}</button>
-                      <button class="s-btn ${isAct ? "ok" : ""}" data-gm-use="${esc(m.id)}" title="Сразу выбрать эту модель для F8">${isAct ? "✓ В F8" : "Выбрать"}</button>
+                      <button type="button" class="m-star-btn is-sm ${fav ? "is-fav" : ""}" data-gm-star="${esc(m.id)}" title="${esc(starTitle(m.id))}">${vIcon("star", 12)}</button>
+                      <button type="button" class="s-btn ${isAct ? "ok" : ""}" data-gm-use="${esc(m.id)}" title="Сразу выбрать эту модель для F8">${isAct ? "В F8" : "Выбрать"}</button>
                     </div>
                   `;
-                }).join("") : `<div style="font-size:11.4px;color:#94a3b8;padding:6px 4px;">${googleStatusFilter !== "all" && !hasProbedAny ? "Нажмите «🧪 Проверить модели», чтобы разделить их на бесплатные и платные." : "По фильтру ничего не найдено."}</div>`}
+                }).join("") : `<div style="font-size:11.4px;color:var(--v-muted);padding:6px 4px;">${googleStatusFilter !== "all" && !hasProbedAny ? "Нажмите «Проверить модели», чтобы разделить их на бесплатные и платные." : "По фильтру ничего не найдено."}</div>`}
               </div>
             ` : ""}
           </div>
@@ -1207,31 +1460,31 @@
           ${hasK ? `
             <div class="km-key-row">
               <span class="km-key-val">${esc(rev ? b.key : maskKey(b.key))}</span>
-              <button class="s-btn" data-eye="${b.id}">${rev ? "🙈 Скрыть" : "👁 Показать"}</button>
-              <button class="s-btn" data-cp-b="${b.id}">📋</button>
+              <button type="button" class="s-btn" data-eye="${b.id}">${vIcon(rev ? "eyeOff" : "eye", 12)} ${rev ? "Скрыть" : "Показать"}</button>
+              <button type="button" class="s-btn" data-cp-b="${b.id}" title="Копировать ключ">${vIcon("copy", 12)}</button>
             </div>
           ` : (isGoogle ? `
             <div class="gm-vpn-hint">
-              <span>🌍 <b>Напоминание:</b> чтобы получить и использовать API-ключ Google AI Studio, необходимо включить <b>VPN (желательно США)</b>.</span>
+              <span><b>Напоминание:</b> чтобы получить и использовать API-ключ Google AI Studio, включите <b>VPN (желательно США)</b>.</span>
               <div class="gm-vpn-hint-row">
-                <button type="button" class="s-btn prim" data-open-ext="https://aistudio.google.com/app/apikey">🔑 Получить ключ на aistudio.google.com ↗</button>
+                <button type="button" class="s-btn prim" data-open-ext="https://aistudio.google.com/app/apikey">${vIcon("externalLink", 12)} Получить ключ на aistudio.google.com</button>
               </div>
             </div>
           ` : "")}
           <div class="km-btn-row">
-            <button class="s-btn ${hasK ? "" : "prim"}" data-edit-b="${b.id}">${hasK ? "✏️ Редактировать" : "🔑 Добавить ключ"}</button>
-            ${isGoogle && hasK ? `<button class="s-btn prim" id="gmRefreshBtn" ${googleModelsLoading || googleProbing ? "disabled" : ""}>${googleModelsLoading ? "⏳ Загрузка..." : "🔄 Обновить модели"}</button>` : ""}
-            ${isGoogle && hasK ? `<button class="s-btn ok" id="gmProbeBtn" ${googleModelsLoading || googleProbing ? "disabled" : ""} title="Проверить каждую модель на вашем ключе и разделить на Бесплатно / Платно">${googleProbing ? `⏳ Проверка ${esc(googleProbeText)}…` : "🧪 Проверить модели"}</button>` : ""}
-            ${isGoogle && hasK ? `<button class="s-btn" id="gmToggleBtn">🎛 Выбрать модели (${gEnabled.length}/${gAvail.length})</button>` : ""}
-            ${hasK ? `<button class="s-btn danger" data-del-b="${b.id}">🗑 Удалить</button>` : ""}
+            <button type="button" class="s-btn ${hasK ? "" : "prim"}" data-edit-b="${b.id}">${vIcon(hasK ? "edit" : "key", 12)} ${hasK ? "Редактировать" : "Добавить ключ"}</button>
+            ${isGoogle && hasK ? `<button type="button" class="s-btn prim" id="gmRefreshBtn" ${googleModelsLoading || googleProbing ? "disabled" : ""}>${vIcon("refreshCw", 12)} ${googleModelsLoading ? "Загрузка..." : "Обновить модели"}</button>` : ""}
+            ${isGoogle && hasK ? `<button type="button" class="s-btn ok" id="gmProbeBtn" ${googleModelsLoading || googleProbing ? "disabled" : ""} title="Проверить модели на вашем ключе">${vIcon("flask", 12)} ${googleProbing ? `Проверка ${esc(googleProbeText)}…` : "Проверить модели"}</button>` : ""}
+            ${isGoogle && hasK ? `<button type="button" class="s-btn" id="gmToggleBtn">${vIcon("sliders", 12)} Выбрать модели (${gEnabled.length}/${gAvail.length})</button>` : ""}
+            ${hasK ? `<button type="button" class="s-btn danger" data-del-b="${b.id}">${vIcon("trash", 12)} Удалить</button>` : ""}
           </div>
           ${googlePickerHtml}
           <div class="km-form" id="form_b_${b.id}">
-            ${isGoogle && !hasK ? `<div style="font-size:11px;color:#93c5fd;line-height:1.4;">🌍 Включите <b>VPN (желательно США)</b> и скопируйте ключ в <a href="#" data-open-ext="https://aistudio.google.com/app/apikey" style="color:#38bdf8;font-weight:700;text-decoration:underline;">Google AI Studio ↗</a></div>` : ""}
+            ${isGoogle && !hasK ? `<div style="font-size:11px;color:var(--v-info-text);line-height:1.4;">Включите <b>VPN (желательно США)</b> и скопируйте ключ в <a href="#" data-open-ext="https://aistudio.google.com/app/apikey" style="color:var(--v-accent-text);font-weight:700;text-decoration:underline;">Google AI Studio ↗</a></div>` : ""}
             <input type="text" class="km-inp" id="inp_b_${b.id}" value="${esc(b.key)}" placeholder="${esc(b.placeholder)}" autocomplete="off" />
             <div class="km-btn-row">
-              <button class="s-btn prim" data-save-b="${b.id}">✓ Сохранить ключ</button>
-              <button class="s-btn" data-cancel-b="${b.id}">Отмена</button>
+              <button type="button" class="s-btn prim" data-save-b="${b.id}">${vIcon("check", 12)} Сохранить ключ</button>
+              <button type="button" class="s-btn" data-cancel-b="${b.id}">Отмена</button>
             </div>
           </div>
         </div>
@@ -1264,9 +1517,7 @@
     if (gmTogBtn) gmTogBtn.addEventListener("click", () => {
       googlePickerOpen = !googlePickerOpen;
       renderKeyManager();
-      if (googlePickerOpen && !gAvail.length && !googleModelsLoading) {
-        refreshGoogleModelsUi(true);
-      }
+      if (googlePickerOpen && !gAvail.length && !googleModelsLoading) refreshGoogleModelsUi(true);
     });
     const gmSearch = document.getElementById("gmSearchInp");
     if (gmSearch) {
@@ -1288,6 +1539,7 @@
       const res = await window.desktopAI.setGoogleEnabledModels(nextIds);
       if (res && res.keysState) keysState = res.keysState;
       if (res && Array.isArray(res.googleModels)) googleModels = res.googleModels;
+      syncFiltersUi();
       renderKeyManager();
       renderModels();
       showToast(`Выбрано моделей Google: ${nextIds.length}`);
@@ -1299,6 +1551,7 @@
       const res = await window.desktopAI.setGoogleEnabledModels(Array.from(next));
       if (res && res.keysState) keysState = res.keysState;
       if (res && Array.isArray(res.googleModels)) googleModels = res.googleModels;
+      syncFiltersUi();
       renderKeyManager();
       renderModels();
     }));
@@ -1316,7 +1569,7 @@
         activeModel = res.agentModel;
         renderKeyManager();
         renderModels();
-        showToast("Модель выбрана для F8 ✓");
+        showToast("Модель выбрана для F8");
       }
     }));
 
@@ -1327,7 +1580,7 @@
     }));
     kmBuiltins.querySelectorAll("[data-cp-b]").forEach((btn) => btn.addEventListener("click", () => {
       const k = btn.dataset.cpB === "routerai" ? keysState.routerai.apiKey : keysState.google.apiKey;
-      if (k) { window.desktopAI.copyText(k); showToast("Ключ скопирован ✓"); }
+      if (k) { window.desktopAI.copyText(k); showToast("Ключ скопирован"); }
     }));
     kmBuiltins.querySelectorAll("[data-edit-b]").forEach((btn) => btn.addEventListener("click", () => {
       const f = document.getElementById(`form_b_${btn.dataset.editB}`);
@@ -1351,7 +1604,7 @@
           showBackupChk: true,
           buttons: [
             {
-              label: "✓ Подтвердить и заменить",
+              label: "Подтвердить и заменить",
               cls: "prim",
               onClick: async (backupOld) => {
                 keysState = await window.desktopAI.saveBuiltinApiKey({ provider: id, apiKey: nextKey, backupOld });
@@ -1366,7 +1619,7 @@
                 } else {
                   renderKeyManager();
                   renderModels();
-                  showToast("Ключ обновлён ✓");
+                  showToast("Ключ обновлён");
                 }
               }
             },
@@ -1386,7 +1639,7 @@
         } else {
           renderKeyManager();
           renderModels();
-          showToast("Ключ сохранён ✓");
+          showToast("Ключ сохранён");
         }
       }
     }));
@@ -1395,22 +1648,22 @@
       const prevKey = id === "routerai" ? keysState.routerai.apiKey : keysState.google.apiKey;
       const titleName = id === "routerai" ? "RouterAI" : "Google AI Studio";
       openConfirmDialog({
-        title: `⚠️ Удалить API-ключ ${titleName}?`,
+        title: `Удалить API-ключ ${titleName}?`,
         desc: `Вы уверены, что хотите удалить ключ <b>${esc(titleName)}</b>? Вы можете сначала сохранить его копию, чтобы восстановить позже.`,
         buttons: [
           {
-            label: "💾 Сохранить в резерв программы и удалить",
+            label: "Сохранить в резерв программы и удалить",
             cls: "save-del",
             onClick: async () => {
               keysState = await window.desktopAI.deleteBuiltinApiKey({ provider: id, saveBackup: true });
               hasGoogleKey = Boolean(keysState.google.apiKey);
               renderKeyManager();
               renderModels();
-              showToast("Сохранено в резерв и удалено ✓");
+              showToast("Сохранено в резерв и удалено");
             }
           },
           {
-            label: "📄 Сохранить в .txt файл на ПК и удалить",
+            label: "Сохранить в .txt файл на ПК и удалить",
             cls: "file-del",
             onClick: async () => {
               const exp = await window.desktopAI.exportApiKeyBackupFile({
@@ -1422,12 +1675,12 @@
                 hasGoogleKey = Boolean(keysState.google.apiKey);
                 renderKeyManager();
                 renderModels();
-                showToast("Файл сохранён, ключ удалён ✓");
+                showToast("Файл сохранён, ключ удалён");
               }
             }
           },
           {
-            label: "🗑 Удалить без сохранения",
+            label: "Удалить без сохранения",
             cls: "danger",
             onClick: async () => {
               keysState = await window.desktopAI.deleteBuiltinApiKey({ provider: id, saveBackup: false });
@@ -1442,14 +1695,14 @@
       });
     }));
 
-    // Пользовательские OpenAI-совместимые провайдеры
     const cList = keysState.customProviders || [];
     customProviders = cList;
     if (!cList.length) {
-      kmCustoms.innerHTML = `<div style="font-size:11.8px;color:#64748b;padding:8px 4px;">Пока не привязано ни одного стороннего ИИ. Нажмите «+ Привязать свой ИИ» сверху (OpenRouter, OpenAI, Groq, DeepSeek API, Ollama и др.).</div>`;
+      kmCustoms.innerHTML = `<div style="font-size:11.8px;color:var(--v-muted);padding:8px 4px;">Пока не привязано ни одного стороннего API. Нажмите «Привязать свой API» сверху (OpenRouter, OpenAI, Groq, DeepSeek API, Ollama и др.).</div>`;
     } else {
       kmCustoms.innerHTML = cList.map((cp) => {
         const rev = revealedKeys.has(cp.id);
+        const isOll = isOllamaUrl(cp.apiUrl);
         return `
           <div class="km-card is-active">
             <div class="km-card-top">
@@ -1457,17 +1710,17 @@
                 <div class="km-name">${esc(cp.name)}</div>
                 <div class="km-sub">${esc(cp.model)} · ${esc(cp.apiUrl)}</div>
               </div>
-              <span class="tier-badge tier-custom">Свой ИИ</span>
+              <span class="tier-badge ${isOll ? "tier-ollama" : "tier-custom"}">${isOll ? "Ollama · 0 ₽" : "Свой API"}</span>
             </div>
             <div class="km-key-row">
               <span class="km-key-val">${esc(cp.apiKey ? (rev ? cp.apiKey : maskKey(cp.apiKey)) : "Без ключа (локальный)")}</span>
-              ${cp.apiKey ? `<button class="s-btn" data-eye-c="${esc(cp.id)}">${rev ? "🙈 Скрыть" : "👁 Показать"}</button>` : ""}
-              ${cp.apiKey ? `<button class="s-btn" data-cp-c="${esc(cp.id)}">📋</button>` : ""}
+              ${cp.apiKey ? `<button type="button" class="s-btn" data-eye-c="${esc(cp.id)}">${vIcon(rev ? "eyeOff" : "eye", 12)} ${rev ? "Скрыть" : "Показать"}</button>` : ""}
+              ${cp.apiKey ? `<button type="button" class="s-btn" data-cp-c="${esc(cp.id)}" title="Копировать ключ">${vIcon("copy", 12)}</button>` : ""}
             </div>
             <div class="km-btn-row">
-              <button class="s-btn ok" data-use-c="${esc(cp.id)}">✓ Выбрать в F8</button>
-              <button class="s-btn" data-edit-c="${esc(cp.id)}">✏️ Редактировать</button>
-              <button class="s-btn danger" data-del-c="${esc(cp.id)}">🗑 Удалить</button>
+              <button type="button" class="s-btn ok" data-use-c="${esc(cp.id)}">${vIcon("check", 12)} Выбрать в F8</button>
+              <button type="button" class="s-btn" data-edit-c="${esc(cp.id)}">${vIcon("edit", 12)} Редактировать</button>
+              <button type="button" class="s-btn danger" data-del-c="${esc(cp.id)}">${vIcon("trash", 12)} Удалить</button>
             </div>
             <div class="km-form" id="form_c_${esc(cp.id)}">
               <input type="text" class="km-inp sans" id="cn_${esc(cp.id)}" value="${esc(cp.name)}" placeholder="Название" />
@@ -1475,8 +1728,8 @@
               <input type="text" class="km-inp" id="cm_${esc(cp.id)}" value="${esc(cp.model)}" placeholder="ID модели" />
               <input type="text" class="km-inp" id="ck_${esc(cp.id)}" value="${esc(cp.apiKey)}" placeholder="API-ключ" autocomplete="off" />
               <div class="km-btn-row">
-                <button class="s-btn prim" data-save-c="${esc(cp.id)}">✓ Сохранить изменения</button>
-                <button class="s-btn" data-cancel-c="${esc(cp.id)}">Отмена</button>
+                <button type="button" class="s-btn prim" data-save-c="${esc(cp.id)}">${vIcon("check", 12)} Сохранить изменения</button>
+                <button type="button" class="s-btn" data-cancel-c="${esc(cp.id)}">Отмена</button>
               </div>
             </div>
           </div>
@@ -1490,11 +1743,11 @@
       }));
       kmCustoms.querySelectorAll("[data-cp-c]").forEach((btn) => btn.addEventListener("click", () => {
         const cp = cList.find((x) => x.id === btn.dataset.cpC);
-        if (cp && cp.apiKey) { window.desktopAI.copyText(cp.apiKey); showToast("Ключ скопирован ✓"); }
+        if (cp && cp.apiKey) { window.desktopAI.copyText(cp.apiKey); showToast("Ключ скопирован"); }
       }));
       kmCustoms.querySelectorAll("[data-use-c]").forEach((btn) => btn.addEventListener("click", async () => {
         const res = await window.desktopAI.selectAgentModel(`custom:${btn.dataset.useC}`);
-        if (res && res.ok) { activeModel = res.agentModel; renderModels(); showToast("Провайдер выбран в F8 ✓"); }
+        if (res && res.ok) { activeModel = res.agentModel; renderModels(); showToast("Провайдер выбран в F8"); }
       }));
       kmCustoms.querySelectorAll("[data-edit-c]").forEach((btn) => btn.addEventListener("click", () => {
         const f = document.getElementById(`form_c_${btn.dataset.editC}`);
@@ -1520,13 +1773,13 @@
           showBackupChk: true,
           buttons: [
             {
-              label: "✓ Подтвердить и сохранить",
+              label: "Подтвердить и сохранить",
               cls: "prim",
               onClick: async (backupOld) => {
                 keysState = await window.desktopAI.upsertCustomProvider({ ...payload, backupOld });
                 renderKeyManager();
                 renderModels();
-                showToast("Изменения сохранены ✓");
+                showToast("Изменения сохранены");
               }
             },
             { label: "Отмена" }
@@ -1537,21 +1790,21 @@
         const cp = cList.find((x) => x.id === btn.dataset.delC);
         if (!cp) return;
         openConfirmDialog({
-          title: `⚠️ Удалить провайдер «${cp.name}»?`,
+          title: `Удалить провайдер «${cp.name}»?`,
           desc: `Модель <b>${esc(cp.model)}</b> и её API-ключ будут удалены из активного списка. Сохранить резервную копию перед удалением?`,
           buttons: [
             {
-              label: "💾 Сохранить в резерв программы и удалить",
+              label: "Сохранить в резерв программы и удалить",
               cls: "save-del",
               onClick: async () => {
                 keysState = await window.desktopAI.deleteCustomProvider({ id: cp.id, saveBackup: true });
                 renderKeyManager();
                 renderModels();
-                showToast("Сохранено в резерв и удалено ✓");
+                showToast("Сохранено в резерв и удалено");
               }
             },
             {
-              label: "📄 Сохранить в .txt файл на ПК и удалить",
+              label: "Сохранить в .txt файл на ПК и удалить",
               cls: "file-del",
               onClick: async () => {
                 const exp = await window.desktopAI.exportApiKeyBackupFile({
@@ -1562,12 +1815,12 @@
                   keysState = await window.desktopAI.deleteCustomProvider({ id: cp.id, saveBackup: true });
                   renderKeyManager();
                   renderModels();
-                  showToast("Файл сохранён, провайдер удалён ✓");
+                  showToast("Файл сохранён, провайдер удалён");
                 }
               }
             },
             {
-              label: "🗑 Удалить без сохранения",
+              label: "Удалить без сохранения",
               cls: "danger",
               onClick: async () => {
                 keysState = await window.desktopAI.deleteCustomProvider({ id: cp.id, saveBackup: false });
@@ -1582,20 +1835,19 @@
       }));
     }
 
-    // Резервные копии ключей (для восстановления в 1 клик)
     const backups = keysState.savedKeyBackups || [];
     kmBackupsWrap.style.display = backups.length ? "flex" : "none";
     kmBackups.innerHTML = backups.map((bk) => `
-      <div class="km-card" style="border-color:rgba(52,211,153,0.28);">
+      <div class="km-card" style="border-color:var(--v-ok-border);">
         <div class="km-card-top">
           <div>
             <div class="km-name">${esc(bk.name)}${bk.model ? ` · ${esc(bk.model)}` : ""}</div>
             <div class="km-sub">${esc(maskKey(bk.apiKey))} · сохранён ${esc(fmtDate(bk.savedAt))} (${bk.reason === "edit" ? "перед заменой" : "перед удалением"})</div>
           </div>
           <div class="km-btn-row">
-            <button class="s-btn ok" data-rest-bk="${esc(bk.backupId)}">↩ Восстановить</button>
-            <button class="s-btn" data-exp-bk="${esc(bk.backupId)}" title="Сохранить в .txt">📄</button>
-            <button class="s-btn danger" data-rm-bk="${esc(bk.backupId)}" title="Удалить копию навсегда">✕</button>
+            <button type="button" class="s-btn ok" data-rest-bk="${esc(bk.backupId)}">${vIcon("undo", 12)} Восстановить</button>
+            <button type="button" class="s-btn" data-exp-bk="${esc(bk.backupId)}" title="Сохранить в .txt">${vIcon("fileText", 12)}</button>
+            <button type="button" class="s-btn danger" data-rm-bk="${esc(bk.backupId)}" title="Удалить копию навсегда">${vIcon("x", 12)}</button>
           </div>
         </div>
       </div>
@@ -1606,7 +1858,7 @@
       hasGoogleKey = Boolean(keysState.google && keysState.google.apiKey);
       renderKeyManager();
       renderModels();
-      showToast("Ключ восстановлен ✓");
+      showToast("Ключ восстановлен");
     }));
     kmBackups.querySelectorAll("[data-exp-bk]").forEach((btn) => btn.addEventListener("click", async () => {
       const bk = backups.find((x) => x.backupId === btn.dataset.expBk);
@@ -1615,7 +1867,7 @@
         fileName: `${bk.kind}-backup.txt`,
         content: `Провайдер: ${bk.name}\nURL: ${bk.apiUrl || "-"}\nМодель: ${bk.model || "-"}\nAPI-ключ: ${bk.apiKey}\n`
       });
-      if (res && res.ok) showToast("Сохранено в файл ✓");
+      if (res && res.ok) showToast("Сохранено в файл");
     }));
     kmBackups.querySelectorAll("[data-rm-bk]").forEach((btn) => btn.addEventListener("click", () => {
       const id = btn.dataset.rmBk;
@@ -1624,7 +1876,7 @@
         desc: "После удаления из архива восстановить этот ключ уже не получится.",
         buttons: [
           {
-            label: "🗑 Удалить навсегда",
+            label: "Удалить навсегда",
             cls: "danger",
             onClick: async () => {
               keysState = await window.desktopAI.removeApiKeyBackup(id);
@@ -1655,17 +1907,17 @@
       hasGoogleKey = Boolean(res.hasGoogleKey);
       syncFiltersUi();
       const extras = [];
-      if (hasGoogleKey) extras.push(`Google AI: ${googleModels.length}`);
-      if (customProviders.length) extras.push(`Свои ИИ: ${customProviders.length}`);
+      if (hasGoogleKey) extras.push(`Google: ${googleModels.length}`);
+      if (customProviders.length) extras.push(`Свои/Ollama: ${customProviders.length}`);
       subCount.textContent = routerItems.length
-        ? `Доступно моделей RouterAI: ${routerItems.length}${extras.length ? " + " + extras.join(" + ") : ""}`
+        ? `RouterAI: ${routerItems.length} моделей${extras.length ? " · " + extras.join(" · ") : ""}`
         : "Не удалось загрузить каталог (проверьте интернет)";
       renderModels();
       renderKeyManager();
     }
   }
 
-  // Пресеты добавления нового ИИ
+  // Пресеты добавления нового API
   document.querySelectorAll("[data-preset]").forEach((b) => b.addEventListener("click", () => {
     const p = PROVIDER_PRESETS[b.dataset.preset];
     if (!p) return;
@@ -1685,6 +1937,79 @@
     kmAddCard.style.display = kmAddCard.style.display === "none" ? "flex" : "none";
   });
   document.getElementById("addCancelBtn").addEventListener("click", () => { kmAddCard.style.display = "none"; });
+
+  let lastFetchedCustomModels = [];
+  const addFetchModelsBtn = document.getElementById("addFetchModelsBtn");
+  const addFetchedModelsBox = document.getElementById("addFetchedModelsBox");
+  const addFetchedModelsInfo = document.getElementById("addFetchedModelsInfo");
+  const addFetchedModelsFilter = document.getElementById("addFetchedModelsFilter");
+  const addFetchedModelsList = document.getElementById("addFetchedModelsList");
+
+  function renderFetchedCustomModels() {
+    if (!addFetchedModelsList) return;
+    const q = (addFetchedModelsFilter ? addFetchedModelsFilter.value : "").trim().toLowerCase();
+    const filtered = q
+      ? lastFetchedCustomModels.filter((m) => m.toLowerCase().includes(q))
+      : lastFetchedCustomModels;
+    if (addFetchedModelsInfo) {
+      addFetchedModelsInfo.textContent = `Найдено моделей: ${filtered.length}${q ? ` из ${lastFetchedCustomModels.length}` : ""} (кликните для выбора)`;
+    }
+    addFetchedModelsList.innerHTML = "";
+    filtered.slice(0, 120).forEach((mId) => {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "s-btn";
+      chip.style.cssText = "padding:3px 8px;font-size:11px;font-family:var(--v-font-mono);";
+      chip.textContent = mId;
+      chip.addEventListener("click", () => {
+        const modelInp = document.getElementById("addModel");
+        if (modelInp) modelInp.value = mId;
+        const nameInp = document.getElementById("addName");
+        if (nameInp && !nameInp.value.trim()) {
+          try {
+            const u = new URL(document.getElementById("addUrl").value.trim());
+            nameInp.value = u.hostname.replace(/^api\./i, "");
+          } catch (_) {
+            nameInp.value = "Custom AI";
+          }
+        }
+        showToast(`Выбрана модель: ${mId}`);
+      });
+      addFetchedModelsList.appendChild(chip);
+    });
+  }
+
+  if (addFetchedModelsFilter) addFetchedModelsFilter.addEventListener("input", renderFetchedCustomModels);
+  if (addFetchModelsBtn) {
+    addFetchModelsBtn.addEventListener("click", async () => {
+      const urlInp = document.getElementById("addUrl");
+      const keyInp = document.getElementById("addKey");
+      const apiUrl = (urlInp ? urlInp.value : "").trim();
+      const apiKey = (keyInp ? keyInp.value : "").trim();
+      if (!apiUrl) { showToast("Сначала введите URL API"); return; }
+      addFetchModelsBtn.disabled = true;
+      addFetchModelsBtn.textContent = "Загрузка...";
+      try {
+        const res = await window.desktopAI.fetchCustomProviderModels({ apiUrl, apiKey });
+        if (res && res.chatUrl && urlInp) urlInp.value = res.chatUrl;
+        if (res && res.ok && Array.isArray(res.models) && res.models.length) {
+          lastFetchedCustomModels = res.models;
+          if (addFetchedModelsFilter) addFetchedModelsFilter.value = "";
+          if (addFetchedModelsBox) addFetchedModelsBox.style.display = "flex";
+          renderFetchedCustomModels();
+          showToast(`Загружено моделей: ${res.models.length}`);
+        } else {
+          showToast((res && res.error) || "Не удалось получить список моделей");
+        }
+      } catch (err) {
+        showToast((err && err.message) || "Ошибка загрузки моделей");
+      } finally {
+        addFetchModelsBtn.disabled = false;
+        addFetchModelsBtn.innerHTML = `${vIcon("search", 12)} Модели`;
+      }
+    });
+  }
+
   document.getElementById("addSaveBtn").addEventListener("click", async () => {
     const name = document.getElementById("addName").value.trim();
     const apiUrl = document.getElementById("addUrl").value.trim();
@@ -1701,22 +2026,59 @@
       kmAddCard.style.display = "none";
       renderKeyManager();
       renderModels();
-      showToast("Провайдер добавлен ✓");
+      showToast("Провайдер добавлен");
     }
   });
 
+  // Сегментник провайдеров + избранное + фильтр инструментов
+  document.querySelectorAll("#provSeg .prov-btn").forEach((b) => b.addEventListener("click", () => {
+    activeProvider = b.dataset.prov || "routerai";
+    syncFiltersUi();
+    renderModels();
+  }));
+  if (fltFav) {
+    fltFav.addEventListener("click", () => {
+      activeProvider = activeProvider === "favorites" ? "routerai" : "favorites";
+      syncFiltersUi();
+      renderModels();
+    });
+  }
+  if (toolsFilterBtn) {
+    toolsFilterBtn.addEventListener("click", () => {
+      onlyTools = !onlyTools;
+      syncFiltersUi();
+      renderModels();
+    });
+  }
+  if (infoTipBtn && infoPop) {
+    infoTipBtn.addEventListener("click", () => {
+      const open = infoPop.classList.toggle("open");
+      infoTipBtn.classList.toggle("active", open);
+    });
+  }
   document.querySelectorAll(".flt-btn").forEach((b) => b.addEventListener("click", () => {
-    activeTier = b.dataset.tier;
-    document.querySelectorAll(".flt-btn").forEach((x) => x.classList.toggle("active", x === b));
+    activeTier = b.dataset.tier || "all";
+    syncFiltersUi();
     renderModels();
   }));
   document.querySelectorAll(".mflt-btn").forEach((b) => b.addEventListener("click", () => {
     activeModality = b.dataset.mod || "all";
-    document.querySelectorAll(".mflt-btn").forEach((x) => x.classList.toggle("active", x === b));
+    syncFiltersUi();
     renderModels();
   }));
 
-  searchInp.addEventListener("input", renderModels);
+  searchInp.addEventListener("input", () => {
+    syncFiltersUi();
+    renderModels();
+  });
+  if (searchClrBtn) {
+    searchClrBtn.addEventListener("click", () => {
+      searchInp.value = "";
+      syncFiltersUi();
+      renderModels();
+      searchInp.focus();
+    });
+  }
   document.getElementById("refreshBtn").addEventListener("click", () => load(true));
   document.getElementById("minBtn").addEventListener("click", () => window.desktopAI.minimizeCurrentWindow());
   document.getElementById("closeBtn").addEventListener("click", () => window.desktopAI.closeCurrentWindow());
@@ -1738,6 +2100,7 @@
     if (e.key === "Escape") {
       if (cfmOverlay.classList.contains("open")) cfmOverlay.classList.remove("open");
       else if (kmOverlay.classList.contains("open")) kmOverlay.classList.remove("open");
+      else if (infoPop && infoPop.classList.contains("open")) { infoPop.classList.remove("open"); infoTipBtn.classList.remove("active"); }
       else window.desktopAI.closeCurrentWindow();
     }
   });
@@ -1749,8 +2112,8 @@
       const startX = e.screenX, startY = e.screenY;
       const startW = window.outerWidth, startH = window.outerHeight;
       const onMove = (mv) => {
-        const nw = mode === "b" ? startW : Math.max(480, Math.min(1000, startW + (mv.screenX - startX)));
-        const nh = mode === "r" ? startH : Math.max(420, Math.min(900, startH + (mv.screenY - startY)));
+        const nw = mode === "b" ? startW : Math.max(520, Math.min(1040, startW + (mv.screenX - startX)));
+        const nh = mode === "r" ? startH : Math.max(440, Math.min(920, startH + (mv.screenY - startY)));
         window.desktopAI.resizeCurrentWindow(nw, nh, false);
       };
       const onUp = () => {
@@ -1765,6 +2128,7 @@
   attachResize(document.getElementById("rzB"), "b");
   attachResize(document.getElementById("rzSE"), "se");
 
+  setTimeout(() => { try { searchInp.focus(); } catch (_) {} }, 60);
   load(false);
 })();
 </script>

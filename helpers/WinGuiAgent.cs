@@ -57,8 +57,11 @@ class WinGuiAgent
     const uint MOUSEEVENTF_LEFTDOWN = 0x0002;
     const uint MOUSEEVENTF_LEFTUP = 0x0004;
     const uint MOUSEEVENTF_RIGHTDOWN = 0x0008;
+    const uint MOUSEEVENTF_MOVE = 0x0001;
     const uint MOUSEEVENTF_RIGHTUP = 0x0010;
     const uint MOUSEEVENTF_WHEEL = 0x0800;
+    const uint MOUSEEVENTF_VIRTUALDESK = 0x4000;
+    const uint MOUSEEVENTF_ABSOLUTE = 0x8000;
     const uint KEYEVENTF_EXTENDEDKEY = 0x0001;
     const uint KEYEVENTF_KEYUP = 0x0002;
     const uint KEYEVENTF_UNICODE = 0x0004;
@@ -457,30 +460,48 @@ class WinGuiAgent
         Thread.Sleep(28);
     }
 
+    static void SendAbsoluteMouseMove(int x, int y)
+    {
+        int vx = GetSystemMetrics(76); // SM_XVIRTUALSCREEN
+        int vy = GetSystemMetrics(77); // SM_YVIRTUALSCREEN
+        int vw = Math.Max(1, GetSystemMetrics(78)); // SM_CXVIRTUALSCREEN
+        int vh = Math.Max(1, GetSystemMetrics(79)); // SM_CYVIRTUALSCREEN
+        int nx = (int)Math.Round(((x - vx) * 65535.0) / Math.Max(1, vw - 1));
+        int ny = (int)Math.Round(((y - vy) * 65535.0) / Math.Max(1, vh - 1));
+        var inp = new INPUT[1];
+        inp[0].type = INPUT_MOUSE;
+        inp[0].u.mi.dx = nx;
+        inp[0].u.mi.dy = ny;
+        inp[0].u.mi.dwFlags = MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK;
+        SendInput(1, inp, Marshal.SizeOf(typeof(INPUT)));
+    }
+
     static void DoClick(int x, int y, string button, int moveMs)
     {
         MoveCursorSmooth(x, y, moveMs);
+        SendAbsoluteMouseMove(x, y);
+        Thread.Sleep(45);
         string b = (button ?? "left").ToLowerInvariant();
         if (b == "right")
         {
             SendMouseFlags(MOUSEEVENTF_RIGHTDOWN, 0);
-            Thread.Sleep(25);
+            Thread.Sleep(45);
             SendMouseFlags(MOUSEEVENTF_RIGHTUP, 0);
         }
         else if (b == "double")
         {
             SendMouseFlags(MOUSEEVENTF_LEFTDOWN, 0);
-            Thread.Sleep(20);
+            Thread.Sleep(35);
             SendMouseFlags(MOUSEEVENTF_LEFTUP, 0);
-            Thread.Sleep(55);
+            Thread.Sleep(60);
             SendMouseFlags(MOUSEEVENTF_LEFTDOWN, 0);
-            Thread.Sleep(20);
+            Thread.Sleep(35);
             SendMouseFlags(MOUSEEVENTF_LEFTUP, 0);
         }
         else
         {
             SendMouseFlags(MOUSEEVENTF_LEFTDOWN, 0);
-            Thread.Sleep(25);
+            Thread.Sleep(45);
             SendMouseFlags(MOUSEEVENTF_LEFTUP, 0);
         }
     }

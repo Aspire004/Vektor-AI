@@ -3,28 +3,30 @@
 <head>
   <meta charset="UTF-8" />
   <title>Живой переводчик экрана — Vektor AI</title>
+  <link rel="stylesheet" href="design-system.css" />
+  <script src="icons.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
       width: 100%; height: 100%;
       background: transparent;
       overflow: hidden;
-      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
-      color: #f8fafc;
+      font-family: var(--v-font-sans);
+      color: var(--v-text);
       -webkit-font-smoothing: antialiased;
     }
     .shell {
       position: relative;
       width: 100%; height: 100%;
       display: flex; flex-direction: column;
-      border-radius: 12px;
-      background: rgba(11, 14, 24, var(--lt-bg-alpha, 0.62));
-      border: 1px solid rgba(148, 163, 184, var(--lt-bd-alpha, 0.22));
+      border-radius: var(--v-radius-shell);
+      background: color-mix(in srgb, var(--v-bg-elevated) var(--lt-bg-pct, 62%), transparent);
+      border: 1px solid color-mix(in srgb, var(--v-border-strong) var(--lt-bd-pct, 55%), transparent);
       overflow: hidden;
       transition: background-color 0.14s ease, border-color 0.14s ease;
     }
     .shell.is-hovered {
-      border-color: rgba(129, 140, 248, 0.55);
+      border-color: var(--v-accent-border);
     }
 
     /* Плавающая компактная панель поверх текста — НЕ сдвигает вёрстку и НЕ мерцает */
@@ -35,9 +37,9 @@
       opacity: 0;
       transform: translateY(-4px);
       pointer-events: none;
-      background: rgba(10, 13, 24, 0.94);
-      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
-      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+      background: var(--v-bg-elevated);
+      border-bottom: 1px solid var(--v-divider);
+      box-shadow: var(--v-shadow-pop);
       transition: opacity 0.15s ease, transform 0.15s ease;
     }
     .shell.is-hovered .chrome {
@@ -56,26 +58,30 @@
     .head-l { display: flex; align-items: center; gap: 6px; min-width: 0; }
     .status-dot {
       width: 7px; height: 7px; border-radius: 50%;
-      background: #10b981; box-shadow: 0 0 7px rgba(16, 185, 129, 0.8);
+      background: var(--v-ok-dot);
       flex-shrink: 0;
     }
-    .status-dot.paused { background: #f59e0b; box-shadow: 0 0 6px rgba(245, 158, 11, 0.6); }
-    .status-dot.busy { background: #38bdf8; box-shadow: 0 0 8px rgba(56, 189, 248, 0.85); }
+    .status-dot.paused { background: var(--v-warn-dot); }
+    .status-dot.busy { background: var(--v-accent); }
     .head-title {
-      font-size: 11px; font-weight: 700; color: #cbd5e1;
+      font-family: var(--v-font-display);
+      font-size: 11px; font-weight: 700; color: var(--v-text-strong);
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
     .acts { display: flex; align-items: center; gap: 3px; flex-shrink: 0; }
     .btn {
-      padding: 2px 6px; border-radius: 6px;
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      background: rgba(255, 255, 255, 0.06);
-      color: #e2e8f0; font-size: 10.8px; font-weight: 600;
-      cursor: pointer; font-family: inherit; line-height: 1.3;
+      display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+      min-height: 22px; min-width: 22px;
+      padding: 2px 6px; border-radius: calc(var(--v-radius-btn) - 2px);
+      border: 1px solid var(--v-border);
+      background: var(--v-surface);
+      color: var(--v-text); font-size: 10.6px; font-weight: 600;
+      cursor: pointer; font-family: inherit; line-height: 1.25;
+      transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
     }
-    .btn:hover { background: rgba(255, 255, 255, 0.16); color: #fff; }
-    .btn.active { background: rgba(99, 102, 241, 0.4); border-color: rgba(129, 140, 248, 0.78); color: #fff; }
-    .btn.is-close:hover { background: rgba(239, 68, 68, 0.42); border-color: rgba(248, 113, 113, 0.7); color: #fff; }
+    .btn:hover { background: var(--v-surface-hover); border-color: var(--v-border-strong); color: var(--v-text-strong); }
+    .btn.active { background: var(--v-accent-soft); border-color: var(--v-accent-border); color: var(--v-accent-text); }
+    .btn.is-close:hover { background: var(--v-danger-bg); border-color: var(--v-danger-border); color: var(--v-danger-text); }
 
     .bar {
       display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
@@ -83,49 +89,53 @@
       font-size: 10.5px;
     }
     .sel {
-      padding: 2px 5px; border-radius: 5px;
-      border: 1px solid rgba(255, 255, 255, 0.16);
-      background: rgba(15, 23, 42, 0.88); color: #e2e8f0;
+      padding: 2px 5px; border-radius: calc(var(--v-radius-input) - 2px);
+      border: 1px solid var(--v-border-strong);
+      background: var(--v-code-bg); color: var(--v-text-strong);
       font-size: 10.5px; font-family: inherit; outline: none; cursor: pointer;
     }
-    .sel option { background: #141726; color: #f1f5f9; }
+    .sel:focus { border-color: var(--v-accent-border); }
+    .sel option { background: var(--v-bg-elevated); color: var(--v-text-strong); }
     .op-wrap {
       display: inline-flex; align-items: center; gap: 4px;
-      margin-left: auto; font-size: 10px; color: #cbd5e1;
+      margin-left: auto; font-size: 10px; color: var(--v-muted);
       user-select: none;
     }
     .op-ico {
-      border: none; background: transparent; color: #93c5fd;
-      font-size: 12px; cursor: pointer; padding: 0 2px; line-height: 1;
+      border: none; background: transparent; color: var(--v-accent-text);
+      display: inline-flex; align-items: center; justify-content: center;
+      cursor: pointer; padding: 1px 2px; line-height: 1;
+      transition: color 0.12s ease;
     }
-    .op-ico:hover { color: #fff; }
+    .op-ico:hover { color: var(--v-text-strong); }
     .op-range {
       -webkit-appearance: none; appearance: none;
       width: 56px; height: 4px; border-radius: 999px;
-      background: rgba(148, 163, 184, 0.38); outline: none; cursor: pointer;
+      background: var(--v-border-strong); outline: none; cursor: pointer;
     }
     .op-range::-webkit-slider-thumb {
       -webkit-appearance: none; appearance: none;
       width: 10px; height: 10px; border-radius: 50%;
-      background: #60a5fa; border: 1.5px solid #fff; cursor: pointer;
+      background: var(--v-accent); border: 1.5px solid var(--v-bg-elevated); cursor: pointer;
     }
-    .op-val { min-width: 26px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; color: #93c5fd; }
+    .op-val { min-width: 26px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; color: var(--v-accent-text); }
     .ai-forecast {
       display: none;
       align-items: center;
       justify-content: space-between;
       gap: 6px;
       padding: 3px 8px 5px;
-      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      border-top: 1px solid var(--v-divider);
       font-size: 9.8px;
-      color: #94a3b8;
+      color: var(--v-muted);
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
     .ai-forecast.show { display: flex; }
-    .ai-forecast b { color: #fde68a; font-weight: 700; }
+    .ai-forecast-in { display: inline-flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    .ai-forecast b { color: var(--v-warn-text); font-weight: 700; }
 
     /* Основная область с переводом — перетаскивается за пустое место без багов -webkit-app-region */
     .body {
@@ -138,41 +148,40 @@
     .body::-webkit-scrollbar { width: 4px; }
     .body::-webkit-scrollbar-track { background: transparent; }
     .body::-webkit-scrollbar-thumb { background: transparent; border-radius: 999px; }
-    .shell.is-hovered .body::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); }
+    .shell.is-hovered .body::-webkit-scrollbar-thumb { background: var(--v-scroll-thumb); }
 
     .lt-box {
       font-size: 14.5px; line-height: 1.44; font-weight: 600;
-      color: #ffffff;
-      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.96), 0 0 8px rgba(0, 0, 0, 0.78);
+      color: var(--v-text-strong);
+      text-shadow: 0 1px 2px var(--v-bg-elevated), 0 0 6px var(--v-bg-elevated);
       white-space: pre-wrap; word-break: break-word;
       user-select: text;
       cursor: text;
     }
     .lt-orig {
       display: none;
-      padding: 5px 8px; border-radius: 7px;
-      background: rgba(0, 0, 0, 0.42);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      font-size: 11px; line-height: 1.38; color: #cbd5e1;
-      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+      padding: 5px 8px; border-radius: var(--v-radius-btn);
+      background: var(--v-code-bg);
+      border: 1px solid var(--v-border);
+      font-size: 11px; line-height: 1.38; color: var(--v-text);
       white-space: pre-wrap; word-break: break-word;
       user-select: text;
       cursor: text;
     }
     .lt-orig.show { display: block; }
 
-    /* Маленькая точка-индикатор и нативный бейдж баланса (только в режиме ✨ ИИ) */
+    /* Маленькая точка-индикатор и нативный бейдж баланса (только в режиме ИИ) */
     .mini-dot {
       position: absolute;
       top: 5px; right: 6px;
       width: 6px; height: 6px; border-radius: 50%;
-      background: #10b981;
-      opacity: 0.65;
+      background: var(--v-ok-dot);
+      opacity: 0.72;
       pointer-events: none;
       transition: opacity 0.14s ease;
     }
-    .mini-dot.paused { background: #f59e0b; }
-    .mini-dot.busy { background: #38bdf8; }
+    .mini-dot.paused { background: var(--v-warn-dot); }
+    .mini-dot.busy { background: var(--v-accent); }
     .shell.is-hovered .mini-dot { opacity: 0; }
     .ai-bal-pill {
       position: absolute;
@@ -180,21 +189,20 @@
       z-index: 6;
       display: none;
       align-items: center;
-      gap: 5px;
-      padding: 1px 6px;
-      border-radius: 999px;
-      background: rgba(10, 14, 24, 0.72);
-      border: 1px solid rgba(52, 211, 153, 0.34);
-      color: #86efac;
+      gap: 4px;
+      padding: 1px 7px;
+      border-radius: var(--v-radius-pill);
+      background: var(--v-bg-elevated);
+      border: 1px solid var(--v-ok-border);
+      color: var(--v-ok-text);
       font-size: 9.8px;
       font-weight: 700;
       font-variant-numeric: tabular-nums;
       pointer-events: none;
-      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
     }
     .ai-bal-pill.show { display: inline-flex; }
-    .ai-bal-pill.warn { border-color: rgba(251, 191, 36, 0.55); color: #fde68a; }
-    .ai-bal-pill.hit { border-color: rgba(248, 113, 113, 0.7); color: #fca5a5; }
+    .ai-bal-pill.warn { border-color: var(--v-warn-border); color: var(--v-warn-text); }
+    .ai-bal-pill.hit { border-color: var(--v-danger-border); color: var(--v-danger-text); }
   </style>
 </head>
 <body>
@@ -208,12 +216,12 @@
           <span class="head-title" id="statusTxt">Живой перевод · 0 ₽</span>
         </div>
         <div class="acts">
-          <button type="button" class="btn" id="btnPause" title="Пауза / Продолжить">⏸</button>
-          <button type="button" class="btn" id="btnNow" title="Обновить сейчас">🔄</button>
-          <button type="button" class="btn" id="btnRepick" title="Выбрать другую область экрана">✂ Область</button>
-          <button type="button" class="btn" id="btnOrig" title="Показать/скрыть оригинал">👁</button>
-          <button type="button" class="btn" id="btnCopy" title="Скопировать перевод">📋</button>
-          <button type="button" class="btn is-close" id="btnClose" title="Закрыть (Esc)">&times;</button>
+          <button type="button" class="btn" id="btnPause" title="Пауза / Продолжить" data-vico="pause" data-vsz="12"></button>
+          <button type="button" class="btn" id="btnNow" title="Обновить сейчас" data-vico="refreshCw" data-vsz="12"></button>
+          <button type="button" class="btn" id="btnRepick" title="Выбрать другую область экрана"><span data-vico="crop" data-vsz="12"></span> Область</button>
+          <button type="button" class="btn" id="btnOrig" title="Показать/скрыть оригинал" data-vico="eye" data-vsz="12"></button>
+          <button type="button" class="btn" id="btnCopy" title="Скопировать перевод" data-vico="copy" data-vsz="12"></button>
+          <button type="button" class="btn is-close" id="btnClose" title="Закрыть (Esc)" data-vico="x" data-vsz="12"></button>
         </div>
       </div>
 
@@ -232,10 +240,10 @@
         <select class="sel" id="selProvider" title="Движок перевода (Google/Яндекс — 0 ₽, ИИ — для сложных фонов)">
           <option value="google">Google (0 ₽)</option>
           <option value="yandex">Яндекс (0 ₽)</option>
-          <option value="ai">✨ ИИ (Vision)</option>
+          <option value="ai">ИИ (Vision)</option>
         </select>
         <div class="op-wrap" title="Прозрачность фона (или Ctrl + колёсико). Текст всегда остаётся чётким!">
-          <button type="button" class="op-ico" id="btnOpQuick" title="Быстро: субтитры (12%) / тёмный фон (72%)">◐</button>
+          <button type="button" class="op-ico" id="btnOpQuick" title="Быстро: субтитры (12%) / плотный фон (72%)" data-vico="contrast" data-vsz="13"></button>
           <input type="range" class="op-range" id="opSlider" min="0" max="96" value="62" />
           <span class="op-val" id="opVal">62%</span>
         </div>
@@ -245,11 +253,18 @@
 
     <div class="body" id="bodyWrap">
       <div class="lt-orig" id="origBox"></div>
-      <div class="lt-box" id="trBox">⏳ Распознаю область...</div>
+      <div class="lt-box" id="trBox">Распознаю область...</div>
     </div>
   </div>
   <script>
   (() => {
+    function vIcon(name, size = 12) {
+      return (window.VektorIcons && window.VektorIcons.svg) ? window.VektorIcons.svg(name, size) : "";
+    }
+    document.querySelectorAll("[data-vico]").forEach((el) => {
+      el.innerHTML = vIcon(el.dataset.vico, Number(el.dataset.vsz) || 12);
+    });
+
     const shell = document.getElementById("shell");
     const dragHead = document.getElementById("dragHead");
     const bodyWrap = document.getElementById("bodyWrap");
@@ -298,9 +313,10 @@
       if (aiBalPill) {
         aiBalPill.classList.toggle("show", isAi);
         if (isAi) {
-          const balPart = typeof balanceRub === "number" && isFinite(balanceRub) ? `💰 ${fmtRub(balanceRub)} ₽` : "✨ ИИ";
+          const hasBal = typeof balanceRub === "number" && isFinite(balanceRub);
+          const balPart = hasBal ? `${vIcon("wallet", 10)} ${fmtRub(balanceRub)} ₽` : `${vIcon("sparkles", 10)} ИИ`;
           const limPart = aiLimitRub > 0 ? ` · ${fmtRub(aiSpentRub)}/${aiLimitRub} ₽` : ` · ${fmtRub(aiSpentRub)} ₽`;
-          aiBalPill.textContent = balPart + limPart;
+          aiBalPill.innerHTML = balPart + limPart;
           const ratio = aiLimitRub > 0 ? (aiSpentRub / aiLimitRub) : 0;
           aiBalPill.classList.toggle("hit", aiLimitRub > 0 && aiSpentRub >= aiLimitRub);
           aiBalPill.classList.toggle("warn", aiLimitRub > 0 && ratio >= 0.75 && ratio < 1);
@@ -320,7 +336,7 @@
             const avgCall = sessionDelta / aiCallsCount;
             perMin = avgCall * 6;
           }
-          aiForecast.innerHTML = `<span>📊 ${label}: <b>~${fmtRub(perMin)} ₽</b>/мин · <b>~${fmtRub(perMin * 10)} ₽</b>/10м · <b>~${fmtRub(perMin * 30)} ₽</b>/30м · <b>~${fmtRub(perMin * 60)} ₽</b>/ч</span>`;
+          aiForecast.innerHTML = `<span class="ai-forecast-in">${vIcon("barChart", 11)} ${label}: <b>~${fmtRub(perMin)} ₽</b>/мин · <b>~${fmtRub(perMin * 10)} ₽</b>/10м · <b>~${fmtRub(perMin * 30)} ₽</b>/30м · <b>~${fmtRub(perMin * 60)} ₽</b>/ч</span>`;
         }
       }
     }
@@ -334,11 +350,11 @@
 
     function applyBgOpacity(pct) {
       bgOpacity = Math.max(0, Math.min(96, Math.round(Number(pct) || 0)));
-      // Минимум 0.02 — визуально полностью прозрачно, но Windows не делает дырки click-through и hover работает идеально
-      const a = Math.max(0.02, bgOpacity / 100);
-      const bd = bgOpacity <= 5 ? 0 : Math.min(0.28, (bgOpacity / 100) * 0.36);
-      shell.style.setProperty("--lt-bg-alpha", a.toFixed(2));
-      shell.style.setProperty("--lt-bd-alpha", bd.toFixed(2));
+      // Минимум 2% — визуально полностью прозрачно, но Windows не делает дырки click-through и hover работает идеально
+      const bgPct = Math.max(2, bgOpacity);
+      const bdPct = bgOpacity <= 5 ? 0 : Math.min(85, Math.round(bgOpacity * 0.9));
+      shell.style.setProperty("--lt-bg-pct", `${bgPct}%`);
+      shell.style.setProperty("--lt-bd-pct", `${bdPct}%`);
       opSlider.value = String(bgOpacity);
       opVal.textContent = `${bgOpacity}%`;
       try { localStorage.setItem("vektor_lt_bg_op", String(bgOpacity)); } catch (_) {}
@@ -358,7 +374,7 @@
       const cls = paused ? " paused" : busy ? " busy" : "";
       statusDot.className = "status-dot" + cls;
       miniDot.className = "mini-dot" + cls;
-      btnPause.textContent = paused ? "▶" : "⏸";
+      btnPause.innerHTML = vIcon(paused ? "play" : "pause", 12);
       btnPause.classList.toggle("active", paused);
     }
 
@@ -407,8 +423,8 @@
         if (res.limitReached) {
           paused = true;
           updateDot();
-          const limMsg = `🛑 Лимит ИИ на окно исчерпан (${fmtRub(aiSpentRub)} / ${aiLimitRub} ₽). Переключитесь на Google (0 ₽) или увеличьте лимит в Настройках.`;
-          statusTxt.textContent = `🛑 Лимит ${aiLimitRub} ₽`;
+          const limMsg = `Лимит ИИ на окно исчерпан (${fmtRub(aiSpentRub)} / ${aiLimitRub} ₽). Переключитесь на Google (0 ₽) или увеличьте лимит в Настройках.`;
+          statusTxt.textContent = `Лимит ${aiLimitRub} ₽`;
           if (res.translation) {
             lastTranslation = String(res.translation).trim();
             trBox.textContent = `${lastTranslation}\n\n${limMsg}`;
@@ -426,8 +442,8 @@
           return;
         }
         if (res.error) {
-          statusTxt.textContent = `⚠️ ${res.error}`;
-          if (!lastTranslation) trBox.textContent = `⚠️ ${res.error}`;
+          statusTxt.textContent = `Ошибка: ${res.error}`;
+          if (!lastTranslation) trBox.textContent = `Ошибка: ${res.error}`;
           return;
         }
         lastOrigNorm = normText(res.original || "");
@@ -435,10 +451,10 @@
         origBox.textContent = String(res.original || "").trim();
         trBox.textContent = lastTranslation || String(res.original || "");
         autoFitHeight();
-        const provName = res.provider === "ai" ? "✨ ИИ" : (res.provider === "yandex" ? "Яндекс" : "Google");
+        const provName = res.provider === "ai" ? "ИИ" : (res.provider === "yandex" ? "Яндекс" : "Google");
         statusTxt.textContent = `${provName} · ${new Date().toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`;
       } catch (e) {
-        statusTxt.textContent = `⚠️ ${(e && e.message) || "Ошибка"}`;
+        statusTxt.textContent = `Ошибка: ${(e && e.message) || "сбой"}`;
       } finally {
         busy = false;
         updateDot();
@@ -466,7 +482,7 @@
         region = p.region;
         lastOrigNorm = "";
         lastTranslation = "";
-        trBox.textContent = "⏳ Распознаю область...";
+        trBox.textContent = "Распознаю область...";
         runTick(true);
         startLoop();
       }
@@ -548,7 +564,7 @@
     btnPause.addEventListener("click", () => {
       paused = !paused;
       updateDot();
-      statusTxt.textContent = paused ? "⏸ На паузе" : "▶ Автообновление";
+      statusTxt.textContent = paused ? "На паузе" : "Автообновление";
       if (!paused) runTick(true);
     });
     btnNow.addEventListener("click", () => runTick(true));
@@ -587,8 +603,8 @@
     btnCopy.addEventListener("click", () => {
       if (!lastTranslation) return;
       window.desktopAI.copyText(lastTranslation);
-      btnCopy.textContent = "✓";
-      setTimeout(() => { btnCopy.textContent = "📋"; }, 1100);
+      btnCopy.innerHTML = vIcon("check", 12);
+      setTimeout(() => { btnCopy.innerHTML = vIcon("copy", 12); }, 1100);
     });
     opSlider.addEventListener("input", () => applyBgOpacity(opSlider.value));
     btnOpQuick.addEventListener("click", () => {
@@ -611,5 +627,6 @@
     });
   })();
   </script>
+  <script src="theme-sync.js"></script>
 </body>
 </html>

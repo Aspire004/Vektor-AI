@@ -3,128 +3,19 @@
 <head>
   <meta charset="UTF-8" />
   <title>Vektor AI</title>
+  <link rel="stylesheet" href="design-system.css" />
+  <script src="icons.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    :root {
-      --bg: linear-gradient(155deg, rgba(19, 23, 44, 0.98), rgba(11, 14, 26, 0.99));
-      --border: rgba(129, 140, 248, 0.42);
-      --sep: rgba(148, 163, 184, 0.16);
-      --text: #e2e8f0;
-      --text-strong: #f8fafc;
-      --muted: #94a3b8;
-      --hover-bg: rgba(99, 102, 241, 0.22);
-      --hover-border: rgba(129, 140, 248, 0.42);
-      --accent: #818cf8;
-      --accent-soft: rgba(99, 102, 241, 0.18);
-      --ok-bg: rgba(16, 185, 129, 0.16);
-      --ok-border: rgba(52, 211, 153, 0.42);
-      --ok-text: #6ee7b7;
-      --warn-bg: rgba(249, 115, 22, 0.16);
-      --warn-border: rgba(251, 146, 60, 0.45);
-      --warn-text: #fdba74;
-      --danger-hover: rgba(239, 68, 68, 0.22);
-      --danger-text: #fca5a5;
-      --radius-shell: 13px;
-      --radius-item: 8px;
-      --shadow: 0 3px 10px rgba(0, 0, 0, 0.36), 0 1px 3px rgba(0, 0, 0, 0.22);
-    }
-    html[data-corners="square"],
-    html[data-theme="sharp"] {
-      --radius-shell: 2px;
-      --radius-item: 2px;
-    }
-    html[data-theme="windows"] {
-      --bg: linear-gradient(180deg, #ffffff, #f8fafc);
-      --border: #cbd5e1;
-      --sep: #e2e8f0;
-      --text: #1e293b;
-      --text-strong: #0f172a;
-      --muted: #64748b;
-      --hover-bg: #e5effa;
-      --hover-border: #93c5fd;
-      --accent: #0067c0;
-      --accent-soft: #eff6ff;
-      --ok-bg: #ecfdf5;
-      --ok-border: #6ee7b7;
-      --ok-text: #047857;
-      --warn-bg: #fff7ed;
-      --warn-border: #fdba74;
-      --warn-text: #c2410c;
-      --danger-hover: #fee2e2;
-      --danger-text: #b91c1c;
-      --radius-shell: 8px;
-      --radius-item: 5px;
-      --shadow: 0 3px 10px rgba(15, 23, 42, 0.14), 0 1px 3px rgba(15, 23, 42, 0.08);
-    }
-    html[data-theme="emerald"] {
-      --bg: linear-gradient(155deg, rgba(6, 26, 22, 0.98), rgba(4, 15, 13, 0.99));
-      --border: rgba(52, 211, 153, 0.38);
-      --hover-bg: rgba(16, 185, 129, 0.22);
-      --hover-border: rgba(52, 211, 153, 0.48);
-      --accent: #34d399;
-      --accent-soft: rgba(16, 185, 129, 0.16);
-    }
-    html[data-theme="crimson"] {
-      --bg: linear-gradient(155deg, rgba(31, 11, 22, 0.98), rgba(14, 7, 15, 0.99));
-      --border: rgba(251, 113, 133, 0.38);
-      --hover-bg: rgba(244, 63, 94, 0.22);
-      --hover-border: rgba(251, 113, 133, 0.48);
-      --accent: #fb7185;
-      --accent-soft: rgba(244, 63, 94, 0.16);
-    }
-    html[data-theme="oled"] {
-      --bg: #020305;
-      --border: rgba(148, 163, 184, 0.34);
-      --hover-bg: rgba(56, 189, 248, 0.16);
-      --hover-border: rgba(56, 189, 248, 0.42);
-      --accent: #38bdf8;
-      --accent-soft: rgba(56, 189, 248, 0.14);
-    }
-    html[data-theme="cyber"] {
-      --bg: repeating-linear-gradient(0deg, rgba(34, 211, 238, 0.035) 0px, rgba(34, 211, 238, 0.035) 1px, transparent 1px, transparent 4px), linear-gradient(155deg, #060d18, #03070e);
-      --border: rgba(34, 211, 238, 0.5);
-      --hover-bg: rgba(34, 211, 238, 0.18);
-      --hover-border: rgba(34, 211, 238, 0.55);
-      --accent: #22d3ee;
-      --accent-soft: rgba(34, 211, 238, 0.16);
-    }
-    html[data-theme="paper"] {
-      --bg: linear-gradient(180deg, #faf5ea, #efe5d2);
-      --border: #c6b69b;
-      --sep: #dbceb8;
-      --text: #2a2118;
-      --text-strong: #1f1710;
-      --muted: #6e5d49;
-      --hover-bg: #ebe0cb;
-      --hover-border: #b45309;
-      --accent: #b45309;
-      --accent-soft: rgba(180, 83, 9, 0.12);
-      --ok-bg: #e8f3e8;
-      --ok-border: #76b27b;
-      --ok-text: #1c5b25;
-      --warn-bg: #fef3c7;
-      --warn-border: #f59e0b;
-      --warn-text: #92400e;
-      --danger-hover: #fae9e6;
-      --danger-text: #8c2218;
-      --shadow: 0 3px 10px rgba(68, 48, 24, 0.16), 0 1px 3px rgba(68, 48, 24, 0.09);
-    }
-    html[data-theme="frosted"] {
-      --bg: radial-gradient(circle at 12% 10%, rgba(56, 189, 248, 0.25), transparent 50%), radial-gradient(circle at 88% 85%, rgba(192, 132, 252, 0.24), transparent 50%), linear-gradient(155deg, rgba(17, 25, 45, 0.94), rgba(13, 18, 36, 0.96));
-      --border: rgba(255, 255, 255, 0.28);
-      --hover-bg: rgba(168, 85, 247, 0.22);
-      --hover-border: rgba(216, 180, 254, 0.5);
-      --accent: #c084fc;
-      --accent-soft: rgba(168, 85, 247, 0.16);
-    }
     html, body {
       width: 100%;
       height: 100%;
       background: transparent;
       overflow: hidden;
-      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
-      color: var(--text);
+      font-family: var(--v-font-sans);
+      color: var(--v-text);
       user-select: none;
+      -webkit-font-smoothing: antialiased;
     }
     .wrap {
       width: 100%;
@@ -137,10 +28,10 @@
       width: 100%;
       height: auto;
       max-height: 100%;
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-shell);
-      box-shadow: var(--shadow);
+      background: var(--v-bg-shell);
+      border: 1px solid var(--v-border-shell);
+      border-radius: var(--v-radius-shell);
+      box-shadow: var(--v-shadow-shell);
       padding: 6px;
       display: flex;
       flex-direction: column;
@@ -148,7 +39,9 @@
       overflow-y: auto;
     }
     .menu::-webkit-scrollbar { width: 5px; }
-    .menu::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 5px; }
+    .menu::-webkit-scrollbar-track { background: var(--v-scroll-track); }
+    .menu::-webkit-scrollbar-thumb { background: var(--v-scroll-thumb); border-radius: 5px; }
+    .menu::-webkit-scrollbar-thumb:hover { background: var(--v-scroll-thumb-hover); }
 
     .head {
       display: flex;
@@ -156,50 +49,51 @@
       justify-content: space-between;
       gap: 8px;
       padding: 6px 8px 8px;
-      border-bottom: 1px solid var(--sep);
+      border-bottom: 1px solid var(--v-divider);
       margin-bottom: 3px;
       flex-shrink: 0;
     }
     .brand {
       display: flex;
       align-items: center;
-      gap: 7px;
+      gap: 8px;
       min-width: 0;
     }
-    .brand-dot {
-      width: 22px;
-      height: 22px;
-      border-radius: 7px;
-      background: linear-gradient(135deg, #6366f1, #06b6d4);
-      color: #fff;
-      font-size: 12px;
-      font-weight: 800;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-      box-shadow: 0 2px 10px rgba(99, 102, 241, 0.45);
-    }
     .brand-txt { display: flex; flex-direction: column; min-width: 0; }
-    .brand-txt b { font-size: 12.6px; color: var(--text-strong); line-height: 1.15; }
-    .brand-txt small { font-size: 10px; color: var(--muted); line-height: 1.15; }
+    .brand-txt b {
+      font-family: var(--v-font-display);
+      font-size: 12.6px;
+      color: var(--v-text-strong);
+      line-height: 1.15;
+    }
+    .brand-txt small {
+      font-size: 10px;
+      color: var(--v-muted);
+      line-height: 1.15;
+      font-variant-numeric: tabular-nums;
+    }
     .bal-pill {
       padding: 2px 8px;
-      border-radius: 999px;
-      background: var(--ok-bg);
-      border: 1px solid var(--ok-border);
-      color: var(--ok-text);
+      border-radius: var(--v-radius-pill);
+      background: var(--v-ok-bg);
+      border: 1px solid var(--v-ok-border);
+      color: var(--v-ok-text);
+      font-family: inherit;
       font-size: 10.8px;
       font-weight: 700;
+      font-variant-numeric: tabular-nums;
       white-space: nowrap;
       flex-shrink: 0;
       cursor: pointer;
+      transition: border-color 0.12s ease, background 0.12s ease;
     }
-    .bal-pill:hover { filter: brightness(1.12); }
+    .bal-pill:hover {
+      border-color: var(--v-ok-dot);
+    }
 
     .sep {
       height: 1px;
-      background: var(--sep);
+      background: var(--v-divider);
       margin: 3px 6px;
       flex-shrink: 0;
     }
@@ -211,22 +105,31 @@
       justify-content: space-between;
       gap: 8px;
       padding: 6px 9px;
-      border-radius: var(--radius-item);
+      border-radius: var(--v-radius-btn);
       border: 1px solid transparent;
       background: transparent;
-      color: var(--text);
+      color: var(--v-text);
       font-family: inherit;
       font-size: 12.2px;
       font-weight: 500;
       text-align: left;
       cursor: pointer;
       flex-shrink: 0;
-      transition: background 0.1s, border-color 0.1s, color 0.1s;
+      transition: background 0.1s ease, border-color 0.1s ease, color 0.1s ease;
     }
     .item:hover {
-      background: var(--hover-bg);
-      border-color: var(--hover-border);
-      color: var(--text-strong);
+      background: var(--v-accent-soft);
+      border-color: var(--v-accent-border);
+      color: var(--v-text-strong);
+    }
+    .item.is-locked {
+      opacity: 0.46;
+      cursor: not-allowed;
+    }
+    .item.is-locked:hover {
+      background: transparent;
+      border-color: transparent;
+      color: var(--v-text);
     }
     .item-l {
       display: inline-flex;
@@ -237,9 +140,19 @@
     }
     .item-ico {
       width: 16px;
-      text-align: center;
+      height: 16px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--v-muted);
       flex-shrink: 0;
-      font-size: 13px;
+      transition: color 0.1s ease;
+    }
+    .item:hover .item-ico {
+      color: var(--v-accent-text);
+    }
+    .item.is-locked:hover .item-ico {
+      color: var(--v-muted);
     }
     .item-lbl {
       white-space: nowrap;
@@ -247,35 +160,50 @@
       text-overflow: ellipsis;
     }
     .item-kbd {
-      font-size: 10.2px;
+      font-family: var(--v-font-mono);
+      font-size: 10px;
       font-weight: 600;
-      color: var(--muted);
+      color: var(--v-muted);
       padding: 1px 6px;
-      border-radius: 5px;
-      background: var(--accent-soft);
+      border-radius: calc(var(--v-radius-btn) - 2px);
+      background: var(--v-surface);
+      border: 1px solid var(--v-border);
       flex-shrink: 0;
     }
     .item.is-update {
-      background: var(--ok-bg);
-      border-color: var(--ok-border);
-      color: var(--ok-text);
+      background: var(--v-ok-bg);
+      border-color: var(--v-ok-border);
+      color: var(--v-ok-text);
       font-weight: 700;
     }
-    .item.is-update:hover { filter: brightness(1.12); }
+    .item.is-update .item-ico {
+      color: var(--v-ok-text);
+    }
+    .item.is-update .item-kbd {
+      background: var(--v-bg-elevated);
+      border-color: var(--v-ok-border);
+      color: var(--v-ok-text);
+    }
+    .item.is-update:hover {
+      border-color: var(--v-ok-dot);
+    }
     .item.is-danger:hover {
-      background: var(--danger-hover);
-      border-color: rgba(239, 68, 68, 0.45);
-      color: var(--danger-text);
+      background: var(--v-danger-bg);
+      border-color: var(--v-danger-border);
+      color: var(--v-danger-text);
+    }
+    .item.is-danger:hover .item-ico {
+      color: var(--v-danger-text);
     }
     .badge-dot {
       display: inline-flex;
       align-items: center;
       gap: 4px;
       padding: 1px 6px;
-      border-radius: 999px;
-      background: var(--warn-bg);
-      border: 1px solid var(--warn-border);
-      color: var(--warn-text);
+      border-radius: var(--v-radius-pill);
+      background: var(--v-warn-bg);
+      border: 1px solid var(--v-warn-border);
+      color: var(--v-warn-text);
       font-size: 10px;
       font-weight: 700;
       flex-shrink: 0;
@@ -285,21 +213,22 @@
       width: 6px;
       height: 6px;
       border-radius: 50%;
-      background: #f97316;
-      box-shadow: 0 0 6px #f97316;
+      background: var(--v-warn-dot);
     }
     .music-pill {
       font-size: 10px;
       font-weight: 700;
       padding: 1px 6px;
-      border-radius: 999px;
-      background: var(--accent-soft);
-      color: var(--muted);
+      border-radius: var(--v-radius-pill);
+      background: var(--v-surface);
+      border: 1px solid var(--v-border);
+      color: var(--v-muted);
       flex-shrink: 0;
     }
     .music-pill.on {
-      background: var(--ok-bg);
-      color: var(--ok-text);
+      background: var(--v-ok-bg);
+      border-color: var(--v-ok-border);
+      color: var(--v-ok-text);
     }
   </style>
 </head>
@@ -314,12 +243,20 @@
   function esc(s) {
     return String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]));
   }
+  function vIcon(name, size = 14) {
+    return (window.VektorIcons && window.VektorIcons.svg) ? window.VektorIcons.svg(name, size) : "";
+  }
 
   function render(st) {
     if (!st) return;
-    document.documentElement.dataset.theme = st.theme === "sharp" ? "aurora" : (st.theme || "aurora");
-    if (st.squareFrames || st.theme === "sharp") document.documentElement.setAttribute("data-corners", "square");
-    else document.documentElement.removeAttribute("data-corners");
+    if (window.__applyVektorTheme) {
+      window.__applyVektorTheme(st.theme || "aurora", Boolean(st.squareFrames || st.theme === "sharp"));
+    } else {
+      document.documentElement.dataset.theme = st.theme === "sharp" ? "aurora" : (st.theme || "aurora");
+      if (st.squareFrames || st.theme === "sharp") document.documentElement.setAttribute("data-corners", "square");
+      else document.documentElement.removeAttribute("data-corners");
+    }
+
     const hk = st.hotkeys || {};
     const balTxt = (typeof st.balance === "number" && isFinite(st.balance))
       ? st.balance.toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " ₽"
@@ -328,63 +265,63 @@
     let html = `
       <div class="head">
         <div class="brand">
-          <img src="../assets/icon.png" width="22" height="22" style="border-radius:6px;flex-shrink:0;" alt="Vektor AI" />
+          <span class="v-brand-orb">${vIcon("vektor", 14)}</span>
           <div class="brand-txt">
             <b>Vektor AI</b>
             <small>v${esc(st.version || "3.0.0")}</small>
           </div>
         </div>
-        ${balTxt ? `<button type="button" class="bal-pill" data-act="balance" title="История трат и пополнений">Баланс: ${esc(balTxt)}</button>` : ""}
+        ${balTxt ? `<button type="button" class="bal-pill" data-act="balance" title="История трат и пополнений">${esc(balTxt)}</button>` : ""}
       </div>
     `;
 
     const caps = st.caps || { allowF2: true, allowAltQ: true, allowAmbient: true, allowModelSelect: true, ultra: false };
     html += `
       <button type="button" class="item" data-act="open-agent">
-        <span class="item-l"><span class="item-ico">✨</span><span class="item-lbl">Открыть ИИ-чат</span></span>
+        <span class="item-l"><span class="item-ico">${vIcon("sparkles", 14)}</span><span class="item-lbl">Открыть ИИ-чат</span></span>
         ${hk.agent ? `<span class="item-kbd">${esc(hk.agent)}</span>` : ""}
       </button>
       ${caps.allowF2 ? `<button type="button" class="item" data-act="capture-screen">
-        <span class="item-l"><span class="item-ico">🖼</span><span class="item-lbl">Выделить экран</span></span>
+        <span class="item-l"><span class="item-ico">${vIcon("crop", 14)}</span><span class="item-lbl">Выделить экран</span></span>
         ${hk.capture ? `<span class="item-kbd">${esc(hk.capture)}</span>` : ""}
       </button>` : ""}
       ${caps.allowF2 ? `<button type="button" class="item" data-act="live-translate">
-        <span class="item-l"><span class="item-ico">🎮</span><span class="item-lbl">Живой перевод экрана</span></span>
+        <span class="item-l"><span class="item-ico">${vIcon("languages", 14)}</span><span class="item-lbl">Живой перевод экрана</span></span>
         ${hk.liveTranslate ? `<span class="item-kbd">${esc(hk.liveTranslate)}</span>` : ""}
       </button>` : ""}
       ${!caps.ultra ? `<button type="button" class="item" data-act="clipboard-history">
-        <span class="item-l"><span class="item-ico">📋</span><span class="item-lbl">История буфера</span></span>
+        <span class="item-l"><span class="item-ico">${vIcon("clipboard", 14)}</span><span class="item-lbl">История буфера</span></span>
         ${hk.clipboardHistory ? `<span class="item-kbd">${esc(hk.clipboardHistory)}</span>` : ""}
       </button>` : ""}
       ${caps.allowAltQ ? `<button type="button" class="item" data-act="text-menu">
-        <span class="item-l"><span class="item-ico">🔍</span><span class="item-lbl">Меню для текста</span></span>
+        <span class="item-l"><span class="item-ico">${vIcon("search", 14)}</span><span class="item-lbl">Меню для текста</span></span>
         ${(hk.textPrimary || hk.textSecondary) ? `<span class="item-kbd">${esc(hk.textPrimary || hk.textSecondary)}</span>` : ""}
       </button>` : ""}
       <div class="sep"></div>
       ${caps.allowModelSelect ? `<button type="button" class="item" data-act="models">
-        <span class="item-l"><span class="item-ico">🧠</span><span class="item-lbl">Модели и API-ключи</span></span>
+        <span class="item-l"><span class="item-ico">${vIcon("cpu", 14)}</span><span class="item-lbl">Модели и API-ключи</span></span>
       </button>` : ""}
       <button type="button" class="item" data-act="connect-keys">
-        <span class="item-l"><span class="item-ico">🔑</span><span class="item-lbl">Подключение API-ключей</span></span>
+        <span class="item-l"><span class="item-ico">${vIcon("key", 14)}</span><span class="item-lbl">Подключение API-ключей</span></span>
       </button>
       ${!caps.ultra ? `<button type="button" class="item" data-act="balance">
-        <span class="item-l"><span class="item-ico">💰</span><span class="item-lbl">Траты и пополнения</span></span>
+        <span class="item-l"><span class="item-ico">${vIcon("wallet", 14)}</span><span class="item-lbl">Траты и пополнения</span></span>
       </button>` : ""}
       ${caps.allowAmbient ? `<button type="button" class="item" data-act="toggle-ambient">
-        <span class="item-l"><span class="item-ico">🎵</span><span class="item-lbl">Фоновая музыка</span></span>
+        <span class="item-l"><span class="item-ico">${vIcon("music", 14)}</span><span class="item-lbl">Фоновая музыка</span></span>
         <span class="music-pill ${st.ambientEnabled ? "on" : ""}">${esc(st.ambientStatus || "Пауза")}</span>
       </button>` : ""}
       <div class="sep"></div>
       <button type="button" class="item" data-act="settings">
-        <span class="item-l"><span class="item-ico">⚙️</span><span class="item-lbl">Настройки, темы и данные</span></span>
+        <span class="item-l"><span class="item-ico">${vIcon("settings", 14)}</span><span class="item-lbl">Настройки, темы и данные</span></span>
       </button>
       ${st.updateVersion
         ? `<button type="button" class="item is-update" data-act="open-update">
-             <span class="item-l"><span class="item-ico">🚀</span><span class="item-lbl">Обновить приложение</span></span>
+             <span class="item-l"><span class="item-ico">${vIcon("rocket", 14)}</span><span class="item-lbl">Обновить приложение</span></span>
              <span class="item-kbd">v${esc(st.updateVersion)}</span>
            </button>`
         : `<button type="button" class="item" data-act="check-updates">
-             <span class="item-l"><span class="item-ico">🔄</span><span class="item-lbl">Проверить обновления</span></span>
+             <span class="item-l"><span class="item-ico">${vIcon("refreshCw", 14)}</span><span class="item-lbl">Проверить обновления</span></span>
            </button>`
       }
     `;
@@ -393,18 +330,18 @@
       html += `
         <div class="sep"></div>
         <button type="button" class="item" data-act="tester-manager">
-          <span class="item-l"><span class="item-ico">👥</span><span class="item-lbl">Менеджер тестеров и чат</span></span>
+          <span class="item-l"><span class="item-ico">${vIcon("users", 14)}</span><span class="item-lbl">Менеджер тестеров и чат</span></span>
           ${st.devUnread > 0 ? `<span class="badge-dot">${st.devUnread}</span>` : ""}
         </button>
         <button type="button" class="item" data-act="price-monitor">
-          <span class="item-l"><span class="item-ico">📊</span><span class="item-lbl">Цены RouterAI${esc(st.priceSuffix || "")}</span></span>
+          <span class="item-l"><span class="item-ico">${vIcon("barChart", 14)}</span><span class="item-lbl">Цены RouterAI${esc(st.priceSuffix || "")}</span></span>
           ${st.priceAlert ? `<span class="badge-dot">!</span>` : ""}
         </button>
         <button type="button" class="item" data-act="pull-logs">
-          <span class="item-l"><span class="item-ico">📥</span><span class="item-lbl">Проверить логи тестера</span></span>
+          <span class="item-l"><span class="item-ico">${vIcon("download", 14)}</span><span class="item-lbl">Проверить логи тестера</span></span>
         </button>
         <button type="button" class="item" data-act="open-tester-logs">
-          <span class="item-l"><span class="item-ico">📂</span><span class="item-lbl">Папка Tester-Logs</span></span>
+          <span class="item-l"><span class="item-ico">${vIcon("folderOpen", 14)}</span><span class="item-lbl">Папка Tester-Logs</span></span>
         </button>
       `;
     } else {
@@ -412,8 +349,8 @@
       const lockTip = "Включите функцию «Отправлять обезличенную диагностику и логи ошибок разработчику» в Настройках → Основные";
       html += `
         <div class="sep"></div>
-        <button type="button" class="item${chatLocked ? " is-locked" : ""}" data-act="dev-chat"${chatLocked ? ` data-locked="1" title="${lockTip}" style="opacity:0.46;cursor:not-allowed;"` : ""}>
-          <span class="item-l"><span class="item-ico">💬</span><span class="item-lbl">Чат с разработчиком</span></span>
+        <button type="button" class="item${chatLocked ? " is-locked" : ""}" data-act="dev-chat"${chatLocked ? ` data-locked="1" title="${lockTip}"` : ""}>
+          <span class="item-l"><span class="item-ico">${vIcon("messageSquare", 14)}</span><span class="item-lbl">Чат с разработчиком</span></span>
           ${!chatLocked && st.testerUnread > 0 ? `<span class="badge-dot">${st.testerUnread}</span>` : ""}
         </button>
       `;
@@ -422,10 +359,10 @@
     html += `
       <div class="sep"></div>
       <button type="button" class="item" data-act="restart">
-        <span class="item-l"><span class="item-ico" style="display:inline-flex;align-items:center;justify-content:center;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></span><span class="item-lbl">Перезапустить</span></span>
+        <span class="item-l"><span class="item-ico">${vIcon("rotateCcw", 14)}</span><span class="item-lbl">Перезапустить</span></span>
       </button>
       <button type="button" class="item is-danger" data-act="quit">
-        <span class="item-l"><span class="item-ico" style="display:inline-flex;align-items:center;justify-content:center;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg></span><span class="item-lbl">Выход</span></span>
+        <span class="item-l"><span class="item-ico">${vIcon("power", 14)}</span><span class="item-lbl">Выход</span></span>
       </button>
     `;
 
@@ -438,13 +375,20 @@
       });
     });
     // Измеряем точную высоту синхронно (rAF в скрытом окне Electron может не сработать до show!)
-    try {
-      const menuH = Math.ceil(root.scrollHeight || root.getBoundingClientRect().height);
-      const needed = menuH + 24;
-      if (needed > 100 && window.desktopAI && window.desktopAI.resizeTrayMenu) {
-        window.desktopAI.resizeTrayMenu(needed, st.seq || 0);
-      }
-    } catch (_) {}
+    const reportSize = () => {
+      try {
+        const menuH = Math.ceil(root.scrollHeight || root.getBoundingClientRect().height);
+        const needed = menuH + 24;
+        if (needed > 100 && window.desktopAI && window.desktopAI.resizeTrayMenu) {
+          window.desktopAI.resizeTrayMenu(needed, st.seq || 0);
+          return true;
+        }
+      } catch (_) {}
+      return false;
+    };
+    if (!reportSize()) {
+      setTimeout(reportSize, 16);
+    }
   }
 
   window.addEventListener("keydown", (e) => {
@@ -459,5 +403,6 @@
   }
 })();
 </script>
+<script src="theme-sync.js"></script>
 </body>
 </html>
