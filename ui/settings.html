@@ -5,6 +5,7 @@
   <title>Настройки Vektor AI</title>
   <link rel="stylesheet" href="design-system.css" />
   <script src="icons.js"></script>
+  <script src="tts-player.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     :root {
@@ -268,6 +269,11 @@
       padding: 4px 0;
       border-bottom: 1px solid var(--v-divider);
     }
+    .row.is-stack {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 8px;
+    }
     .card > .row:first-child { padding-top: 0; }
     .card > .row:last-child { border-bottom: none; padding-bottom: 0; }
     .row-info { min-width: 0; flex: 1; }
@@ -342,6 +348,449 @@
     .v-spoiler-chev { transition: transform 0.15s ease; display: inline-flex; color: var(--v-muted); }
     .v-spoiler[open] .v-spoiler-chev { transform: rotate(90deg); }
     .v-spoiler-body { padding: 10px 13px 12px; display: flex; flex-direction: column; gap: 8px; }
+
+    /* Нейросетевая озвучка и голос (единая карточка) */
+    .row-voice-head {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 9px;
+    }
+    .tts-preset-row {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 6px;
+      width: 100%;
+    }
+    .tts-preset-row .seg-btn {
+      justify-content: center;
+      white-space: nowrap;
+      padding: 6px 8px;
+      min-width: 0;
+    }
+    .tts-select {
+      min-width: 220px;
+      max-width: 310px;
+      padding: 6px 10px;
+      border-radius: var(--v-radius-btn);
+      border: 1px solid var(--v-border-strong);
+      background: var(--v-bg-elevated);
+      color: var(--v-text-strong);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      outline: none;
+      transition: border-color 0.12s ease;
+    }
+    .tts-select:focus { border-color: var(--v-accent-border); }
+    .tts-status-bar {
+      padding: 7px 10px;
+      border-radius: var(--v-radius-btn);
+      background: var(--v-ok-bg);
+      border: 1px solid var(--v-ok-border);
+      color: var(--v-ok-text);
+      font-size: 11.6px;
+      font-weight: 600;
+      line-height: 1.4;
+    }
+    .tts-status-bar.is-accent {
+      background: var(--v-accent-soft);
+      border-color: var(--v-accent-border);
+      color: var(--v-accent-text);
+    }
+    .tts-status-bar.is-warn {
+      background: var(--v-warn-bg);
+      border-color: var(--v-warn-border);
+      color: var(--v-warn-text);
+    }
+    .tts-range-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 210px;
+    }
+    .tts-range {
+      flex: 1;
+      accent-color: var(--v-accent);
+      cursor: pointer;
+    }
+    .tts-rate-badge {
+      min-width: 46px;
+      text-align: center;
+      padding: 3px 8px;
+      border-radius: var(--v-radius-pill);
+      background: var(--v-accent-soft);
+      border: 1px solid var(--v-accent-border);
+      color: var(--v-accent-text);
+      font-size: 11.4px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+    .tts-preview-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding-top: 8px;
+      border-top: 1px solid var(--v-divider);
+    }
+    .tts-preview-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: var(--v-radius-btn);
+      border: 1px solid var(--v-accent-border);
+      background: var(--v-accent-soft);
+      color: var(--v-accent-text);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+    }
+    .tts-preview-btn:hover {
+      background: var(--v-accent);
+      border-color: var(--v-accent);
+      color: var(--v-accent-on);
+    }
+    .tts-preview-btn.is-playing {
+      background: var(--v-danger-bg);
+      border-color: var(--v-danger-border);
+      color: var(--v-danger-text);
+    }
+    .tts-preview-btn.is-playing:hover {
+      background: var(--v-danger-dot);
+      border-color: var(--v-danger-dot);
+      color: var(--v-accent-on);
+    }
+    .tts-preview-hint {
+      font-size: 11.4px;
+      color: var(--v-muted);
+      line-height: 1.35;
+      text-align: right;
+      flex: 1;
+      min-width: 140px;
+    }
+
+    /* Мини-схема экрана 3×2 для выбора позиции текста Игрового ИИ-штурмана */
+    .gc-pos-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 5px;
+      flex-shrink: 0;
+    }
+    .gc-pos-monitor {
+      width: 174px;
+      height: 82px;
+      padding: 6px;
+      border-radius: var(--v-radius-card);
+      background: var(--v-code-bg);
+      border: 1px solid var(--v-border-strong);
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(2, 1fr);
+      gap: 4px;
+    }
+    .gc-pos-cell {
+      border-radius: calc(var(--v-radius-btn) - 2px);
+      border: 1px solid var(--v-border);
+      background: var(--v-surface);
+      color: var(--v-muted);
+      cursor: pointer;
+      display: flex;
+      padding: 4px 5px;
+      transition: background 0.12s ease, border-color 0.12s ease;
+    }
+    .gc-pos-cell[data-gc-pos^="top-"] { align-items: flex-start; }
+    .gc-pos-cell[data-gc-pos^="bottom-"] { align-items: flex-end; }
+    .gc-pos-cell[data-gc-pos$="-left"] { justify-content: flex-start; }
+    .gc-pos-cell[data-gc-pos$="-center"] { justify-content: center; }
+    .gc-pos-cell[data-gc-pos$="-right"] { justify-content: flex-end; }
+    .gc-pos-cell:hover {
+      background: var(--v-surface-hover);
+      border-color: var(--v-accent-border);
+    }
+    .gc-pos-cell.active {
+      background: var(--v-accent-soft);
+      border-color: var(--v-accent);
+    }
+    .gc-pos-bar {
+      display: block;
+      width: 20px;
+      height: 4px;
+      border-radius: 2px;
+      background: var(--v-muted);
+      opacity: 0.55;
+      transition: background 0.12s ease, opacity 0.12s ease;
+    }
+    .gc-pos-cell[data-gc-pos$="-center"] .gc-pos-bar { width: 28px; }
+    .gc-pos-cell.active .gc-pos-bar {
+      background: var(--v-accent-text);
+      opacity: 1;
+    }
+    .gc-pos-lbl {
+      font-size: 10.8px;
+      font-weight: 600;
+      color: var(--v-muted);
+    }
+    html[data-corners="square"] .gc-pos-monitor,
+    html[data-corners="square"] .gc-pos-cell,
+    html[data-corners="square"] .gc-mcolor-btn {
+      border-radius: 2px !important;
+    }
+
+    /* Чипы выбора цвета неоновой AR-подсветки */
+    .gc-mcolor-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .gc-mcolor-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 9px;
+      border-radius: var(--v-radius-btn);
+      border: 1px solid var(--v-border);
+      background: var(--v-surface);
+      color: var(--v-text);
+      font-family: inherit;
+      font-size: 11.4px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+    }
+    .gc-mcolor-btn:hover {
+      background: var(--v-surface-hover);
+      border-color: var(--v-border-strong);
+      color: var(--v-text-strong);
+    }
+    .gc-mcolor-btn.active {
+      background: var(--v-accent-soft);
+      border-color: var(--v-accent);
+      color: var(--v-accent-text);
+    }
+    .gc-mcolor-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      border: 1px solid var(--v-border-strong);
+    }
+    .gc-mcolor-dot.is-cyan { background: linear-gradient(135deg, #00F0FF, #38BDF8); }
+    .gc-mcolor-dot.is-violet { background: linear-gradient(135deg, #C084FC, #EC4899); }
+    .gc-mcolor-dot.is-emerald { background: linear-gradient(135deg, #34D399, #22D3EE); }
+    .gc-mcolor-dot.is-amber { background: linear-gradient(135deg, #FBBF24, #F97316); }
+
+    /* Вкладка «Автоматизации и Умные дежурные» */
+    .auto-presets-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .auto-preset-card {
+      padding: 10px 11px;
+      border-radius: var(--v-radius-card);
+      border: 1px solid var(--v-border);
+      background: var(--v-surface);
+      color: var(--v-text);
+      font-family: inherit;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      transition: background 0.12s, border-color 0.12s, transform 0.12s;
+    }
+    .auto-preset-card:hover {
+      background: var(--v-surface-hover);
+      border-color: var(--v-accent-border);
+      transform: translateY(-1px);
+    }
+    .auto-preset-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .auto-preset-ico {
+      width: 26px; height: 26px;
+      border-radius: var(--v-radius-btn);
+      background: var(--v-accent-soft);
+      border: 1px solid var(--v-accent-border);
+      color: var(--v-accent-text);
+      display: inline-flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+    .auto-preset-card b { font-size: 12.2px; color: var(--v-text-strong); display: block; }
+    .auto-preset-card small { font-size: 10.8px; color: var(--v-muted); line-height: 1.38; display: block; }
+    .auto-badge {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 1px 6px;
+      border-radius: var(--v-radius-pill);
+      font-size: 10px; font-weight: 700;
+      border: 1px solid var(--v-border);
+      background: var(--v-bg-elevated);
+      color: var(--v-muted);
+      white-space: nowrap;
+    }
+    .auto-badge.is-free {
+      background: var(--v-ok-bg);
+      border-color: var(--v-ok-border);
+      color: var(--v-ok-text);
+    }
+    .auto-badge.is-ai {
+      background: var(--v-accent-soft);
+      border-color: var(--v-accent-border);
+      color: var(--v-accent-text);
+    }
+    .auto-badge.is-err {
+      background: var(--v-danger-bg);
+      border-color: var(--v-danger-border);
+      color: var(--v-danger-text);
+    }
+    .auto-editor {
+      display: none;
+      flex-direction: column;
+      gap: 9px;
+      padding: 12px 13px;
+      border-radius: var(--v-radius-card);
+      background: var(--v-bg-elevated);
+      border: 1px solid var(--v-accent-border);
+    }
+    .auto-editor.is-open { display: flex; }
+    .auto-editor-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .auto-editor-head b { font-size: 12.8px; color: var(--v-text-strong); }
+    .auto-form-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .auto-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+    .auto-field.is-full { grid-column: 1 / -1; }
+    .auto-field label { font-size: 11px; font-weight: 600; color: var(--v-muted); }
+    .auto-input, .auto-select, .auto-textarea {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 6px 9px;
+      border-radius: var(--v-radius-btn);
+      border: 1px solid var(--v-border-strong);
+      background: var(--v-surface);
+      color: var(--v-text-strong);
+      font-family: inherit;
+      font-size: 12px;
+      outline: none;
+    }
+    .auto-input:focus, .auto-select:focus, .auto-textarea:focus {
+      border-color: var(--v-accent);
+    }
+    .auto-textarea { min-height: 56px; resize: vertical; line-height: 1.4; }
+    .auto-days-row { display: flex; gap: 4px; flex-wrap: wrap; }
+    .auto-day-btn {
+      padding: 4px 8px;
+      border-radius: var(--v-radius-btn);
+      border: 1px solid var(--v-border);
+      background: var(--v-surface);
+      color: var(--v-muted);
+      font-family: inherit; font-size: 11px; font-weight: 600;
+      cursor: pointer;
+    }
+    .auto-day-btn.active {
+      background: var(--v-accent-soft);
+      border-color: var(--v-accent-border);
+      color: var(--v-accent-text);
+    }
+    .auto-checks-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .auto-chk {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 11.6px; color: var(--v-text); cursor: pointer;
+    }
+    .auto-preview-box {
+      display: none;
+      padding: 8px 10px;
+      border-radius: var(--v-radius-btn);
+      background: var(--v-surface);
+      border: 1px solid var(--v-border-strong);
+      font-size: 11.4px;
+      color: var(--v-text);
+      line-height: 1.45;
+    }
+    .auto-preview-box.is-show { display: block; }
+    .auto-list { display: flex; flex-direction: column; gap: 7px; }
+    .auto-empty {
+      padding: 14px 12px;
+      text-align: center;
+      font-size: 11.6px;
+      color: var(--v-muted);
+      border-radius: var(--v-radius-btn);
+      border: 1px dashed var(--v-border-strong);
+      background: var(--v-surface);
+    }
+    .auto-rule-item {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 10px;
+      padding: 9px 11px;
+      border-radius: var(--v-radius-btn);
+      border: 1px solid var(--v-border);
+      background: var(--v-bg-elevated);
+    }
+    .auto-rule-item.is-off { opacity: 0.66; }
+    .auto-rule-left { display: flex; align-items: flex-start; gap: 9px; min-width: 0; flex: 1; }
+    .auto-rule-ico {
+      width: 28px; height: 28px; margin-top: 1px;
+      border-radius: var(--v-radius-btn);
+      background: var(--v-surface);
+      border: 1px solid var(--v-border);
+      color: var(--v-accent-text);
+      display: inline-flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+    .auto-rule-info { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
+    .auto-rule-title-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .auto-rule-title { font-size: 12.4px; font-weight: 700; color: var(--v-text-strong); }
+    .auto-rule-sub { font-size: 11px; color: var(--v-muted); line-height: 1.38; word-break: break-word; }
+    .auto-rule-actions { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; }
+    .auto-ico-btn {
+      width: 26px; height: 26px; padding: 0;
+      border-radius: var(--v-radius-btn);
+      border: 1px solid var(--v-border);
+      background: var(--v-surface);
+      color: var(--v-muted);
+      display: inline-flex; align-items: center; justify-content: center;
+      cursor: pointer;
+      transition: background 0.12s, color 0.12s, border-color 0.12s;
+    }
+    .auto-ico-btn:hover { background: var(--v-surface-hover); border-color: var(--v-border-strong); color: var(--v-text-strong); }
+    .auto-ico-btn.is-del:hover { background: var(--v-danger-bg); border-color: var(--v-danger-border); color: var(--v-danger-text); }
+    .auto-hist-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 9px;
+      padding: 7px 10px;
+      border-radius: var(--v-radius-btn);
+      border: 1px solid var(--v-divider);
+      background: var(--v-bg-elevated);
+      font-size: 11.4px;
+    }
+    .auto-hist-left { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
+    .auto-hist-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .auto-hist-top b { font-size: 11.8px; color: var(--v-text-strong); }
+    .auto-hist-time { font-size: 10.6px; color: var(--v-text-dim); }
+    .auto-hist-sum { font-size: 11px; color: var(--v-muted); line-height: 1.38; word-break: break-word; }
+    html[data-corners="square"] .auto-preset-card,
+    html[data-corners="square"] .auto-editor,
+    html[data-corners="square"] .auto-rule-item,
+    html[data-corners="square"] .auto-hist-item,
+    html[data-corners="square"] .auto-input,
+    html[data-corners="square"] .auto-select,
+    html[data-corners="square"] .auto-textarea,
+    html[data-corners="square"] .auto-day-btn,
+    html[data-corners="square"] .auto-ico-btn {
+      border-radius: 2px !important;
+    }
 
     .mini-btn {
       padding: 4px 9px;
@@ -806,6 +1255,8 @@
         <button type="button" class="tab-btn active" data-tab="general"><span class="v-ico-slot" data-vico="settings" data-vsize="14"></span><span>Основные</span></button>
         <button type="button" class="tab-btn" data-tab="agent-pro"><span class="v-ico-slot" data-vico="zap" data-vsize="14"></span><span>Агент Pro</span></button>
         <button type="button" class="tab-btn" data-tab="f2"><span class="v-ico-slot" data-vico="crop" data-vsize="14"></span><span>Захват F2</span></button>
+        <button type="button" class="tab-btn" data-tab="game-copilot"><span class="v-ico-slot" data-vico="gamepad" data-vsize="14"></span><span>ИИ-штурман</span></button>
+        <button type="button" class="tab-btn" data-tab="automations"><span class="v-ico-slot" data-vico="clock" data-vsize="14"></span><span>Автоматизации</span></button>
         <button type="button" class="tab-btn" data-tab="popup-menu"><span class="v-ico-slot" data-vico="mousePointer" data-vsize="14"></span><span>Выделение</span></button>
         <button type="button" class="tab-btn" data-tab="scripts"><span class="v-ico-slot" data-vico="terminal" data-vsize="14"></span><span>Скрипты (0 ₽)</span></button>
         <button type="button" class="tab-btn" data-tab="themes"><span class="v-ico-slot" data-vico="palette" data-vsize="14"></span><span>Темы</span></button>
@@ -993,6 +1444,74 @@
             </div>
           </div>
         </div>
+
+        <div class="section-title">Голос и озвучка</div>
+        <div class="card" id="ttsSettingsCard">
+          <div class="row row-voice-head">
+            <div class="row-info">
+              <b>Режим голоса и озвучки</b>
+              <small>Управляет голосом «Собеседника» и озвучкой ответов. Обычный текстовый чат в F8 всегда работает на выбранной вами модели.</small>
+            </div>
+            <div class="seg-row tts-preset-row" id="ttsVoicePresets">
+              <button type="button" class="seg-btn" data-voice-preset="live_audio"><span class="v-ico-slot" data-vico="zap" data-vsize="12"></span> Живой (~1с)</button>
+              <button type="button" class="seg-btn" data-voice-preset="edge"><span class="v-ico-slot" data-vico="audioLines" data-vsize="12"></span> Нейро (0 ₽)</button>
+              <button type="button" class="seg-btn" data-voice-preset="routerai"><span class="v-ico-slot" data-vico="sparkles" data-vsize="12"></span> RouterAI</button>
+              <button type="button" class="seg-btn" data-voice-preset="windows"><span class="v-ico-slot" data-vico="monitor" data-vsize="12"></span> Windows</button>
+            </div>
+          </div>
+          <div class="tts-status-bar" id="ttsEngineStatus">Живой диалог (gpt-audio-mini) — ответ за ~1 сек (~0,15 ₽/реплика). Озвучка текста в чате и по выделению — бесплатно через Edge (0 ₽).</div>
+
+          <div class="row" id="companionLiveVoiceRow">
+            <div class="row-info">
+              <b>Голос живого диалога (gpt-audio-mini)</b>
+              <small>Все голоса проверены на русском языке · поддерживаются вызовы инструментов ПК</small>
+            </div>
+            <select id="companionAudioVoiceSel" class="tts-select"></select>
+          </div>
+
+          <div class="row" id="ttsEdgeVoiceRow" style="display:none;">
+            <div class="row-info">
+              <b>Голос Edge Neural (0 ₽)</b>
+              <small id="ttsEdgeVoiceNote">По умолчанию — чистый естественный мужской голос</small>
+            </div>
+            <select id="ttsEdgeVoiceSel" class="tts-select"></select>
+          </div>
+
+          <div class="row" id="ttsRouterModelRow" style="display:none;">
+            <div class="row-info">
+              <b>Модель озвучки RouterAI</b>
+              <small id="ttsRouterModelNote">Использует уже подключённый API-ключ RouterAI · расход фиксируется в Истории баланса</small>
+            </div>
+            <select id="ttsRouterModelSel" class="tts-select"></select>
+          </div>
+
+          <div class="row" id="ttsRouterVoiceRow" style="display:none;">
+            <div class="row-info">
+              <b>Голос модели RouterAI</b>
+              <small>Подбирается автоматически под выбранную модель</small>
+            </div>
+            <select id="ttsRouterVoiceSel" class="tts-select"></select>
+          </div>
+
+          <div class="row" id="ttsRateRow" style="display:none;">
+            <div class="row-info">
+              <b>Скорость речи</b>
+              <small>От спокойной (0.8×) до быстрой (1.4×) — применяется во всех точках озвучки</small>
+            </div>
+            <div class="tts-range-wrap">
+              <input type="range" id="ttsRateRange" class="tts-range" min="0.8" max="1.4" step="0.05" value="1.05" />
+              <span class="tts-rate-badge" id="ttsRateVal">1.05×</span>
+            </div>
+          </div>
+
+          <div class="tts-preview-row">
+            <button type="button" class="tts-preview-btn" id="btnTtsPreview">
+              <span id="ttsPreviewIco" class="v-ico-slot" data-vico="volume2" data-vsize="13"></span>
+              <span id="ttsPreviewBtnLbl">Прослушать пример</span>
+            </button>
+            <span class="tts-preview-hint" id="ttsPreviewHint"></span>
+          </div>
+        </div>
         </div>
 
         <div class="sub-pane" id="sub-gen-hk">
@@ -1053,6 +1572,16 @@
             <div class="hk-box">
               <button type="button" class="hk-btn" data-hk="liveTranslate">Alt+Shift+T</button>
               <button type="button" class="btn hk-clr" data-hk-clear="liveTranslate" title="Убрать комбинацию">×</button>
+            </div>
+          </div>
+          <div class="row">
+            <div class="row-info">
+              <b>Игровой ИИ-штурман (без Alt+Tab)</b>
+              <small>Мгновенная голосовая и экранная подсказка по игре без сворачивания и потери фокуса</small>
+            </div>
+            <div class="hk-box">
+              <button type="button" class="hk-btn" data-hk="gameCopilot">Alt+Shift+X</button>
+              <button type="button" class="btn hk-clr" data-hk-clear="gameCopilot" title="Убрать комбинацию">×</button>
             </div>
           </div>
           <div class="row">
@@ -1547,12 +2076,23 @@
           <div class="row">
             <div class="row-info">
               <b>Лимит расходов ИИ на одно окно «Живого перевода» (₽)</b>
-              <small>В режиме <b>ИИ (Vision)</b> окно встанет на паузу при достижении лимита (<b>0</b> — без лимита). Бесплатные Google/Яндекс работают без ограничений.</small>
+              <small>В режимах <b>ИИ-Текст</b> и <b>ИИ-Зрение</b> окно встанет на паузу при достижении лимита (<b>0</b> — без лимита). Бесплатные Google/Яндекс работают без ограничений.</small>
             </div>
             <div style="display:flex;align-items:center;gap:6px;">
               <input type="number" id="optLiveAiLimit" class="f2-num-inp" min="0" max="500" step="1" value="5" />
               <span style="font-size:12.5px;color:var(--v-muted);font-weight:600;">₽</span>
             </div>
+          </div>
+          <div class="row">
+            <div class="row-info">
+              <b>Модель «ИИ-Зрения» (Живой перевод)</b>
+              <small>Выделенная сверхдешёвая Vision-модель для сложных шрифтов и картинок (не зависит от дорогой модели в чате F8)</small>
+            </div>
+            <select id="optLiveVisionModel" class="v-select" style="max-width:255px;">
+              <option value="deepseek/deepseek-v4.1-flash-1214">DeepSeek V4.1 Flash (~0,0016 ₽/кадр)</option>
+              <option value="google/gemma-4-26b-a4b-it">Gemma 4 26B (~0,0027 ₽/кадр · 110 мс)</option>
+              <option value="qwen/qwen4-35b-a3b">Qwen 4 35B (~0,0017 ₽/кадр · JA/ZH/KO)</option>
+            </select>
           </div>
         </div>
 
@@ -1579,6 +2119,7 @@
             <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-tool="arrow" style="accent-color:var(--v-accent);" /> Стрелка</label>
             <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-tool="rect" style="accent-color:var(--v-accent);" /> Рамка</label>
             <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-tool="marker" style="accent-color:var(--v-accent);" /> Маркер</label>
+            <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-tool="pen" style="accent-color:var(--v-accent);" /> Карандаш</label>
             <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-tool="pinTool" style="accent-color:var(--v-accent);" /> Быстрая кнопка Pin</label>
             <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-tool="saveTool" style="accent-color:var(--v-accent);" /> Быстрая кнопка Сохранить</label>
           </div>
@@ -1794,6 +2335,318 @@
           </div>
         </details>
       </div>
+
+      <!-- ВКЛАДКА 8: ИГРОВОЙ ИИ-ШТУРМАН -->
+      <section class="pane tab-panel" id="tab-game-copilot" data-pane="game-copilot">
+        <div class="section-title">Запуск, ввод и голос</div>
+        <div class="card" id="gameCopilotSettingsCard">
+          <div class="row">
+            <div class="row-info">
+              <b>Горячая клавиша ИИ-штурмана</b>
+              <small>Мгновенный снимок активного экрана + голосовой или текстовый вопрос без Alt+Tab (синхронизировано с разделом «Клавиши»)</small>
+            </div>
+            <div class="hk-box">
+              <button type="button" class="hk-btn" data-hk="gameCopilot">Alt+Shift+X</button>
+              <button type="button" class="btn hk-clr" data-hk-clear="gameCopilot" title="Убрать комбинацию">×</button>
+            </div>
+          </div>
+          <div class="hk-msg" id="gcHkMsg"></div>
+
+          <div class="row is-stack">
+            <div class="row-info">
+              <b>Способ ввода вопроса</b>
+              <small>В режиме «Авто» при отсутствии микрофона откроется быстрое окно клавиатуры (Esc / Enter сразу вернут фокус в игру)</small>
+            </div>
+            <div class="seg-row" id="gcInputModes">
+              <button type="button" class="seg-btn" data-gc-input="auto"><span class="v-ico-slot" data-vico="sparkles" data-vsize="12"></span> Авто (микрофон / текст)</button>
+              <button type="button" class="seg-btn" data-gc-input="voice"><span class="v-ico-slot" data-vico="mic" data-vsize="12"></span> Голос</button>
+              <button type="button" class="seg-btn" data-gc-input="text"><span class="v-ico-slot" data-vico="keyboard" data-vsize="12"></span> Клавиатура (без микрофона)</button>
+            </div>
+          </div>
+
+          <div class="row is-stack">
+            <div class="row-info">
+              <b>Режим ответа</b>
+              <small>Скриншот 1920px + фоновый OCR и вопрос в 1 запрос (~1,5–2 с, ~0,05 ₽) без кражи фокуса игры</small>
+            </div>
+            <div class="seg-row" id="gcOutputModes">
+              <button type="button" class="seg-btn" data-gc-out="card_only"><span class="v-ico-slot" data-vico="eye" data-vsize="12"></span> Только текст (без голоса)</button>
+              <button type="button" class="seg-btn" data-gc-out="card_and_voice"><span class="v-ico-slot" data-vico="headphones" data-vsize="12"></span> Текст + голос</button>
+              <button type="button" class="seg-btn" data-gc-out="voice_only"><span class="v-ico-slot" data-vico="volume2" data-vsize="12"></span> Только голос</button>
+            </div>
+          </div>
+
+          <div class="row" id="gcVoiceRow">
+            <div class="row-info">
+              <b>Голос штурмана</b>
+              <small>Отдельный голос только для подсказок штурмана — не меняет настройки «Собеседника»</small>
+            </div>
+            <select id="gcVoiceSel" class="tts-select">
+              <option value="default">Как в общих настройках озвучки</option>
+              <option value="edge:ru-RU-DmitryNeural">Дмитрий — мужской (Edge · 0 ₽)</option>
+              <option value="edge:ru-RU-SvetlanaNeural">Светлана — женский (Edge · 0 ₽)</option>
+              <option value="edge:en-US-BrianMultilingualNeural">Брайан — RU+EN мужской (Edge · 0 ₽)</option>
+              <option value="edge:en-US-EmmaMultilingualNeural">Эмма — RU+EN женский (Edge · 0 ₽)</option>
+              <option value="edge:en-US-AndrewMultilingualNeural">Эндрю — RU+EN мужской (Edge · 0 ₽)</option>
+              <option value="edge:en-US-AvaMultilingualNeural">Ава — RU+EN женский (Edge · 0 ₽)</option>
+              <option value="routerai">RouterAI TTS</option>
+              <option value="windows">Windows (0 ₽ офлайн)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="section-title" style="margin-top:8px;">Внешний вид, AR-подсветка и тест</div>
+        <div class="card">
+          <div class="row">
+            <div class="row-info">
+              <b>Место вывода текста на экране</b>
+              <small>Чистый парящий текст с чёрной обводкой (как субтитры, без рамки и подложки) — нажмите зону на схеме</small>
+            </div>
+            <div class="gc-pos-wrap">
+              <div class="gc-pos-monitor" id="gcPosGrid" role="group" aria-label="Позиция текста Игрового штурмана">
+                <button type="button" class="gc-pos-cell" data-gc-pos="top-left" title="Верх-лево"><span class="gc-pos-bar"></span></button>
+                <button type="button" class="gc-pos-cell" data-gc-pos="top-center" title="Верх-центр"><span class="gc-pos-bar"></span></button>
+                <button type="button" class="gc-pos-cell" data-gc-pos="top-right" title="Верх-право"><span class="gc-pos-bar"></span></button>
+                <button type="button" class="gc-pos-cell" data-gc-pos="bottom-left" title="Низ-лево"><span class="gc-pos-bar"></span></button>
+                <button type="button" class="gc-pos-cell" data-gc-pos="bottom-center" title="Низ-центр (субтитры)"><span class="gc-pos-bar"></span></button>
+                <button type="button" class="gc-pos-cell" data-gc-pos="bottom-right" title="Низ-право"><span class="gc-pos-bar"></span></button>
+              </div>
+              <span class="gc-pos-lbl" id="gcPosVal">Низ-центр (субтитры)</span>
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="row-info">
+              <b>Размер шрифта</b>
+              <small>От компактного (14 px) до крупного (28 px) — удобно для 1080p, 2K и 4K мониторов</small>
+            </div>
+            <div class="tts-range-wrap">
+              <input type="range" id="gcFontSizeRange" class="tts-range" min="14" max="28" step="1" value="18" />
+              <span class="tts-rate-badge" id="gcFontSizeVal">18 px</span>
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="row-info">
+              <b>Вывод текста</b>
+              <small>Живая побуквенная печать поверх игры — не замедляет озвучку в наушниках</small>
+            </div>
+            <div class="seg-row" id="gcTypingSpeeds">
+              <button type="button" class="seg-btn" data-gc-speed="normal">Обычный (как пишет)</button>
+              <button type="button" class="seg-btn" data-gc-speed="fast">Быстрый</button>
+            </div>
+          </div>
+
+          <div class="row">
+            <div class="row-info">
+              <b>Автоскрытие текста</b>
+              <small>Через сколько секунд после окончания ответа, печати и озвучки текст и подсветка плавно исчезнут</small>
+            </div>
+            <div class="seg-row" id="gcAutoHideBtns">
+              <button type="button" class="seg-btn" data-gc-hide="5">5с</button>
+              <button type="button" class="seg-btn" data-gc-hide="10">10с</button>
+              <button type="button" class="seg-btn" data-gc-hide="15">15с</button>
+            </div>
+          </div>
+
+          <div class="row is-stack">
+            <div class="row-info">
+              <b>Цвет подсветки на экране</b>
+              <small>Неоновый кружок для слов и сглаженный контур по силуэту для найденных предметов</small>
+            </div>
+            <div class="gc-mcolor-row" id="gcMarkerColors">
+              <button type="button" class="gc-mcolor-btn" data-gc-mcolor="cyan"><span class="gc-mcolor-dot is-cyan"></span>Бирюзовый</button>
+              <button type="button" class="gc-mcolor-btn" data-gc-mcolor="violet"><span class="gc-mcolor-dot is-violet"></span>Фиолетовый</button>
+              <button type="button" class="gc-mcolor-btn" data-gc-mcolor="emerald"><span class="gc-mcolor-dot is-emerald"></span>Изумруд</button>
+              <button type="button" class="gc-mcolor-btn" data-gc-mcolor="amber"><span class="gc-mcolor-dot is-amber"></span>Янтарь</button>
+            </div>
+          </div>
+
+          <div class="tts-preview-row">
+            <div style="display:inline-flex;align-items:center;gap:7px;flex-wrap:wrap;">
+              <button type="button" class="tts-preview-btn" id="btnTestGameCopilotCard">
+                <span class="v-ico-slot" data-vico="gamepad" data-vsize="13"></span>
+                <span>Проверить вывод</span>
+              </button>
+              <button type="button" class="btn" id="btnTestGameCopilotMarker">
+                <span class="v-ico-slot" data-vico="crosshair" data-vsize="13"></span>
+                <span>Проверить подсветку</span>
+              </button>
+            </div>
+            <span class="tts-preview-hint" id="gcTestHint">Покажет парящий текст в выбранной зоне и озвучит выбранным голосом</span>
+          </div>
+
+          <div style="display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border-radius:var(--v-radius-btn);background:var(--v-surface);border:1px solid var(--v-border);color:var(--v-muted);font-size:11.4px;line-height:1.45;">
+            <span class="v-ico-slot" data-vico="info" data-vsize="13" style="margin-top:2px;flex-shrink:0;"></span>
+            <span>Оверлей виден поверх игр в оконном и безрамочном (Borderless) режиме; в старом Exclusive Fullscreen штурман отвечает голосом прямо в наушники.</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ВКЛАДКА 9: АВТОМАТИЗАЦИИ И УМНЫЕ ДЕЖУРНЫЕ -->
+      <section class="pane tab-panel" id="tab-automations" data-pane="automations">
+        <div class="section-title">Быстрое создание в 1 клик</div>
+        <div class="auto-presets-grid" id="autoPresetsGrid">
+          <button type="button" class="auto-preset-card" id="btnAutoPresetReminder">
+            <div class="auto-preset-top">
+              <span class="auto-preset-ico"><span class="v-ico-slot" data-vico="timer" data-vsize="14"></span></span>
+              <span class="auto-badge is-free">0 ₽</span>
+            </div>
+            <b>Напоминание / таймер</b>
+            <small>Разовое, ежедневное или интервальное уведомление с кнопкой «+10 мин» и озвучкой</small>
+          </button>
+          <button type="button" class="auto-preset-card" id="btnAutoPresetSort">
+            <div class="auto-preset-top">
+              <span class="auto-preset-ico"><span class="v-ico-slot" data-vico="folder" data-vsize="14"></span></span>
+              <span class="auto-badge is-free">0 ₽</span>
+            </div>
+            <b>Разбор «Загрузок»</b>
+            <small>Раскладывает файлы по категориям с предпросмотром и откатом в 1 клик</small>
+          </button>
+          <button type="button" class="auto-preset-card" id="btnAutoPresetBriefing">
+            <div class="auto-preset-top">
+              <span class="auto-preset-ico"><span class="v-ico-slot" data-vico="sun" data-vsize="14"></span></span>
+              <span class="auto-badge is-ai">ИИ</span>
+            </div>
+            <b>Утренняя ИИ-сводка</b>
+            <small>Погода, курсы ЦБ РФ, новости и ваша задача — 1 экономный запрос с лимитом ₽</small>
+          </button>
+        </div>
+
+        <div class="card">
+          <div class="row">
+            <div class="row-info">
+              <b>Не показывать окно поверх полноэкранных игр</b>
+              <small>Если запущена полноэкранная игра, визуальная карточка отложится до выхода из игры (озвучка в наушники продолжит работать)</small>
+            </div>
+            <label class="sw"><input type="checkbox" id="optAutoRespectFs" checked /><span class="sw-track"></span></label>
+          </div>
+        </div>
+
+        <!-- Встроенный редактор правила -->
+        <div class="auto-editor" id="autoEditorBox">
+          <div class="auto-editor-head">
+            <b id="autoEditorTitle">Новое правило</b>
+            <button type="button" class="auto-ico-btn" id="btnAutoEditorClose" title="Скрыть форму"><span class="v-ico-slot" data-vico="x" data-vsize="13"></span></button>
+          </div>
+          <div class="auto-form-grid">
+            <div class="auto-field">
+              <label for="autoEdKind">Тип автоматизации</label>
+              <select id="autoEdKind" class="auto-select">
+                <option value="reminder">Напоминание / таймер (0 ₽)</option>
+                <option value="folder_sort">Умный разбор папки (0 ₽)</option>
+                <option value="ai_briefing">ИИ-сводка по расписанию</option>
+              </select>
+            </div>
+            <div class="auto-field">
+              <label for="autoEdName">Название</label>
+              <input type="text" id="autoEdName" class="auto-input" placeholder="Например: Утренняя сводка" maxlength="80" />
+            </div>
+
+            <div class="auto-field">
+              <label for="autoEdTrigger">Запуск</label>
+              <select id="autoEdTrigger" class="auto-select">
+                <option value="once">Один раз (через N минут или в HH:MM)</option>
+                <option value="daily">Ежедневно</option>
+                <option value="weekly">По дням недели</option>
+                <option value="interval">Каждые N минут</option>
+                <option value="folder_watch">Фоновый дежурный (при новых файлах)</option>
+              </select>
+            </div>
+
+            <div class="auto-field" id="autoFldTimeWrap">
+              <label for="autoEdTime">Время (ЧЧ:ММ)</label>
+              <input type="time" id="autoEdTime" class="auto-input" value="09:00" />
+            </div>
+
+            <div class="auto-field" id="autoFldDelayWrap" style="display:none;">
+              <label for="autoEdDelayMin">Через сколько минут (или оставьте пустым для времени)</label>
+              <input type="number" id="autoEdDelayMin" class="auto-input" min="0" max="1440" placeholder="Например: 30" />
+            </div>
+
+            <div class="auto-field" id="autoFldIntervalWrap" style="display:none;">
+              <label for="autoEdIntervalMin">Интервал (минут)</label>
+              <input type="number" id="autoEdIntervalMin" class="auto-input" min="1" max="10080" value="60" />
+            </div>
+
+            <div class="auto-field is-full" id="autoFldDaysWrap" style="display:none;">
+              <label>Дни недели</label>
+              <div class="auto-days-row" id="autoEdDays">
+                <button type="button" class="auto-day-btn active" data-auto-day="1">Пн</button>
+                <button type="button" class="auto-day-btn active" data-auto-day="2">Вт</button>
+                <button type="button" class="auto-day-btn active" data-auto-day="3">Ср</button>
+                <button type="button" class="auto-day-btn active" data-auto-day="4">Чт</button>
+                <button type="button" class="auto-day-btn active" data-auto-day="5">Пт</button>
+                <button type="button" class="auto-day-btn" data-auto-day="6">Сб</button>
+                <button type="button" class="auto-day-btn" data-auto-day="7">Вс</button>
+              </div>
+            </div>
+
+            <!-- Поля для reminder -->
+            <div class="auto-field is-full" id="autoSecReminder">
+              <label for="autoEdMessage">Текст напоминания</label>
+              <input type="text" id="autoEdMessage" class="auto-input" placeholder="Например: Проверить почту или сделать перерыв" maxlength="400" />
+            </div>
+
+            <!-- Поля для folder_sort -->
+            <div class="auto-field is-full" id="autoSecSort" style="display:none;">
+              <label for="autoEdFolder">Папка для разбора (системные папки ОС и корень профиля защищены)</label>
+              <div style="display:flex;gap:6px;align-items:center;">
+                <input type="text" id="autoEdFolder" class="auto-input" placeholder="Downloads" style="flex:1;" />
+                <button type="button" class="btn" id="btnAutoPickFolder"><span class="v-ico-slot" data-vico="folderOpen" data-vsize="12"></span> Выбрать</button>
+                <button type="button" class="btn" id="btnAutoPreviewSort"><span class="v-ico-slot" data-vico="eye" data-vsize="12"></span> Предпросмотр</button>
+              </div>
+              <div class="auto-preview-box" id="autoSortPreviewBox"></div>
+            </div>
+
+            <!-- Поля для ai_briefing -->
+            <div class="auto-field" id="autoSecBriefCity" style="display:none;">
+              <label for="autoEdCity">Город для погоды</label>
+              <input type="text" id="autoEdCity" class="auto-input" placeholder="Из профиля или Москва" maxlength="60" />
+            </div>
+            <div class="auto-field" id="autoSecBriefLimit" style="display:none;">
+              <label for="autoEdMaxRub">Лимит трат на 1 запуск (₽)</label>
+              <input type="number" id="autoEdMaxRub" class="auto-input" min="0.05" max="10" step="0.05" value="0.50" />
+            </div>
+            <div class="auto-field is-full" id="autoSecBriefSources" style="display:none;">
+              <label>Бесплатные источники данных (0 ₽ перед ИИ)</label>
+              <div class="auto-checks-row">
+                <label class="auto-chk"><input type="checkbox" id="autoEdWeather" checked /> Погода</label>
+                <label class="auto-chk"><input type="checkbox" id="autoEdRates" checked /> Курсы ЦБ (USD/EUR/CNY)</label>
+                <label class="auto-chk"><input type="checkbox" id="autoEdNews" /> Новости</label>
+              </div>
+            </div>
+            <div class="auto-field is-full" id="autoSecBriefPrompt" style="display:none;">
+              <label for="autoEdPrompt">Дополнительная инструкция для ИИ (необязательно)</label>
+              <textarea id="autoEdPrompt" class="auto-textarea" placeholder="Например: Подскажи, как одеться по погоде и сделай краткий фокус на день"></textarea>
+            </div>
+
+            <div class="auto-field is-full" id="autoSecSpeakWrap">
+              <label class="auto-chk"><input type="checkbox" id="autoEdSpeak" /> Озвучивать уведомление голосом (нейро-TTS)</label>
+            </div>
+          </div>
+
+          <div id="autoEditorMsg" style="display:none;font-size:11.4px;color:var(--v-danger-text);"></div>
+          <div style="display:flex;align-items:center;justify-content:flex-end;gap:7px;">
+            <button type="button" class="btn" id="btnAutoEditorCancel">Отмена</button>
+            <button type="button" class="btn primary" id="btnAutoEditorSave"><span class="v-ico-slot" data-vico="check" data-vsize="12"></span> Сохранить правило</button>
+          </div>
+        </div>
+
+        <div class="section-title" style="margin-top:4px;">Активные и сохранённые правила</div>
+        <div class="card">
+          <div class="auto-list" id="autoRulesList">
+            <div class="auto-empty">Правил автоматизации пока нет — выберите один из пресетов выше или попросите агента в F8.</div>
+          </div>
+        </div>
+
+        <div class="section-title" style="margin-top:4px;">Журнал последних запусков</div>
+        <div class="card">
+          <div class="auto-list" id="autoHistoryList">
+            <div class="auto-empty">История запусков пока пуста.</div>
+          </div>
+        </div>
+      </section>
       </div>
     </div>
 
@@ -1934,10 +2787,16 @@
   }
 
   function switchTab(tabName) {
-    const name = ["general", "popup-menu", "themes", "scripts", "data", "f2", "agent-pro"].includes(tabName) ? tabName : "general";
+    const name = ["general", "popup-menu", "themes", "scripts", "data", "f2", "agent-pro", "game-copilot", "automations"].includes(tabName) ? tabName : "general";
     document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
-    document.querySelectorAll(".pane").forEach((p) => p.classList.toggle("active", p.id === `pane-${name}`));
+    document.querySelectorAll(".pane").forEach((p) => {
+      const match = p.id === `pane-${name}` || p.id === `tab-${name}` || p.dataset.pane === name;
+      p.classList.toggle("active", match);
+    });
+    const bodyEl = document.querySelector(".body");
+    if (bodyEl) bodyEl.scrollTop = 0;
     if (name === "data") loadDataOverview();
+    if (name === "automations" && typeof loadAutomationsState === "function") loadAutomationsState();
   }
 
   document.querySelectorAll(".tab-btn").forEach((b) => {
@@ -2218,7 +3077,7 @@
 
   function applySettingsUltraUi(ultra, remoteProfile, remoteApplied) {
     // В режиме Ультра-оптимизации скрываем вкладки и пункты, которые не относятся к чату F8
-    document.querySelectorAll('.tab-btn[data-tab="popup-menu"], .tab-btn[data-tab="scripts"], .tab-btn[data-tab="f2"]').forEach((b) => {
+    document.querySelectorAll('.tab-btn[data-tab="popup-menu"], .tab-btn[data-tab="scripts"], .tab-btn[data-tab="f2"], .tab-btn[data-tab="game-copilot"]').forEach((b) => {
       b.style.display = ultra ? "none" : "";
     });
     const hideIds = ["optScripts", "optF2ColorRuler", "optPinnedShotBorder", "optFullShotToast", "optLiveAiLimit", "optPomodoroNotes"];
@@ -2330,6 +3189,10 @@
         const lim = (typeof cfg.liveTranslateAiLimitRub === "number" && isFinite(cfg.liveTranslateAiLimitRub)) ? cfg.liveTranslateAiLimitRub : 5;
         optLiveAiLimit.value = String(Math.max(0, lim));
       }
+      const optLiveVisionModel = document.getElementById("optLiveVisionModel");
+      if (optLiveVisionModel && cfg.liveTranslateVisionModel) {
+        optLiveVisionModel.value = cfg.liveTranslateVisionModel;
+      }
       renderF2SettingsUi(cfg.f2Config || {});
       renderAgentProSettingsUi(cfg);
       if (typeof renderUserProfileUi === "function") renderUserProfileUi(cfg.userProfile || {});
@@ -2339,6 +3202,8 @@
       syncDevChatLockUi(cfg.autoSendErrorLogs !== false);
       const vMode = cfg.voiceInputMode === "windows" ? "windows" : "routerai";
       syncVoiceModeUi(vMode, false);
+      if (typeof initTtsSettingsUi === "function") initTtsSettingsUi(cfg);
+      if (typeof syncGameCopilotSettingsUi === "function") syncGameCopilotSettingsUi(cfg);
       if (cfg.hotkeys && typeof cfg.hotkeys === "object") {
         currentHotkeys = { ...currentHotkeys, ...cfg.hotkeys };
       }
@@ -2454,6 +3319,12 @@
       window.desktopAI.saveConfig({ liveTranslateAiLimitRub: v });
     });
   }
+  const optLiveVisionModelEl = document.getElementById("optLiveVisionModel");
+  if (optLiveVisionModelEl) {
+    optLiveVisionModelEl.addEventListener("change", () => {
+      window.desktopAI.saveConfig({ liveTranslateVisionModel: optLiveVisionModelEl.value });
+    });
+  }
 
   // ==================== НАСТРОЙКИ ЗАХВАТА F2 ====================
   const F2_DEFAULT_CFG = {
@@ -2461,7 +3332,7 @@
     showActionMenu: true,
     showBalance: true,
     buttons: { explain: true, ask: true, translate: true, liveTranslate: true, toExcel: true, copy: true, save: true, pin: true, recordRegion: true, link: true, makeQr: true },
-    tools: { blur: true, arrow: true, rect: true, marker: true, pinTool: true, saveTool: true },
+    tools: { blur: true, arrow: true, rect: true, marker: true, pen: true, pinTool: true, saveTool: true },
     colors: ["#FF1E27", "#FFE600", "#00E65B", "#00B8FF"],
     strokeWidth: 3.5,
     markerOpacity: 48,
@@ -2992,6 +3863,1050 @@
   document.querySelectorAll("[data-win-set]").forEach((b) => {
     b.addEventListener("click", () => window.desktopAI.openExternal(b.dataset.winSet));
   });
+
+  // ==================== НАСТРОЙКИ НЕЙРОСЕТЕВОЙ ОЗВУЧКИ (TTS) ====================
+  const FALLBACK_EDGE_VOICES = [
+    { id: "ru-RU-DmitryNeural", label: "Дмитрий (мужской · RU)", shortLabel: "Дмитрий", note: "По умолчанию — чистый естественный мужской голос" },
+    { id: "ru-RU-SvetlanaNeural", label: "Светлана (женский · RU)", shortLabel: "Светлана", note: "Мягкий выразительный женский голос" },
+    { id: "en-US-BrianMultilingualNeural", label: "Брайан (мультиязычный мужской · RU+EN)", shortLabel: "Брайан (RU+EN)", note: "Быстрый и стабильный мужской голос для RU и EN ИТ-терминов" },
+    { id: "en-US-EmmaMultilingualNeural", label: "Эмма (мультиязычный женский · RU+EN)", shortLabel: "Эмма (RU+EN)", note: "Быстрый и естественный женский голос для RU и EN" },
+    { id: "en-US-AndrewMultilingualNeural", label: "Эндрю (мультиязычный мужской · RU+EN)", shortLabel: "Эндрю (RU+EN)", note: "Естественно читает русский текст и английские ИТ-термины" },
+    { id: "en-US-AvaMultilingualNeural", label: "Ава (мультиязычный женский · RU+EN)", shortLabel: "Ава (RU+EN)", note: "Мультиязычный женский голос для RU и EN" }
+  ];
+  const FALLBACK_ROUTER_PRESETS = [
+    { id: "qwen/qwen-audio-3.1-tts-flash", name: "Qwen Audio 3.1 TTS Flash", priceHint: "~0,02 ₽ / фраза", defaultVoice: "qwen-audio-3.1-tts-flash-veter_ru", voices: [{ id: "qwen-audio-3.1-tts-flash-veter_ru", label: "Ветер (RU)" }] },
+    { id: "google/gemini-3.8-flash-lite-tts", name: "Gemini 3.8 Flash Lite TTS", priceHint: "~0,05 ₽ / фраза", defaultVoice: "Puck", voices: [{ id: "Puck", label: "Puck (живой мужской)" }] },
+    { id: "fish-audio/s2.1-pro", name: "Fish Audio S2.1 Pro", priceHint: "~0,15 ₽ / фраза", defaultVoice: "", voices: [{ id: "", label: "Авто (базовый мультиязычный)" }] },
+    { id: "microsoft/mai-voice-2.1-flash", name: "Microsoft MAI-Voice 2.1 Flash", priceHint: "~0,15 ₽ / фраза", defaultVoice: "ru-RU-Lev:MAI-Voice-2.1-Flash", voices: [{ id: "ru-RU-Lev:MAI-Voice-2.1-Flash", label: "Лев (мужской · RU)" }] },
+    { id: "elevenlabs/eleven-flash-v2.5", name: "ElevenLabs Flash v2.5", priceHint: "~0,40 ₽ / фраза", defaultVoice: "george", voices: [{ id: "george", label: "George (мужской, диктор)" }] },
+    { id: "minimax/speech-2.8-turbo", name: "MiniMax Speech 2.8 Turbo", priceHint: "~0,55 ₽ / фраза", defaultVoice: "Russian_ReliableMan", voices: [{ id: "Russian_ReliableMan", label: "Надёжный мужской (RU)" }] }
+  ];
+
+  const ttsEngineStatus = document.getElementById("ttsEngineStatus");
+  const companionLiveVoiceRow = document.getElementById("companionLiveVoiceRow");
+  const companionAudioVoiceSel = document.getElementById("companionAudioVoiceSel");
+  const FALLBACK_LIVE_AUDIO_VOICES = [
+    { id: "ash", label: "Ash (уверенный мужской)", shortLabel: "Ash" },
+    { id: "verse", label: "Verse (живой мужской · самый быстрый)", shortLabel: "Verse" },
+    { id: "coral", label: "Coral (тёплый женский)", shortLabel: "Coral" },
+    { id: "shimmer", label: "Shimmer (лёгкий женский)", shortLabel: "Shimmer" },
+    { id: "sage", label: "Sage (спокойный нейтральный)", shortLabel: "Sage" },
+    { id: "alloy", label: "Alloy (универсальный)", shortLabel: "Alloy" }
+  ];
+  const ttsEdgeVoiceRow = document.getElementById("ttsEdgeVoiceRow");
+  const ttsEdgeVoiceSel = document.getElementById("ttsEdgeVoiceSel");
+  const ttsEdgeVoiceNote = document.getElementById("ttsEdgeVoiceNote");
+  const ttsRouterModelRow = document.getElementById("ttsRouterModelRow");
+  const ttsRouterModelSel = document.getElementById("ttsRouterModelSel");
+  const ttsRouterModelNote = document.getElementById("ttsRouterModelNote");
+  const ttsRouterVoiceRow = document.getElementById("ttsRouterVoiceRow");
+  const ttsRouterVoiceSel = document.getElementById("ttsRouterVoiceSel");
+  const ttsRateRow = document.getElementById("ttsRateRow");
+  const ttsRateRange = document.getElementById("ttsRateRange");
+  const ttsRateVal = document.getElementById("ttsRateVal");
+  const btnTtsPreview = document.getElementById("btnTtsPreview");
+  const ttsPreviewIco = document.getElementById("ttsPreviewIco");
+  const ttsPreviewBtnLbl = document.getElementById("ttsPreviewBtnLbl");
+  const ttsPreviewHint = document.getElementById("ttsPreviewHint");
+
+  const ttsState = {
+    engine: "edge",
+    voice: "ru-RU-DmitryNeural",
+    routerModel: "qwen/qwen-audio-3.1-tts-flash",
+    routerVoice: "qwen-audio-3.1-tts-flash-veter_ru",
+    rate: 1.05,
+    companionVoiceEngine: "live_audio",
+    companionAudioVoice: "ash",
+    liveAudioVoices: FALLBACK_LIVE_AUDIO_VOICES.slice(),
+    hasRouterKey: true,
+    edgeVoices: FALLBACK_EDGE_VOICES.slice(),
+    routerPresets: FALLBACK_ROUTER_PRESETS.slice(),
+    routerModels: []
+  };
+
+  function getActiveVoicePreset() {
+    if (ttsState.companionVoiceEngine === "live_audio") return "live_audio";
+    if (ttsState.engine === "routerai") return "routerai";
+    if (ttsState.engine === "windows") return "windows";
+    return "edge";
+  }
+
+  const TTS_PREVIEW_SAMPLE = "Привет! Я Вектор ИИ — теперь говорю живым нейросетевым голосом и легко читаю Python и JavaScript.";
+
+  function fmtTtsRate(val) {
+    const r = Math.max(0.8, Math.min(1.4, Math.round((Number(val) || 1.05) * 100) / 100));
+    return r.toFixed(2).replace(/0$/, "") + "×";
+  }
+
+  function setTtsPreviewBtnUi(playing, loading = false) {
+    if (!btnTtsPreview) return;
+    btnTtsPreview.classList.toggle("is-playing", Boolean(playing || loading));
+    if (ttsPreviewIco && window.VektorIcons && window.VektorIcons.svg) {
+      ttsPreviewIco.innerHTML = window.VektorIcons.svg((playing || loading) ? "square" : "volume2", 13);
+    }
+    if (ttsPreviewBtnLbl) {
+      ttsPreviewBtnLbl.textContent = loading && !playing ? "Подготовка…" : (playing ? "Остановить" : "Прослушать пример");
+    }
+  }
+
+  const settingsTtsPreview = (window.VektorTtsPlayer && window.VektorTtsPlayer.create)
+    ? window.VektorTtsPlayer.create({
+        sessionId: "settings-preview",
+        getOverrides: () => {
+          const preset = getActiveVoicePreset();
+          if (preset === "live_audio") {
+            return {
+              engine: "live_audio",
+              voice: ttsState.companionAudioVoice
+            };
+          }
+          return {
+            engine: ttsState.engine,
+            voice: ttsState.voice,
+            routerModel: ttsState.routerModel,
+            routerVoice: ttsState.routerVoice,
+            rate: ttsState.rate
+          };
+        },
+        onStateChange: ({ speaking, loading, engineUsed, voice, fallbackVoiceUsed, stopped, finished }) => {
+          setTtsPreviewBtnUi(speaking, loading);
+          if (!ttsPreviewHint) return;
+          if (loading && !speaking) {
+            ttsPreviewHint.textContent = "Синтезирую пример…";
+          } else if (speaking) {
+            if (engineUsed === "live_audio") {
+              const lv = ttsState.liveAudioVoices.find((x) => x.id === voice);
+              const vName = lv ? (lv.shortLabel || lv.id) : (voice || ttsState.companionAudioVoice);
+              ttsPreviewHint.textContent = `Живой голос · ${vName} (gpt-audio-mini)`;
+            } else if (engineUsed === "edge") {
+              const ev = ttsState.edgeVoices.find((x) => x.id === voice);
+              const vName = ev ? (ev.shortLabel || ev.label) : voice;
+              ttsPreviewHint.textContent = fallbackVoiceUsed
+                ? `Edge Neural · ${vName} (авто-резерв 0 ₽)`
+                : `Edge Neural · ${vName} (0 ₽)`;
+            } else if (engineUsed === "routerai") {
+              ttsPreviewHint.textContent = `RouterAI · ${ttsState.routerModel}`;
+            } else {
+              ttsPreviewHint.textContent = "Системный голос Windows (офлайн)";
+            }
+          } else if (stopped) {
+            ttsPreviewHint.textContent = "";
+          } else if (finished) {
+            setTimeout(() => {
+              if (ttsPreviewHint && !settingsTtsPreview.isSpeaking() && !ttsPreviewHint.textContent.startsWith("Ошибка")) {
+                ttsPreviewHint.textContent = "";
+              }
+            }, 2200);
+          }
+        },
+        onError: (msg, fellBackToWin) => {
+          if (!ttsPreviewHint || !msg) return;
+          ttsPreviewHint.textContent = fellBackToWin
+            ? `Авто-переход на Windows (${String(msg).slice(0, 60)})`
+            : `Ошибка: ${String(msg).slice(0, 95)}`;
+        }
+      })
+    : null;
+
+  function stopTtsPreview() {
+    if (settingsTtsPreview) {
+      try { settingsTtsPreview.stop({ forceEmit: false }); } catch (_) {}
+    }
+    setTtsPreviewBtnUi(false, false);
+    if (ttsPreviewHint) ttsPreviewHint.textContent = "";
+  }
+
+  function getRouterModelEntry(modelId) {
+    return (
+      ttsState.routerPresets.find((m) => m.id === modelId) ||
+      ttsState.routerModels.find((m) => m.id === modelId) ||
+      null
+    );
+  }
+
+  function renderTtsEdgeVoicesSelect() {
+    if (!ttsEdgeVoiceSel) return;
+    ttsEdgeVoiceSel.innerHTML = "";
+    for (const v of ttsState.edgeVoices) {
+      const opt = document.createElement("option");
+      opt.value = v.id;
+      opt.textContent = v.label;
+      ttsEdgeVoiceSel.appendChild(opt);
+    }
+    const exists = ttsState.edgeVoices.some((v) => v.id === ttsState.voice);
+    if (!exists && ttsState.edgeVoices.length) ttsState.voice = ttsState.edgeVoices[0].id;
+    ttsEdgeVoiceSel.value = ttsState.voice;
+    const cur = ttsState.edgeVoices.find((v) => v.id === ttsState.voice);
+    if (ttsEdgeVoiceNote && cur) ttsEdgeVoiceNote.textContent = cur.note || "";
+  }
+
+  function renderTtsRouterVoicesSelect(preserveVoice = true) {
+    if (!ttsRouterVoiceSel) return;
+    const entry = getRouterModelEntry(ttsState.routerModel);
+    const voices = (entry && Array.isArray(entry.voices) && entry.voices.length)
+      ? entry.voices
+      : [{ id: "", label: "Авто (голос модели по умолчанию)" }];
+    ttsRouterVoiceSel.innerHTML = "";
+    for (const v of voices) {
+      const opt = document.createElement("option");
+      opt.value = v.id;
+      opt.textContent = v.label || v.id || "Авто";
+      ttsRouterVoiceSel.appendChild(opt);
+    }
+    const hasCur = preserveVoice && voices.some((v) => v.id === ttsState.routerVoice);
+    if (hasCur) {
+      ttsRouterVoiceSel.value = ttsState.routerVoice;
+    } else {
+      const defV = (entry && typeof entry.defaultVoice === "string" && voices.some((v) => v.id === entry.defaultVoice))
+        ? entry.defaultVoice
+        : voices[0].id;
+      ttsState.routerVoice = defV;
+      ttsRouterVoiceSel.value = defV;
+    }
+    if (ttsRouterModelNote) {
+      if (!ttsState.hasRouterKey) {
+        ttsRouterModelNote.textContent = "API-ключ RouterAI не задан — укажите ключ в «Модели и ключи», иначе сработает авто-переход на Windows";
+      } else if (entry && entry.priceHint) {
+        ttsRouterModelNote.textContent = `${entry.tierLabel || "RouterAI"} · ориентир ${entry.priceHint} · расход виден в Истории баланса`;
+      } else {
+        ttsRouterModelNote.textContent = "Использует уже подключённый API-ключ RouterAI · расход фиксируется в Истории баланса";
+      }
+    }
+  }
+
+  function renderTtsRouterModelsSelect() {
+    if (!ttsRouterModelSel) return;
+    ttsRouterModelSel.innerHTML = "";
+    const presetIds = new Set(ttsState.routerPresets.map((p) => p.id));
+
+    const grp1 = document.createElement("optgroup");
+    grp1.label = "Проверенные для русского (рекомендуем)";
+    for (const p of ttsState.routerPresets) {
+      const opt = document.createElement("option");
+      opt.value = p.id;
+      opt.textContent = `${p.name} · ${p.priceHint || ""}`.trim();
+      grp1.appendChild(opt);
+    }
+    ttsRouterModelSel.appendChild(grp1);
+
+    const extra = ttsState.routerModels.filter((m) => m && m.id && !presetIds.has(m.id));
+    if (extra.length) {
+      const grp2 = document.createElement("optgroup");
+      grp2.label = "Другие speech-модели RouterAI";
+      for (const m of extra) {
+        const opt = document.createElement("option");
+        opt.value = m.id;
+        opt.textContent = `${m.name || m.id}${m.priceHint ? " · " + m.priceHint : ""}`;
+        grp2.appendChild(opt);
+      }
+      ttsRouterModelSel.appendChild(grp2);
+    }
+
+    const allKnown = [...ttsState.routerPresets, ...extra];
+    if (!allKnown.some((m) => m.id === ttsState.routerModel) && ttsState.routerPresets.length) {
+      ttsState.routerModel = ttsState.routerPresets[0].id;
+    }
+    ttsRouterModelSel.value = ttsState.routerModel;
+    renderTtsRouterVoicesSelect(true);
+  }
+
+  function renderCompanionVoiceSelect() {
+    if (!companionAudioVoiceSel) return;
+    companionAudioVoiceSel.innerHTML = "";
+    for (const v of ttsState.liveAudioVoices) {
+      const opt = document.createElement("option");
+      opt.value = v.id;
+      opt.textContent = v.label || v.id;
+      companionAudioVoiceSel.appendChild(opt);
+    }
+    if (!ttsState.liveAudioVoices.some((v) => v.id === ttsState.companionAudioVoice)) {
+      ttsState.companionAudioVoice = "ash";
+    }
+    companionAudioVoiceSel.value = ttsState.companionAudioVoice;
+  }
+
+  function syncTtsSettingsVisibility() {
+    const preset = getActiveVoicePreset();
+    document.querySelectorAll("[data-voice-preset]").forEach((b) => {
+      b.classList.toggle("active", b.dataset.voicePreset === preset);
+    });
+    if (companionLiveVoiceRow) companionLiveVoiceRow.style.display = preset === "live_audio" ? "" : "none";
+    if (ttsEdgeVoiceRow) ttsEdgeVoiceRow.style.display = preset === "edge" ? "" : "none";
+    if (ttsRouterModelRow) ttsRouterModelRow.style.display = preset === "routerai" ? "" : "none";
+    if (ttsRouterVoiceRow) ttsRouterVoiceRow.style.display = preset === "routerai" ? "" : "none";
+    if (ttsRateRow) ttsRateRow.style.display = preset === "live_audio" ? "none" : "";
+    if (ttsRateRange) ttsRateRange.value = String(ttsState.rate);
+    if (ttsRateVal) ttsRateVal.textContent = fmtTtsRate(ttsState.rate);
+
+    if (ttsEngineStatus) {
+      ttsEngineStatus.classList.remove("is-accent", "is-warn");
+      if (preset === "live_audio") {
+        if (!ttsState.hasRouterKey) {
+          ttsEngineStatus.classList.add("is-warn");
+          ttsEngineStatus.textContent = "Для живого диалога (gpt-audio-mini) нужен API-ключ RouterAI — укажите его в «Модели и ключи».";
+        } else {
+          const textFallbackLbl = ttsState.engine === "windows" ? "Windows (офлайн)" : "Edge (0 ₽)";
+          ttsEngineStatus.textContent = `Живой диалог (gpt-audio-mini) — ответ за ~1 сек (~0,15 ₽/реплика). Озвучка текста в чате и по выделению — бесплатно через ${textFallbackLbl}.`;
+        }
+      } else if (preset === "edge") {
+        ttsEngineStatus.textContent = "Бесплатный нейро-голос Edge (0 ₽) — в «Собеседнике» отвечает выбранная вами модель чата.";
+      } else if (preset === "routerai") {
+        if (!ttsState.hasRouterKey) {
+          ttsEngineStatus.classList.add("is-warn");
+          ttsEngineStatus.textContent = "Выбрана ИИ-озвучка RouterAI, но API-ключ не задан — пока сработает авто-резерв Windows.";
+        } else {
+          ttsEngineStatus.classList.add("is-accent");
+          const ent = getRouterModelEntry(ttsState.routerModel);
+          const hint = ent && ent.priceHint ? ` (${ent.name} · ${ent.priceHint})` : "";
+          ttsEngineStatus.textContent = `ИИ-озвучка RouterAI${hint} — в «Собеседнике» отвечает выбранная вами модель чата.`;
+        }
+      } else {
+        ttsEngineStatus.classList.add("is-accent");
+        ttsEngineStatus.textContent = "Офлайн-голос Windows (0 ₽) — работает без интернета и служит авто-резервом.";
+      }
+    }
+  }
+
+  function applyTtsConfigPatchToUi(cfg) {
+    if (!cfg || typeof cfg !== "object") return;
+    let touched = false;
+    if (["edge", "routerai", "windows"].includes(cfg.ttsEngine)) { ttsState.engine = cfg.ttsEngine; touched = true; }
+    if (typeof cfg.ttsVoice === "string" && cfg.ttsVoice.trim()) { ttsState.voice = cfg.ttsVoice.trim(); touched = true; }
+    if (typeof cfg.ttsRouterModel === "string" && cfg.ttsRouterModel.trim()) { ttsState.routerModel = cfg.ttsRouterModel.trim().replace(/^routerai:/i, ""); touched = true; }
+    if (typeof cfg.ttsRouterVoice === "string") { ttsState.routerVoice = cfg.ttsRouterVoice.trim(); touched = true; }
+    if (cfg.ttsRate !== undefined && isFinite(Number(cfg.ttsRate))) {
+      ttsState.rate = Math.max(0.8, Math.min(1.4, Math.round(Number(cfg.ttsRate) * 100) / 100));
+      touched = true;
+    }
+    if (["live_audio", "chat_model"].includes(cfg.companionVoiceEngine)) {
+      ttsState.companionVoiceEngine = cfg.companionVoiceEngine;
+      touched = true;
+    }
+    if (["ash", "coral", "alloy", "verse", "sage", "shimmer"].includes(cfg.companionAudioVoice)) {
+      ttsState.companionAudioVoice = cfg.companionAudioVoice;
+      touched = true;
+    }
+    if (typeof cfg.hasRouterKey === "boolean") {
+      ttsState.hasRouterKey = cfg.hasRouterKey;
+      touched = true;
+    }
+    if (touched) {
+      renderCompanionVoiceSelect();
+      renderTtsEdgeVoicesSelect();
+      renderTtsRouterModelsSelect();
+      syncTtsSettingsVisibility();
+    }
+  }
+
+  async function initTtsSettingsUi(cfg) {
+    applyTtsConfigPatchToUi(cfg || {});
+    renderCompanionVoiceSelect();
+    renderTtsEdgeVoicesSelect();
+    renderTtsRouterModelsSelect();
+    syncTtsSettingsVisibility();
+
+    if (window.desktopAI && typeof window.desktopAI.ttsListOptions === "function") {
+      try {
+        const optRes = await window.desktopAI.ttsListOptions(false);
+        if (optRes && optRes.ok) {
+          if (Array.isArray(optRes.edgeVoices) && optRes.edgeVoices.length) ttsState.edgeVoices = optRes.edgeVoices;
+          if (Array.isArray(optRes.routerPresets) && optRes.routerPresets.length) ttsState.routerPresets = optRes.routerPresets;
+          if (Array.isArray(optRes.routerModels)) ttsState.routerModels = optRes.routerModels;
+          if (Array.isArray(optRes.liveAudioVoices) && optRes.liveAudioVoices.length) ttsState.liveAudioVoices = optRes.liveAudioVoices;
+          ttsState.hasRouterKey = Boolean(optRes.hasRouterKey);
+          renderCompanionVoiceSelect();
+          renderTtsEdgeVoicesSelect();
+          renderTtsRouterModelsSelect();
+          syncTtsSettingsVisibility();
+        }
+      } catch (_) {}
+    }
+  }
+
+  document.querySelectorAll("[data-voice-preset]").forEach((b) => {
+    b.addEventListener("click", () => {
+      const preset = b.dataset.voicePreset;
+      if (!["live_audio", "edge", "routerai", "windows"].includes(preset)) return;
+      stopTtsPreview();
+      if (preset === "live_audio") {
+        ttsState.companionVoiceEngine = "live_audio";
+        const patch = { companionVoiceEngine: "live_audio" };
+        if (ttsState.engine !== "windows") {
+          ttsState.engine = "edge";
+          patch.ttsEngine = "edge";
+        }
+        syncTtsSettingsVisibility();
+        window.desktopAI.saveConfig(patch);
+      } else {
+        ttsState.companionVoiceEngine = "chat_model";
+        ttsState.engine = preset;
+        syncTtsSettingsVisibility();
+        window.desktopAI.saveConfig({ companionVoiceEngine: "chat_model", ttsEngine: preset });
+      }
+    });
+  });
+
+  if (companionAudioVoiceSel) {
+    companionAudioVoiceSel.addEventListener("change", () => {
+      stopTtsPreview();
+      ttsState.companionAudioVoice = companionAudioVoiceSel.value;
+      window.desktopAI.saveConfig({ companionAudioVoice: ttsState.companionAudioVoice });
+    });
+  }
+
+  if (ttsEdgeVoiceSel) {
+    ttsEdgeVoiceSel.addEventListener("change", () => {
+      stopTtsPreview();
+      ttsState.voice = ttsEdgeVoiceSel.value;
+      const cur = ttsState.edgeVoices.find((v) => v.id === ttsState.voice);
+      if (ttsEdgeVoiceNote && cur) ttsEdgeVoiceNote.textContent = cur.note || "";
+      window.desktopAI.saveConfig({ ttsVoice: ttsState.voice });
+    });
+  }
+
+  if (ttsRouterModelSel) {
+    ttsRouterModelSel.addEventListener("change", () => {
+      stopTtsPreview();
+      ttsState.routerModel = ttsRouterModelSel.value;
+      renderTtsRouterVoicesSelect(false);
+      syncTtsSettingsVisibility();
+      window.desktopAI.saveConfig({
+        ttsRouterModel: ttsState.routerModel,
+        ttsRouterVoice: ttsState.routerVoice
+      });
+    });
+  }
+
+  if (ttsRouterVoiceSel) {
+    ttsRouterVoiceSel.addEventListener("change", () => {
+      stopTtsPreview();
+      ttsState.routerVoice = ttsRouterVoiceSel.value;
+      window.desktopAI.saveConfig({ ttsRouterVoice: ttsState.routerVoice });
+    });
+  }
+
+  if (ttsRateRange) {
+    ttsRateRange.addEventListener("input", () => {
+      const r = Math.max(0.8, Math.min(1.4, Math.round(Number(ttsRateRange.value) * 100) / 100));
+      ttsState.rate = r;
+      if (ttsRateVal) ttsRateVal.textContent = fmtTtsRate(r);
+    });
+    ttsRateRange.addEventListener("change", () => {
+      stopTtsPreview();
+      window.desktopAI.saveConfig({ ttsRate: ttsState.rate });
+    });
+  }
+
+  if (btnTtsPreview) {
+    btnTtsPreview.addEventListener("click", () => {
+      if (!settingsTtsPreview) return;
+      if (settingsTtsPreview.isSpeaking()) {
+        stopTtsPreview();
+        return;
+      }
+      const preset = getActiveVoicePreset();
+      if (preset === "live_audio") {
+        settingsTtsPreview.speakText(TTS_PREVIEW_SAMPLE, {
+          engine: "live_audio",
+          voice: ttsState.companionAudioVoice
+        }, 280);
+      } else {
+        settingsTtsPreview.speakText(TTS_PREVIEW_SAMPLE, {
+          engine: ttsState.engine,
+          voice: ttsState.voice,
+          routerModel: ttsState.routerModel,
+          routerVoice: ttsState.routerVoice,
+          rate: ttsState.rate
+        }, 280);
+      }
+    });
+  }
+
+  window.addEventListener("beforeunload", stopTtsPreview);
+
+  // ==================== ИГРОВОЙ ИИ-ШТУРМАН (GAME COPILOT) ====================
+  const btnTestGameCopilotCard = document.getElementById("btnTestGameCopilotCard");
+  const btnTestGameCopilotMarker = document.getElementById("btnTestGameCopilotMarker");
+  const gcTestHint = document.getElementById("gcTestHint");
+  const gcVoiceRow = document.getElementById("gcVoiceRow");
+  const gcVoiceSel = document.getElementById("gcVoiceSel");
+  const gcPosVal = document.getElementById("gcPosVal");
+  const gcFontSizeRange = document.getElementById("gcFontSizeRange");
+  const gcFontSizeVal = document.getElementById("gcFontSizeVal");
+
+  const GC_POS_LABELS = {
+    "top-left": "Верх-лево",
+    "top-center": "Верх-центр",
+    "top-right": "Верх-право",
+    "bottom-left": "Низ-лево",
+    "bottom-center": "Низ-центр (субтитры)",
+    "bottom-right": "Низ-право"
+  };
+
+  let curGcOutput = "card_and_voice";
+  let curGcAutoHideSec = 10;
+  const GC_LEGACY_HIDE_MAP = { 8: 5, 14: 10, 25: 15 };
+  let curGcPosition = "bottom-center";
+  let curGcFontSize = 18;
+  let curGcVoice = "default";
+  let curGcTypingSpeed = "normal";
+  let curGcMarkerColor = "cyan";
+  let curGcInputMode = "auto";
+
+  function syncGameCopilotSettingsUi(cfg = {}) {
+    if (typeof cfg.gameCopilotOutput === "string" && ["card_and_voice", "voice_only", "card_only"].includes(cfg.gameCopilotOutput)) {
+      curGcOutput = cfg.gameCopilotOutput;
+    }
+    if (cfg.gameCopilotAutoHideSec !== undefined) {
+      const nHide = Number(cfg.gameCopilotAutoHideSec);
+      if ([5, 10, 15].includes(nHide)) curGcAutoHideSec = nHide;
+      else if (GC_LEGACY_HIDE_MAP[nHide]) curGcAutoHideSec = GC_LEGACY_HIDE_MAP[nHide];
+    }
+    if (typeof cfg.gameCopilotPosition === "string" && GC_POS_LABELS[cfg.gameCopilotPosition]) {
+      curGcPosition = cfg.gameCopilotPosition;
+    }
+    if (cfg.gameCopilotFontSize !== undefined && isFinite(Number(cfg.gameCopilotFontSize))) {
+      curGcFontSize = Math.max(14, Math.min(28, Math.round(Number(cfg.gameCopilotFontSize))));
+    }
+    if (typeof cfg.gameCopilotVoice === "string" && cfg.gameCopilotVoice.trim()) {
+      curGcVoice = cfg.gameCopilotVoice.trim();
+    }
+    if (typeof cfg.gameCopilotTypingSpeed === "string" && ["normal", "fast"].includes(cfg.gameCopilotTypingSpeed)) {
+      curGcTypingSpeed = cfg.gameCopilotTypingSpeed;
+    }
+    if (typeof cfg.gameCopilotMarkerColor === "string" && ["cyan", "violet", "emerald", "amber"].includes(cfg.gameCopilotMarkerColor)) {
+      curGcMarkerColor = cfg.gameCopilotMarkerColor;
+    }
+    if (typeof cfg.gameCopilotInputMode === "string" && ["auto", "voice", "text"].includes(cfg.gameCopilotInputMode)) {
+      curGcInputMode = cfg.gameCopilotInputMode;
+    }
+
+    document.querySelectorAll("[data-gc-out]").forEach((b) => {
+      b.classList.toggle("active", b.dataset.gcOut === curGcOutput);
+    });
+    document.querySelectorAll("[data-gc-hide]").forEach((b) => {
+      b.classList.toggle("active", Number(b.dataset.gcHide) === curGcAutoHideSec);
+    });
+    document.querySelectorAll("[data-gc-pos]").forEach((b) => {
+      b.classList.toggle("active", b.dataset.gcPos === curGcPosition);
+    });
+    document.querySelectorAll("[data-gc-speed]").forEach((b) => {
+      b.classList.toggle("active", b.dataset.gcSpeed === curGcTypingSpeed);
+    });
+    document.querySelectorAll("[data-gc-mcolor]").forEach((b) => {
+      b.classList.toggle("active", b.dataset.gcMcolor === curGcMarkerColor);
+    });
+    document.querySelectorAll("[data-gc-input]").forEach((b) => {
+      b.classList.toggle("active", b.dataset.gcInput === curGcInputMode);
+    });
+    if (gcPosVal) gcPosVal.textContent = GC_POS_LABELS[curGcPosition] || curGcPosition;
+    if (gcFontSizeRange) gcFontSizeRange.value = String(curGcFontSize);
+    if (gcFontSizeVal) gcFontSizeVal.textContent = `${curGcFontSize} px`;
+    if (gcVoiceRow) gcVoiceRow.style.display = curGcOutput === "card_only" ? "none" : "";
+    if (gcVoiceSel) {
+      const hasOpt = Array.from(gcVoiceSel.options).some((o) => o.value === curGcVoice);
+      gcVoiceSel.value = hasOpt ? curGcVoice : "default";
+    }
+  }
+
+  document.querySelectorAll("[data-gc-input]").forEach((b) => {
+    b.addEventListener("click", () => {
+      const next = b.dataset.gcInput;
+      if (!["auto", "voice", "text"].includes(next)) return;
+      curGcInputMode = next;
+      syncGameCopilotSettingsUi({ gameCopilotInputMode: curGcInputMode });
+      window.desktopAI.saveConfig({ gameCopilotInputMode: curGcInputMode });
+    });
+  });
+
+  document.querySelectorAll("[data-gc-speed]").forEach((b) => {
+    b.addEventListener("click", () => {
+      const next = b.dataset.gcSpeed;
+      if (!["normal", "fast"].includes(next)) return;
+      curGcTypingSpeed = next;
+      syncGameCopilotSettingsUi({ gameCopilotTypingSpeed: curGcTypingSpeed });
+      window.desktopAI.saveConfig({ gameCopilotTypingSpeed: curGcTypingSpeed });
+    });
+  });
+
+  document.querySelectorAll("[data-gc-mcolor]").forEach((b) => {
+    b.addEventListener("click", () => {
+      const next = b.dataset.gcMcolor;
+      if (!["cyan", "violet", "emerald", "amber"].includes(next)) return;
+      curGcMarkerColor = next;
+      syncGameCopilotSettingsUi({ gameCopilotMarkerColor: curGcMarkerColor });
+      window.desktopAI.saveConfig({ gameCopilotMarkerColor: curGcMarkerColor });
+    });
+  });
+
+  if (btnTestGameCopilotMarker) {
+    btnTestGameCopilotMarker.addEventListener("click", async () => {
+      if (!window.desktopAI || typeof window.desktopAI.gameCopilotTestMarker !== "function") return;
+      try {
+        await window.desktopAI.gameCopilotTestMarker();
+        if (gcTestHint) {
+          const orig = gcTestHint.textContent;
+          gcTestHint.textContent = "Неоновый кружок и контур показаны на экране на 4 сек ✓";
+          setTimeout(() => { gcTestHint.textContent = orig; }, 4200);
+        }
+      } catch (_) {}
+    });
+  }
+
+  document.querySelectorAll("[data-gc-out]").forEach((b) => {
+    b.addEventListener("click", () => {
+      const next = b.dataset.gcOut;
+      if (!["card_and_voice", "voice_only", "card_only"].includes(next)) return;
+      curGcOutput = next;
+      syncGameCopilotSettingsUi({ gameCopilotOutput: curGcOutput });
+      window.desktopAI.saveConfig({ gameCopilotOutput: curGcOutput });
+    });
+  });
+
+  if (gcVoiceSel) {
+    gcVoiceSel.addEventListener("change", () => {
+      curGcVoice = gcVoiceSel.value || "default";
+      window.desktopAI.saveConfig({ gameCopilotVoice: curGcVoice });
+    });
+  }
+
+  document.querySelectorAll("[data-gc-pos]").forEach((b) => {
+    b.addEventListener("click", () => {
+      const nextPos = b.dataset.gcPos;
+      if (!GC_POS_LABELS[nextPos]) return;
+      curGcPosition = nextPos;
+      syncGameCopilotSettingsUi({ gameCopilotPosition: curGcPosition });
+      window.desktopAI.saveConfig({ gameCopilotPosition: curGcPosition });
+    });
+  });
+
+  if (gcFontSizeRange) {
+    gcFontSizeRange.addEventListener("input", () => {
+      const sz = Math.max(14, Math.min(28, Math.round(Number(gcFontSizeRange.value) || 18)));
+      curGcFontSize = sz;
+      if (gcFontSizeVal) gcFontSizeVal.textContent = `${sz} px`;
+    });
+    gcFontSizeRange.addEventListener("change", () => {
+      const sz = Math.max(14, Math.min(28, Math.round(Number(gcFontSizeRange.value) || 18)));
+      curGcFontSize = sz;
+      if (gcFontSizeVal) gcFontSizeVal.textContent = `${sz} px`;
+      window.desktopAI.saveConfig({ gameCopilotFontSize: curGcFontSize });
+    });
+  }
+
+  document.querySelectorAll("[data-gc-hide]").forEach((b) => {
+    b.addEventListener("click", () => {
+      const next = Number(b.dataset.gcHide);
+      if (![5, 10, 15].includes(next)) return;
+      curGcAutoHideSec = next;
+      syncGameCopilotSettingsUi({ gameCopilotAutoHideSec: curGcAutoHideSec });
+      window.desktopAI.saveConfig({ gameCopilotAutoHideSec: curGcAutoHideSec });
+    });
+  });
+
+  if (btnTestGameCopilotCard) {
+    btnTestGameCopilotCard.addEventListener("click", async () => {
+      if (!window.desktopAI || typeof window.desktopAI.gameCopilotTestCard !== "function") return;
+      try {
+        await window.desktopAI.gameCopilotTestCard();
+        if (gcTestHint) {
+          const orig = gcTestHint.textContent;
+          const zoneName = GC_POS_LABELS[curGcPosition] || curGcPosition;
+          const voiceNote = curGcOutput === "card_only" ? "без голоса" : "с озвучкой";
+          gcTestHint.textContent = `Показано: ${zoneName}, ${curGcFontSize} px (${voiceNote}) ✓`;
+          setTimeout(() => { gcTestHint.textContent = orig; }, 4200);
+        }
+      } catch (_) {}
+    });
+  }
+
+  // ==================== ВКЛАДКА «АВТОМАТИЗАЦИИ И УМНЫЕ ДЕЖУРНЫЕ» ====================
+  const optAutoRespectFs = document.getElementById("optAutoRespectFs");
+  const autoEditorBox = document.getElementById("autoEditorBox");
+  const autoEditorTitle = document.getElementById("autoEditorTitle");
+  const autoEdKind = document.getElementById("autoEdKind");
+  const autoEdName = document.getElementById("autoEdName");
+  const autoEdTrigger = document.getElementById("autoEdTrigger");
+  const autoEdTime = document.getElementById("autoEdTime");
+  const autoEdDelayMin = document.getElementById("autoEdDelayMin");
+  const autoEdIntervalMin = document.getElementById("autoEdIntervalMin");
+  const autoEdMessage = document.getElementById("autoEdMessage");
+  const autoEdFolder = document.getElementById("autoEdFolder");
+  const autoEdCity = document.getElementById("autoEdCity");
+  const autoEdMaxRub = document.getElementById("autoEdMaxRub");
+  const autoEdWeather = document.getElementById("autoEdWeather");
+  const autoEdRates = document.getElementById("autoEdRates");
+  const autoEdNews = document.getElementById("autoEdNews");
+  const autoEdPrompt = document.getElementById("autoEdPrompt");
+  const autoEdSpeak = document.getElementById("autoEdSpeak");
+  const autoSortPreviewBox = document.getElementById("autoSortPreviewBox");
+  const autoEditorMsg = document.getElementById("autoEditorMsg");
+  const autoRulesList = document.getElementById("autoRulesList");
+  const autoHistoryList = document.getElementById("autoHistoryList");
+
+  let autoEditingRuleId = null;
+  let autoCachedSnapshot = { rules: [], history: [], respectFullscreen: true };
+
+  function autoEsc(s) {
+    return String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  function autoIcon(name, sz = 13) {
+    return window.VektorIcons ? window.VektorIcons.svg(name, sz) : "";
+  }
+
+  function formatAutoScheduleDesc(r) {
+    const tr = (r && r.trigger) || {};
+    const dayNames = { 1: "Пн", 2: "Вт", 3: "Ср", 4: "Чт", 5: "Пт", 6: "Сб", 7: "Вс" };
+    if (tr.type === "folder_watch") return "Фоновый дежурный (при новых файлах)";
+    if (tr.type === "daily") return `Ежедневно в ${tr.time || "09:00"}`;
+    if (tr.type === "weekly") {
+      const ds = (Array.isArray(tr.days) ? tr.days : [1, 2, 3, 4, 5]).map((d) => dayNames[d] || d).join(", ");
+      return `${ds} в ${tr.time || "09:00"}`;
+    }
+    if (tr.type === "interval") return `Каждые ${tr.intervalMinutes || 60} мин`;
+    if (tr.type === "once") {
+      if (r.completed) return "Выполнено (разовое)";
+      const ts = Date.parse(tr.runAtIso || "");
+      return Number.isFinite(ts)
+        ? `Один раз · ${new Date(ts).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}`
+        : "Один раз";
+    }
+    return "По расписанию";
+  }
+
+  function formatAutoNextRun(iso) {
+    const ts = Date.parse(iso || "");
+    if (!Number.isFinite(ts)) return "";
+    return new Date(ts).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  }
+
+  function syncAutoEditorVisibility() {
+    if (!autoEdKind || !autoEdTrigger) return;
+    const kind = autoEdKind.value || "reminder";
+    const watchOpt = autoEdTrigger.querySelector('option[value="folder_watch"]');
+    const intOpt = autoEdTrigger.querySelector('option[value="interval"]');
+    if (watchOpt) watchOpt.disabled = kind !== "folder_sort";
+    if (intOpt) intOpt.disabled = kind === "ai_briefing";
+    if (kind !== "folder_sort" && autoEdTrigger.value === "folder_watch") autoEdTrigger.value = "daily";
+    if (kind === "ai_briefing" && autoEdTrigger.value === "interval") autoEdTrigger.value = "daily";
+
+    const tr = autoEdTrigger.value || "once";
+    const show = (id, cond) => {
+      const el = document.getElementById(id);
+      if (el) el.style.display = cond ? "" : "none";
+    };
+    show("autoFldTimeWrap", tr === "once" || tr === "daily" || tr === "weekly");
+    show("autoFldDelayWrap", tr === "once");
+    show("autoFldIntervalWrap", tr === "interval");
+    show("autoFldDaysWrap", tr === "weekly");
+
+    show("autoSecReminder", kind === "reminder");
+    show("autoSecSort", kind === "folder_sort");
+    show("autoSecBriefCity", kind === "ai_briefing");
+    show("autoSecBriefLimit", kind === "ai_briefing");
+    show("autoSecBriefSources", kind === "ai_briefing");
+    show("autoSecBriefPrompt", kind === "ai_briefing");
+    show("autoSecSpeakWrap", kind === "reminder" || kind === "ai_briefing");
+  }
+
+  function openAutoEditor(mode, rule = null) {
+    if (!autoEditorBox) return;
+    autoEditingRuleId = rule && rule.id ? rule.id : null;
+    if (autoEditorMsg) { autoEditorMsg.style.display = "none"; autoEditorMsg.textContent = ""; }
+    if (autoSortPreviewBox) { autoSortPreviewBox.classList.remove("is-show"); autoSortPreviewBox.textContent = ""; }
+
+    if (rule) {
+      autoEditorTitle.textContent = `Редактирование: ${rule.name || "правило"}`;
+      autoEdKind.value = rule.kind || "reminder";
+      autoEdName.value = rule.name || "";
+      autoEdTrigger.value = (rule.trigger && rule.trigger.type) || "once";
+      autoEdTime.value = (rule.trigger && rule.trigger.time) || (rule.trigger && rule.trigger.runAtIso ? new Date(rule.trigger.runAtIso).toTimeString().slice(0, 5) : "09:00");
+      autoEdDelayMin.value = "";
+      autoEdIntervalMin.value = String((rule.trigger && rule.trigger.intervalMinutes) || 60);
+      const activeDays = new Set((rule.trigger && Array.isArray(rule.trigger.days)) ? rule.trigger.days : [1, 2, 3, 4, 5]);
+      document.querySelectorAll("[data-auto-day]").forEach((b) => b.classList.toggle("active", activeDays.has(Number(b.dataset.autoDay))));
+      const c = rule.config || {};
+      autoEdMessage.value = c.message || "";
+      autoEdFolder.value = c.folderPath || "Downloads";
+      autoEdCity.value = c.city || "";
+      autoEdMaxRub.value = String(c.maxRubPerRun || 0.5);
+      autoEdWeather.checked = c.weather !== false;
+      autoEdRates.checked = c.rates !== false;
+      autoEdNews.checked = Boolean(c.news);
+      autoEdPrompt.value = c.prompt || "";
+      autoEdSpeak.checked = Boolean(c.speak);
+    } else if (mode === "sort") {
+      autoEditorTitle.textContent = "Новое правило: Разбор «Загрузок» (0 ₽)";
+      autoEdKind.value = "folder_sort";
+      autoEdName.value = "Вечерний разбор Загрузок";
+      autoEdTrigger.value = "daily";
+      autoEdTime.value = "21:00";
+      autoEdDelayMin.value = "";
+      autoEdFolder.value = "Downloads";
+      autoEdSpeak.checked = false;
+    } else if (mode === "briefing") {
+      autoEditorTitle.textContent = "Новое правило: Утренняя ИИ-сводка";
+      autoEdKind.value = "ai_briefing";
+      autoEdName.value = "Утренняя сводка дня";
+      autoEdTrigger.value = "daily";
+      autoEdTime.value = "08:30";
+      autoEdDelayMin.value = "";
+      autoEdCity.value = "";
+      autoEdMaxRub.value = "0.50";
+      autoEdWeather.checked = true;
+      autoEdRates.checked = true;
+      autoEdNews.checked = false;
+      autoEdPrompt.value = "";
+      autoEdSpeak.checked = false;
+    } else {
+      autoEditorTitle.textContent = "Новое напоминание / таймер (0 ₽)";
+      autoEdKind.value = "reminder";
+      autoEdName.value = "Напоминание";
+      autoEdTrigger.value = "once";
+      autoEdTime.value = "18:00";
+      autoEdDelayMin.value = "15";
+      autoEdMessage.value = "";
+      autoEdSpeak.checked = false;
+    }
+    syncAutoEditorVisibility();
+    autoEditorBox.classList.add("is-open");
+    try { autoEditorBox.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch (_) {}
+  }
+
+  function renderAutomationsUi(snap) {
+    if (!snap || typeof snap !== "object") return;
+    autoCachedSnapshot = snap;
+    if (optAutoRespectFs && typeof snap.respectFullscreen === "boolean") {
+      optAutoRespectFs.checked = snap.respectFullscreen;
+    }
+    if (autoRulesList) {
+      const rules = Array.isArray(snap.rules) ? snap.rules : [];
+      if (!rules.length) {
+        autoRulesList.innerHTML = `<div class="auto-empty">Правил автоматизации пока нет — выберите один из пресетов выше или попросите агента в F8.</div>`;
+      } else {
+        autoRulesList.innerHTML = rules.map((r) => {
+          const icoName = r.kind === "folder_sort" ? "folder" : (r.kind === "ai_briefing" ? "sun" : "timer");
+          const badgeHtml = r.kind === "ai_briefing"
+            ? `<span class="auto-badge is-ai">ИИ · до ${Number((r.config && r.config.maxRubPerRun) || 0.5).toFixed(2).replace(".", ",")} ₽</span>`
+            : `<span class="auto-badge is-free">0 ₽</span>`;
+          const nextStr = r.enabled && r.nextRunAt ? ` · След.: ${formatAutoNextRun(r.nextRunAt)}` : "";
+          const extraSub = r.kind === "folder_sort" && r.config && r.config.folderPath
+            ? ` · ${r.config.folderPath}`
+            : (r.kind === "reminder" && r.config && r.config.message && r.config.message !== r.name ? ` · ${r.config.message}` : "");
+          return `
+            <div class="auto-rule-item ${r.enabled ? "" : "is-off"}" data-rule-id="${autoEsc(r.id)}">
+              <div class="auto-rule-left">
+                <span class="auto-rule-ico">${autoIcon(icoName, 14)}</span>
+                <div class="auto-rule-info">
+                  <div class="auto-rule-title-row">
+                    <span class="auto-rule-title">${autoEsc(r.name)}</span>
+                    ${badgeHtml}
+                  </div>
+                  <div class="auto-rule-sub">${autoEsc(formatAutoScheduleDesc(r))}${autoEsc(nextStr)}${autoEsc(extraSub)}</div>
+                </div>
+              </div>
+              <div class="auto-rule-actions">
+                <label class="sw" title="${r.enabled ? "Выключить" : "Включить"}">
+                  <input type="checkbox" class="auto-rule-toggle" data-rule-id="${autoEsc(r.id)}" ${r.enabled ? "checked" : ""} />
+                  <span class="sw-track"></span>
+                </label>
+                <button type="button" class="auto-ico-btn auto-rule-run" data-rule-id="${autoEsc(r.id)}" title="Запустить сейчас">${autoIcon("play", 12)}</button>
+                <button type="button" class="auto-ico-btn auto-rule-edit" data-rule-id="${autoEsc(r.id)}" title="Изменить">${autoIcon("penLine", 12)}</button>
+                <button type="button" class="auto-ico-btn is-del auto-rule-del" data-rule-id="${autoEsc(r.id)}" title="Удалить">${autoIcon("trash", 12)}</button>
+              </div>
+            </div>
+          `;
+        }).join("");
+      }
+    }
+
+    if (autoHistoryList) {
+      const hist = Array.isArray(snap.history) ? snap.history : [];
+      if (!hist.length) {
+        autoHistoryList.innerHTML = `<div class="auto-empty">История запусков пока пуста.</div>`;
+      } else {
+        autoHistoryList.innerHTML = hist.slice(0, 20).map((h) => {
+          const dtStr = h.at ? new Date(h.at).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
+          const cost = Number(h.costRub) || 0;
+          const costBadge = h.status === "error"
+            ? `<span class="auto-badge is-err">Ошибка</span>`
+            : (cost > 0.0001
+                ? `<span class="auto-badge is-ai">${cost.toFixed(2).replace(".", ",")} ₽</span>`
+                : `<span class="auto-badge is-free">0 ₽</span>`);
+          const canRollback = h.kind === "folder_sort" && !h.rolledBack && Array.isArray(h.moves) && h.moves.length > 0;
+          const rbHtml = canRollback
+            ? `<button type="button" class="btn auto-hist-rollback" data-run-id="${autoEsc(h.id)}">${autoIcon("undo", 12)} Откатить</button>`
+            : (h.rolledBack ? `<span class="auto-badge">Откачено</span>` : "");
+          return `
+            <div class="auto-hist-item">
+              <div class="auto-hist-left">
+                <div class="auto-hist-top">
+                  <b>${autoEsc(h.ruleName || "Автоматизация")}</b>
+                  ${costBadge}
+                  <span class="auto-hist-time">${autoEsc(dtStr)}</span>
+                </div>
+                <div class="auto-hist-sum">${autoEsc(h.summary || "")}</div>
+              </div>
+              ${rbHtml}
+            </div>
+          `;
+        }).join("");
+      }
+    }
+  }
+
+  async function loadAutomationsState() {
+    if (!window.desktopAI || typeof window.desktopAI.automationsGetState !== "function") return;
+    try {
+      const snap = await window.desktopAI.automationsGetState();
+      renderAutomationsUi(snap);
+    } catch (_) {}
+  }
+
+  const btnAutoPresetReminder = document.getElementById("btnAutoPresetReminder");
+  const btnAutoPresetSort = document.getElementById("btnAutoPresetSort");
+  const btnAutoPresetBriefing = document.getElementById("btnAutoPresetBriefing");
+  const btnAutoEditorClose = document.getElementById("btnAutoEditorClose");
+  const btnAutoEditorCancel = document.getElementById("btnAutoEditorCancel");
+  const btnAutoEditorSave = document.getElementById("btnAutoEditorSave");
+  const btnAutoPickFolder = document.getElementById("btnAutoPickFolder");
+  const btnAutoPreviewSort = document.getElementById("btnAutoPreviewSort");
+
+  if (btnAutoPresetReminder) btnAutoPresetReminder.addEventListener("click", () => openAutoEditor("reminder"));
+  if (btnAutoPresetSort) btnAutoPresetSort.addEventListener("click", () => openAutoEditor("sort"));
+  if (btnAutoPresetBriefing) btnAutoPresetBriefing.addEventListener("click", () => openAutoEditor("briefing"));
+  if (btnAutoEditorClose) btnAutoEditorClose.addEventListener("click", () => autoEditorBox.classList.remove("is-open"));
+  if (btnAutoEditorCancel) btnAutoEditorCancel.addEventListener("click", () => autoEditorBox.classList.remove("is-open"));
+  if (autoEdKind) autoEdKind.addEventListener("change", syncAutoEditorVisibility);
+  if (autoEdTrigger) autoEdTrigger.addEventListener("change", syncAutoEditorVisibility);
+
+  document.querySelectorAll("[data-auto-day]").forEach((b) => {
+    b.addEventListener("click", () => b.classList.toggle("active"));
+  });
+
+  if (optAutoRespectFs) {
+    optAutoRespectFs.addEventListener("change", () => {
+      window.desktopAI.saveConfig({ automationsRespectFullscreen: Boolean(optAutoRespectFs.checked) });
+    });
+  }
+
+  if (btnAutoPickFolder) {
+    btnAutoPickFolder.addEventListener("click", async () => {
+      if (!window.desktopAI || typeof window.desktopAI.automationsPickFolder !== "function") return;
+      const res = await window.desktopAI.automationsPickFolder();
+      if (res && res.ok && res.path) {
+        autoEdFolder.value = res.path;
+        if (autoEditorMsg) autoEditorMsg.style.display = "none";
+      } else if (res && res.error && autoEditorMsg) {
+        autoEditorMsg.textContent = res.error;
+        autoEditorMsg.style.display = "block";
+      }
+    });
+  }
+
+  if (btnAutoPreviewSort) {
+    btnAutoPreviewSort.addEventListener("click", async () => {
+      if (!window.desktopAI || typeof window.desktopAI.automationsPreviewSort !== "function") return;
+      const res = await window.desktopAI.automationsPreviewSort(autoEdFolder.value || "Downloads");
+      if (!autoSortPreviewBox) return;
+      if (!res || !res.ok) {
+        autoSortPreviewBox.textContent = (res && res.error) || "Не удалось выполнить предпросмотр.";
+        autoSortPreviewBox.classList.add("is-show");
+        return;
+      }
+      if (!res.totalFiles) {
+        autoSortPreviewBox.textContent = `Папка ${res.folderPath}: файлов верхнего уровня для переноса нет (пропущено служебных: ${res.skippedCount || 0}).`;
+      } else {
+        const cats = Object.entries(res.byCategory || {}).map(([k, v]) => `${k}: ${v}`).join(" · ");
+        autoSortPreviewBox.textContent = `Будет разобрано файлов: ${res.totalFiles} (${cats}). Подпапки и активные загрузки не затрагиваются.`;
+      }
+      autoSortPreviewBox.classList.add("is-show");
+    });
+  }
+
+  if (btnAutoEditorSave) {
+    btnAutoEditorSave.addEventListener("click", async () => {
+      if (!window.desktopAI) return;
+      if (autoEditorMsg) { autoEditorMsg.style.display = "none"; autoEditorMsg.textContent = ""; }
+      const kind = autoEdKind.value || "reminder";
+      const triggerType = autoEdTrigger.value || "once";
+      const days = Array.from(document.querySelectorAll("[data-auto-day].active")).map((b) => Number(b.dataset.autoDay));
+      const payload = {
+        kind,
+        name: autoEdName.value.trim(),
+        triggerType,
+        time: autoEdTime.value || "09:00",
+        days: days.length ? days : [1, 2, 3, 4, 5],
+        delayMinutes: triggerType === "once" && autoEdDelayMin.value.trim() !== "" ? Number(autoEdDelayMin.value) : undefined,
+        intervalMinutes: triggerType === "interval" ? Number(autoEdIntervalMin.value) || 60 : undefined,
+        message: autoEdMessage.value.trim(),
+        folderPath: autoEdFolder.value.trim() || "Downloads",
+        city: autoEdCity.value.trim(),
+        weather: Boolean(autoEdWeather.checked),
+        rates: Boolean(autoEdRates.checked),
+        news: Boolean(autoEdNews.checked),
+        prompt: autoEdPrompt.value.trim(),
+        maxRubPerRun: Number(autoEdMaxRub.value) || 0.5,
+        speak: Boolean(autoEdSpeak.checked)
+      };
+      const res = autoEditingRuleId
+        ? await window.desktopAI.automationsUpdate(autoEditingRuleId, payload)
+        : await window.desktopAI.automationsCreate(payload);
+      if (res && res.ok) {
+        autoEditorBox.classList.remove("is-open");
+        autoEditingRuleId = null;
+        await loadAutomationsState();
+      } else if (autoEditorMsg) {
+        autoEditorMsg.textContent = (res && res.error) || "Не удалось сохранить правило.";
+        autoEditorMsg.style.display = "block";
+      }
+    });
+  }
+
+  if (autoRulesList) {
+    autoRulesList.addEventListener("change", async (e) => {
+      const cb = e.target.closest(".auto-rule-toggle");
+      if (!cb || !window.desktopAI.automationsToggle) return;
+      await window.desktopAI.automationsToggle(cb.dataset.ruleId, Boolean(cb.checked));
+    });
+    autoRulesList.addEventListener("click", async (e) => {
+      const runBtn = e.target.closest(".auto-rule-run");
+      if (runBtn && window.desktopAI.automationsRunNow) {
+        runBtn.disabled = true;
+        try { await window.desktopAI.automationsRunNow(runBtn.dataset.ruleId); } finally { runBtn.disabled = false; }
+        await loadAutomationsState();
+        return;
+      }
+      const editBtn = e.target.closest(".auto-rule-edit");
+      if (editBtn) {
+        const rule = (autoCachedSnapshot.rules || []).find((x) => x.id === editBtn.dataset.ruleId);
+        if (rule) openAutoEditor(null, rule);
+        return;
+      }
+      const delBtn = e.target.closest(".auto-rule-del");
+      if (delBtn && window.desktopAI.automationsDelete) {
+        await window.desktopAI.automationsDelete(delBtn.dataset.ruleId);
+        await loadAutomationsState();
+      }
+    });
+  }
+
+  if (autoHistoryList) {
+    autoHistoryList.addEventListener("click", async (e) => {
+      const rbBtn = e.target.closest(".auto-hist-rollback");
+      if (!rbBtn || !window.desktopAI.automationsRollbackSort) return;
+      rbBtn.disabled = true;
+      try { await window.desktopAI.automationsRollbackSort(rbBtn.dataset.runId); } finally { rbBtn.disabled = false; }
+      await loadAutomationsState();
+    });
+  }
+
+  if (window.desktopAI && typeof window.desktopAI.onAutomationsUpdated === "function") {
+    window.desktopAI.onAutomationsUpdated((snap) => renderAutomationsUi(snap));
+  }
+  loadAutomationsState();
+
   function syncDevChatLockUi(logsEnabled) {
     if (!btnDevChat) return;
     const locked = !logsEnabled;
@@ -3173,6 +5088,15 @@
         const fsMode = d.f8StartFullscreen ? "1" : "0";
         document.querySelectorAll("[data-f8fs]").forEach((b) => b.classList.toggle("active", b.dataset.f8fs === fsMode));
       }
+      if (typeof applyTtsConfigPatchToUi === "function") {
+        applyTtsConfigPatchToUi(d);
+      }
+      if (typeof syncGameCopilotSettingsUi === "function" && (d.gameCopilotOutput || d.gameCopilotAutoHideSec !== undefined || d.gameCopilotPosition || d.gameCopilotFontSize !== undefined || d.gameCopilotVoice || d.gameCopilotTypingSpeed || d.gameCopilotMarkerColor || d.gameCopilotInputMode)) {
+        syncGameCopilotSettingsUi(d);
+      }
+      if (typeof d.automationsRespectFullscreen === "boolean" && optAutoRespectFs) {
+        optAutoRespectFs.checked = d.automationsRespectFullscreen;
+      }
     });
   }
 
@@ -3187,18 +5111,23 @@
     colorPicker: "Alt+Shift+C",
     clipboardHistory: "Alt+V",
     fixLayout: "Alt+Shift+L",
-    fullScreenshot: "CommandOrControl+PrintScreen"
+    fullScreenshot: "CommandOrControl+PrintScreen",
+    gameCopilot: "Alt+Shift+X"
   };
   let recordingHotkeyKey = null;
-  const hkMsgEl = document.getElementById("hkMsg");
+  const hkMsgEls = [document.getElementById("hkMsg"), document.getElementById("gcHkMsg")].filter(Boolean);
   let hkMsgTimer = null;
 
   function showHkMsg(text, isErr = false) {
-    if (!hkMsgEl) return;
-    hkMsgEl.textContent = text;
-    hkMsgEl.className = `hk-msg show ${isErr ? "err" : "ok"}`;
+    if (!hkMsgEls.length) return;
+    hkMsgEls.forEach((el) => {
+      el.textContent = text;
+      el.className = `hk-msg show ${isErr ? "err" : "ok"}`;
+    });
     if (hkMsgTimer) clearTimeout(hkMsgTimer);
-    hkMsgTimer = setTimeout(() => { hkMsgEl.className = "hk-msg"; }, 3600);
+    hkMsgTimer = setTimeout(() => {
+      hkMsgEls.forEach((el) => { el.className = "hk-msg"; });
+    }, 3600);
   }
 
   function fmtHotkeyLabel(acc) {
@@ -3303,8 +5232,9 @@
         if (e.altKey) mods.push("Alt");
         if (e.shiftKey) mods.push("Shift");
         if (e.metaKey) mods.push("Win");
-        const activeBtn = document.querySelector(`[data-hk="${recordingHotkeyKey}"]`);
-        if (activeBtn && mods.length) activeBtn.textContent = `${mods.join("+")}+… (Esc — отмена)`;
+        document.querySelectorAll(`[data-hk="${recordingHotkeyKey}"]`).forEach((activeBtn) => {
+          if (mods.length) activeBtn.textContent = `${mods.join("+")}+… (Esc — отмена)`;
+        });
         return;
       }
       const mainKey = codeToElectronKey(e);

@@ -1,0 +1,777 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <title>AR-подсветка Штурмана — Vektor AI</title>
+  <link rel="stylesheet" href="design-system.css" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: transparent;
+      overflow: hidden;
+      pointer-events: none;
+      user-select: none;
+      font-family: var(--v-font-sans);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .gc-marker-root {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      transition: opacity 0.18s ease;
+    }
+    .gc-marker-root.visible { opacity: 1; }
+    .gc-marker-root.fading { opacity: 0; }
+
+    #gcMarkerSvg {
+      display: block;
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+    }
+
+    .gc-neon-item {
+      opacity: 1;
+      transition: opacity 0.14s ease, transform 0.12s linear;
+      transform-box: fill-box;
+      transform-origin: center;
+    }
+    .gc-neon-item.is-hovered {
+      opacity: 0.40;
+    }
+
+    .gc-neon-glow {
+      fill: none;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      animation: gcGlowBreathe 2.4s ease-in-out 0.55s infinite;
+    }
+    .gc-neon-main {
+      fill: none;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .gc-neon-core {
+      fill: none;
+      stroke: #ffffff;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    @keyframes gcGlowBreathe {
+      0%, 100% { stroke-opacity: 0.30; }
+      50% { stroke-opacity: 0.50; }
+    }
+
+    .gc-marker-labels {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+    }
+    .gc-marker-lbl {
+      position: absolute;
+      transform: translateX(-50%);
+      max-width: 260px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      padding: 2px 6px;
+      font-size: 14px;
+      font-weight: 700;
+      line-height: 1.28;
+      color: #ffffff;
+      -webkit-text-stroke: 0.22em rgba(0, 0, 0, 0.95);
+      paint-order: stroke fill;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.96), 0 0 12px rgba(0, 0, 0, 0.8);
+      opacity: 0;
+      transition: opacity 0.14s ease, left 0.12s linear, top 0.12s linear;
+    }
+    .gc-marker-root.visible .gc-marker-lbl { opacity: 1; }
+    .gc-marker-root.visible .gc-marker-lbl.is-hovered { opacity: 0.40; }
+
+    /* Пульсирующая неоновая стрелка у края экрана, если предмет ушёл за пределы камеры */
+    .gc-edge-arrow {
+      position: fixed;
+      display: none;
+      align-items: center;
+      gap: 7px;
+      padding: 4px 10px;
+      font-size: 16px;
+      font-weight: 800;
+      letter-spacing: 0.01em;
+      color: #ffffff;
+      -webkit-text-stroke: 0.2em rgba(0, 0, 0, 0.95);
+      paint-order: stroke fill;
+      text-shadow: 0 0 12px var(--gc-edge-glow, #00F0FF), 0 2px 8px rgba(0, 0, 0, 0.95);
+      pointer-events: none;
+      animation: gcEdgePulse 0.95s ease-in-out infinite;
+    }
+    .gc-edge-arrow.is-active { display: inline-flex; }
+    .gc-edge-arrow[data-dir="left"] { left: 26px; top: 50%; transform: translateY(-50%); }
+    .gc-edge-arrow[data-dir="right"] { right: 26px; top: 50%; transform: translateY(-50%); }
+    .gc-edge-arrow[data-dir="top"] { top: 26px; left: 50%; transform: translateX(-50%); }
+    .gc-edge-arrow[data-dir="bottom"] { bottom: 32px; left: 50%; transform: translateX(-50%); }
+    .gc-edge-chev {
+      display: inline-flex;
+      color: var(--gc-edge-glow, #00F0FF);
+      filter: drop-shadow(0 0 6px var(--gc-edge-glow, #00F0FF));
+    }
+
+    @keyframes gcEdgePulse {
+      0%, 100% { opacity: 0.72; }
+      50% { opacity: 1; }
+    }
+
+    /* Вспышка подтверждения нацеливания (0.45с зелёно-циановый импульс) */
+    .gc-acquired-ring {
+      fill: none;
+      stroke: url(#gcAcquiredGrad);
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: gcAcquiredPulse 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    @keyframes gcAcquiredPulse {
+      0% { opacity: 1; transform: scale(0.86); stroke-width: 7; }
+      55% { opacity: 0.95; transform: scale(1.22); stroke-width: 4; }
+      100% { opacity: 0; transform: scale(1.55); stroke-width: 1.2; }
+    }
+  </style>
+</head>
+<body>
+  <div class="gc-marker-root" id="gcMarkerRoot">
+    <svg id="gcMarkerSvg" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none">
+      <defs>
+        <linearGradient id="gcNeonGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop id="gcStop1" offset="0%" stop-color="#00F0FF" />
+          <stop id="gcStop2" offset="100%" stop-color="#38BDF8" />
+        </linearGradient>
+        <linearGradient id="gcAcquiredGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#34D399" />
+          <stop offset="100%" stop-color="#00F0FF" />
+        </linearGradient>
+        <filter id="gcNeonBlur" x="-30%" y="-30%" width="160%" height="160%">
+          <feGaussianBlur stdDeviation="4.5" />
+        </filter>
+      </defs>
+      <g id="gcMarkerLayer"></g>
+      <g id="gcFxLayer"></g>
+    </svg>
+    <div class="gc-marker-labels" id="gcMarkerLabels"></div>
+    <div class="gc-edge-arrow" id="gcEdgeArrow" data-dir=""></div>
+  </div>
+
+<script>
+(() => {
+  "use strict";
+
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  const DRAW_DURATION_MS = 520;
+  const PALETTES = {
+    cyan: { from: "#00F0FF", to: "#38BDF8" },
+    violet: { from: "#C084FC", to: "#EC4899" },
+    emerald: { from: "#34D399", to: "#22D3EE" },
+    amber: { from: "#FBBF24", to: "#F97316" }
+  };
+
+  const rootEl = document.getElementById("gcMarkerRoot");
+  const svgEl = document.getElementById("gcMarkerSvg");
+  const layerEl = document.getElementById("gcMarkerLayer");
+  const fxLayerEl = document.getElementById("gcFxLayer");
+  const labelsEl = document.getElementById("gcMarkerLabels");
+  const edgeArrowEl = document.getElementById("gcEdgeArrow");
+  const stop1 = document.getElementById("gcStop1");
+  const stop2 = document.getElementById("gcStop2");
+
+  let fadeTimer = null;
+  let currentColor = "cyan";
+  let lastViewInfo = { fullW: 1920, fullH: 1080, viewH: 1079 };
+  let renderedItems = []; // { gEl, lblEl, baseBox: { x1,y1,x2,y2 }, curBox: { x1,y1,x2,y2 }, baseLblLeft, baseLblTop }
+  const activeRafIds = new Set();
+
+  function cancelAllSparks() {
+    for (const id of activeRafIds) {
+      try { cancelAnimationFrame(id); } catch (_) {}
+    }
+    activeRafIds.clear();
+  }
+
+  function applyColor(colorKey) {
+    const key = PALETTES[colorKey] ? colorKey : "cyan";
+    currentColor = key;
+    const pal = PALETTES[key];
+    stop1.setAttribute("stop-color", pal.from);
+    stop2.setAttribute("stop-color", pal.to);
+    document.documentElement.style.setProperty("--gc-edge-glow", pal.from);
+    document.documentElement.setAttribute("data-marker-color", key);
+  }
+
+  // Детерминированный PRNG mulberry32 + уникальный seed на каждый элемент и показ
+  function mulberry32(seed) {
+    let a = (Number(seed) >>> 0) || 1;
+    return function () {
+      a |= 0;
+      a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function generateMarkerSeed(idx = 0) {
+    const mixed = (Date.now() ^ Math.floor(Math.random() * 0xFFFFFFFF) ^ Math.imul((Number(idx) | 0) + 1, 2654435761)) >>> 0;
+    return mixed || 1;
+  }
+
+  // Открытая кривая Catmull-Rom -> Cubic Bezier (строго БЕЗ Z, с экстраполяцией концов)
+  function buildCatmullRomOpenPath(points, tension = 0.5) {
+    if (!Array.isArray(points) || points.length < 2) return "";
+    const valid = points
+      .filter((p) => p && Number.isFinite(Number(p.x)) && Number.isFinite(Number(p.y)))
+      .map((p) => ({ x: Number(p.x), y: Number(p.y) }));
+    if (valid.length < 2) return "";
+    const f = (v) => Math.round(v * 10) / 10;
+    if (valid.length === 2) {
+      return `M ${f(valid[0].x)} ${f(valid[0].y)} L ${f(valid[1].x)} ${f(valid[1].y)}`;
+    }
+    const n = valid.length;
+    const k = (Number.isFinite(Number(tension)) ? Number(tension) : 0.5) / 3;
+    let d = `M ${f(valid[0].x)} ${f(valid[0].y)}`;
+    for (let i = 0; i < n - 1; i++) {
+      const p1 = valid[i];
+      const p2 = valid[i + 1];
+      const p0 = i > 0 ? valid[i - 1] : { x: p1.x * 2 - p2.x, y: p1.y * 2 - p2.y };
+      const p3 = i + 2 < n ? valid[i + 2] : { x: p2.x * 2 - p1.x, y: p2.y * 2 - p1.y };
+      const cp1x = p1.x + (p2.x - p0.x) * k;
+      const cp1y = p1.y + (p2.y - p0.y) * k;
+      const cp2x = p2.x - (p3.x - p1.x) * k;
+      const cp2y = p2.y - (p3.y - p1.y) * k;
+      d += ` C ${f(cp1x)} ${f(cp1y)}, ${f(cp2x)} ${f(cp2y)}, ${f(p2.x)} ${f(p2.y)}`;
+    }
+    return d;
+  }
+
+  function clampPt(pt, boundsPx) {
+    if (!boundsPx) return pt;
+    const pad = 6;
+    return {
+      x: Math.max(pad, Math.min(boundsPx.width - pad, pt.x)),
+      y: Math.max(pad, Math.min(boundsPx.height - pad, pt.y))
+    };
+  }
+
+  function buildHandDrawnCirclePath(boxPx, seed, boundsPx) {
+    if (!boxPx) return "";
+    const x1 = Math.min(boxPx.x1, boxPx.x2);
+    const x2 = Math.max(boxPx.x1, boxPx.x2);
+    const y1 = Math.min(boxPx.y1, boxPx.y2);
+    const y2 = Math.max(boxPx.y1, boxPx.y2);
+    const rng = mulberry32(seed);
+
+    const rx = Math.max(20, (x2 - x1) / 2 + 14);
+    const ry = Math.max(15, (y2 - y1) / 2 + 10);
+    const cx = (x1 + x2) / 2 + (rng() * 2 - 1) * 3;
+    const cy = (y1 + y2) / 2 + (rng() * 2 - 1) * 3;
+
+    const tilt = ((rng() * 2 - 1) * 5) * (Math.PI / 180);
+    const cosT = Math.cos(tilt);
+    const sinT = Math.sin(tilt);
+    const startDeg = rng() < 0.58 ? (200 + rng() * 55) : (285 + rng() * 55);
+    const startAngle = startDeg * (Math.PI / 180);
+    const dir = rng() < 0.5 ? 1 : -1;
+    const sweep = (1.06 + rng() * 0.12) * Math.PI * 2;
+    const steps = 24 + Math.floor(rng() * 7);
+
+    const a1 = 0.022 + rng() * 0.024;
+    const a2 = 0.015 + rng() * 0.022;
+    const a3 = 0.008 + rng() * 0.016;
+    const p1 = rng() * Math.PI * 2;
+    const p2 = rng() * Math.PI * 2;
+    const p3 = rng() * Math.PI * 2;
+
+    const tailSign = rng() < 0.5 ? 1 : -1;
+    const startTailPx = (5 + rng() * 5) * tailSign;
+    const endTailPx = -(5 + rng() * 5) * tailSign;
+
+    const pts = [];
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const ang = startAngle + dir * t * sweep;
+      const wobble = 1
+        + a1 * Math.sin(ang + p1)
+        + a2 * Math.sin(2 * ang + p2)
+        + a3 * Math.sin(3 * ang + p3);
+
+      let tailRadial = 0;
+      if (t < 0.18) {
+        const k = 1 - (t / 0.18);
+        tailRadial = startTailPx * k * k;
+      } else if (t > 0.82) {
+        const k = (t - 0.82) / 0.18;
+        tailRadial = endTailPx * k * k;
+      }
+
+      const ex = Math.cos(ang) * (rx * wobble + tailRadial);
+      const ey = Math.sin(ang) * (ry * wobble + tailRadial);
+      const px = cx + ex * cosT - ey * sinT;
+      const py = cy + ex * sinT + ey * cosT;
+      pts.push(clampPt({ x: px, y: py }, boundsPx));
+    }
+    return buildCatmullRomOpenPath(pts, 0.5);
+  }
+
+  function buildHandDrawnContourPath(pointsPx, seed, boundsPx) {
+    if (!Array.isArray(pointsPx) || pointsPx.length < 4) return "";
+    const rng = mulberry32(seed);
+    const n = pointsPx.length;
+    let cx = 0, cy = 0;
+    for (const p of pointsPx) { cx += p.x; cy += p.y; }
+    cx /= n;
+    cy /= n;
+
+    const startIdx = Math.floor(rng() * n);
+    const dir = rng() < 0.5 ? 1 : -1;
+    const overlapCount = Math.max(1, Math.min(3, Math.round(n * 0.12)));
+    const totalCount = n + overlapCount + 1;
+
+    const ph1 = rng() * Math.PI * 2;
+    const ph2 = rng() * Math.PI * 2;
+    const wobbleAmp = 2.0 + rng() * 1.5;
+    const tailSign = rng() < 0.5 ? 1 : -1;
+    const tailSpread = 4.2 + rng() * 3.2;
+
+    const pts = [];
+    for (let i = 0; i < totalCount; i++) {
+      const idx = ((startIdx + dir * i) % n + n) % n;
+      const src = pointsPx[idx];
+      const t = i / Math.max(1, totalCount - 1);
+      const vx = src.x - cx;
+      const vy = src.y - cy;
+      const vLen = Math.hypot(vx, vy) || 1;
+      const nx = vx / vLen;
+      const ny = vy / vLen;
+
+      const handWave = wobbleAmp * (0.65 * Math.sin(t * Math.PI * 4 + ph1) + 0.35 * Math.sin(t * Math.PI * 6 + ph2));
+      let tailOff = 0;
+      if (i === 0) tailOff = tailSpread * tailSign;
+      else if (i === totalCount - 1) tailOff = -tailSpread * tailSign;
+      else if (i === totalCount - 2) tailOff = -tailSpread * 0.45 * tailSign;
+
+      const px = src.x + nx * (handWave + tailOff) + (rng() * 2 - 1) * 1.1;
+      const py = src.y + ny * (handWave + tailOff) + (rng() * 2 - 1) * 1.1;
+      pts.push(clampPt({ x: px, y: py }, boundsPx));
+    }
+    return buildCatmullRomOpenPath(pts, 0.5);
+  }
+
+  // Точное вычисление cubic-bezier(0.32, 0.04, 0.22, 1) для синхронизации искры со stroke-dashoffset
+  function easeStrokeCubic(x) {
+    if (x <= 0) return 0;
+    if (x >= 1) return 1;
+    const x1 = 0.32, y1 = 0.04, x2 = 0.22, y2 = 1.0;
+    const cx = 3 * x1, bx = 3 * (x2 - x1) - cx, ax = 1 - cx - bx;
+    const cy = 3 * y1, by = 3 * (y2 - y1) - cy, ay = 1 - cy - by;
+    let t = x;
+    for (let i = 0; i < 5; i++) {
+      const xt = ((ax * t + bx) * t + cx) * t - x;
+      const dxt = (3 * ax * t + 2 * bx) * t + cx;
+      if (Math.abs(dxt) < 1e-5) break;
+      t = Math.max(0, Math.min(1, t - xt / dxt));
+    }
+    return Math.max(0, Math.min(1, ((ay * t + by) * t + cy) * t));
+  }
+
+  function createShapeEl(tag, attrs) {
+    const el = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      el.setAttribute(k, String(v));
+    }
+    return el;
+  }
+
+  function animateBeamDraw(el) {
+    try {
+      const len = typeof el.getTotalLength === "function" ? el.getTotalLength() : 0;
+      if (!len || !Number.isFinite(len)) return 0;
+      el.style.strokeDasharray = `${len.toFixed(1)}`;
+      el.style.strokeDashoffset = `${len.toFixed(1)}`;
+      el.style.transition = "none";
+      void el.getBoundingClientRect();
+      el.style.transition = `stroke-dashoffset ${DRAW_DURATION_MS}ms cubic-bezier(0.32, 0.04, 0.22, 1)`;
+      el.style.strokeDashoffset = "0";
+      return len;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  function launchNeonSpark(parentGroup, mainPathEl, totalLen) {
+    if (!mainPathEl || !totalLen || typeof mainPathEl.getPointAtLength !== "function") return;
+    const sparkG = createShapeEl("g", { class: "gc-neon-spark" });
+    sparkG.appendChild(createShapeEl("circle", {
+      r: "10", fill: "url(#gcNeonGrad)", opacity: "0.62", filter: "url(#gcNeonBlur)"
+    }));
+    sparkG.appendChild(createShapeEl("circle", {
+      r: "4.6", fill: "url(#gcNeonGrad)", opacity: "0.95"
+    }));
+    sparkG.appendChild(createShapeEl("circle", {
+      r: "2.2", fill: "#ffffff", opacity: "1"
+    }));
+    parentGroup.appendChild(sparkG);
+
+    const startPt = mainPathEl.getPointAtLength(0);
+    sparkG.setAttribute("transform", `translate(${startPt.x.toFixed(1)}, ${startPt.y.toFixed(1)})`);
+
+    const t0 = performance.now();
+    const fadeTailMs = 150;
+    let rafId = 0;
+
+    const tick = (now) => {
+      activeRafIds.delete(rafId);
+      if (!sparkG.isConnected) return;
+      const elapsed = now - t0;
+      if (elapsed <= DRAW_DURATION_MS) {
+        const p = easeStrokeCubic(elapsed / DRAW_DURATION_MS);
+        const pt = mainPathEl.getPointAtLength(Math.min(totalLen, Math.max(0, p * totalLen)));
+        sparkG.setAttribute("transform", `translate(${pt.x.toFixed(1)}, ${pt.y.toFixed(1)})`);
+        sparkG.style.opacity = "1";
+        rafId = requestAnimationFrame(tick);
+        activeRafIds.add(rafId);
+      } else if (elapsed <= DRAW_DURATION_MS + fadeTailMs) {
+        const ptEnd = mainPathEl.getPointAtLength(totalLen);
+        sparkG.setAttribute("transform", `translate(${ptEnd.x.toFixed(1)}, ${ptEnd.y.toFixed(1)})`);
+        const k = 1 - (elapsed - DRAW_DURATION_MS) / fadeTailMs;
+        sparkG.style.opacity = Math.max(0, k).toFixed(2);
+        rafId = requestAnimationFrame(tick);
+        activeRafIds.add(rafId);
+      } else {
+        try { sparkG.remove(); } catch (_) {}
+      }
+    };
+
+    rafId = requestAnimationFrame(tick);
+    activeRafIds.add(rafId);
+  }
+
+  function hideEdgeArrow() {
+    edgeArrowEl.classList.remove("is-active");
+    edgeArrowEl.setAttribute("data-dir", "");
+    edgeArrowEl.innerHTML = "";
+  }
+
+  function clearMarkersNow(immediate = false) {
+    if (fadeTimer) { clearTimeout(fadeTimer); fadeTimer = null; }
+    cancelAllSparks();
+    hideEdgeArrow();
+    if (immediate) {
+      rootEl.classList.remove("visible", "fading");
+      layerEl.innerHTML = "";
+      fxLayerEl.innerHTML = "";
+      labelsEl.innerHTML = "";
+      renderedItems = [];
+      return;
+    }
+    rootEl.classList.add("fading");
+    rootEl.classList.remove("visible");
+    fadeTimer = setTimeout(() => {
+      fadeTimer = null;
+      layerEl.innerHTML = "";
+      fxLayerEl.innerHTML = "";
+      labelsEl.innerHTML = "";
+      renderedItems = [];
+      rootEl.classList.remove("fading");
+    }, 190);
+  }
+
+  function renderMarkers({ items = [], color = "cyan", displayBounds = null } = {}) {
+    if (fadeTimer) { clearTimeout(fadeTimer); fadeTimer = null; }
+    cancelAllSparks();
+    hideEdgeArrow();
+    applyColor(color);
+    layerEl.innerHTML = "";
+    fxLayerEl.innerHTML = "";
+    labelsEl.innerHTML = "";
+    renderedItems = [];
+
+    const list = Array.isArray(items) ? items : [];
+    if (!list.length) {
+      clearMarkersNow(true);
+      return;
+    }
+
+    const fullW = Math.max(320, Number(displayBounds && displayBounds.width) || window.innerWidth || 1920);
+    const fullH = Math.max(200, Number(displayBounds && displayBounds.height) || (window.innerHeight + 1) || 1080);
+    const viewH = Math.max(199, window.innerHeight || (fullH - 1));
+    lastViewInfo = { fullW, fullH, viewH };
+    svgEl.setAttribute("viewBox", `0 0 ${fullW} ${viewH}`);
+    const boundsPx = { width: fullW, height: viewH };
+
+    const mapX = (nx) => Math.max(8, Math.min(fullW - 8, (Number(nx) / 1000) * fullW));
+    const mapY = (ny) => Math.max(8, Math.min(viewH - 8, (Number(ny) / 1000) * fullH));
+
+    list.forEach((item, idx) => {
+      if (!item || typeof item !== "object") return;
+      const kind = item.kind === "object" ? "object" : "word";
+      const contour = Array.isArray(item.contour) ? item.contour : [];
+      const hasPoly = kind === "object" && contour.length >= 4;
+      const seed = Number.isFinite(Number(item.seed)) ? Number(item.seed) : generateMarkerSeed(idx);
+
+      let pathD = "";
+      let bboxPx = null;
+
+      if (hasPoly) {
+        const pxPts = contour.map((pt) => ({ x: mapX(pt.x), y: mapY(pt.y) }));
+        pathD = buildHandDrawnContourPath(pxPts, seed, boundsPx);
+        if (pathD) {
+          const xs = pxPts.map((p) => p.x);
+          const ys = pxPts.map((p) => p.y);
+          bboxPx = {
+            x1: Math.min(...xs),
+            y1: Math.min(...ys),
+            x2: Math.max(...xs),
+            y2: Math.max(...ys)
+          };
+        }
+      }
+
+      if (!pathD && item.box && typeof item.box === "object") {
+        const bx1 = mapX(item.box.x1);
+        const by1 = mapY(item.box.y1);
+        const bx2 = mapX(item.box.x2);
+        const by2 = mapY(item.box.y2);
+        bboxPx = {
+          x1: Math.min(bx1, bx2),
+          y1: Math.min(by1, by2),
+          x2: Math.max(bx1, bx2),
+          y2: Math.max(by1, by2)
+        };
+        pathD = buildHandDrawnCirclePath(bboxPx, seed, boundsPx);
+      }
+
+      if (!pathD || !bboxPx) return;
+
+      const g = createShapeEl("g", { class: "gc-neon-item", "data-kind": kind });
+
+      const glowEl = createShapeEl("path", {
+        d: pathD,
+        class: "gc-neon-glow",
+        stroke: "url(#gcNeonGrad)",
+        "stroke-width": "11",
+        "stroke-opacity": "0.30",
+        filter: "url(#gcNeonBlur)"
+      });
+      const mainEl = createShapeEl("path", {
+        d: pathD,
+        class: "gc-neon-main",
+        stroke: "url(#gcNeonGrad)",
+        "stroke-width": "4.2",
+        "stroke-opacity": "0.94"
+      });
+      const coreEl = createShapeEl("path", {
+        d: pathD,
+        class: "gc-neon-core",
+        "stroke-width": "1.5",
+        "stroke-opacity": "0.97"
+      });
+
+      g.appendChild(glowEl);
+      g.appendChild(mainEl);
+      g.appendChild(coreEl);
+      layerEl.appendChild(g);
+
+      animateBeamDraw(glowEl);
+      const totalLen = animateBeamDraw(mainEl);
+      animateBeamDraw(coreEl);
+      launchNeonSpark(g, mainEl, totalLen);
+
+      let lblEl = null;
+      let baseLblLeft = 0;
+      let baseLblTop = 0;
+      const labelTxt = String(item.label || "").trim().slice(0, 48);
+      if (labelTxt) {
+        lblEl = document.createElement("div");
+        lblEl.className = "gc-marker-lbl";
+        lblEl.textContent = labelTxt;
+        const anchorCx = (bboxPx.x1 + bboxPx.x2) / 2;
+        baseLblLeft = Math.max(90, Math.min(fullW - 90, Math.round(anchorCx)));
+        const placeAbove = bboxPx.y1 >= 44;
+        baseLblTop = placeAbove
+          ? Math.max(8, Math.round(bboxPx.y1 - 36))
+          : Math.min(viewH - 28, Math.round(bboxPx.y2 + 14));
+        lblEl.style.left = `${baseLblLeft}px`;
+        lblEl.style.top = `${baseLblTop}px`;
+        labelsEl.appendChild(lblEl);
+      }
+
+      renderedItems.push({
+        gEl: g,
+        lblEl,
+        baseBox: { ...bboxPx },
+        curBox: { ...bboxPx },
+        baseLblLeft,
+        baseLblTop
+      });
+    });
+
+    rootEl.classList.remove("fading");
+    rootEl.classList.add("visible");
+  }
+
+  function applyTrackTransform({ dxPx = 0, dyPx = 0, scale = 1, box = null } = {}) {
+    hideEdgeArrow();
+    const dx = Number.isFinite(Number(dxPx)) ? Number(dxPx) : 0;
+    const dy = Number.isFinite(Number(dyPx)) ? Number(dyPx) : 0;
+    const sc = Number.isFinite(Number(scale)) ? Math.max(0.65, Math.min(1.5, Number(scale))) : 1;
+    const { fullW, fullH, viewH } = lastViewInfo;
+
+    for (const meta of renderedItems) {
+      if (meta.gEl) {
+        meta.gEl.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${sc.toFixed(3)})`;
+      }
+      if (box && typeof box === "object") {
+        meta.curBox = {
+          x1: (Number(box.x1) / 1000) * fullW,
+          y1: (Number(box.y1) / 1000) * fullH,
+          x2: (Number(box.x2) / 1000) * fullW,
+          y2: (Number(box.y2) / 1000) * fullH
+        };
+      } else {
+        meta.curBox = {
+          x1: meta.baseBox.x1 + dx,
+          y1: meta.baseBox.y1 + dy,
+          x2: meta.baseBox.x2 + dx,
+          y2: meta.baseBox.y2 + dy
+        };
+      }
+      if (meta.lblEl) {
+        const nl = Math.max(90, Math.min(fullW - 90, Math.round(meta.baseLblLeft + dx)));
+        const nt = Math.max(8, Math.min(viewH - 28, Math.round(meta.baseLblTop + dy)));
+        meta.lblEl.style.left = `${nl}px`;
+        meta.lblEl.style.top = `${nt}px`;
+      }
+    }
+  }
+
+  function showOffscreenArrow({ dir = "", label = "", color = "" } = {}) {
+    const cleanDir = ["left", "right", "top", "bottom"].includes(dir) ? dir : "";
+    if (!cleanDir) {
+      hideEdgeArrow();
+      return;
+    }
+    if (color) applyColor(color);
+    cancelAllSparks();
+    layerEl.innerHTML = "";
+    labelsEl.innerHTML = "";
+    renderedItems = [];
+
+    const safeLbl = String(label || "Цель").trim().slice(0, 36);
+    const arrowIcons = {
+      left: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>',
+      right: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>',
+      top: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>',
+      bottom: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>'
+    };
+    const esc = (s) => { const d = document.createElement("div"); d.textContent = s; return d.innerHTML; };
+    const chev = `<span class="gc-edge-chev">${arrowIcons[cleanDir]}</span>`;
+    const txt = `<span>${esc(safeLbl)}</span>`;
+    edgeArrowEl.innerHTML = cleanDir === "right" ? `${txt}${chev}` : `${chev}${txt}`;
+    edgeArrowEl.setAttribute("data-dir", cleanDir);
+    edgeArrowEl.classList.add("is-active");
+    rootEl.classList.remove("fading");
+    rootEl.classList.add("visible");
+  }
+
+  function showTargetAcquiredFlash({ box = null } = {}) {
+    hideEdgeArrow();
+    const { fullW, fullH } = lastViewInfo;
+    let cx = fullW / 2;
+    let cy = fullH / 2;
+    let rad = 42;
+    if (box && typeof box === "object") {
+      const x1 = (Number(box.x1) / 1000) * fullW;
+      const y1 = (Number(box.y1) / 1000) * fullH;
+      const x2 = (Number(box.x2) / 1000) * fullW;
+      const y2 = (Number(box.y2) / 1000) * fullH;
+      cx = (x1 + x2) / 2;
+      cy = (y1 + y2) / 2;
+      rad = Math.max(26, Math.min(110, Math.hypot(x2 - x1, y2 - y1) * 0.42));
+    }
+    fxLayerEl.innerHTML = "";
+    const outerRing = createShapeEl("circle", {
+      cx: cx.toFixed(1), cy: cy.toFixed(1), r: rad.toFixed(1),
+      class: "gc-acquired-ring",
+      filter: "url(#gcNeonBlur)"
+    });
+    const crispRing = createShapeEl("circle", {
+      cx: cx.toFixed(1), cy: cy.toFixed(1), r: (rad * 0.85).toFixed(1),
+      class: "gc-acquired-ring"
+    });
+    fxLayerEl.appendChild(outerRing);
+    fxLayerEl.appendChild(crispRing);
+    for (const meta of renderedItems) {
+      if (meta.gEl) meta.gEl.classList.remove("is-hovered");
+      if (meta.lblEl) meta.lblEl.classList.remove("is-hovered");
+    }
+    rootEl.classList.remove("fading");
+    rootEl.classList.add("visible");
+  }
+
+  function handleCursorUpdate({ x = -9999, y = -9999, cursorHidden = false } = {}) {
+    const pad = 16;
+    for (const meta of renderedItems) {
+      const b = meta.curBox || meta.baseBox;
+      const hovered = !cursorHidden && Boolean(
+        b && x >= b.x1 - pad && x <= b.x2 + pad && y >= b.y1 - pad && y <= b.y2 + pad
+      );
+      if (meta.gEl) meta.gEl.classList.toggle("is-hovered", hovered);
+      if (meta.lblEl) meta.lblEl.classList.toggle("is-hovered", hovered);
+    }
+  }
+
+  if (window.desktopAI && window.desktopAI.onGameCopilotMarkerCommand) {
+    window.desktopAI.onGameCopilotMarkerCommand((cmd) => {
+      if (!cmd) return;
+      if (cmd.action === "show" || cmd.action === "track-redraw") {
+        renderMarkers(cmd);
+      } else if (cmd.action === "track-move") {
+        applyTrackTransform(cmd);
+      } else if (cmd.action === "offscreen") {
+        showOffscreenArrow(cmd);
+      } else if (cmd.action === "target-acquired") {
+        showTargetAcquiredFlash(cmd);
+      } else if (cmd.action === "cursor") {
+        handleCursorUpdate(cmd);
+      } else if (cmd.action === "clear") {
+        clearMarkersNow(Boolean(cmd.immediate));
+      }
+    });
+  }
+
+  if (window.desktopAI && window.desktopAI.onConfigUpdated) {
+    window.desktopAI.onConfigUpdated((d) => {
+      if (d && typeof d.gameCopilotMarkerColor === "string") {
+        applyColor(d.gameCopilotMarkerColor);
+      }
+    });
+  }
+
+  if (window.desktopAI && window.desktopAI.onInitPayload) {
+    window.desktopAI.onInitPayload((p) => {
+      if (!p) return;
+      if (p.action === "show") renderMarkers(p);
+      else if (p.action === "clear") clearMarkersNow(true);
+    });
+  }
+
+  window.addEventListener("beforeunload", cancelAllSparks);
+})();
+</script>
+</body>
+</html>

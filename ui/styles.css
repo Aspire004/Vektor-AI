@@ -4307,24 +4307,16 @@ html[data-theme="windows"] .fs-new-chat-btn {
   color: #ffffff !important;
   box-shadow: 0 2px 8px rgba(0, 103, 192, 0.25) !important;
 }
-html[data-theme="windows"] .tab-item {
+html[data-theme="windows"] .card-shell:not(.is-fullscreen) .tab-item {
   background: #ffffff;
   border-color: #d5dce6;
   color: #374151;
 }
-html[data-theme="windows"] .card-shell.is-fullscreen .tab-item {
-  background: transparent;
-  border-color: transparent;
-  color: #374151;
-}
-html[data-theme="windows"] .tab-item:hover,
-html[data-theme="windows"] .card-shell.is-fullscreen .tab-item:hover {
+html[data-theme="windows"] .card-shell:not(.is-fullscreen) .tab-item:hover {
   background: #ffffff;
   color: #0f172a;
 }
-html[data-theme="windows"] .tab-item.active,
-html[data-theme="windows"] .card-shell.is-fullscreen .tab-item.active,
-html[data-theme="windows"] .card-shell.is-fullscreen.theme-gemini .tab-item.active {
+html[data-theme="windows"] .card-shell:not(.is-fullscreen) .tab-item.active {
   background: #ffffff !important;
   border-color: #0067c0 !important;
   color: #005099 !important;
@@ -4834,9 +4826,7 @@ html[data-theme="emerald"] .hero-icon {
   background: rgba(16, 185, 129, 0.18) !important;
   border-color: rgba(52, 211, 153, 0.44) !important;
 }
-html[data-theme="emerald"] .tab-item.active,
-html[data-theme="emerald"] .card-shell.is-fullscreen .tab-item.active,
-html[data-theme="emerald"] .card-shell.is-fullscreen.theme-gemini .tab-item.active {
+html[data-theme="emerald"] .card-shell:not(.is-fullscreen) .tab-item.active {
   background: rgba(16, 185, 129, 0.22) !important;
   border-color: rgba(52, 211, 153, 0.54) !important;
   color: #d1fae5 !important;
@@ -4911,9 +4901,7 @@ html[data-theme="crimson"] .hero-icon {
   background: rgba(244, 63, 94, 0.18) !important;
   border-color: rgba(251, 113, 133, 0.44) !important;
 }
-html[data-theme="crimson"] .tab-item.active,
-html[data-theme="crimson"] .card-shell.is-fullscreen .tab-item.active,
-html[data-theme="crimson"] .card-shell.is-fullscreen.theme-gemini .tab-item.active {
+html[data-theme="crimson"] .card-shell:not(.is-fullscreen) .tab-item.active {
   background: rgba(244, 63, 94, 0.22) !important;
   border-color: rgba(251, 113, 133, 0.56) !important;
   color: #ffe4e6 !important;
@@ -4990,9 +4978,7 @@ html[data-theme="oled"] .hero-icon {
   background: rgba(56, 189, 248, 0.14) !important;
   border-color: rgba(56, 189, 248, 0.4) !important;
 }
-html[data-theme="oled"] .tab-item.active,
-html[data-theme="oled"] .card-shell.is-fullscreen .tab-item.active,
-html[data-theme="oled"] .card-shell.is-fullscreen.theme-gemini .tab-item.active {
+html[data-theme="oled"] .card-shell:not(.is-fullscreen) .tab-item.active {
   background: rgba(56, 189, 248, 0.16) !important;
   border-color: rgba(56, 189, 248, 0.52) !important;
   color: #e0f2fe !important;
@@ -5222,7 +5208,7 @@ html[data-theme="cyber"] .composer-card:focus-within {
   border-color: #22d3ee !important;
   box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.32) !important;
 }
-html[data-theme="cyber"] .tab-item.active,
+html[data-theme="cyber"] .card-shell:not(.is-fullscreen) .tab-item.active,
 html[data-theme="cyber"] .menu-item.selected {
   background: rgba(34, 211, 238, 0.16) !important;
   border-color: rgba(34, 211, 238, 0.5) !important;
@@ -5312,7 +5298,7 @@ html[data-theme="paper"] .menu-item,
 html[data-theme="paper"] .tabs-pop-row { color: #2a2118 !important; }
 html[data-theme="paper"] .menu-item:hover,
 html[data-theme="paper"] .tabs-pop-row:hover { background: #efe5d1 !important; }
-html[data-theme="paper"] .tab-item.active,
+html[data-theme="paper"] .card-shell:not(.is-fullscreen) .tab-item.active,
 html[data-theme="paper"] .menu-item.selected,
 html[data-theme="paper"] .tabs-pop-row.active {
   background: #fef3c7 !important;
@@ -5465,7 +5451,7 @@ html[data-theme="frosted"] .chat-cfm-box {
   background: rgba(18, 26, 48, 0.96) !important;
   border-color: rgba(255, 255, 255, 0.26) !important;
 }
-html[data-theme="frosted"] .tab-item.active,
+html[data-theme="frosted"] .card-shell:not(.is-fullscreen) .tab-item.active,
 html[data-theme="frosted"] .menu-item.selected {
   background: rgba(168, 85, 247, 0.22) !important;
   border-color: rgba(216, 180, 254, 0.5) !important;
@@ -5549,18 +5535,39 @@ html[data-theme="frosted"] .menu-item.selected {
   flex: 0 0 auto;
 }
 .bar-mini-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   padding: 3px 9px;
-  border-radius: 7px;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  background: rgba(255, 255, 255, 0.1);
+  border-radius: var(--v-radius-btn, 7px);
+  border: 1px solid var(--v-border-strong, rgba(255, 255, 255, 0.22));
+  background: var(--v-surface, rgba(255, 255, 255, 0.1));
   color: inherit;
   font-size: 11px;
   font-weight: 700;
   cursor: pointer;
   font-family: inherit;
   white-space: nowrap;
+  transition: background 0.12s ease, border-color 0.12s ease;
 }
-.bar-mini-btn:hover { background: rgba(255, 255, 255, 0.2); }
+.bar-mini-btn:hover { background: var(--v-surface-hover, rgba(255, 255, 255, 0.2)); }
+.bar-mini-btn.is-live-mode {
+  background: var(--v-accent-soft);
+  border-color: var(--v-accent-border);
+  color: var(--v-accent-text);
+}
+.voice-msg-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: var(--v-radius-pill, 999px);
+  background: var(--v-surface-hover, rgba(255, 255, 255, 0.12));
+  border: 1px solid var(--v-border-strong, rgba(255, 255, 255, 0.2));
+  font-size: 12px;
+  font-weight: 600;
+  color: inherit;
+}
 .cam-btn.is-companion-on {
   background: linear-gradient(135deg, #10b981, #059669) !important;
   border-color: #6ee7b7 !important;
@@ -5606,7 +5613,11 @@ html[data-theme="paper"] .rag-bar { background: #e0f2fe; border-color: #7dd3fc; 
 html[data-theme="windows"] .yt-hint-bar,
 html[data-theme="paper"] .yt-hint-bar { background: #fee2e2; border-color: #fca5a5; color: #7f1d1d; }
 html[data-theme="windows"] .companion-bar,
-html[data-theme="paper"] .companion-bar { background: #dcfce7; border-color: #86efac; color: #14532d; }
+html[data-theme="paper"] .companion-bar { background: var(--v-ok-bg); border-color: var(--v-ok-border); color: var(--v-ok-text); }
+html[data-theme="windows"] .companion-bar .bar-mini-btn,
+html[data-theme="paper"] .companion-bar .bar-mini-btn { background: var(--v-bg-elevated); border-color: var(--v-border-strong); color: var(--v-text-strong); }
+html[data-theme="windows"] .companion-bar .bar-mini-btn.is-live-mode,
+html[data-theme="paper"] .companion-bar .bar-mini-btn.is-live-mode { background: var(--v-accent-soft); border-color: var(--v-accent-border); color: var(--v-accent-text); }
 html[data-theme="windows"] .ocr-excel-scroll,
 html[data-theme="paper"] .ocr-excel-scroll { background: #ffffff; border-color: #cbd5e1; }
 html[data-theme="windows"] .ocr-excel-table th,
@@ -7679,6 +7690,843 @@ html[data-theme="windows"] .pc-diff-line.is-hunk,
 html[data-theme="paper"] .pc-diff-line.is-hunk { background: #eff6ff; color: #1d4ed8; }
 html[data-theme="windows"] .pc-diff-line.is-ctx,
 html[data-theme="paper"] .pc-diff-line.is-ctx { color: #475569; }
+
+/* ==========================================================================
+   V5.4: ЗАКРЕПЛЯЕМЫЕ ЧАТЫ, СОВРЕМЕННЫЙ САЙДБАР F11 (ANTIGRAVITY) И ПОИСК Ctrl+K
+   Строго токены --v-* из design-system.css, 0 backdrop-filter, все 8 тем + square
+   ========================================================================== */
+
+/* Иконки поиска в сайдбаре F11 и поповере F8 */
+.fs-chat-search-ico,
+.tabs-pop-search-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--v-muted);
+}
+.tabs-pop-search-ico {
+  top: calc(50% - 2px);
+}
+
+/* Компактные секционные заголовки в F11 сайдбаре */
+.fs-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 10px 3px;
+  font-size: 10.6px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--v-muted);
+  user-select: none;
+}
+.fs-sec-head.is-spaced {
+  margin-top: 10px;
+}
+.fs-sort-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--v-muted);
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+.fs-sort-btn:hover {
+  background: var(--v-surface-hover);
+  border-color: var(--v-border);
+  color: var(--v-text-strong);
+}
+.fs-sort-btn.is-name {
+  color: var(--v-accent-text);
+  background: var(--v-accent-soft);
+  border-color: var(--v-accent-border);
+}
+
+/* Однострочный чистый ряд чата в F11 (стиль Antigravity) */
+.card-shell.is-fullscreen .tabs-list {
+  gap: 2px;
+}
+.card-shell.is-fullscreen .tab-item {
+  height: 32px;
+  min-height: 32px;
+  max-height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  gap: 8px;
+  font-size: 12.6px;
+  font-weight: 400;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--v-text);
+  box-shadow: none;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+.card-shell.is-fullscreen .tab-item:hover {
+  background: var(--v-surface);
+  color: var(--v-text-strong);
+}
+.card-shell.is-fullscreen .tab-item.active,
+.card-shell.is-fullscreen.theme-gemini .tab-item.active {
+  background: var(--v-surface-hover);
+  border: 1px solid var(--v-border-strong);
+  color: var(--v-text-strong);
+  font-weight: 500;
+  box-shadow: none;
+}
+.card-shell.is-fullscreen .tab-item .tab-ico {
+  display: none;
+}
+.card-shell.is-fullscreen .tab-item .tab-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.card-shell.is-fullscreen .tab-meta-right {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-shrink: 0;
+}
+.card-shell.is-fullscreen .tab-time {
+  font-size: 11px;
+  color: var(--v-text-dim);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.card-shell.is-fullscreen .tab-live-ind {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--v-accent-text);
+}
+.card-shell.is-fullscreen .tab-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--v-accent);
+  animation: vTabPulse 1.3s ease-in-out infinite;
+}
+@keyframes vTabPulse {
+  0%, 100% { opacity: 0.45; transform: scale(0.88); }
+  50% { opacity: 1; transform: scale(1.1); }
+}
+.card-shell.is-fullscreen .tab-hover-acts {
+  display: none;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.card-shell.is-fullscreen .tab-item:hover .tab-meta-right,
+.card-shell.is-fullscreen .tab-item.is-editing .tab-meta-right {
+  display: none;
+}
+.card-shell.is-fullscreen .tab-item:hover .tab-hover-acts {
+  display: inline-flex;
+}
+.card-shell.is-fullscreen .tab-item.is-editing .tab-hover-acts {
+  display: none;
+}
+.tab-act-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--v-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.1s ease, color 0.1s ease, border-color 0.1s ease;
+}
+.tab-act-btn:hover {
+  background: var(--v-surface-hover);
+  border-color: var(--v-border);
+  color: var(--v-text-strong);
+}
+.tab-act-btn.is-pinned {
+  color: var(--v-accent-text);
+}
+.tab-act-btn.is-del:hover {
+  background: var(--v-danger-bg);
+  border-color: var(--v-danger-border);
+  color: var(--v-danger-text);
+}
+.tab-rename-inp {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 1px solid var(--v-accent-border);
+  background: var(--v-bg-elevated);
+  color: var(--v-text-strong);
+  font-family: inherit;
+  font-size: 12.2px;
+  font-weight: 500;
+  outline: none;
+}
+
+/* Компактный режим F8: поповер и горизонтальная полоска вкладок */
+.tabs-pop-sep {
+  height: 1px;
+  background: var(--v-divider);
+  margin: 4px 6px;
+  flex-shrink: 0;
+}
+.tabs-pop-row {
+  gap: 5px;
+}
+.tabs-pop-pin {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--v-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  opacity: 0.65;
+  transition: opacity 0.1s ease, background 0.1s ease, color 0.1s ease;
+}
+.tabs-pop-row:hover .tabs-pop-pin,
+.tabs-pop-pin.is-pinned {
+  opacity: 1;
+}
+.tabs-pop-pin.is-pinned {
+  color: var(--v-accent-text);
+}
+.tabs-pop-pin:hover {
+  background: var(--v-surface-hover);
+  color: var(--v-text-strong);
+}
+.card-shell:not(.is-fullscreen) .tab-item .tab-ico.is-pin {
+  color: var(--v-accent-text);
+  opacity: 1;
+}
+.card-shell:not(.is-fullscreen) .tab-item .tab-pin-btn {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--v-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.card-shell:not(.is-fullscreen) .tab-item:hover .tab-pin-btn {
+  display: inline-flex;
+}
+.card-shell:not(.is-fullscreen) .tab-item .tab-pin-btn:hover {
+  color: var(--v-accent-text);
+}
+.tab-all-btn {
+  gap: 5px;
+}
+.tab-all-btn-ico {
+  display: inline-flex;
+  align-items: center;
+  color: var(--v-muted);
+}
+.tab-all-btn-ico.is-pinned {
+  color: var(--v-accent-text);
+}
+
+/* Подсветка пузыря при переходе из глобального поиска Ctrl+K */
+.msg-jump-highlight {
+  outline: 2px solid var(--v-accent);
+  outline-offset: 2px;
+  background: var(--v-accent-soft) !important;
+  transition: outline-color 0.35s ease, background-color 0.35s ease;
+}
+
+/* Дополнения палитры Ctrl+K для сниппетов чатов и микро-кнопок файлов ПК */
+.v-cmd-item-sub.is-snippet {
+  color: var(--v-muted);
+  font-size: 11px;
+}
+.v-cmd-file-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.v-cmd-act-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: calc(var(--v-radius-btn) - 2px);
+  border: 1px solid var(--v-border);
+  background: var(--v-surface);
+  color: var(--v-text);
+  font-family: inherit;
+  font-size: 10.6px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.1s ease, border-color 0.1s ease, color 0.1s ease;
+}
+.v-cmd-act-btn:hover {
+  background: var(--v-surface-hover);
+  border-color: var(--v-border-strong);
+  color: var(--v-text-strong);
+}
+.v-cmd-act-btn.is-ai:hover {
+  background: var(--v-accent-soft);
+  border-color: var(--v-accent-border);
+  color: var(--v-accent-text);
+}
+.v-cmd-loading {
+  padding: 8px 10px;
+  font-size: 11.4px;
+  color: var(--v-muted);
+}
+
+/* Квадратные углы для новых элементов */
+html[data-corners="square"] .card-shell.is-fullscreen .tab-item,
+html[data-corners="square"] .fs-sort-btn,
+html[data-corners="square"] .tab-act-btn,
+html[data-corners="square"] .tab-rename-inp,
+html[data-corners="square"] .tabs-pop-pin,
+html[data-corners="square"] .v-cmd-act-btn {
+  border-radius: 2px !important;
+}
+
+/* ==========================================================================
+   V5.4 STEP 2: LIVE CANVAS / ARTIFACTS (Боковая панель предпросмотра)
+   Строго токены --v-* из design-system.css, 0 backdrop-filter, 8 тем + square
+   ========================================================================== */
+
+.code-preview-btn {
+  border: 1px solid var(--v-accent-border);
+  background: var(--v-accent-soft);
+  color: var(--v-accent-text);
+  border-radius: 6px;
+  padding: 2px 8px;
+  font-family: inherit;
+  font-size: 10.8px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+.code-preview-btn:hover {
+  background: var(--v-accent);
+  border-color: var(--v-accent);
+  color: var(--v-accent-contrast);
+}
+
+.ocr-chip-btn.is-canvas-btn {
+  border-color: var(--v-accent-border);
+  background: var(--v-accent-soft);
+  color: var(--v-accent-text);
+}
+.ocr-chip-btn.is-canvas-btn:hover {
+  background: var(--v-accent);
+  border-color: var(--v-accent);
+  color: var(--v-accent-contrast);
+}
+.ocr-chip-btn.is-canvas-pulse {
+  box-shadow: 0 0 0 2px var(--v-accent-soft);
+  font-weight: 700;
+}
+
+/* Сама панель Live Canvas (по умолчанию скрыта) */
+.live-canvas-pane {
+  display: none;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  background: var(--v-bg-shell);
+  border-left: 1px solid var(--v-divider);
+  color: var(--v-text);
+  overflow: hidden;
+}
+
+/* 3-колоночный Grid в F11 (ширина >= 960px) */
+.card-shell.is-fullscreen.is-agent-mode.has-live-canvas:not(.is-canvas-overlay) {
+  grid-template-columns: 276px minmax(280px, 1fr) var(--canvas-w, 46%);
+  grid-template-areas:
+    "sidebar header canvas"
+    "sidebar messages canvas"
+    "sidebar footer canvas";
+}
+.card-shell.is-fullscreen.is-agent-mode.has-live-canvas.sidebar-collapsed:not(.is-canvas-overlay),
+.card-shell.is-fullscreen.is-agent-mode.has-live-canvas.is-sidebar-collapsed:not(.is-canvas-overlay) {
+  grid-template-columns: 0px minmax(280px, 1fr) var(--canvas-w, 46%);
+}
+.card-shell.is-fullscreen.is-agent-mode.has-live-canvas:not(.is-canvas-overlay) .live-canvas-pane {
+  display: flex;
+  grid-area: canvas;
+}
+.card-shell.is-fullscreen.has-live-canvas:not(.is-canvas-overlay) .agent-pane {
+  padding: 20px max(16px, calc(50% - 360px)) 18px;
+}
+.card-shell.is-fullscreen.has-live-canvas:not(.is-canvas-overlay) .card-footer {
+  padding: 6px max(16px, calc(50% - 360px)) 16px;
+}
+.card-shell.is-canvas-resizing {
+  transition: none !important;
+  user-select: none;
+}
+.card-shell.is-canvas-resizing .lc-iframe {
+  pointer-events: none;
+}
+
+/* Компактный режим F8 (< 960px или не-fullscreen): выдвижная панель поверх переписки */
+.card-shell.has-live-canvas.is-canvas-overlay .live-canvas-pane {
+  display: flex;
+  position: absolute;
+  inset: 44px 0 0 0;
+  z-index: 80;
+  border-left: none;
+  border-top: 1px solid var(--v-divider);
+  background: var(--v-bg-shell);
+}
+.card-shell.is-fullscreen.has-live-canvas.is-canvas-overlay .live-canvas-pane {
+  inset: 58px 0 0 0;
+}
+
+/* Перетаскиваемая левая граница ширины (только в боковом режиме) */
+.lc-resize-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -3px;
+  width: 7px;
+  z-index: 20;
+  cursor: col-resize;
+  background: transparent;
+  transition: background 0.12s ease;
+}
+.lc-resize-handle:hover,
+.card-shell.is-canvas-resizing .lc-resize-handle {
+  background: var(--v-accent-border);
+}
+.card-shell.is-canvas-overlay .lc-resize-handle {
+  display: none;
+}
+
+/* Полоса возврата к чату / расширения в F11 (только в компактном overlay-режиме) */
+.lc-compact-bar {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--v-surface);
+  border-bottom: 1px solid var(--v-divider);
+  flex-shrink: 0;
+}
+.card-shell.is-canvas-overlay .lc-compact-bar {
+  display: flex;
+}
+
+/* Шапка панели Live Canvas */
+.lc-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 46px;
+  padding: 6px 10px;
+  background: var(--v-bg-elevated);
+  border-bottom: 1px solid var(--v-divider);
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+.lc-head-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1 1 110px;
+}
+.lc-type-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: var(--v-surface);
+  border: 1px solid var(--v-border);
+  color: var(--v-accent-text);
+  flex-shrink: 0;
+}
+.lc-title {
+  font-size: 12.6px;
+  font-weight: 600;
+  color: var(--v-text-strong);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.lc-art-sel {
+  max-width: 190px;
+  min-width: 90px;
+  height: 26px;
+  padding: 0 7px;
+  border-radius: calc(var(--v-radius-input) - 2px);
+  border: 1px solid var(--v-border-strong);
+  background: var(--v-surface);
+  color: var(--v-text-strong);
+  font-family: inherit;
+  font-size: 11.8px;
+  font-weight: 600;
+  outline: none;
+  cursor: pointer;
+}
+.lc-art-sel:focus {
+  border-color: var(--v-accent-border);
+}
+.lc-art-sel option {
+  background: var(--v-bg-elevated);
+  color: var(--v-text-strong);
+}
+.lc-head-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+.lc-seg {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: var(--v-radius-btn);
+  background: var(--v-surface);
+  border: 1px solid var(--v-border);
+}
+.lc-seg-btn {
+  border: none;
+  background: transparent;
+  color: var(--v-muted);
+  font-family: inherit;
+  font-size: 11.2px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: calc(var(--v-radius-btn) - 2px);
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.lc-seg-btn:hover {
+  color: var(--v-text-strong);
+}
+.lc-seg-btn.active {
+  background: var(--v-accent-soft);
+  color: var(--v-accent-text);
+}
+
+.lc-btn,
+.lc-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 26px;
+  border-radius: calc(var(--v-radius-btn) - 1px);
+  border: 1px solid var(--v-border);
+  background: var(--v-surface);
+  color: var(--v-text);
+  font-family: inherit;
+  font-size: 11.2px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+.lc-btn { padding: 0 8px; }
+.lc-icon-btn { width: 26px; padding: 0; }
+.lc-btn:hover,
+.lc-icon-btn:hover {
+  background: var(--v-surface-hover);
+  border-color: var(--v-border-strong);
+  color: var(--v-text-strong);
+}
+.lc-btn.is-accent,
+.lc-icon-btn.active {
+  background: var(--v-accent-soft);
+  border-color: var(--v-accent-border);
+  color: var(--v-accent-text);
+}
+.lc-icon-btn.is-close:hover {
+  background: var(--v-danger-bg);
+  border-color: var(--v-danger-border);
+  color: var(--v-danger-text);
+}
+
+/* Меню экспорта */
+.lc-export-wrap {
+  position: relative;
+  display: inline-flex;
+}
+.lc-export-menu {
+  display: none;
+  position: absolute;
+  top: calc(100% + 5px);
+  right: 0;
+  z-index: 40;
+  min-width: 168px;
+  padding: 5px;
+  border-radius: var(--v-radius-card);
+  background: var(--v-bg-elevated);
+  border: 1px solid var(--v-border-strong);
+  box-shadow: var(--v-shadow-pop);
+  flex-direction: column;
+  gap: 2px;
+}
+.lc-export-menu.open { display: flex; }
+.lc-export-opt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 9px;
+  border: 1px solid transparent;
+  border-radius: calc(var(--v-radius-btn) - 1px);
+  background: transparent;
+  color: var(--v-text);
+  font-family: inherit;
+  font-size: 11.8px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+.lc-export-opt:hover {
+  background: var(--v-accent-soft);
+  border-color: var(--v-accent-border);
+  color: var(--v-text-strong);
+}
+
+/* Рабочая область превью / кода */
+.lc-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  background: var(--v-bg-shell);
+  overflow: hidden;
+}
+.lc-iframe {
+  width: 100%;
+  height: 100%;
+  flex: 1 1 auto;
+  border: none;
+  background: #ffffff;
+  display: block;
+}
+.lc-iframe.is-md {
+  background: var(--v-bg-shell);
+}
+
+/* SVG / Mermaid вьюпорт с зумом */
+.lc-svg-wrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--v-code-bg);
+  overflow: hidden;
+}
+.lc-svg-viewport {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 22px;
+}
+.lc-svg-inner {
+  transform-origin: center center;
+  transition: transform 0.1s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.lc-svg-inner svg {
+  max-width: 100%;
+  height: auto;
+  display: block;
+}
+.lc-zoom-bar {
+  position: absolute;
+  bottom: 12px;
+  right: 12px;
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--v-radius-btn);
+  background: var(--v-bg-elevated);
+  border: 1px solid var(--v-border-strong);
+  box-shadow: var(--v-shadow-pop);
+}
+.lc-zoom-btn,
+.lc-zoom-pct {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  border: none;
+  border-radius: calc(var(--v-radius-btn) - 2px);
+  background: transparent;
+  color: var(--v-text);
+  font-family: var(--v-font-mono);
+  font-size: 10.6px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.lc-zoom-btn { width: 22px; }
+.lc-zoom-pct { padding: 0 7px; min-width: 44px; }
+.lc-zoom-btn:hover,
+.lc-zoom-pct:hover {
+  background: var(--v-surface-hover);
+  color: var(--v-text-strong);
+}
+
+/* Режим «Код» и fallback Mermaid */
+.lc-code-view,
+.lc-mermaid-fallback {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--v-code-bg);
+  overflow: hidden;
+}
+.lc-code-bar,
+.lc-mermaid-fb-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 12px;
+  background: var(--v-surface);
+  border-bottom: 1px solid var(--v-divider);
+  font-size: 11.4px;
+  color: var(--v-muted);
+  flex-shrink: 0;
+}
+.lc-mermaid-fb-head span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--v-warn-text);
+}
+.lc-code-pre {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 14px 16px;
+  overflow: auto;
+  font-family: var(--v-font-mono);
+  font-size: 12.6px;
+  line-height: 1.55;
+  color: var(--v-text);
+  white-space: pre;
+  tab-size: 2;
+}
+
+/* Нижняя плашка перехвата JS-ошибки из iframe */
+.lc-err-bar {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  background: var(--v-danger-bg);
+  border-top: 1px solid var(--v-danger-border);
+  color: var(--v-danger-text);
+  font-size: 11.6px;
+  flex-shrink: 0;
+}
+.lc-err-bar.show { display: flex; }
+.lc-err-ico { display: inline-flex; align-items: center; flex-shrink: 0; }
+.lc-err-msg {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--v-font-mono);
+  font-size: 11.2px;
+}
+.lc-err-fix {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: calc(var(--v-radius-btn) - 1px);
+  border: 1px solid var(--v-danger-border);
+  background: var(--v-bg-elevated);
+  color: var(--v-danger-text);
+  font-family: inherit;
+  font-size: 11.2px;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.lc-err-fix:hover {
+  background: var(--v-accent-soft);
+  border-color: var(--v-accent-border);
+  color: var(--v-accent-text);
+}
+
+/* Квадратные углы для элементов Live Canvas */
+html[data-corners="square"] .code-preview-btn,
+html[data-corners="square"] .lc-type-ico,
+html[data-corners="square"] .lc-art-sel,
+html[data-corners="square"] .lc-seg,
+html[data-corners="square"] .lc-seg-btn,
+html[data-corners="square"] .lc-btn,
+html[data-corners="square"] .lc-icon-btn,
+html[data-corners="square"] .lc-export-menu,
+html[data-corners="square"] .lc-export-opt,
+html[data-corners="square"] .lc-zoom-bar,
+html[data-corners="square"] .lc-zoom-btn,
+html[data-corners="square"] .lc-zoom-pct,
+html[data-corners="square"] .lc-err-fix {
+  border-radius: 2px !important;
+}
 
 /* Единый бренд Vektor AI в шапке, сайдбаре и Hero — цвет логотипа следует выбранной теме */
 .card-badge {

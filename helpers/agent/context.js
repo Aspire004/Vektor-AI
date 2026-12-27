@@ -35,6 +35,9 @@ function estimateMsgTokens(m) {
     }
   }
   tok += countMsgImages(m) * 1200;
+  if (m.inputAudio && typeof m.inputAudio === "object" && m.inputAudio.data) {
+    tok += Math.max(120, Math.round((Number(m.inputAudio.durationSec) || 3) * 60));
+  }
   return tok;
 }
 
@@ -259,6 +262,39 @@ function ensureStartsWithUser(groups, anchorUserGroup) {
 }
 
 /**
+ * Оставляет максимум 3 последних голосовых WAV-клипа пользователя в памяти диалога;
+ * более старые аудио-вложения сбрасывает в компактный текстовый маркер.
+ */
+function pruneOldAudio(groups, maxKeep = 3) {
+  const audioLocs = [];
+  for (let gi = 0; gi < groups.length; gi++) {
+    const msgs = groups[gi].messages;
+    for (let mi = 0; mi < msgs.length; mi++) {
+      const m = msgs[mi];
+      if (m && m.role === "user" && m.inputAudio && m.inputAudio.data) {
+        audioLocs.push(`${gi}:${mi}`);
+      }
+    }
+  }
+  if (audioLocs.length <= maxKeep) return groups;
+  const keepSet = new Set(audioLocs.slice(-maxKeep));
+  return groups.map((g, gi) => ({
+    ...g,
+    messages: g.messages.map((m, mi) => {
+      if (!m || !m.inputAudio || !m.inputAudio.data) return m;
+      if (keepSet.has(`${gi}:${mi}`)) return m;
+      const dur = Number(m.inputAudio.durationSec) || 0;
+      const copy = { ...m };
+      delete copy.inputAudio;
+      if (!copy.text || /^🎙?\s*Голосовая реплика/i.test(copy.text)) {
+        copy.text = dur > 0 ? `[Голосовая реплика пользователя (${dur.toFixed(1)}с)]` : "[Голосовая реплика пользователя]";
+      }
+      return copy;
+    })
+  }));
+}
+
+/**
  * Главная функция бюджетной компактизации канонической истории.
  */
 function compactCanonicalContext(rawMessages = [], opts = {}) {
@@ -269,7 +305,7 @@ function compactCanonicalContext(rawMessages = [], opts = {}) {
     keepRecentSteps = 7
   } = opts || {};
 
-  let groups = pruneOldImages(groupAtomicTurns(rawMessages));
+  let groups = pruneOldAudio(pruneOldImages(groupAtomicTurns(rawMessages)), 3);
   if (!groups.length) return [];
 
   // Вычисляем бюджет на историю сообщений (~68% от contextLength за вычетом системного промпта, схемы tools и резерва на ответ)

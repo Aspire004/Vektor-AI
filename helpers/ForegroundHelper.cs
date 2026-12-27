@@ -56,6 +56,20 @@ public class ForegroundHelper {
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     static extern int GetClassName(IntPtr hWnd, System.Text.StringBuilder lpClassName, int nMaxCount);
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern int GetWindowTextW(IntPtr hWnd, System.Text.StringBuilder lpString, int nMaxCount);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct RECT {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
     delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
 
     const uint WM_CLOSE = 0x0010;
@@ -149,6 +163,37 @@ public class ForegroundHelper {
                 try { procName = Process.GetProcessById((int)pid).ProcessName; } catch {}
             }
             Console.WriteLine(hwnd.ToInt64().ToString() + "|" + procName);
+            return;
+        }
+
+        if (args[0] == "--get-full") {
+            try { Console.OutputEncoding = System.Text.Encoding.UTF8; } catch {}
+            IntPtr hwnd = GetForegroundWindow();
+            uint pid = 0;
+            GetWindowThreadProcessId(hwnd, out pid);
+            string procName = "";
+            if (pid > 0) {
+                try { procName = Process.GetProcessById((int)pid).ProcessName; } catch {}
+            }
+            string title = "";
+            if (hwnd != IntPtr.Zero) {
+                var sbTitle = new System.Text.StringBuilder(512);
+                int len = GetWindowTextW(hwnd, sbTitle, sbTitle.Capacity);
+                if (len > 0) title = sbTitle.ToString(0, len);
+            }
+            title = title.Replace("|", "/").Replace("\r", " ").Replace("\n", " ").Trim();
+            procName = procName.Replace("|", "/").Replace("\r", " ").Replace("\n", " ").Trim();
+            RECT rc;
+            rc.Left = 0; rc.Top = 0; rc.Right = 0; rc.Bottom = 0;
+            if (hwnd != IntPtr.Zero) {
+                GetWindowRect(hwnd, out rc);
+            }
+            Console.WriteLine(
+                hwnd.ToInt64().ToString() + "|" +
+                procName + "|" +
+                title + "|" +
+                rc.Left + "," + rc.Top + "," + rc.Right + "," + rc.Bottom
+            );
             return;
         }
 

@@ -1,0 +1,406 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <title>Уведомление автоматизации — Vektor AI</title>
+  <link rel="stylesheet" href="design-system.css" />
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: transparent !important;
+      font-family: var(--v-font-ui);
+      color: var(--v-text);
+      user-select: none;
+    }
+
+    .at-stage {
+      padding: 6px;
+      box-sizing: border-box;
+      width: 100%;
+    }
+
+    .at-card {
+      background: var(--v-bg-elevated);
+      border: 1px solid var(--v-border-strong);
+      border-radius: var(--v-radius-shell);
+      box-shadow: var(--v-shadow-pop);
+      padding: 12px 13px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      opacity: 0;
+      transform: translateY(10px);
+      transition: opacity 0.16s ease, transform 0.16s ease;
+    }
+    .at-card.is-visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .at-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-width: 0;
+    }
+    .at-head-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      flex: 1;
+    }
+    .at-ico {
+      width: 26px;
+      height: 26px;
+      flex-shrink: 0;
+      border-radius: var(--v-radius-btn);
+      background: var(--v-accent-soft);
+      border: 1px solid var(--v-accent-border);
+      color: var(--v-accent-text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .at-title-wrap {
+      min-width: 0;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .at-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--v-text-strong);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .at-meta-row {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+    .at-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 1px 6px;
+      border-radius: var(--v-radius-pill);
+      font-size: 10.2px;
+      font-weight: 600;
+      background: var(--v-surface);
+      border: 1px solid var(--v-border);
+      color: var(--v-muted);
+    }
+    .at-badge.is-ok {
+      background: var(--v-ok-bg);
+      border-color: var(--v-ok-border);
+      color: var(--v-ok-text);
+    }
+    .at-badge.is-accent {
+      background: var(--v-accent-soft);
+      border-color: var(--v-accent-border);
+      color: var(--v-accent-text);
+    }
+
+    .at-close {
+      width: 24px;
+      height: 24px;
+      flex-shrink: 0;
+      padding: 0;
+      border-radius: var(--v-radius-btn);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--v-muted);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.12s, color 0.12s, border-color 0.12s;
+    }
+    .at-close:hover {
+      background: var(--v-surface-hover);
+      border-color: var(--v-border);
+      color: var(--v-text-strong);
+    }
+
+    .at-body {
+      font-size: 12.2px;
+      line-height: 1.46;
+      color: var(--v-text);
+      white-space: pre-wrap;
+      word-break: break-word;
+      max-height: 176px;
+      overflow-y: auto;
+      user-select: text;
+    }
+    .at-body::-webkit-scrollbar { width: 5px; }
+    .at-body::-webkit-scrollbar-track { background: var(--v-scroll-track); }
+    .at-body::-webkit-scrollbar-thumb { background: var(--v-scroll-thumb); border-radius: 999px; }
+
+    .at-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      padding-top: 2px;
+    }
+    .at-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      padding: 5px 10px;
+      border-radius: var(--v-radius-btn);
+      border: 1px solid var(--v-border);
+      background: var(--v-surface);
+      color: var(--v-text-strong);
+      font-family: inherit;
+      font-size: 11.4px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.12s, border-color 0.12s, color 0.12s;
+    }
+    .at-btn:hover {
+      background: var(--v-surface-hover);
+      border-color: var(--v-border-strong);
+    }
+    .at-btn.is-primary {
+      background: var(--v-accent);
+      border-color: var(--v-accent);
+      color: var(--v-accent-on);
+    }
+    .at-btn.is-primary:hover {
+      background: var(--v-accent-hover);
+      border-color: var(--v-accent-hover);
+    }
+    .at-btn.is-speaking {
+      background: var(--v-accent-soft);
+      border-color: var(--v-accent-border);
+      color: var(--v-accent-text);
+    }
+  </style>
+</head>
+<body>
+  <div class="at-stage">
+    <div class="at-card" id="atCard" role="status" aria-live="polite">
+      <div class="at-head">
+        <div class="at-head-left">
+          <span class="at-ico" id="atIco"></span>
+          <div class="at-title-wrap">
+            <div class="at-title" id="atTitle">Напоминание</div>
+            <div class="at-meta-row" id="atMeta"></div>
+          </div>
+        </div>
+        <button type="button" class="at-close" id="atCloseBtn" title="Закрыть"></button>
+      </div>
+      <div class="at-body" id="atBody"></div>
+      <div class="at-actions" id="atActions"></div>
+    </div>
+  </div>
+
+  <script src="icons.js"></script>
+  <script src="tts-player.js"></script>
+  <script>
+    (() => {
+      const ico = (name, sz = 13) => (window.VektorIcons ? window.VektorIcons.svg(name, sz) : "");
+      const cardEl = document.getElementById("atCard");
+      const icoEl = document.getElementById("atIco");
+      const titleEl = document.getElementById("atTitle");
+      const metaEl = document.getElementById("atMeta");
+      const bodyEl = document.getElementById("atBody");
+      const actionsEl = document.getElementById("atActions");
+      const closeBtn = document.getElementById("atCloseBtn");
+
+      if (closeBtn) closeBtn.innerHTML = ico("x", 13);
+
+      let currentPayload = null;
+      let isSpeaking = false;
+      let speakBtnRef = null;
+
+      const ttsPlayer = (window.VektorTtsPlayer && typeof window.VektorTtsPlayer.create === "function")
+        ? window.VektorTtsPlayer.create({
+            sessionId: "automation-toast",
+            onIdle: () => {
+              isSpeaking = false;
+              syncSpeakBtn();
+            }
+          })
+        : null;
+
+      function syncSpeakBtn() {
+        if (!speakBtnRef) return;
+        speakBtnRef.classList.toggle("is-speaking", isSpeaking);
+        speakBtnRef.innerHTML = isSpeaking
+          ? `${ico("square", 11)}<span>Стоп</span>`
+          : `${ico("volume2", 12)}<span>Озвучить</span>`;
+      }
+
+      function stopTts() {
+        if (ttsPlayer) {
+          try { ttsPlayer.stop({ forceEmit: false }); } catch (_) {}
+        }
+        isSpeaking = false;
+        syncSpeakBtn();
+      }
+
+      function toggleSpeak() {
+        if (!currentPayload || !currentPayload.speakText) return;
+        if (isSpeaking) {
+          stopTts();
+          return;
+        }
+        if (ttsPlayer) {
+          isSpeaking = true;
+          syncSpeakBtn();
+          ttsPlayer.speakText(String(currentPayload.speakText || "").slice(0, 700));
+        }
+      }
+
+      function sendAction(action, extra = {}) {
+        stopTts();
+        if (window.desktopAI && typeof window.desktopAI.automationToastAction === "function") {
+          window.desktopAI.automationToastAction({ action, ...extra });
+        }
+      }
+
+      function kindIcon(kind) {
+        if (kind === "folder_sort") return "folder";
+        if (kind === "ai_briefing") return "sun";
+        return "timer";
+      }
+
+      function kindLabel(kind) {
+        if (kind === "folder_sort") return "Разбор папки";
+        if (kind === "ai_briefing") return "ИИ-сводка";
+        return "Напоминание";
+      }
+
+      function renderMeta(p) {
+        const badges = [];
+        badges.push(`<span class="at-badge">${kindLabel(p.kind)}</span>`);
+        const cost = Number(p.costRub) || 0;
+        if (cost <= 0.0001) {
+          badges.push(`<span class="at-badge is-ok">0 ₽</span>`);
+        } else {
+          badges.push(`<span class="at-badge is-accent">${cost.toFixed(2).replace(".", ",")} ₽</span>`);
+        }
+        if (Number(p.queueRemaining) > 0) {
+          badges.push(`<span class="at-badge">+${Number(p.queueRemaining)} в очереди</span>`);
+        }
+        metaEl.innerHTML = badges.join("");
+      }
+
+      function syncWindowHeight() {
+        requestAnimationFrame(() => {
+          if (!cardEl) return;
+          const h = Math.ceil(cardEl.getBoundingClientRect().height) + 16;
+          if (window.desktopAI && typeof window.desktopAI.automationToastResize === "function") {
+            window.desktopAI.automationToastResize(h);
+          }
+        });
+      }
+
+      function renderToast(payload) {
+        if (!payload || typeof payload !== "object") return;
+        if (payload.updateQueueOnly && currentPayload) {
+          currentPayload.queueRemaining = payload.queueRemaining;
+          renderMeta(currentPayload);
+          return;
+        }
+        stopTts();
+        currentPayload = payload;
+        if (payload.theme) document.documentElement.setAttribute("data-theme", String(payload.theme));
+        if (payload.squareFrames !== undefined) {
+          if (payload.squareFrames) document.documentElement.setAttribute("data-corners", "square");
+          else document.documentElement.removeAttribute("data-corners");
+        }
+
+        icoEl.innerHTML = ico(kindIcon(payload.kind), 14);
+        titleEl.textContent = String(payload.title || kindLabel(payload.kind));
+        renderMeta(payload);
+        bodyEl.textContent = String(payload.body || "");
+
+        actionsEl.innerHTML = "";
+        speakBtnRef = null;
+
+        const doneBtn = document.createElement("button");
+        doneBtn.type = "button";
+        doneBtn.className = "at-btn is-primary";
+        doneBtn.id = "atDoneBtn";
+        doneBtn.innerHTML = `${ico("check", 12)}<span>Готово</span>`;
+        doneBtn.addEventListener("click", () => sendAction("dismiss"));
+        actionsEl.appendChild(doneBtn);
+
+        if (payload.kind === "reminder") {
+          const snzBtn = document.createElement("button");
+          snzBtn.type = "button";
+          snzBtn.className = "at-btn";
+          snzBtn.id = "atSnoozeBtn";
+          snzBtn.innerHTML = `${ico("clock", 12)}<span>+10 мин</span>`;
+          snzBtn.addEventListener("click", () => sendAction("snooze", { minutes: 10 }));
+          actionsEl.appendChild(snzBtn);
+        }
+
+        if (payload.kind === "folder_sort" && payload.canRollback) {
+          const rbBtn = document.createElement("button");
+          rbBtn.type = "button";
+          rbBtn.className = "at-btn";
+          rbBtn.id = "atRollbackBtn";
+          rbBtn.innerHTML = `${ico("undo", 12)}<span>Откатить</span>`;
+          rbBtn.addEventListener("click", () => sendAction("rollback", { runId: payload.runId || "" }));
+          actionsEl.appendChild(rbBtn);
+        }
+
+        if (payload.speakText && ttsPlayer) {
+          const spBtn = document.createElement("button");
+          spBtn.type = "button";
+          spBtn.className = "at-btn";
+          spBtn.id = "atSpeakBtn";
+          spBtn.addEventListener("click", toggleSpeak);
+          speakBtnRef = spBtn;
+          syncSpeakBtn();
+          actionsEl.appendChild(spBtn);
+        }
+
+        if (payload.kind === "ai_briefing") {
+          const openBtn = document.createElement("button");
+          openBtn.type = "button";
+          openBtn.className = "at-btn";
+          openBtn.id = "atOpenF8Btn";
+          openBtn.innerHTML = `${ico("externalLink", 12)}<span>Открыть в F8</span>`;
+          openBtn.addEventListener("click", () => sendAction("open-f8"));
+          actionsEl.appendChild(openBtn);
+        }
+
+        cardEl.classList.add("is-visible");
+        syncWindowHeight();
+
+        if (payload.speak && payload.speakText && ttsPlayer) {
+          setTimeout(() => toggleSpeak(), 120);
+        }
+      }
+
+      if (closeBtn) {
+        closeBtn.addEventListener("click", () => sendAction("dismiss"));
+      }
+
+      if (window.desktopAI && typeof window.desktopAI.onAutomationToastShow === "function") {
+        window.desktopAI.onAutomationToastShow((p) => renderToast(p));
+      }
+      if (window.desktopAI && typeof window.desktopAI.onInitPayload === "function") {
+        window.desktopAI.onInitPayload((p) => renderToast(p));
+      }
+    })();
+  </script>
+  <script src="theme-sync.js"></script>
+</body>
+</html>

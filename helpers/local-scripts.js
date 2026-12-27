@@ -331,14 +331,15 @@ function createLocalScriptsEngine(deps) {
     path,
     os,
     executePcAgentAction,
-    getConfig
+    getConfig,
+    getAutomations
   } = deps;
 
   // Кэши в памяти (экономят время и не дёргают API зря)
   let cbrCache = { data: null, at: 0 };
   const weatherCache = new Map();
   let lastWeatherCity = "";
-  const activeTimers = []; // { id, label, fireAt, timerObj }
+  const activeTimersFallback = []; // Фоллбэк только если движок automations не передан (в проде всё идёт в automations.json)
   let nextTimerId = 1;
 
   const fetchCbrRates = async () => {
@@ -1631,67 +1632,142 @@ public class VolCtrl {
       };
     }
 
-    // Активные таймеры и отмена
-    if (/^(?:активные\s+таймеры|мои\s+таймеры|список\s+таймеров|сколько\s+осталось\s+(?:до\s+)?таймера)$/.test(low)) {
-      if (!activeTimers.length) return { handled: true, badge: "Таймер · 0 ₽", text: "⏰ Активных таймеров сейчас нет." };
-      const lines = activeTimers.map((t) => {
+    // Активные таймеры / напоминания и отмена (унифицированы с постоянным движком automations.js!)
+    const autoEng = typeof getAutomations === "function" ? getAutomations() : null;
+    if (/^(?:активные\s+(?:таймеры|напоминания)|мои\s+(?:таймеры|напоминания)|список\s+(?:таймеров|напоминаний)|сколько\s+осталось\s+(?:до\s+)?таймера)$/.test(low)) {
+      if (autoEng && typeof autoEng.listActiveReminders === "function") {
+        const list = autoEng.listActiveReminders();
+        if (!list.length) return { handled: true, badge: "Напоминания · 0 ₽", text: "Активных таймеров и напоминаний сейчас нет." };
+        const lines = list.map((r, idx) => {
+          const nextMs = r.nextRunMs;
+          let whenStr = "";
+          if (nextMs && Number.isFinite(nextMs)) {
+            const remSec = Math.max(0, Math.round((nextMs - Date.now()) / 1000));
+            const dtStr = new Date(nextMs).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+            if (remSec < 3600) {
+              const mm = Math.floor(remSec / 60), ss = remSec % 60;
+              whenStr = `в **${dtStr}** (через ${mm} мин ${ss} сек)`;
+            } else {
+              const dLabel = new Date(nextMs).toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit" });
+              whenStr = `**${dLabel} в ${dtStr}**`;
+            }
+          }
+          return `- **${idx + 1}.** ${r.message}${whenStr ? ` — ${whenStr}` : ""}`;
+        });
+        return { handled: true, badge: "Напоминания · 0 ₽", text: `**Активные таймеры и напоминания (${list.length}):**\n${lines.join("\n")}\n_(Управлять всеми правилами: Настройки → Автоматизации)_` };
+      }
+      if (!activeTimersFallback.length) return { handled: true, badge: "Таймер · 0 ₽", text: "Активных таймеров сейчас нет." };
+      const lines = activeTimersFallback.map((t) => {
         const remSec = Math.max(0, Math.round((t.fireAt - Date.now()) / 1000));
         const mm = Math.floor(remSec / 60), ss = remSec % 60;
         return `- **#${t.id}** — ${t.label} (осталось **${mm} мин ${ss} сек**)`;
       });
       return { handled: true, badge: "Таймер · 0 ₽", text: `**Активные таймеры:**\n${lines.join("\n")}` };
     }
-    if (/^(?:отмени|удали|останови|сбрось)\s+(?:все\s+)?таймер(?:ы)?$/.test(low)) {
-      const cnt = activeTimers.length;
-      while (activeTimers.length) {
-        const t = activeTimers.pop();
+    if (/^(?:отмени|удали|останови|сбрось)\s+(?:все\s+)?(?:таймер(?:ы)?|напоминани[ея])$/.test(low)) {
+      if (autoEng && typeof autoEng.cancelAllActiveReminders === "function") {
+        const cnt = autoEng.cancelAllActiveReminders();
+        return { handled: true, badge: "Напоминания · 0 ₽", text: cnt ? `Отменено активных таймеров и напоминаний: **${cnt}**.` : "Активных таймеров и напоминаний не было." };
+      }
+      const cnt = activeTimersFallback.length;
+      while (activeTimersFallback.length) {
+        const t = activeTimersFallback.pop();
         clearTimeout(t.timerObj);
       }
-      return { handled: true, badge: "Таймер · 0 ₽", text: cnt ? `✅ Отменено таймеров: **${cnt}**.` : "Активных таймеров не было." };
+      return { handled: true, badge: "Таймер · 0 ₽", text: cnt ? `Отменено таймеров: **${cnt}**.` : "Активных таймеров не было." };
     }
 
-    // Установка таймера (поддержка словесных чисел: "таймер на полчаса", "таймер на пять минут", "засеки час")
-    let tmrPrep = raw
-      .replace(/(?<![а-яё])полчаса(?![а-яё])/gi, "30 минут")
-      .replace(/(?<![а-яё])полтора\s+часа(?![а-яё])/gi, "90 минут")
-      .replace(/(?<![а-яё])четверть\s+часа(?![а-яё])/gi, "15 минут")
-      .replace(/(?<![а-яё])(таймер|засеки|через)\s+(?:на\s+)?час(?![а-яё])/gi, "$1 1 час")
-      .replace(/(?<![а-яё])(таймер|засеки|через)\s+(?:на\s+)?минуту(?![а-яё])/gi, "$1 1 минуту");
-    for (const [word, num] of Object.entries(RU_NUM_WORDS)) {
-      tmrPrep = tmrPrep.replace(new RegExp(`(?<![а-яё])${word}(?![а-яё])`, "gi"), String(num));
-    }
-    let tmrM = tmrPrep.match(/^(?:(?:поставь|установи|включи|запусти|сделай)\s+)?(?:таймер|напомни|напоминание|будильник|засеки)(?:\s+(?:на|через))?\s+(\d{1,4})\s*(с(?:ек(?:унд[уы]?)?)?|м(?:ин(?:ут[уы]?)?)?|ч(?:ас(?:а|ов)?)?)(?:\s+(.+))?$/i);
-    if (!tmrM) {
-      tmrM = tmrPrep.match(/^через\s+(\d{1,4})\s*(с(?:ек(?:унд[уы]?)?)?|м(?:ин(?:ут[уы]?)?)?|ч(?:ас(?:а|ов)?)?)\s+(?:напомни|таймер|будильник)(?:\s+(.+))?$/i);
-    }
-    if (tmrM) {
-      const val = Number(tmrM[1]);
-      const unit = tmrM[2].toLowerCase();
-      const note = (tmrM[3] || "").trim();
-      const mult = unit.startsWith("ч") ? 3600000 : (unit.startsWith("м") ? 60000 : 1000);
-      const ms = val * mult;
-      if (ms >= 1000 && ms <= 12 * 3600000) {
-        const unitLabel = unit.startsWith("ч") ? "ч." : (unit.startsWith("м") ? "мин." : "сек.");
-        const label = note || `Таймер на ${val} ${unitLabel}`;
-        const tid = nextTimerId++;
-        const fireTs = Date.now() + ms;
-        const timerObj = setTimeout(() => {
-          const idx = activeTimers.findIndex((x) => x.id === tid);
-          if (idx >= 0) activeTimers.splice(idx, 1);
-          try {
-            if (Notification && Notification.isSupported()) {
-              new Notification({ title: "⏰ Vektor AI — Таймер", body: label }).show();
-            }
-            shell.beep();
-          } catch (_) {}
-        }, ms);
-        activeTimers.push({ id: tid, label, fireAt: fireTs, timerObj });
-        const fireAt = new Date(fireTs).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-        return {
-          handled: true,
-          badge: "Таймер · 0 ₽",
-          text: `⏰ Таймер #${tid} установлен на **${val} ${unitLabel}** (сработает в **${fireAt}**)${note ? `.\nНапоминание: **${note}**` : "."}\n_(Отменить: «отмени таймер»)_`
-        };
+    // Сложные запросы про регулярное расписание, разбор папок или ИИ-сводки НЕ перехватываем — отдаём агенту в manage_automation
+    const isComplexAutomationReq = /(?:кажд(?:ый|ое|ую|ые)|ежедневно|еженедельно|по\s+будням|по\s+выходным|по\s+понедельникам|по\s+вторникам|по\s+средам|по\s+четвергам|по\s+пятницам|сортир|разб(?:ирай|ор|ери)|загрузк|сводк|брифинг|автоматизац)/i.test(low);
+
+    const scheduleOneShotReminder = (fireTs, label, note, durationDesc) => {
+      const fireAt = new Date(fireTs);
+      const fireTimeStr = fireAt.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit", second: (fireTs - Date.now()) < 90000 ? "2-digit" : undefined });
+      const isTomorrow = fireAt.getDate() !== new Date().getDate();
+      const whenLabel = isTomorrow ? `завтра в **${fireTimeStr}**` : `в **${fireTimeStr}**`;
+      if (autoEng && typeof autoEng.createRule === "function") {
+        const created = autoEng.createRule({
+          kind: "reminder",
+          name: (note || label).slice(0, 64),
+          enabled: true,
+          triggerType: "once",
+          runAtIso: fireAt.toISOString(),
+          message: note || label,
+          speak: false
+        });
+        if (created && created.ok) {
+          return {
+            handled: true,
+            badge: "Напоминание · 0 ₽",
+            text: `Напоминание установлено${durationDesc ? ` на **${durationDesc}**` : ""} (сработает ${whenLabel})${note ? `.\nТекст: **${note}**` : "."}\n_(Сохраняется после перезапуска · Отменить: «отмени таймеры»)_`
+          };
+        }
+      }
+      const tid = nextTimerId++;
+      const ms = Math.max(1000, fireTs - Date.now());
+      const timerObj = setTimeout(() => {
+        const idx = activeTimersFallback.findIndex((x) => x.id === tid);
+        if (idx >= 0) activeTimersFallback.splice(idx, 1);
+        try {
+          if (Notification && Notification.isSupported()) {
+            new Notification({ title: "Vektor AI — Таймер", body: note || label }).show();
+          }
+          shell.beep();
+        } catch (_) {}
+      }, ms);
+      activeTimersFallback.push({ id: tid, label: note || label, fireAt: fireTs, timerObj });
+      return {
+        handled: true,
+        badge: "Таймер · 0 ₽",
+        text: `Таймер #${tid} установлен${durationDesc ? ` на **${durationDesc}**` : ""} (сработает ${whenLabel})${note ? `.\nНапоминание: **${note}**` : "."}\n_(Отменить: «отмени таймеры»)_`
+      };
+    };
+
+    if (!isComplexAutomationReq) {
+      // A) Относительный таймер / напоминание: "напомни через 40 минут ...", "таймер на полчаса ...", "через 15 минут напомни ..."
+      let tmrPrep = raw
+        .replace(/(?<![а-яё])полчаса(?![а-яё])/gi, "30 минут")
+        .replace(/(?<![а-яё])полтора\s+часа(?![а-яё])/gi, "90 минут")
+        .replace(/(?<![а-яё])четверть\s+часа(?![а-яё])/gi, "15 минут")
+        .replace(/(?<![а-яё])(таймер|засеки|через|напомни|напоминание)\s+(?:на\s+)?час(?![а-яё])/gi, "$1 1 час")
+        .replace(/(?<![а-яё])(таймер|засеки|через|напомни|напоминание)\s+(?:на\s+)?минуту(?![а-яё])/gi, "$1 1 минуту");
+      for (const [word, num] of Object.entries(RU_NUM_WORDS)) {
+        tmrPrep = tmrPrep.replace(new RegExp(`(?<![а-яё])${word}(?![а-яё])`, "gi"), String(num));
+      }
+      let tmrM = tmrPrep.match(/^(?:(?:поставь|установи|включи|запусти|сделай|создай)\s+)?(?:таймер|напомни(?:\s+мне)?|напоминание|будильник|засеки)(?:\s+(?:на|через))?\s+(\d{1,4})\s*(с(?:ек(?:унд[уы]?)?)?|м(?:ин(?:ут[уы]?)?)?|ч(?:ас(?:а|ов)?)?)(?:[\s,.:—-]+(.+))?$/i);
+      if (!tmrM) {
+        tmrM = tmrPrep.match(/^через\s+(\d{1,4})\s*(с(?:ек(?:унд[уы]?)?)?|м(?:ин(?:ут[уы]?)?)?|ч(?:ас(?:а|ов)?)?)\s+(?:напомни(?:\s+мне)?|таймер|будильник)(?:[\s,.:—-]+(.+))?$/i);
+      }
+      if (tmrM) {
+        const val = Number(tmrM[1]);
+        const unit = tmrM[2].toLowerCase();
+        const note = String(tmrM[3] || "").replace(/^(?:чтобы|о\s+том\s+чтобы|про|о|об)\s+/i, "").trim();
+        const mult = unit.startsWith("ч") ? 3600000 : (unit.startsWith("м") ? 60000 : 1000);
+        const ms = val * mult;
+        if (ms >= 1000 && ms <= 24 * 3600000) {
+          const unitLabel = unit.startsWith("ч") ? "ч." : (unit.startsWith("м") ? "мин." : "сек.");
+          return scheduleOneShotReminder(Date.now() + ms, `Таймер на ${val} ${unitLabel}`, note, `${val} ${unitLabel}`);
+        }
+      }
+
+      // B) Точное время сегодня или завтра: "напомни в 18:30 ...", "поставь напоминание на завтра в 9:00 ...", "напомни завтра в 9:00 ..."
+      const clockM = raw.match(/^(?:(?:поставь|установи|создай|сделай)\s+)?(?:напомни(?:\s+мне)?|напоминание|будильник)\s+(?:на\s+)?(?:(сегодня|завтра)\s+)?в\s+(\d{1,2})[:.](\d{2})(?:[\s,.:—-]+(.+))?$/i);
+      if (clockM) {
+        const dayWord = String(clockM[1] || "").toLowerCase();
+        const hh = Number(clockM[2]);
+        const mm = Number(clockM[3]);
+        const note = String(clockM[4] || "").replace(/^(?:чтобы|о\s+том\s+чтобы|про|о|об)\s+/i, "").trim();
+        if (Number.isInteger(hh) && Number.isInteger(mm) && hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59) {
+          const now = new Date();
+          const target = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hh, mm, 0, 0);
+          if (dayWord === "завтра") {
+            target.setDate(target.getDate() + 1);
+          } else if (target.getTime() <= Date.now()) {
+            target.setDate(target.getDate() + 1);
+          }
+          const hhmm = `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
+          return scheduleOneShotReminder(target.getTime(), `Напоминание на ${hhmm}`, note, "");
+        }
       }
     }
 

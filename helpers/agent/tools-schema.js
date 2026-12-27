@@ -388,6 +388,56 @@ const TOOL_DEFINITIONS = [
       required: ["url"]
     }
   },
+  {
+    name: "manage_automation",
+    group: "base",
+    readOnly: false,
+    gatedInStandard: false,
+    description:
+      "Manage persistent local Vektor AI automations: reminders/timers (0 RUB), scheduled or watched folder sorting with preview & rollback (0 RUB), and scheduled AI briefings (weather + CBR rates + news). Use action='list'|'create'|'update'|'toggle'|'delete'|'run_now'|'preview_sort'|'rollback_sort'.",
+    parameters: {
+      type: "object",
+      properties: {
+        action: {
+          type: "string",
+          enum: ["list", "create", "update", "toggle", "delete", "run_now", "preview_sort", "rollback_sort"],
+          description: "Automation operation to execute."
+        },
+        id: { type: "string", description: "Rule ID (for update/toggle/delete/run_now) or run ID (for rollback_sort)." },
+        kind: {
+          type: "string",
+          enum: ["reminder", "folder_sort", "ai_briefing"],
+          description: "Rule type (required for create)."
+        },
+        name: { type: "string", description: "Short human-readable Russian rule name." },
+        enabled: { type: "boolean", description: "Whether the rule is active." },
+        trigger_type: {
+          type: "string",
+          enum: ["once", "daily", "weekly", "interval", "folder_watch"],
+          description: "Schedule or watcher trigger type."
+        },
+        time: { type: "string", description: "Local clock time in HH:MM format (e.g. '09:00', '21:00')." },
+        days: {
+          type: "array",
+          description: "ISO weekdays 1..7 (1=Mon..7=Sun) for weekly trigger.",
+          items: { type: "integer" }
+        },
+        delay_minutes: { type: "number", description: "Minutes from now for trigger_type='once'." },
+        run_at_iso: { type: "string", description: "Exact ISO-8601 timestamp for trigger_type='once'." },
+        interval_minutes: { type: "integer", description: "Repeat period in minutes for trigger_type='interval'." },
+        message: { type: "string", description: "Reminder message text." },
+        speak: { type: "boolean", description: "Read notification aloud via TTS." },
+        folder_path: { type: "string", description: "Folder path for folder_sort or preview_sort (e.g. 'Downloads')." },
+        prompt: { type: "string", description: "Custom AI instruction for ai_briefing." },
+        weather: { type: "boolean", description: "Include weather in ai_briefing." },
+        city: { type: "string", description: "City name for weather in ai_briefing." },
+        rates: { type: "boolean", description: "Include CBR USD/EUR/CNY rates in ai_briefing." },
+        news: { type: "boolean", description: "Include top news headlines in ai_briefing." },
+        max_rub_per_run: { type: "number", description: "Max RUB spend cap per ai_briefing run (default 0.50)." }
+      },
+      required: ["action"]
+    }
+  },
 
   // ==================== PRO: ПЕСОЧНИЦА, ОКНА И GUI ====================
   {
@@ -812,6 +862,34 @@ function validateToolCallArgs(name, rawArgs) {
         ok: false,
         error: `mouse_scroll requires direction ("down" or "up") or a non-zero delta.`,
         hint: `Pass { x, y, direction: "down", amount: 600 } (or "up").`
+      };
+    }
+  }
+  if (toolName === "manage_automation") {
+    const validActions = ["list", "create", "update", "toggle", "delete", "run_now", "preview_sort", "rollback_sort"];
+    const actName = String(args.action || "").trim();
+    if (!validActions.includes(actName)) {
+      return {
+        ok: false,
+        error: `manage_automation invalid action "${actName}".`,
+        hint: `Use one of: ${validActions.join(", ")}.`
+      };
+    }
+    if (actName === "create") {
+      const k = String(args.kind || "").trim();
+      if (!["reminder", "folder_sort", "ai_briefing"].includes(k)) {
+        return {
+          ok: false,
+          error: `manage_automation action="create" requires kind ("reminder", "folder_sort", or "ai_briefing").`,
+          hint: `Pass kind="reminder" | "folder_sort" | "ai_briefing".`
+        };
+      }
+    }
+    if (["update", "toggle", "delete", "run_now"].includes(actName) && !String(args.id || "").trim()) {
+      return {
+        ok: false,
+        error: `manage_automation action="${actName}" requires non-empty "id".`,
+        hint: `Call manage_automation(action="list") first to get rule IDs.`
       };
     }
   }

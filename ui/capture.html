@@ -504,6 +504,7 @@
     <button type="button" class="ab-btn" data-tool="arrow" title="Нарисовать стрелку">↗ Стрелка</button>
     <button type="button" class="ab-btn" data-tool="rect" title="Нарисовать рамку">▭ Рамка</button>
     <button type="button" class="ab-btn" data-tool="marker" title="Полупрозрачный маркер">🖍 Маркер</button>
+    <button type="button" class="ab-btn" data-tool="pen" title="Карандаш — свободное рисование (ПКМ по линии — стереть)" style="display:inline-flex;align-items:center;gap:4px;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg><span>Карандаш</span></button>
     <span class="ab-sep"></span>
     <button type="button" class="ab-col active" data-col="#FF1E27" style="background:#FF1E27;" title="Цвет 1"></button>
     <button type="button" class="ab-col" data-col="#FFE600" style="background:#FFE600;" title="Цвет 2"></button>
@@ -664,7 +665,7 @@
     showActionMenu: true,
     showBalance: true,
     buttons: { explain: true, ask: true, translate: true, liveTranslate: true, toExcel: true, copy: true, save: true, pin: true, recordRegion: true, link: true, makeQr: true },
-    tools: { blur: true, arrow: true, rect: true, marker: true, saveTool: true, pinTool: true },
+    tools: { blur: true, arrow: true, rect: true, marker: true, pen: true, saveTool: true, pinTool: true },
     colors: ["#FF1E27", "#FFE600", "#00E65B", "#00B8FF"],
     strokeWidth: 3.5,
     markerOpacity: 48,
@@ -700,9 +701,9 @@
 
     // Инструменты разметки
     if (annotBar) {
-      ["blur", "arrow", "rect", "marker"].forEach((t) => {
+      ["blur", "arrow", "rect", "marker", "pen"].forEach((t) => {
         const el = annotBar.querySelector(`[data-tool="${t}"]`);
-        if (el) el.style.display = f2Cfg.tools[t] === false ? "none" : "";
+        if (el) el.style.display = f2Cfg.tools[t] === false ? "none" : (t === "pen" ? "inline-flex" : "");
       });
       const saveBtnEl = document.getElementById("abSave");
       if (saveBtnEl) saveBtnEl.style.display = f2Cfg.tools.saveTool === false ? "none" : "inline-flex";
@@ -1172,6 +1173,24 @@
     syncAnnotPointer();
   }
 
+  function tracePenSmoothPath(ctx, pts, sxScale, syScale) {
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x * sxScale, pts[0].y * syScale);
+    if (pts.length === 2) {
+      ctx.lineTo(pts[1].x * sxScale, pts[1].y * syScale);
+      return;
+    }
+    for (let i = 1; i < pts.length - 1; i++) {
+      const cx = pts[i].x * sxScale;
+      const cy = pts[i].y * syScale;
+      const nx = pts[i + 1].x * sxScale;
+      const ny = pts[i + 1].y * syScale;
+      ctx.quadraticCurveTo(cx, cy, (cx + nx) / 2, (cy + ny) / 2);
+    }
+    const last = pts[pts.length - 1];
+    ctx.lineTo(last.x * sxScale, last.y * syScale);
+  }
+
   function drawSingleAnnotation(ctx, a, sxScale, syScale, srcImg, opts = {}) {
     const x1 = a.x1 * sxScale, y1 = a.y1 * syScale, x2 = a.x2 * sxScale, y2 = a.y2 * syScale;
     const rx = Math.min(x1, x2), ry = Math.min(y1, y2);
@@ -1207,6 +1226,16 @@
       ctx.fillStyle = a.color;
       ctx.globalAlpha = Math.max(0.2, Math.min(0.8, (Number(f2Cfg.markerOpacity) || 48) / 100));
       ctx.fillRect(rx, ry, rw, rh);
+    } else if (a.tool === "pen") {
+      const pts = Array.isArray(a.points) ? a.points : [];
+      if (pts.length >= 2) {
+        ctx.strokeStyle = a.color;
+        ctx.lineWidth = Math.max(1.5, 3.2 * Math.max(sxScale, syScale));
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        tracePenSmoothPath(ctx, pts, sxScale, syScale);
+        ctx.stroke();
+      }
     } else if (a.tool === "arrow") {
       const baseLw = Number(f2Cfg.strokeWidth) || 3.5;
       const lw = Math.max(2.5, (baseLw + 0.5) * ((sxScale + syScale) / 2));
@@ -1237,6 +1266,11 @@
         ctx.moveTo(x1, y1);
         ctx.lineTo(x2, y2);
         ctx.stroke();
+      } else if (a.tool === "pen" && Array.isArray(a.points) && a.points.length >= 2) {
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        tracePenSmoothPath(ctx, a.points, sxScale, syScale);
+        ctx.stroke();
       } else {
         ctx.strokeRect(rx - 3, ry - 3, rw + 6, rh + 6);
       }
@@ -1259,6 +1293,14 @@
       const rw = Math.abs(a.x2 - a.x1), rh = Math.abs(a.y2 - a.y1);
       if (a.tool === "arrow") {
         if (distToSegment(px, py, a.x1, a.y1, a.x2, a.y2) <= 11) return i;
+      } else if (a.tool === "pen") {
+        const pts = Array.isArray(a.points) ? a.points : [];
+        if (pts.length < 2) continue;
+        const pad = 10;
+        if (px < rx - pad || px > rx + rw + pad || py < ry - pad || py > ry + rh + pad) continue;
+        for (let j = 1; j < pts.length; j++) {
+          if (distToSegment(px, py, pts[j - 1].x, pts[j - 1].y, pts[j].x, pts[j].y) <= 10) return i;
+        }
       } else if (a.tool === "rect") {
         const pad = 9;
         const inOuter = px >= rx - pad && px <= rx + rw + pad && py >= ry - pad && py <= ry + rh + pad;
@@ -1395,7 +1437,9 @@
       }
       annotDrawing = true;
       annotStart = { x: px, y: py };
-      annotPreview = { tool: activeTool, color: activeColor, x1: annotStart.x, y1: annotStart.y, x2: annotStart.x, y2: annotStart.y };
+      annotPreview = activeTool === "pen"
+        ? { tool: "pen", color: activeColor, x1: px, y1: py, x2: px, y2: py, points: [{ x: px, y: py }] }
+        : { tool: activeTool, color: activeColor, x1: annotStart.x, y1: annotStart.y, x2: annotStart.x, y2: annotStart.y };
       try { annotCanvas.setPointerCapture(e.pointerId); } catch (_) {}
     });
     annotCanvas.addEventListener("pointermove", (e) => {
@@ -1411,6 +1455,18 @@
         return;
       }
       e.stopPropagation();
+      if (activeTool === "pen" && annotPreview && Array.isArray(annotPreview.points)) {
+        const prev = annotPreview.points[annotPreview.points.length - 1];
+        if (!prev || Math.hypot(px - prev.x, py - prev.y) >= 2.5) {
+          annotPreview.points.push({ x: px, y: py });
+          annotPreview.x1 = Math.min(annotPreview.x1, px);
+          annotPreview.y1 = Math.min(annotPreview.y1, py);
+          annotPreview.x2 = Math.max(annotPreview.x2, px);
+          annotPreview.y2 = Math.max(annotPreview.y2, py);
+          redrawAnnotations(false);
+        }
+        return;
+      }
       annotPreview = {
         tool: activeTool,
         color: activeColor,
@@ -1430,7 +1486,16 @@
     const finishStroke = () => {
       if (!annotDrawing) return;
       annotDrawing = false;
-      if (annotPreview && (Math.abs(annotPreview.x2 - annotPreview.x1) > 4 || Math.abs(annotPreview.y2 - annotPreview.y1) > 4)) {
+      if (annotPreview && annotPreview.tool === "pen") {
+        const pts = Array.isArray(annotPreview.points) ? annotPreview.points : [];
+        let totalLen = 0;
+        for (let i = 1; i < pts.length; i++) {
+          totalLen += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+        }
+        if (pts.length >= 2 && totalLen > 4) {
+          annotations.push(annotPreview);
+        }
+      } else if (annotPreview && (Math.abs(annotPreview.x2 - annotPreview.x1) > 4 || Math.abs(annotPreview.y2 - annotPreview.y1) > 4)) {
         annotations.push(annotPreview);
       }
       annotPreview = null;
@@ -1481,13 +1546,33 @@
       const shiftX = oldRect.left - curRect.left;
       const shiftY = oldRect.top - curRect.top;
       annotations = annotations
-        .map((a) => ({
-          ...a,
-          x1: a.x1 + shiftX,
-          y1: a.y1 + shiftY,
-          x2: a.x2 + shiftX,
-          y2: a.y2 + shiftY
-        }))
+        .map((a) => {
+          if (Array.isArray(a.points) && a.points.length) {
+            const shiftedPts = a.points.map((pt) => ({ x: pt.x + shiftX, y: pt.y + shiftY }));
+            let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+            for (const pt of shiftedPts) {
+              if (pt.x < minX) minX = pt.x;
+              if (pt.y < minY) minY = pt.y;
+              if (pt.x > maxX) maxX = pt.x;
+              if (pt.y > maxY) maxY = pt.y;
+            }
+            return {
+              ...a,
+              points: shiftedPts,
+              x1: minX,
+              y1: minY,
+              x2: maxX,
+              y2: maxY
+            };
+          }
+          return {
+            ...a,
+            x1: a.x1 + shiftX,
+            y1: a.y1 + shiftY,
+            x2: a.x2 + shiftX,
+            y2: a.y2 + shiftY
+          };
+        })
         .filter((a) => {
           const minX = Math.min(a.x1, a.x2), maxX = Math.max(a.x1, a.x2);
           const minY = Math.min(a.y1, a.y2), maxY = Math.max(a.y1, a.y2);

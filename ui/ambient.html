@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <title>Ambient Engine</title>
+  <script src="tts-player.js"></script>
 </head>
 <body>
 <script>
@@ -571,47 +572,49 @@
       if (window.desktopAI && window.desktopAI.notifyTtsState) window.desktopAI.notifyTtsState(Boolean(on));
     } catch (_) {}
   }
+
+  const ambientTtsPlayer = (window.VektorTtsPlayer && window.VektorTtsPlayer.create)
+    ? window.VektorTtsPlayer.create({
+        sessionId: "ambient-tts",
+        onStateChange: ({ speaking, loading }) => {
+          const active = Boolean(speaking || loading);
+          notifyTts(active);
+          if (!active) lastSpokenText = "";
+        }
+      })
+    : null;
+
   function handleTtsStop() {
     lastSpokenText = "";
-    try { if ("speechSynthesis" in window) window.speechSynthesis.cancel(); } catch (_) {}
+    if (ambientTtsPlayer) {
+      try { ambientTtsPlayer.stop({ forceEmit: false }); } catch (_) {}
+    } else {
+      try { if ("speechSynthesis" in window) window.speechSynthesis.cancel(); } catch (_) {}
+    }
     notifyTts(false);
   }
   function handleTtsSpeak(rawText) {
     const clean = String(rawText || "").replace(/\s+/g, " ").trim();
-    if (!clean || !("speechSynthesis" in window)) return;
+    if (!clean) return;
     try {
-      const wasSpeakingSame = window.speechSynthesis.speaking && lastSpokenText === clean;
-      window.speechSynthesis.cancel();
+      const wasSpeakingSame = Boolean(ambientTtsPlayer && ambientTtsPlayer.isSpeaking() && lastSpokenText === clean);
       if (wasSpeakingSame) {
-        lastSpokenText = "";
-        notifyTts(false);
+        handleTtsStop();
         return;
       }
       lastSpokenText = clean;
-      const utt = new SpeechSynthesisUtterance(clean);
-      const isRu = /[а-яёА-ЯЁ]/.test(clean);
-      utt.lang = isRu ? "ru-RU" : "en-US";
-      utt.rate = 1.04;
-      const voices = window.speechSynthesis.getVoices() || [];
-      const prefix = isRu ? "ru" : "en";
-      const match = voices.find((v) => v && v.lang && v.lang.toLowerCase().startsWith(prefix));
-      if (match) utt.voice = match;
-      utt.onstart = () => notifyTts(true);
-      utt.onend = () => {
-        if (lastSpokenText === clean) {
-          lastSpokenText = "";
-          notifyTts(false);
-        }
-      };
-      utt.onerror = () => {
-        if (lastSpokenText === clean) {
-          lastSpokenText = "";
-          notifyTts(false);
-        }
-      };
       notifyTts(true);
-      window.speechSynthesis.speak(utt);
+      if (ambientTtsPlayer) {
+        const started = ambientTtsPlayer.speakText(clean, null, 240);
+        if (!started) {
+          lastSpokenText = "";
+          notifyTts(false);
+        }
+      } else {
+        notifyTts(false);
+      }
     } catch (_) {
+      lastSpokenText = "";
       notifyTts(false);
     }
   }

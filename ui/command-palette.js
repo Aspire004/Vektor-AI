@@ -1,5 +1,6 @@
 // Самодостаточная палитра команд Vektor AI (Ctrl+K, работает на RU/EN через e.code === "KeyK")
-// Использует токены ui/design-system.css и иконки ui/icons.js (без backdrop-filter).
+// Глобальный поиск: команды + полнотекстовый поиск по чатам Vektor AI + локальные файлы ПК (Spotlight / Raycast).
+// Использует токены ui/design-system.css и монохромные SVG-иконки ui/icons.js (без backdrop-filter).
 (() => {
   const THEME_LIST = [
     { id: "aurora", name: "Аврора (тёмная)", kw: "aurora dark тема тёмная стандарт" },
@@ -11,6 +12,36 @@
     { id: "paper", name: "Бумага (Paper Editorial)", kw: "paper light warm бумага светлая тема" },
     { id: "frosted", name: "Frosted Aurora", kw: "frosted glass северное сияние тема" }
   ];
+
+  const CODE_EXTS = new Set([".js", ".ts", ".jsx", ".tsx", ".py", ".html", ".htm", ".css", ".scss", ".json", ".xml", ".yml", ".yaml", ".sql", ".sh", ".ps1", ".bat", ".cmd", ".c", ".cpp", ".h", ".cs", ".java", ".go", ".rs", ".php", ".rb"]);
+  const DOC_EXTS = new Set([".txt", ".md", ".doc", ".docx", ".pdf", ".rtf", ".odt", ".csv", ".xls", ".xlsx", ".ppt", ".pptx", ".log", ".ini", ".cfg", ".conf"]);
+  const IMG_EXTS = new Set([".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".svg", ".ico"]);
+  const AUDIO_EXTS = new Set([".mp3", ".wav", ".ogg", ".oga", ".opus", ".m4a", ".flac", ".aac"]);
+  const VIDEO_EXTS = new Set([".mp4", ".webm", ".mkv", ".avi", ".mov"]);
+  const ARCH_EXTS = new Set([".zip", ".rar", ".7z", ".tar", ".gz", ".exe", ".msi"]);
+
+  function fileIconForExt(ext) {
+    const e = String(ext || "").toLowerCase();
+    if (CODE_EXTS.has(e)) return "fileCode";
+    if (DOC_EXTS.has(e)) return "fileText";
+    if (IMG_EXTS.has(e)) return "image";
+    if (AUDIO_EXTS.has(e)) return "music";
+    if (VIDEO_EXTS.has(e)) return "film";
+    if (ARCH_EXTS.has(e)) return "package";
+    return "file";
+  }
+
+  function formatSizeFallback(bytes) {
+    const b = Math.max(0, Number(bytes) || 0);
+    if (b < 1024) return `${b} Б`;
+    if (b < 1024 * 1024) return `${(b / 1024).toFixed(b < 10 * 1024 ? 1 : 0)} КБ`;
+    return `${(b / (1024 * 1024)).toFixed(1)} МБ`;
+  }
+
+  function tsVal(v) {
+    const n = Date.parse(v || "");
+    return Number.isFinite(n) ? n : 0;
+  }
 
   function create(deps) {
     const icon = (name, sz = 14) => (window.VektorIcons ? window.VektorIcons.svg(name, sz) : "");
@@ -25,19 +56,20 @@
     backdrop.id = "vektorCmdBackdrop";
     backdrop.setAttribute("role", "dialog");
     backdrop.setAttribute("aria-modal", "true");
-    backdrop.setAttribute("aria-label", "Палитра команд Vektor AI");
+    backdrop.setAttribute("aria-label", "Палитра команд и поиска Vektor AI");
     backdrop.innerHTML = `
       <div class="v-cmd-dialog">
         <div class="v-cmd-head">
           <span class="v-cmd-head-ico">${icon("search", 15)}</span>
-          <input type="text" class="v-cmd-input" id="vektorCmdInput" placeholder="Найти команду, режим, модель, чат или тему…" autocomplete="off" spellcheck="false" />
+          <input type="text" class="v-cmd-input" id="vektorCmdInput" placeholder="Команды, чаты, файлы на ПК, модели или темы…" autocomplete="off" spellcheck="false" />
           <kbd class="v-kbd">Esc</kbd>
         </div>
         <div class="v-cmd-list v-scroll" id="vektorCmdList"></div>
         <div class="v-cmd-foot">
           <div class="v-cmd-foot-hints">
             <span><kbd class="v-kbd">↑↓</kbd> выбор</span>
-            <span><kbd class="v-kbd">Enter</kbd> выполнить</span>
+            <span><kbd class="v-kbd">Enter</kbd> открыть</span>
+            <span><kbd class="v-kbd">Shift+Enter</kbd> спросить ИИ</span>
           </div>
           <span>Vektor AI</span>
         </div>
@@ -51,9 +83,14 @@
     let isOpenFlag = false;
     let filteredItems = [];
     let activeIdx = 0;
+    let fileSearchTimer = null;
+    let searchReqId = 0;
+    let fileResults = [];
+    let fileSearchQuery = "";
+    let fileSearchLoading = false;
+    let cachedAutomations = [];
 
-    function buildCommands() {
-      const st = (deps && typeof deps.getState === "function") ? (deps.getState() || {}) : {};
+    function buildCommands(st) {
       const items = [];
       const add = (group, id, title, opts = {}) => {
         items.push({
@@ -74,6 +111,12 @@
         ico: "plus",
         kw: "новый создать диалог tab new chat",
         run: () => deps.onNewChat && deps.onNewChat()
+      });
+      add("Чат и окно", "pin-active-chat", st.activeTabPinned ? "Открепить текущий чат" : "Закрепить текущий чат", {
+        ico: st.activeTabPinned ? "pinOff" : "pin",
+        badge: st.activeTabPinned ? "Закреплён" : "",
+        kw: "закрепить открепить пин pin unpin чат текущий",
+        run: () => deps.onTogglePinActiveTab && deps.onTogglePinActiveTab()
       });
       add("Чат и окно", "toggle-fs", st.isFullscreen ? "Свернуть в компактное окно F8" : "Открыть на весь экран", {
         ico: st.isFullscreen ? "minimize" : "maximize",
@@ -200,6 +243,12 @@
         kw: "собеседник диалог голос hands-free companion",
         run: () => deps.onToggleCompanion && deps.onToggleCompanion()
       });
+      add("Инструменты и голос", "game-copilot", "Игровой ИИ-штурман (подсказки без Alt+Tab)", {
+        ico: "gamepad",
+        kbd: st.gameCopilotHotkey || "Alt+Shift+X",
+        kw: "игра штурман гейминг game copilot оверлей подсказка экран голос",
+        run: () => deps.onTriggerGameCopilot && deps.onTriggerGameCopilot()
+      });
       add("Инструменты и голос", "tgl-scripts", `${st.localScriptsEnabled ? "Выключить" : "Включить"} скрипты (0 ₽)`, {
         ico: "terminal",
         badge: st.localScriptsEnabled ? "Вкл" : "Выкл",
@@ -233,27 +282,41 @@
         });
       });
 
-      // 6. Переключение между открытыми чатами
-      const openTabs = Array.isArray(st.tabs) ? st.tabs : [];
-      if (openTabs.length > 1) {
-        openTabs.forEach((t) => {
-          if (!t) return;
-          add("Открытые чаты", `tab-${t.id}`, t.title || `Чат ${t.num || ""}`, {
-            ico: "messageSquare",
-            sub: t.workspaceDir ? `Папка: ${t.workspaceDir}` : "",
-            badge: t.id === st.activeTabId ? "Текущий" : "",
-            kw: `чат диалог tab switch ${t.title || ""}`,
-            run: () => deps.onSwitchTab && deps.onSwitchTab(t.id)
-          });
-        });
-      }
-
-      // 7. Окна Vektor AI
+      // 6. Окна Vektor AI
       add("Окна Vektor AI", "win-settings", "Настройки Vektor AI", {
         ico: "settings",
         kw: "настройки параметры settings config",
         run: () => deps.onOpenSettings && deps.onOpenSettings("general")
       });
+      add("Окна Vektor AI", "win-settings-copilot", "Настройки ИИ-штурмана", {
+        ico: "gamepad",
+        kw: "настройки штурман игровой game copilot оверлей ar подсветка settings",
+        run: () => deps.onOpenSettings && deps.onOpenSettings("game-copilot")
+      });
+      add("Окна Vektor AI", "win-settings-automations", "Автоматизации и напоминания", {
+        ico: "clock",
+        sub: cachedAutomations.length ? `Правил: ${cachedAutomations.length}` : "Таймеры 0 ₽, разбор Загрузок и ИИ-сводки",
+        kw: "автоматизации напоминания таймеры разбор загрузок сводка расписание дежурные clock automations",
+        run: () => deps.onOpenSettings && deps.onOpenSettings("automations")
+      });
+      if (Array.isArray(cachedAutomations) && cachedAutomations.length) {
+        const sortedRules = cachedAutomations
+          .slice()
+          .sort((a, b) => Number(Boolean(b.enabled)) - Number(Boolean(a.enabled)))
+          .slice(0, 6);
+        for (const r of sortedRules) {
+          if (!r || !r.id) continue;
+          const rIco = r.kind === "folder_sort" ? "folder" : (r.kind === "ai_briefing" ? "sun" : "timer");
+          const rBadge = !r.enabled ? "Выкл" : (r.kind === "ai_briefing" ? "Запустить · ИИ" : "Запустить · 0 ₽");
+          add("Автоматизации", `auto-run-${r.id}`, `Запустить: ${r.name || "правило"}`, {
+            ico: rIco,
+            sub: r.kind === "folder_sort" ? ((r.config && r.config.folderPath) || "Разбор папки") : ((r.config && r.config.message) || (r.kind === "ai_briefing" ? "ИИ-сводка" : "Напоминание")),
+            badge: rBadge,
+            kw: `автоматизация запустить правило ${r.name || ""} ${r.kind || ""}`,
+            run: () => deps.onRunAutomation && deps.onRunAutomation(r.id)
+          });
+        }
+      }
       add("Окна Vektor AI", "win-catalog", "Все модели и API-ключи", {
         ico: "layers",
         kw: "каталог модели ключи api routerai google catalog",
@@ -275,7 +338,7 @@
         run: () => deps.onOpenOllama && deps.onOpenOllama()
       });
 
-      // 8. Быстрая смена темы оформления
+      // 7. Быстрая смена темы оформления
       for (const th of THEME_LIST) {
         add("Оформление", `theme-${th.id}`, `Тема: ${th.name}`, {
           ico: "palette",
@@ -294,6 +357,27 @@
       return items;
     }
 
+    function buildQuickChatsSection(st) {
+      const openTabs = Array.isArray(st.tabs) ? st.tabs.slice() : [];
+      if (!openTabs.length) return [];
+      const pinned = openTabs
+        .filter((t) => t && t.pinned)
+        .sort((a, b) => tsVal(b.pinnedAt || b.updatedAt) - tsVal(a.pinnedAt || a.updatedAt));
+      const regular = openTabs
+        .filter((t) => t && !t.pinned)
+        .sort((a, b) => tsVal(b.updatedAt) - tsVal(a.updatedAt));
+      return pinned.concat(regular).slice(0, 4).map((t) => ({
+        group: "Чаты",
+        id: `qchat-${t.id}`,
+        title: t.title || `Чат ${t.num || ""}`,
+        sub: t.workspaceDir ? `Папка: ${t.workspaceDir}` : "",
+        ico: t.pinned ? "pin" : "messageSquare",
+        badge: t.pinned ? "Закреплён" : (t.id === st.activeTabId ? "Текущий" : ""),
+        kw: `чат ${t.title || ""}`.toLowerCase(),
+        run: () => deps.onSwitchTab && deps.onSwitchTab(t.id)
+      }));
+    }
+
     function filterCommands(all, rawQuery) {
       const q = String(rawQuery || "").trim().toLowerCase();
       if (!q) return all;
@@ -301,14 +385,111 @@
       return all.filter((it) => tokens.every((tk) => it.kw.includes(tk)));
     }
 
+    function scheduleFileSearch(rawQuery) {
+      if (fileSearchTimer) {
+        clearTimeout(fileSearchTimer);
+        fileSearchTimer = null;
+      }
+      const q = String(rawQuery || "").trim();
+      if (q.length < 2 || !deps || typeof deps.searchLocalFiles !== "function") {
+        searchReqId++;
+        fileResults = [];
+        fileSearchQuery = "";
+        fileSearchLoading = false;
+        return;
+      }
+      if (q === fileSearchQuery && !fileSearchLoading) {
+        return;
+      }
+      const reqId = ++searchReqId;
+      fileSearchQuery = q;
+      fileSearchLoading = true;
+      fileSearchTimer = setTimeout(async () => {
+        fileSearchTimer = null;
+        try {
+          const res = await deps.searchLocalFiles(q);
+          if (!isOpenFlag || reqId !== searchReqId) return;
+          fileResults = (res && Array.isArray(res.items)) ? res.items : [];
+          fileSearchLoading = false;
+          render();
+        } catch (_) {
+          if (!isOpenFlag || reqId !== searchReqId) return;
+          fileResults = [];
+          fileSearchLoading = false;
+          render();
+        }
+      }, 110);
+    }
+
     function render() {
-      const all = buildCommands();
-      filteredItems = filterCommands(all, inputEl.value);
+      const st = (deps && typeof deps.getState === "function") ? (deps.getState() || {}) : {};
+      const rawQ = String(inputEl.value || "");
+      const q = rawQ.trim();
+      const allCmds = buildCommands(st);
+
+      const combined = [];
+      if (!q) {
+        // Пустая строка: компактная секция «Чаты» (до 4: сначала закреплённые, затем последние) + команды
+        const quickChats = buildQuickChatsSection(st);
+        const firstGroupEnd = allCmds.findIndex((c) => c.group !== "Чат и окно");
+        if (firstGroupEnd > 0) {
+          combined.push(...allCmds.slice(0, firstGroupEnd), ...quickChats, ...allCmds.slice(firstGroupEnd));
+        } else {
+          combined.push(...quickChats, ...allCmds);
+        }
+      } else if (q.length < 2) {
+        const matchedCmds = filterCommands(allCmds, q);
+        const matchedChats = buildQuickChatsSection(st).filter((c) => c.kw.includes(q.toLowerCase()));
+        combined.push(...matchedCmds, ...matchedChats);
+      } else {
+        // >= 2 символов: 1) Команды и режимы  2) Чаты Vektor AI  3) Файлы на ПК
+        const matchedCmds = filterCommands(allCmds, q).map((c) => ({ ...c, group: "Команды и режимы" }));
+        combined.push(...matchedCmds);
+
+        if (deps && typeof deps.searchChats === "function") {
+          const chatHits = deps.searchChats(q) || [];
+          chatHits.slice(0, 8).forEach((hit, idx) => {
+            combined.push({
+              group: "Чаты Vektor AI",
+              id: `chathit-${hit.tabId}-${idx}`,
+              kind: "chat",
+              title: hit.title || "Чат",
+              sub: hit.snippet || "",
+              ico: hit.pinned ? "pin" : "messageSquare",
+              badge: hit.pinned ? "Закреплён" : "",
+              run: () => {
+                if (deps.onJumpToChat) deps.onJumpToChat(hit.tabId, hit);
+                else if (deps.onSwitchTab) deps.onSwitchTab(hit.tabId);
+              }
+            });
+          });
+        }
+
+        if (q === fileSearchQuery && fileResults.length) {
+          fileResults.forEach((f, idx) => {
+            const sz = f.sizeText || formatSizeFallback(f.size);
+            combined.push({
+              group: "Файлы на ПК",
+              id: `file-${idx}`,
+              kind: "file",
+              fileItem: f,
+              title: f.name || f.path,
+              sub: `${f.folderLabel || "ПК"} · ${sz}`,
+              tooltip: f.path || "",
+              ico: fileIconForExt(f.ext),
+              run: () => deps.onOpenLocalFile && deps.onOpenLocalFile(f.path),
+              runShift: () => deps.onAskAiAboutFile && deps.onAskAiAboutFile(f)
+            });
+          });
+        }
+      }
+
+      filteredItems = combined;
       if (activeIdx >= filteredItems.length) activeIdx = Math.max(0, filteredItems.length - 1);
       if (activeIdx < 0) activeIdx = 0;
 
-      if (!filteredItems.length) {
-        listEl.innerHTML = `<div class="v-cmd-empty">Ничего не найдено по запросу «${esc(inputEl.value)}»</div>`;
+      if (!filteredItems.length && !fileSearchLoading) {
+        listEl.innerHTML = `<div class="v-cmd-empty">Ничего не найдено по запросу «${esc(rawQ)}»</div>`;
         return;
       }
 
@@ -321,32 +502,69 @@
         }
         const badgeHtml = it.badge ? `<span class="v-badge is-accent">${esc(it.badge)}</span>` : "";
         const kbdHtml = it.kbd ? `<kbd class="v-kbd">${esc(it.kbd)}</kbd>` : "";
+        const fileActsHtml = it.kind === "file"
+          ? `<span class="v-cmd-file-acts">
+               <button type="button" class="v-cmd-act-btn is-ai" data-cmd-ask="${idx}" title="Прикрепить и спросить ИИ (Shift+Enter)">${icon("sparkles", 11)}<span>Спросить ИИ</span></button>
+               <button type="button" class="v-cmd-act-btn" data-cmd-dir="${idx}" title="Показать файл в папке">${icon("folderOpen", 12)}</button>
+             </span>`
+          : "";
+        const subCls = it.kind === "chat" ? "v-cmd-item-sub is-snippet" : "v-cmd-item-sub";
+        const tipAttr = it.tooltip ? ` title="${esc(it.tooltip)}"` : "";
         html += `
-          <button type="button" class="v-cmd-item ${idx === activeIdx ? "is-active" : ""}" data-cmd-idx="${idx}">
+          <div role="button" tabindex="-1" class="v-cmd-item ${idx === activeIdx ? "is-active" : ""}${it.kind === "file" ? " is-file" : ""}" data-cmd-idx="${idx}"${tipAttr}>
             <span class="v-cmd-item-left">
               <span class="v-cmd-item-ico">${icon(it.ico, 14)}</span>
               <span class="v-cmd-item-txt">
                 <span class="v-cmd-item-title">${esc(it.title)}</span>
-                ${it.sub ? `<span class="v-cmd-item-sub">${esc(it.sub)}</span>` : ""}
+                ${it.sub ? `<span class="${subCls}">${esc(it.sub)}</span>` : ""}
               </span>
             </span>
-            <span class="v-cmd-item-right">${badgeHtml}${kbdHtml}</span>
-          </button>
+            <span class="v-cmd-item-right">${fileActsHtml}${badgeHtml}${kbdHtml}</span>
+          </div>
         `;
       });
+
+      if (q.length >= 2 && fileSearchLoading) {
+        if (lastGroup !== "Файлы на ПК") {
+          html += `<div class="v-cmd-group">Файлы на ПК</div>`;
+        }
+        html += `<div class="v-cmd-loading">Ищу файлы на ПК…</div>`;
+      }
+
       listEl.innerHTML = html;
 
-      listEl.querySelectorAll(".v-cmd-item").forEach((btn) => {
-        btn.addEventListener("mouseenter", () => {
-          const i = Number(btn.dataset.cmdIdx);
+      listEl.querySelectorAll(".v-cmd-item").forEach((row) => {
+        row.addEventListener("mouseenter", () => {
+          const i = Number(row.dataset.cmdIdx);
           if (!Number.isNaN(i) && i !== activeIdx) {
             activeIdx = i;
             syncActiveRow(false);
           }
         });
-        btn.addEventListener("click", () => {
-          const i = Number(btn.dataset.cmdIdx);
-          executeIndex(i);
+        row.addEventListener("click", (e) => {
+          if (e.target && e.target.closest && e.target.closest("[data-cmd-ask], [data-cmd-dir]")) return;
+          const i = Number(row.dataset.cmdIdx);
+          executeIndex(i, e.shiftKey);
+        });
+      });
+
+      listEl.querySelectorAll("[data-cmd-ask]").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const it = filteredItems[Number(btn.dataset.cmdAsk)];
+          if (!it || !it.fileItem) return;
+          close(false);
+          if (deps && deps.onAskAiAboutFile) deps.onAskAiAboutFile(it.fileItem);
+        });
+      });
+
+      listEl.querySelectorAll("[data-cmd-dir]").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const it = filteredItems[Number(btn.dataset.cmdDir)];
+          if (!it || !it.fileItem) return;
+          close(false);
+          if (deps && deps.onShowLocalFileInFolder) deps.onShowLocalFileInFolder(it.fileItem.path);
         });
       });
     }
@@ -362,10 +580,14 @@
       });
     }
 
-    function executeIndex(idx) {
+    function executeIndex(idx, isShift = false) {
       const it = filteredItems[idx];
       if (!it) return;
       close(false);
+      if (isShift && typeof it.runShift === "function") {
+        try { it.runShift(); } catch (_) {}
+        return;
+      }
       if (typeof it.run === "function") {
         try { it.run(); } catch (_) {}
       }
@@ -376,6 +598,20 @@
       isOpenFlag = true;
       inputEl.value = "";
       activeIdx = 0;
+      if (deps && typeof deps.loadAutomations === "function") {
+        Promise.resolve(deps.loadAutomations())
+          .then((snap) => {
+            if (!isOpenFlag) return;
+            cachedAutomations = (snap && Array.isArray(snap.rules)) ? snap.rules : [];
+            render();
+          })
+          .catch(() => {});
+      }
+      searchReqId++;
+      if (fileSearchTimer) { clearTimeout(fileSearchTimer); fileSearchTimer = null; }
+      fileResults = [];
+      fileSearchQuery = "";
+      fileSearchLoading = false;
       render();
       backdrop.classList.add("open");
       setTimeout(() => {
@@ -386,6 +622,9 @@
     function close(restoreFocus = true) {
       if (!isOpenFlag) return false;
       isOpenFlag = false;
+      searchReqId++;
+      if (fileSearchTimer) { clearTimeout(fileSearchTimer); fileSearchTimer = null; }
+      fileSearchLoading = false;
       backdrop.classList.remove("open");
       if (restoreFocus && deps && typeof deps.onCloseFocus === "function") {
         setTimeout(() => {
@@ -402,6 +641,7 @@
 
     inputEl.addEventListener("input", () => {
       activeIdx = 0;
+      scheduleFileSearch(inputEl.value);
       render();
     });
 
@@ -420,7 +660,7 @@
         }
       } else if (e.key === "Enter") {
         e.preventDefault();
-        executeIndex(activeIdx);
+        executeIndex(activeIdx, Boolean(e.shiftKey));
       } else if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();

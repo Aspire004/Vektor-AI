@@ -1,0 +1,934 @@
+<!DOCTYPE html>
+<html lang="ru" data-pos="bottom-center">
+<head>
+  <meta charset="UTF-8" />
+  <title>Игровой ИИ-штурман — Vektor AI</title>
+  <link rel="stylesheet" href="design-system.css" />
+  <script src="icons.js"></script>
+  <script src="tts-player.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: transparent;
+      overflow: hidden;
+      font-family: var(--v-font-sans);
+      color: #ffffff;
+      user-select: none;
+      pointer-events: none;
+      -webkit-font-smoothing: antialiased;
+    }
+    body {
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      align-items: center;
+      text-align: center;
+    }
+
+    /* Точное прижатие безрамочного текста к выбранному краю и углу экрана */
+    html[data-pos^="top-"] body { justify-content: flex-start; }
+    html[data-pos^="bottom-"] body { justify-content: flex-end; }
+    html[data-pos$="-left"] body { align-items: flex-start; text-align: left; }
+    html[data-pos$="-center"] body { align-items: center; text-align: center; }
+    html[data-pos$="-right"] body { align-items: flex-end; text-align: right; }
+
+    .gc-wrap {
+      width: 100%;
+      max-width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: inherit;
+      text-align: inherit;
+      overflow: visible;
+      opacity: 0;
+      transform: translateY(4px);
+      transition: opacity 0.16s ease, transform 0.16s ease;
+    }
+    html[data-pos^="top-"] .gc-wrap { transform: translateY(-4px); }
+    .gc-wrap.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    .gc-wrap.fading {
+      opacity: 0;
+    }
+
+    /* Безрамочная парящая строка статуса (Слушаю / Думаю / Озвучиваю) — никакой коробки окна! */
+    .gc-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      max-width: 100%;
+      padding: 12px 16px;
+      background: transparent;
+      border: none;
+      box-shadow: none;
+      overflow: visible;
+    }
+    .gc-pill.is-hidden { display: none; }
+
+    .gc-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #ff4d4f;
+      box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.94), 0 2px 6px rgba(0, 0, 0, 0.92);
+      flex-shrink: 0;
+      animation: gcPulse 1.05s ease-in-out infinite;
+    }
+    .gc-dot.thinking { background: #38bdf8; }
+    .gc-dot.speaking { background: #34d399; }
+    .gc-dot.err { background: #ff4d4f; animation: none; }
+    @keyframes gcPulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(0.72); opacity: 0.52; }
+    }
+
+    .gc-pill-txt {
+      font-size: clamp(14px, calc(var(--gc-font-size, 18px) * 0.92), 24px);
+      font-weight: 700;
+      line-height: 1.32;
+      color: #ffffff;
+      -webkit-text-stroke: 0.2em rgba(0, 0, 0, 0.94);
+      paint-order: stroke fill;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.96), 0 0 14px rgba(0, 0, 0, 0.78);
+      white-space: nowrap;
+      overflow: visible;
+    }
+
+    .gc-vu {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      height: 18px;
+      padding: 0 2px;
+      flex-shrink: 0;
+    }
+    .gc-vu.is-hidden { display: none; }
+    .gc-vu-bar {
+      width: 3px;
+      height: 16px;
+      border-radius: 2px;
+      background: #ffffff;
+      box-shadow: 0 0 0 1.4px rgba(0, 0, 0, 0.94), 0 1px 4px rgba(0, 0, 0, 0.9);
+      transform-origin: center center;
+      transform: scaleY(0.18);
+      transition: transform 0.055s linear;
+    }
+
+    /* Безрамочные игровые субтитры ответа — идеально читаются и на белом снегу, и в чёрной пещере */
+    .gc-card {
+      width: 100%;
+      background: transparent;
+      border: none;
+      box-shadow: none;
+      overflow: visible;
+      display: flex;
+      flex-direction: column;
+      align-items: inherit;
+      text-align: inherit;
+    }
+    .gc-card.is-hidden { display: none; }
+
+    .gc-card-body {
+      width: 100%;
+      padding: 12px 16px;
+      font-size: var(--gc-font-size, 18px);
+      font-weight: 700;
+      line-height: 1.38;
+      color: #ffffff;
+      -webkit-text-stroke: 0.2em rgba(0, 0, 0, 0.94);
+      paint-order: stroke fill;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.96), 0 0 14px rgba(0, 0, 0, 0.78);
+      word-break: break-word;
+      overflow: visible;
+    }
+    .gc-card-body.is-error {
+      color: #fecaca;
+    }
+
+    .gc-caret {
+      display: inline-block;
+      width: 3px;
+      height: 0.95em;
+      margin-left: 3px;
+      vertical-align: -0.1em;
+      border-radius: 1px;
+      background: #ffffff;
+      box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.95), 0 2px 6px rgba(0, 0, 0, 0.92);
+      animation: gcBlink 0.78s step-end infinite;
+    }
+    .gc-caret.is-hidden { display: none; }
+    @keyframes gcBlink { 50% { opacity: 0; } }
+  </style>
+</head>
+<body>
+  <div class="gc-wrap" id="gcWrap">
+    <div class="gc-pill is-hidden" id="gcPill">
+      <span class="gc-dot" id="gcDot"></span>
+      <span class="gc-pill-txt" id="gcPillTxt">Слушаю…</span>
+      <div class="gc-vu" id="gcVu">
+        <span class="gc-vu-bar"></span>
+        <span class="gc-vu-bar"></span>
+        <span class="gc-vu-bar"></span>
+        <span class="gc-vu-bar"></span>
+        <span class="gc-vu-bar"></span>
+        <span class="gc-vu-bar"></span>
+        <span class="gc-vu-bar"></span>
+      </div>
+    </div>
+
+    <div class="gc-card is-hidden" id="gcCard">
+      <div class="gc-card-body" id="gcCardBody"></div>
+    </div>
+  </div>
+
+<script>
+(() => {
+  "use strict";
+
+  const VALID_POSITIONS = ["top-left", "top-center", "top-right", "bottom-left", "bottom-center", "bottom-right"];
+
+  const gcWrap = document.getElementById("gcWrap");
+  const gcPill = document.getElementById("gcPill");
+  const gcDot = document.getElementById("gcDot");
+  const gcPillTxt = document.getElementById("gcPillTxt");
+  const gcVu = document.getElementById("gcVu");
+  const gcVuBars = Array.from(gcVu.querySelectorAll(".gc-vu-bar"));
+  const gcCard = document.getElementById("gcCard");
+  const gcCardBody = document.getElementById("gcCardBody");
+
+  // Единый TextNode + каретка без пересоздания DOM на каждый кадр
+  const cardTextNode = document.createTextNode("");
+  const caretEl = document.createElement("span");
+  caretEl.className = "gc-caret is-hidden";
+  gcCardBody.appendChild(cardTextNode);
+  gcCardBody.appendChild(caretEl);
+
+  // Состояние текущего цикла штурмана
+  let phase = "idle"; // "idle" | "listening" | "thinking" | "streaming" | "done" | "test"
+  let activeSessionToken = 0;
+  let activeReqId = "";
+  let currentCaptureId = "";
+  let currentOutputMode = "card_and_voice"; // "card_and_voice" | "voice_only" | "card_only"
+  let currentAutoHideSec = 10;
+  let currentPosition = "bottom-center";
+  let currentFontSize = 18;
+  let currentVoice = "default";
+  let currentTypingSpeed = "normal"; // "normal" | "fast"
+  let currentInputMode = "auto"; // "auto" | "voice" | "text"
+
+  // Запись микрофона (PCM16 16kHz mono -> WAV) + адаптивный VAD
+  const VAD_SILENCE_STOP_MS = 750;
+  const VAD_NO_SPEECH_AUTO_MS = 3200;
+  const MAX_REC_MS = 12000;
+  const MIN_SPEECH_MS = 350;
+
+  let mediaStream = null;
+  let audioCtx = null;
+  let procNode = null;
+  let analyser = null;
+  let pcmChunks = [];
+  let sampleRate = 48000;
+  let vadTimerId = null;
+  let recStartPerf = 0;
+  let noiseFloor = 0.025;
+  let speechDetected = false;
+  let speechMsAccum = 0;
+  let lastVoicePerf = 0;
+  let lastVadTickPerf = 0;
+
+  // Стриминг ответа, побуквенный движок (dt-аккумулятор) и пофразовая озвучка с 1-го предложения
+  let targetText = "";
+  let displayedLen = 0;
+  let typingAccMs = 0;
+  let typingNextDelayMs = 0;
+  let typingLastPerf = 0;
+  let typingRafId = null;
+  let typingFallbackTimer = null;
+  let typingFinished = true;
+
+  let streamedText = "";
+  let ttsEmittedOffset = 0;
+  let streamFinished = false;
+  let ttsFinished = true;
+  let autoHideTimer = null;
+  let voiceOnlyFadeTimer = null;
+
+  function parseVoiceOverride(voiceSpec) {
+    const s = String(voiceSpec || "").trim();
+    if (!s || s === "default") return null;
+    if (s === "routerai") return { engine: "routerai" };
+    if (s === "windows") return { engine: "windows" };
+    if (s.startsWith("edge:") && s.length > 5) {
+      return { engine: "edge", voice: s.slice(5) };
+    }
+    return null;
+  }
+
+  function applyLayoutPrefs(prefs = {}) {
+    if (typeof prefs.position === "string" && VALID_POSITIONS.includes(prefs.position)) {
+      currentPosition = prefs.position;
+    } else if (typeof prefs.gameCopilotPosition === "string" && VALID_POSITIONS.includes(prefs.gameCopilotPosition)) {
+      currentPosition = prefs.gameCopilotPosition;
+    }
+    document.documentElement.setAttribute("data-pos", currentPosition);
+
+    const rawFs = prefs.fontSize !== undefined ? prefs.fontSize : prefs.gameCopilotFontSize;
+    if (rawFs !== undefined && Number.isFinite(Number(rawFs))) {
+      currentFontSize = Math.max(14, Math.min(28, Math.round(Number(rawFs))));
+    }
+    document.documentElement.style.setProperty("--gc-font-size", `${currentFontSize}px`);
+
+    const rawVoice = prefs.voice !== undefined ? prefs.voice : prefs.gameCopilotVoice;
+    if (typeof rawVoice === "string") {
+      currentVoice = rawVoice.trim() || "default";
+    }
+    const rawOut = prefs.outputMode !== undefined ? prefs.outputMode : (prefs.output !== undefined ? prefs.output : prefs.gameCopilotOutput);
+    if (typeof rawOut === "string" && ["card_and_voice", "voice_only", "card_only"].includes(rawOut)) {
+      currentOutputMode = rawOut;
+    }
+    const rawHide = prefs.autoHideSec !== undefined ? prefs.autoHideSec : prefs.gameCopilotAutoHideSec;
+    if (rawHide !== undefined) {
+      const nHide = Number(rawHide);
+      const legacyMap = { 8: 5, 14: 10, 25: 15 };
+      if ([5, 10, 15].includes(nHide)) currentAutoHideSec = nHide;
+      else if (legacyMap[nHide]) currentAutoHideSec = legacyMap[nHide];
+    }
+    const rawSpeed = prefs.typingSpeed !== undefined ? prefs.typingSpeed : prefs.gameCopilotTypingSpeed;
+    if (typeof rawSpeed === "string" && ["normal", "fast"].includes(rawSpeed)) {
+      currentTypingSpeed = rawSpeed;
+    }
+    const rawInMode = prefs.inputMode !== undefined ? prefs.inputMode : prefs.gameCopilotInputMode;
+    if (typeof rawInMode === "string" && ["auto", "voice", "text"].includes(rawInMode)) {
+      currentInputMode = rawInMode;
+    }
+  }
+
+  applyLayoutPrefs({ position: currentPosition, fontSize: currentFontSize });
+
+  const ttsPlayer = (window.VektorTtsPlayer && typeof window.VektorTtsPlayer.create === "function")
+    ? window.VektorTtsPlayer.create({
+        sessionId: "game-copilot",
+        getOverrides: () => parseVoiceOverride(currentVoice),
+        onChunkStart: () => {
+          if (currentOutputMode === "voice_only" && (phase === "streaming" || phase === "done")) {
+            showVoiceOnlyMicroPill("Озвучиваю…", "speaking", 1100);
+          }
+        },
+        onIdle: () => {
+          ttsFinished = true;
+          maybeStartAutoHide();
+        }
+      })
+    : null;
+
+  function clearTimers() {
+    if (autoHideTimer) { clearTimeout(autoHideTimer); autoHideTimer = null; }
+    if (voiceOnlyFadeTimer) { clearTimeout(voiceOnlyFadeTimer); voiceOnlyFadeTimer = null; }
+  }
+
+  function stopTypewriter(resetBuffer = true) {
+    if (typingRafId !== null) {
+      try { cancelAnimationFrame(typingRafId); } catch (_) {}
+      typingRafId = null;
+    }
+    if (typingFallbackTimer !== null) {
+      clearTimeout(typingFallbackTimer);
+      typingFallbackTimer = null;
+    }
+    if (resetBuffer) {
+      targetText = "";
+      displayedLen = 0;
+      typingAccMs = 0;
+      typingNextDelayMs = 0;
+      typingLastPerf = 0;
+      typingFinished = true;
+      cardTextNode.nodeValue = "";
+      caretEl.classList.add("is-hidden");
+    }
+  }
+
+  function charDelayMs(ch) {
+    if (currentTypingSpeed === "fast") return 10;
+    if (ch === "." || ch === "!" || ch === "?" || ch === "…") return 30 + 130;
+    if (ch === "," || ch === ";") return 30 + 65;
+    return 30;
+  }
+
+  function stepTypewriter(now) {
+    typingRafId = null;
+    if (typingFallbackTimer !== null) {
+      clearTimeout(typingFallbackTimer);
+      typingFallbackTimer = null;
+    }
+    if (phase === "idle") return;
+
+    const perfNow = typeof now === "number" && Number.isFinite(now) ? now : performance.now();
+    if (!typingLastPerf) typingLastPerf = perfNow;
+    const dt = Math.max(0, Math.min(120, perfNow - typingLastPerf));
+    typingLastPerf = perfNow;
+    typingAccMs += dt;
+
+    let progressed = false;
+    while (displayedLen < targetText.length && typingAccMs >= typingNextDelayMs) {
+      typingAccMs -= typingNextDelayMs;
+      const ch = targetText.charAt(displayedLen);
+      displayedLen += 1;
+      typingNextDelayMs = charDelayMs(ch);
+      progressed = true;
+    }
+
+    if (progressed) {
+      cardTextNode.nodeValue = targetText.slice(0, displayedLen);
+    }
+
+    if (displayedLen < targetText.length || !streamFinished) {
+      caretEl.classList.remove("is-hidden");
+      typingFinished = false;
+      scheduleNextTypeTick();
+    } else {
+      caretEl.classList.add("is-hidden");
+      typingFinished = true;
+      maybeStartAutoHide();
+    }
+  }
+
+  function scheduleNextTypeTick() {
+    if (typingRafId !== null || typingFallbackTimer !== null) return;
+    if (document.hidden) {
+      typingFallbackTimer = setTimeout(() => stepTypewriter(performance.now()), 16);
+    } else {
+      typingRafId = requestAnimationFrame(stepTypewriter);
+      // Страховка для скрытых headless-окон Electron, где rAF может быть приторможен
+      typingFallbackTimer = setTimeout(() => {
+        if (typingRafId !== null) {
+          try { cancelAnimationFrame(typingRafId); } catch (_) {}
+          typingRafId = null;
+        }
+        stepTypewriter(performance.now());
+      }, 48);
+    }
+  }
+
+  function setFloatingTargetText(nextFullText, { isError = false } = {}) {
+    gcWrap.classList.remove("fading");
+    gcWrap.classList.add("visible");
+    gcPill.classList.add("is-hidden");
+    gcCard.classList.remove("is-hidden");
+    gcCardBody.classList.toggle("is-error", Boolean(isError));
+
+    const clean = String(nextFullText || "");
+    if (clean.length < displayedLen || !clean.startsWith(targetText.slice(0, displayedLen))) {
+      displayedLen = 0;
+      cardTextNode.nodeValue = "";
+      typingAccMs = 0;
+      typingNextDelayMs = 0;
+    }
+    targetText = clean;
+    typingFinished = false;
+    caretEl.classList.remove("is-hidden");
+    if (!typingLastPerf) typingLastPerf = performance.now();
+    scheduleNextTypeTick();
+  }
+
+  function stopMicHardware() {
+    if (vadTimerId) { clearInterval(vadTimerId); vadTimerId = null; }
+    analyser = null;
+    if (procNode) {
+      try { procNode.onaudioprocess = null; procNode.disconnect(); } catch (_) {}
+      procNode = null;
+    }
+    if (audioCtx) {
+      try { audioCtx.close(); } catch (_) {}
+      audioCtx = null;
+    }
+    if (mediaStream) {
+      try { mediaStream.getTracks().forEach((t) => t.stop()); } catch (_) {}
+      mediaStream = null;
+    }
+  }
+
+  function encodeMonoWav16k(floatChunks, inputRate) {
+    let totalLen = 0;
+    for (const c of floatChunks) totalLen += c.length;
+    if (!totalLen) return "";
+    const merged = new Float32Array(totalLen);
+    let off = 0;
+    for (const c of floatChunks) { merged.set(c, off); off += c.length; }
+
+    const targetRate = 16000;
+    const ratio = (inputRate || 48000) / targetRate;
+    const outLen = Math.max(1, Math.floor(totalLen / ratio));
+    const buf = new ArrayBuffer(44 + outLen * 2);
+    const view = new DataView(buf);
+    const wrStr = (o, s) => { for (let i = 0; i < s.length; i++) view.setUint8(o + i, s.charCodeAt(i)); };
+    wrStr(0, "RIFF");
+    view.setUint32(4, 36 + outLen * 2, true);
+    wrStr(8, "WAVE");
+    wrStr(12, "fmt ");
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, targetRate, true);
+    view.setUint32(28, targetRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    wrStr(36, "data");
+    view.setUint32(40, outLen * 2, true);
+
+    let pos = 44;
+    for (let i = 0; i < outLen; i++) {
+      const idx = Math.min(totalLen - 1, Math.floor(i * ratio));
+      const s = Math.max(-1, Math.min(1, merged[idx]));
+      view.setInt16(pos, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+      pos += 2;
+    }
+    const bytes = new Uint8Array(buf);
+    let bin = "";
+    const chunkSz = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunkSz) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSz));
+    }
+    return btoa(bin);
+  }
+
+  function extractReadySentences(fullText, offset) {
+    const tail = String(fullText || "").slice(Math.max(0, offset));
+    if (!tail) return { sentences: [], nextOffset: offset };
+    const sentences = [];
+    let cursor = 0;
+    const re = /[.!?…]+(?=\s+|$)/g;
+    let m;
+    while ((m = re.exec(tail)) !== null) {
+      const endIdx = m.index + m[0].length;
+      const cand = tail.slice(cursor, endIdx).trim();
+      if (cand.length >= 12 || (cand.length >= 4 && /[!?…]$/.test(cand))) {
+        sentences.push(cand);
+        cursor = endIdx;
+      }
+    }
+    return { sentences, nextOffset: offset + cursor };
+  }
+
+  function setVuLevel(amp) {
+    const base = Math.max(0.16, Math.min(1, amp));
+    const weights = [0.45, 0.72, 0.95, 1.0, 0.88, 0.68, 0.42];
+    gcVuBars.forEach((bar, idx) => {
+      const jitter = 0.84 + ((idx * 17 + Math.round(amp * 50)) % 30) / 100;
+      const sc = Math.max(0.18, Math.min(1, base * weights[idx] * jitter));
+      bar.style.transform = `scaleY(${sc.toFixed(2)})`;
+    });
+  }
+
+  function showPillUi({ text, dotCls = "", showVu = false }) {
+    gcWrap.classList.remove("fading");
+    gcWrap.classList.add("visible");
+    gcCard.classList.add("is-hidden");
+    gcPill.classList.remove("is-hidden");
+    gcDot.className = `gc-dot ${dotCls}`.trim();
+    gcPillTxt.textContent = text;
+    gcVu.classList.toggle("is-hidden", !showVu);
+  }
+
+  function showVoiceOnlyMicroPill(text, dotCls, fadeAfterMs = 1100) {
+    if (voiceOnlyFadeTimer) { clearTimeout(voiceOnlyFadeTimer); voiceOnlyFadeTimer = null; }
+    showPillUi({ text, dotCls, showVu: false });
+    if (fadeAfterMs > 0) {
+      voiceOnlyFadeTimer = setTimeout(() => {
+        gcWrap.classList.add("fading");
+        gcWrap.classList.remove("visible");
+      }, fadeAfterMs);
+    }
+  }
+
+  function hideOverlayNow() {
+    clearTimers();
+    stopMicHardware();
+    stopTypewriter(true);
+    if (ttsPlayer) ttsPlayer.stop({ forceEmit: false });
+    phase = "idle";
+    gcWrap.classList.remove("visible", "fading");
+    gcPill.classList.add("is-hidden");
+    gcCard.classList.add("is-hidden");
+    if (window.desktopAI && window.desktopAI.gameCopilotHide) {
+      window.desktopAI.gameCopilotHide();
+    }
+  }
+
+  function maybeStartAutoHide() {
+    if (phase === "idle" || phase === "listening" || phase === "thinking") return;
+    if (!streamFinished || !ttsFinished || !typingFinished) return;
+
+    if (currentOutputMode === "voice_only" && phase !== "test") {
+      clearTimers();
+      autoHideTimer = setTimeout(() => hideOverlayNow(), 250);
+      return;
+    }
+
+    const hideSec = phase === "test" ? 6 : (Number(currentAutoHideSec) || 10);
+    const totalMs = Math.max(4000, hideSec * 1000);
+    clearTimers();
+    autoHideTimer = setTimeout(() => {
+      gcWrap.classList.add("fading");
+      gcWrap.classList.remove("visible");
+      setTimeout(() => {
+        if (phase === "done" || phase === "test") hideOverlayNow();
+      }, 200);
+    }, totalMs);
+  }
+
+  function abortActiveWork() {
+    activeSessionToken += 1;
+    clearTimers();
+    stopMicHardware();
+    stopTypewriter(true);
+    if (activeReqId && window.desktopAI && window.desktopAI.gameCopilotAbort) {
+      window.desktopAI.gameCopilotAbort(activeReqId);
+    }
+    activeReqId = "";
+    if (ttsPlayer) ttsPlayer.stop({ forceEmit: false });
+    streamedText = "";
+    ttsEmittedOffset = 0;
+    streamFinished = true;
+    ttsFinished = true;
+    typingFinished = true;
+  }
+
+  async function dispatchCopilotAsk(token, { audioBase64 = "", hadSpeech = false, textQuestion = "" } = {}) {
+    phase = "thinking";
+    const statusLabel = "Думаю…";
+    if (currentOutputMode === "voice_only") {
+      showVoiceOnlyMicroPill(statusLabel, "thinking", 0);
+    } else {
+      showPillUi({ text: statusLabel, dotCls: "thinking", showVu: false });
+    }
+
+    const reqId = `gc_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    activeReqId = reqId;
+    streamedText = "";
+    ttsEmittedOffset = 0;
+    streamFinished = false;
+    typingFinished = currentOutputMode === "voice_only";
+    const useVoice = currentOutputMode !== "card_only" && Boolean(ttsPlayer);
+    ttsFinished = !useVoice;
+    if (useVoice) {
+      ttsPlayer.beginStream();
+    }
+
+    try {
+      const res = await window.desktopAI.gameCopilotAsk({
+        reqId,
+        captureId: currentCaptureId,
+        audioBase64,
+        audioFormat: "wav",
+        hadSpeech,
+        textQuestion,
+        outputMode: currentOutputMode
+      });
+      if (token !== activeSessionToken || activeReqId !== reqId) return;
+      if (res && !res.ok && !res.aborted && phase !== "done") {
+        handleStreamError(reqId, res.error || "Не удалось получить подсказку");
+      }
+    } catch (err) {
+      if (token !== activeSessionToken || activeReqId !== reqId) return;
+      handleStreamError(reqId, (err && err.message) || "Ошибка связи со штурманом");
+    }
+  }
+
+  async function submitRecordedQuestion(token, forceScreenOnly = false) {
+    if (token !== activeSessionToken || phase !== "listening") return;
+    const capturedChunks = pcmChunks.splice(0);
+    const capturedRate = sampleRate;
+    const hadSpeech = !forceScreenOnly && speechMsAccum >= MIN_SPEECH_MS && capturedChunks.length > 0;
+    stopMicHardware();
+
+    const audioBase64 = hadSpeech ? encodeMonoWav16k(capturedChunks, capturedRate) : "";
+    await dispatchCopilotAsk(token, { audioBase64, hadSpeech, textQuestion: "" });
+  }
+
+  function handleStreamError(reqId, errMsg) {
+    if (reqId !== activeReqId) return;
+    phase = "done";
+    streamFinished = true;
+    ttsFinished = true;
+    if (ttsPlayer) ttsPlayer.stop({ forceEmit: false });
+    if (currentOutputMode === "voice_only") {
+      typingFinished = true;
+      showVoiceOnlyMicroPill(String(errMsg || "Ошибка").slice(0, 60), "err", 2400);
+      autoHideTimer = setTimeout(() => hideOverlayNow(), 2600);
+      return;
+    }
+    setFloatingTargetText(String(errMsg || "Не удалось получить подсказку"), { isError: true });
+  }
+
+  async function startTextQuestionSession(payload) {
+    abortActiveWork();
+    const token = activeSessionToken;
+    currentCaptureId = String((payload && payload.captureId) || "");
+    applyLayoutPrefs(payload || {});
+    if (payload && payload.theme && window.__applyVektorTheme) {
+      window.__applyVektorTheme(payload.theme, Boolean(payload.squareFrames));
+    }
+    const textQuestion = String((payload && payload.textQuestion) || "").trim();
+    await dispatchCopilotAsk(token, { audioBase64: "", hadSpeech: false, textQuestion });
+  }
+
+  async function startListeningSession(payload) {
+    abortActiveWork();
+    const token = activeSessionToken;
+    phase = "listening";
+    currentCaptureId = String((payload && payload.captureId) || "");
+    applyLayoutPrefs(payload || {});
+
+    if (payload && payload.theme && window.__applyVektorTheme) {
+      window.__applyVektorTheme(payload.theme, Boolean(payload.squareFrames));
+    }
+
+    showPillUi({
+      text: "Слушаю…",
+      dotCls: "",
+      showVu: true
+    });
+    setVuLevel(0.18);
+
+    pcmChunks = [];
+    noiseFloor = 0.025;
+    speechDetected = false;
+    speechMsAccum = 0;
+    lastVoicePerf = 0;
+    recStartPerf = performance.now();
+    lastVadTickPerf = recStartPerf;
+
+    try {
+      if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function") {
+        throw Object.assign(new Error("No mediaDevices"), { name: "NotFoundError" });
+      }
+      mediaStream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true
+        }
+      });
+      if (token !== activeSessionToken || phase !== "listening") {
+        stopMicHardware();
+        return;
+      }
+      const AC = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new AC();
+      sampleRate = audioCtx.sampleRate || 48000;
+      const src = audioCtx.createMediaStreamSource(mediaStream);
+      analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 256;
+      procNode = audioCtx.createScriptProcessor(2048, 1, 1);
+      procNode.onaudioprocess = (ev) => {
+        if (token !== activeSessionToken || phase !== "listening") return;
+        const ch = ev.inputBuffer.getChannelData(0);
+        if (ch && ch.length) pcmChunks.push(new Float32Array(ch));
+      };
+      src.connect(analyser);
+      src.connect(procNode);
+      procNode.connect(audioCtx.destination);
+
+      const td = new Float32Array(analyser.fftSize);
+      vadTimerId = setInterval(() => {
+        if (token !== activeSessionToken || phase !== "listening" || !analyser) return;
+        const now = performance.now();
+        const dt = Math.max(10, Math.min(200, now - lastVadTickPerf));
+        lastVadTickPerf = now;
+        const elapsed = now - recStartPerf;
+
+        analyser.getFloatTimeDomainData(td);
+        let sum = 0, mx = 0;
+        for (let i = 0; i < td.length; i++) {
+          const a = Math.abs(td[i]);
+          sum += a * a;
+          if (a > mx) mx = a;
+        }
+        const rms = Math.sqrt(sum / td.length);
+        const amp = Math.min(1, Math.max(rms * 4.2, mx * 1.4));
+        setVuLevel(amp);
+
+        if (elapsed > 220) {
+          if (amp < noiseFloor) noiseFloor = noiseFloor * 0.85 + amp * 0.15;
+          else if (amp < noiseFloor + 0.03) noiseFloor = noiseFloor * 0.985 + amp * 0.015;
+          const thresh = Math.max(0.068, noiseFloor + 0.045);
+          if (amp >= thresh) {
+            speechMsAccum += dt;
+            lastVoicePerf = now;
+            if (speechMsAccum >= MIN_SPEECH_MS) {
+              speechDetected = true;
+              gcPillTxt.textContent = "Слушаю вопрос…";
+            }
+          } else if (speechDetected && lastVoicePerf > 0 && (now - lastVoicePerf) >= VAD_SILENCE_STOP_MS) {
+            submitRecordedQuestion(token, false);
+            return;
+          }
+        }
+
+        if (!speechDetected && elapsed >= VAD_NO_SPEECH_AUTO_MS) {
+          submitRecordedQuestion(token, true);
+          return;
+        }
+        if (elapsed >= MAX_REC_MS) {
+          submitRecordedQuestion(token, !speechDetected);
+        }
+      }, 45);
+    } catch (err) {
+      if (token !== activeSessionToken || phase !== "listening") return;
+      stopMicHardware();
+      // В режиме "auto" при отсутствии/запрете микрофона мгновенно открываем окно текстового ввода на уже снятом кадре!
+      if (currentInputMode === "auto" && window.desktopAI && typeof window.desktopAI.gameCopilotOpenTextInput === "function") {
+        phase = "idle";
+        gcWrap.classList.remove("visible", "fading");
+        gcPill.classList.add("is-hidden");
+        window.desktopAI.gameCopilotOpenTextInput({ captureId: currentCaptureId });
+        return;
+      }
+      // В режиме "voice" без микрофона — фоллбэк на анализ скриншота
+      submitRecordedQuestion(token, true);
+    }
+  }
+
+  function showTestCard(payload) {
+    abortActiveWork();
+    phase = "test";
+    applyLayoutPrefs(payload || {});
+    if (payload && payload.theme && window.__applyVektorTheme) {
+      window.__applyVektorTheme(payload.theme, Boolean(payload.squareFrames));
+    }
+
+    const sampleText = "Выбирай Клык Ищейки — он идеально подходит под твою ловкость и пробивает босса кровотечением.";
+    streamFinished = true;
+    setFloatingTargetText(sampleText, { isError: false });
+
+    const shouldSpeak = currentOutputMode !== "card_only" && Boolean(ttsPlayer) && !(payload && payload.silent);
+    if (shouldSpeak) {
+      ttsFinished = false;
+      const started = ttsPlayer.speakText(sampleText, parseVoiceOverride(currentVoice), 240);
+      if (!started) {
+        ttsFinished = true;
+        maybeStartAutoHide();
+      }
+    } else {
+      ttsFinished = true;
+    }
+  }
+
+  // События стрима из main.js
+  if (window.desktopAI && window.desktopAI.onGameCopilotStreamEvent) {
+    window.desktopAI.onGameCopilotStreamEvent((ev) => {
+      if (!ev || ev.reqId !== activeReqId) return;
+      if (ev.type === "status") {
+        if (phase === "thinking") {
+          if (currentOutputMode === "voice_only") showVoiceOnlyMicroPill(ev.status || "Думаю…", "thinking", 0);
+          else showPillUi({ text: ev.status || "Думаю…", dotCls: "thinking", showVu: false });
+        }
+        return;
+      }
+      if (ev.type === "delta") {
+        phase = "streaming";
+        streamedText = String(ev.fullText || (streamedText + (ev.chunk || "")));
+        if (currentOutputMode !== "voice_only") {
+          setFloatingTargetText(streamedText, { isError: false });
+        }
+        // Потоковая озвучка с 1-го предложения НЕ замедляется побуквенным выводом!
+        if (currentOutputMode !== "card_only" && ttsPlayer) {
+          const { sentences, nextOffset } = extractReadySentences(streamedText, ttsEmittedOffset);
+          ttsEmittedOffset = nextOffset;
+          for (const s of sentences) {
+            ttsPlayer.enqueueChunk(s);
+          }
+        }
+        return;
+      }
+      if (ev.type === "done") {
+        phase = "done";
+        streamFinished = true;
+        const finalText = String(ev.text || streamedText || "").trim();
+        const replacedByRescue = Boolean(ev.ocrRescued && finalText && !finalText.startsWith(targetText.slice(0, 12)));
+        streamedText = finalText;
+        if (replacedByRescue) {
+          displayedLen = 0;
+          cardTextNode.nodeValue = "";
+          typingAccMs = 0;
+          typingNextDelayMs = 0;
+        }
+        if (currentOutputMode !== "voice_only") {
+          if (finalText) {
+            setFloatingTargetText(finalText, { isError: false });
+          } else {
+            typingFinished = true;
+          }
+        } else {
+          typingFinished = true;
+        }
+        if (currentOutputMode !== "card_only" && ttsPlayer) {
+          if (replacedByRescue) {
+            try { ttsPlayer.stop({ forceEmit: false }); } catch (_) {}
+            ttsEmittedOffset = 0;
+            ttsPlayer.beginStream(parseVoiceOverride(currentVoice));
+          }
+          const rem = finalText.slice(ttsEmittedOffset).trim();
+          ttsEmittedOffset = finalText.length;
+          if (rem) ttsPlayer.enqueueChunk(rem);
+          ttsPlayer.markStreamDone();
+        } else {
+          ttsFinished = true;
+          maybeStartAutoHide();
+        }
+        return;
+      }
+      if (ev.type === "error") {
+        handleStreamError(ev.reqId, ev.error || "Ошибка штурмана");
+      }
+    });
+  }
+
+  // Живое обновление позиции / шрифта / скорости печати / голоса / режима без перезапуска
+  if (window.desktopAI && window.desktopAI.onConfigUpdated) {
+    window.desktopAI.onConfigUpdated((d) => {
+      if (!d || typeof d !== "object") return;
+      applyLayoutPrefs(d);
+    });
+  }
+
+  // Команды от хоткея / main.js
+  if (window.desktopAI && window.desktopAI.onGameCopilotCommand) {
+    window.desktopAI.onGameCopilotCommand((cmd) => {
+      if (!cmd) return;
+      if (cmd.action === "start") {
+        startListeningSession(cmd);
+      } else if (cmd.action === "ask-text") {
+        startTextQuestionSession(cmd);
+      } else if (cmd.action === "finish-listen") {
+        if (phase === "listening") {
+          submitRecordedQuestion(activeSessionToken, false);
+        }
+      } else if (cmd.action === "test-card") {
+        showTestCard(cmd);
+      } else if (cmd.action === "abort-hide") {
+        abortActiveWork();
+        hideOverlayNow();
+      }
+    });
+  }
+
+  // Начальный init-payload (используется и при первом старте, и в Electron smoke-тестах)
+  if (window.desktopAI && window.desktopAI.onInitPayload) {
+    window.desktopAI.onInitPayload((p) => {
+      if (!p) return;
+      if (p.action === "start") startListeningSession(p);
+      else if (p.action === "ask-text") startTextQuestionSession(p);
+      else if (p.action === "test-card") showTestCard(p);
+    });
+  }
+})();
+</script>
+<script src="theme-sync.js"></script>
+</body>
+</html>

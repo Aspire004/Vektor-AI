@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <title>Вопрос Штурману — Vektor AI</title>
+  <link rel="stylesheet" href="design-system.css" />
+  <script src="icons.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: transparent;
+      overflow: hidden;
+      font-family: var(--v-font-sans);
+      color: var(--v-text);
+      user-select: none;
+      -webkit-font-smoothing: antialiased;
+    }
+    body {
+      padding: 8px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .gc-inp-bar {
+      width: 100%;
+      height: 54px;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 0 9px 0 11px;
+      border-radius: var(--v-radius-shell);
+      background: var(--v-bg-shell);
+      border: 1px solid var(--v-border-shell);
+      box-shadow: var(--v-shadow-pop);
+    }
+
+    .gc-inp-badge {
+      width: 32px;
+      height: 32px;
+      border-radius: var(--v-radius-btn);
+      background: var(--v-accent-soft);
+      border: 1px solid var(--v-accent-border);
+      color: var(--v-accent-text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .gc-inp-field {
+      flex: 1 1 auto;
+      min-width: 0;
+      height: 36px;
+      border: none;
+      outline: none;
+      background: transparent;
+      color: var(--v-text-strong);
+      font-family: inherit;
+      font-size: 13.8px;
+      font-weight: 500;
+      user-select: text;
+    }
+    .gc-inp-field::placeholder {
+      color: var(--v-muted);
+      font-weight: 400;
+    }
+
+    .gc-inp-kbd {
+      font-family: var(--v-font-mono);
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--v-muted);
+      padding: 2px 6px;
+      border-radius: calc(var(--v-radius-btn) - 2px);
+      background: var(--v-surface);
+      border: 1px solid var(--v-border);
+      flex-shrink: 0;
+    }
+
+    .gc-inp-send {
+      width: 34px;
+      height: 34px;
+      border-radius: var(--v-radius-btn);
+      border: 1px solid var(--v-accent);
+      background: var(--v-accent);
+      color: var(--v-accent-on);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background 0.12s ease, border-color 0.12s ease, transform 0.08s ease;
+    }
+    .gc-inp-send:hover {
+      background: var(--v-accent-hover);
+      border-color: var(--v-accent-hover);
+    }
+    .gc-inp-send:active {
+      transform: scale(0.94);
+    }
+
+    html[data-corners="square"] .gc-inp-bar,
+    html[data-corners="square"] .gc-inp-badge,
+    html[data-corners="square"] .gc-inp-kbd,
+    html[data-corners="square"] .gc-inp-send {
+      border-radius: 2px !important;
+    }
+  </style>
+</head>
+<body>
+  <div class="gc-inp-bar" id="gcInpBar">
+    <span class="gc-inp-badge" id="gcInpBadge"></span>
+    <input
+      type="text"
+      class="gc-inp-field"
+      id="gcTextInput"
+      placeholder="Спроси об экране… (Enter — отправить · Esc — вернуть игру)"
+      autocomplete="off"
+      spellcheck="false"
+    />
+    <kbd class="gc-inp-kbd">Esc</kbd>
+    <button type="button" class="gc-inp-send" id="gcSendBtn" title="Отправить вопрос (Enter)"></button>
+  </div>
+
+<script>
+(() => {
+  "use strict";
+
+  const vIcon = (name, size = 15) => (window.VektorIcons && window.VektorIcons.svg) ? window.VektorIcons.svg(name, size) : "";
+  const badgeEl = document.getElementById("gcInpBadge");
+  const inputEl = document.getElementById("gcTextInput");
+  const sendBtn = document.getElementById("gcSendBtn");
+
+  badgeEl.innerHTML = vIcon("gamepad", 16);
+  sendBtn.innerHTML = vIcon("arrowUp", 15);
+
+  let isOpen = false;
+  let openedAt = 0;
+  let activeCaptureId = "";
+  let closedOnce = false;
+
+  function openInput(payload = {}) {
+    isOpen = true;
+    closedOnce = false;
+    openedAt = Date.now();
+    activeCaptureId = String(payload.captureId || "");
+    if (payload.theme && window.__applyVektorTheme) {
+      window.__applyVektorTheme(payload.theme, Boolean(payload.squareFrames));
+    }
+    inputEl.value = "";
+    inputEl.focus();
+    setTimeout(() => {
+      if (isOpen) {
+        try { inputEl.focus(); } catch (_) {}
+      }
+    }, 30);
+  }
+
+  function submitNow() {
+    if (!isOpen || closedOnce) return;
+    closedOnce = true;
+    isOpen = false;
+    const text = String(inputEl.value || "").trim();
+    inputEl.value = "";
+    if (window.desktopAI && window.desktopAI.gameCopilotTextSubmit) {
+      window.desktopAI.gameCopilotTextSubmit({ captureId: activeCaptureId, text });
+    }
+  }
+
+  function cancelNow(fromBlur = false) {
+    if (!isOpen || closedOnce) return;
+    closedOnce = true;
+    isOpen = false;
+    inputEl.value = "";
+    if (window.desktopAI && window.desktopAI.gameCopilotTextCancel) {
+      window.desktopAI.gameCopilotTextCancel({ fromBlur: Boolean(fromBlur) });
+    }
+  }
+
+  sendBtn.addEventListener("click", () => submitNow());
+
+  window.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") {
+      ev.preventDefault();
+      ev.stopPropagation();
+      cancelNow(false);
+      return;
+    }
+    if (ev.key === "Enter" && !ev.shiftKey) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      submitNow();
+    }
+  });
+
+  window.addEventListener("blur", () => {
+    if (!isOpen || closedOnce) return;
+    // Не закрываем в первые 220 мс, пока Windows/Electron доводят фокус до окна ввода
+    if (Date.now() - openedAt < 220) return;
+    cancelNow(true);
+  });
+
+  if (window.desktopAI && window.desktopAI.onGameCopilotInputCommand) {
+    window.desktopAI.onGameCopilotInputCommand((cmd) => {
+      if (!cmd) return;
+      if (cmd.action === "open") {
+        openInput(cmd);
+      } else if (cmd.action === "close") {
+        isOpen = false;
+        closedOnce = true;
+        inputEl.value = "";
+      }
+    });
+  }
+
+  if (window.desktopAI && window.desktopAI.onInitPayload) {
+    window.desktopAI.onInitPayload((p) => {
+      if (p && p.action === "open") openInput(p);
+    });
+  }
+})();
+</script>
+<script src="theme-sync.js"></script>
+</body>
+</html>

@@ -28,6 +28,12 @@ const agentToolsSchema = require(path.join(__dirname, "helpers", "agent", "tools
 const agentModelAdapter = require(path.join(__dirname, "helpers", "agent", "model-adapter.js"));
 const agentContext = require(path.join(__dirname, "helpers", "agent", "context.js"));
 const agentPrompts = require(path.join(__dirname, "helpers", "agent", "prompts.js"));
+const ttsEngine = require(path.join(__dirname, "helpers", "tts-engine.js"));
+const liveTrCore = require(path.join(__dirname, "helpers", "live-translate-core.js"));
+const quickFileIndex = require(path.join(__dirname, "helpers", "quick-file-index.js"));
+const canvasExport = require(path.join(__dirname, "helpers", "canvas-export.js"));
+const gameCopilot = require(path.join(__dirname, "helpers", "game-copilot.js"));
+const automationsCore = require(path.join(__dirname, "helpers", "automations.js"));
 
 function detectRunningAsAdmin() {
   if (process.platform !== "win32") return false;
@@ -1635,7 +1641,8 @@ const DEFAULT_HOTKEYS = {
   colorPicker: "Alt+Shift+C",
   clipboardHistory: "Alt+V",
   fixLayout: "Alt+Shift+L",
-  fullScreenshot: "CommandOrControl+PrintScreen"
+  fullScreenshot: "CommandOrControl+PrintScreen",
+  gameCopilot: "Alt+Shift+X"
 };
 
 let configPath = "";
@@ -1719,6 +1726,17 @@ let appConfig = {
   fullScreenshotToastEnabled: true,
   screenshotSaveDir: "",
   liveTranslateAiLimitRub: 5,
+  liveTranslateVisionModel: liveTrCore.DEFAULT_LIVE_VISION_MODEL,
+  gameCopilotOutput: "card_and_voice",
+  gameCopilotAutoHideSec: 10,
+  gameCopilotModel: gameCopilot.DEFAULT_GAME_COPILOT_MODEL,
+  gameCopilotPosition: gameCopilot.DEFAULT_POSITION,
+  gameCopilotFontSize: gameCopilot.DEFAULT_FONT_SIZE,
+  gameCopilotVoice: gameCopilot.DEFAULT_VOICE,
+  gameCopilotTypingSpeed: gameCopilot.DEFAULT_TYPING_SPEED,
+  gameCopilotMarkerColor: gameCopilot.DEFAULT_MARKER_COLOR,
+  gameCopilotInputMode: gameCopilot.DEFAULT_INPUT_MODE,
+  automationsRespectFullscreen: true,
   f2Config: {
     showAnnotBar: true,
     showActionMenu: true,
@@ -1739,6 +1757,7 @@ let appConfig = {
       arrow: true,
       rect: true,
       marker: true,
+      pen: true,
       saveTool: true,
       pinTool: true
     },
@@ -1750,6 +1769,13 @@ let appConfig = {
   },
   voiceInputMode: "routerai",
   voiceIntroSeen: false,
+  ttsEngine: ttsEngine.DEFAULT_TTS_ENGINE,
+  ttsVoice: ttsEngine.DEFAULT_EDGE_VOICE,
+  ttsRouterModel: ttsEngine.DEFAULT_ROUTER_MODEL,
+  ttsRouterVoice: ttsEngine.DEFAULT_ROUTER_VOICE,
+  ttsRate: ttsEngine.DEFAULT_TTS_RATE,
+  companionVoiceEngine: "live_audio",
+  companionAudioVoice: ttsEngine.DEFAULT_LIVE_AUDIO_VOICE,
   theme: "aurora",
   googleKeyDeclined: false,
   browserAutoSelectMenu: true,
@@ -1860,7 +1886,32 @@ function loadConfig() {
         remoteOptProfile: (parsed.remoteOptProfile && typeof parsed.remoteOptProfile === "object") ? parsed.remoteOptProfile : null,
         remoteOptApplied: Boolean(parsed.remoteOptApplied),
         squareFrames: Boolean(parsed.squareFrames || parsed.theme === "sharp"),
-        theme: parsed.theme === "sharp" ? "aurora" : (VALID_THEMES.includes(parsed.theme) ? parsed.theme : "aurora")
+        theme: parsed.theme === "sharp" ? "aurora" : (VALID_THEMES.includes(parsed.theme) ? parsed.theme : "aurora"),
+        ttsEngine: ["edge", "routerai", "windows"].includes(parsed.ttsEngine) ? parsed.ttsEngine : ttsEngine.DEFAULT_TTS_ENGINE,
+        ttsVoice: (typeof parsed.ttsVoice === "string" && parsed.ttsVoice.trim()) ? parsed.ttsVoice.trim().slice(0, 80) : ttsEngine.DEFAULT_EDGE_VOICE,
+        ttsRouterModel: (typeof parsed.ttsRouterModel === "string" && parsed.ttsRouterModel.trim())
+          ? parsed.ttsRouterModel.trim().replace(/^routerai:/i, "").slice(0, 120)
+          : ttsEngine.DEFAULT_ROUTER_MODEL,
+        ttsRouterVoice: (typeof parsed.ttsRouterVoice === "string")
+          ? parsed.ttsRouterVoice.trim().slice(0, 120)
+          : ttsEngine.DEFAULT_ROUTER_VOICE,
+        ttsRate: ttsEngine.clampRate(parsed.ttsRate !== undefined ? parsed.ttsRate : ttsEngine.DEFAULT_TTS_RATE),
+        companionVoiceEngine: ["live_audio", "chat_model"].includes(parsed.companionVoiceEngine)
+          ? parsed.companionVoiceEngine
+          : "live_audio",
+        companionAudioVoice: ["ash", "coral", "alloy", "verse", "sage", "shimmer"].includes(parsed.companionAudioVoice)
+          ? parsed.companionAudioVoice
+          : ttsEngine.DEFAULT_LIVE_AUDIO_VOICE,
+        gameCopilotOutput: gameCopilot.normalizeOutputMode(parsed.gameCopilotOutput),
+        gameCopilotAutoHideSec: gameCopilot.normalizeAutoHideSec(parsed.gameCopilotAutoHideSec),
+        gameCopilotModel: gameCopilot.resolveCopilotModel(parsed.gameCopilotModel),
+        gameCopilotPosition: gameCopilot.normalizePosition(parsed.gameCopilotPosition),
+        gameCopilotFontSize: gameCopilot.normalizeFontSize(parsed.gameCopilotFontSize),
+        gameCopilotVoice: gameCopilot.normalizeVoice(parsed.gameCopilotVoice),
+        gameCopilotTypingSpeed: gameCopilot.normalizeTypingSpeed(parsed.gameCopilotTypingSpeed),
+        gameCopilotMarkerColor: gameCopilot.normalizeMarkerColor(parsed.gameCopilotMarkerColor),
+        gameCopilotInputMode: gameCopilot.normalizeInputMode(parsed.gameCopilotInputMode),
+        automationsRespectFullscreen: parsed.automationsRespectFullscreen !== false
       };
       // Автосброс не-чат моделей (decisions/tts/transcribe/embeddings), если пользователь случайно выбрал их ранее
       if (typeof appConfig.agentModel === "string" && /decisions?\b|embedding|whisper|transcribe|\btts\b|speechify/i.test(appConfig.agentModel)) {
@@ -2028,17 +2079,40 @@ function flushPendingDiskWritesSync() {
   try { flushClipboardHistorySync(); } catch (_) {}
 }
 
+function selectTabsForPersistence(rawTabs, maxTabs = 30) {
+  const list = Array.isArray(rawTabs) ? rawTabs.filter((t) => t && typeof t === "object") : [];
+  const lim = Math.max(1, Number(maxTabs) || 30);
+  const tsOf = (v) => {
+    const n = Date.parse(v || "");
+    return Number.isFinite(n) ? n : 0;
+  };
+  const pinned = list
+    .filter((t) => Boolean(t.pinned))
+    .sort((a, b) => (tsOf(b.pinnedAt || b.updatedAt) - tsOf(a.pinnedAt || a.updatedAt)) || (tsOf(b.updatedAt) - tsOf(a.updatedAt)));
+  const regular = list
+    .filter((t) => !t.pinned)
+    .sort((a, b) => (tsOf(b.updatedAt || b.createdAt) - tsOf(a.updatedAt || a.createdAt)));
+  const keptPinned = pinned.slice(0, lim);
+  const slotsLeft = Math.max(0, lim - keptPinned.length);
+  return keptPinned.concat(regular.slice(0, slotsLeft));
+}
+
 function saveAgentChatsToDisk(payload = {}) {
   try {
     const file = getAgentChatsFilePath();
-    const rawTabs = Array.isArray(payload.tabs) ? payload.tabs.slice(0, 30) : [];
-    const cleanTabs = rawTabs.map((t) => ({
+    const rawTabs = selectTabsForPersistence(payload.tabs, 30);
+    const cleanTabs = rawTabs.map((t) => {
+      const isPinned = Boolean(t.pinned);
+      const updatedIso = t.updatedAt || new Date().toISOString();
+      return {
       id: Number(t.id) || 1,
       num: Number(t.num) || 1,
       title: String(t.title || "Чат").slice(0, 80),
       custom: Boolean(t.custom),
-      createdAt: t.createdAt || new Date().toISOString(),
-      updatedAt: t.updatedAt || new Date().toISOString(),
+      pinned: isPinned,
+      pinnedAt: isPinned ? (t.pinnedAt || updatedIso) : null,
+      createdAt: t.createdAt || updatedIso,
+      updatedAt: updatedIso,
       workspaceDir: String(t.workspaceDir || "").slice(0, 400),
       messages: Array.isArray(t.messages)
         ? t.messages.slice(-120).map((m) => {
@@ -2122,7 +2196,8 @@ function saveAgentChatsToDisk(payload = {}) {
             note: String((e && e.note) || "").slice(0, 40)
           }))
         : []
-    }));
+      };
+    });
 
     const out = JSON.stringify({
       version: 1,
@@ -5995,7 +6070,16 @@ function getModelCapabilities(modelId) {
   const raw = String(modelId || "").trim();
   const low = raw.toLowerCase();
   if (!low) {
-    return { supportsTools: true, supportsVision: true, supportsReasoning: false, supportsTemperature: true, contextLength: 128000 };
+    return {
+      supportsTools: true,
+      supportsVision: true,
+      supportsAudioInput: false,
+      supportsAudioOutput: false,
+      supportsReasoning: false,
+      supportsReasoningParam: false,
+      supportsTemperature: true,
+      contextLength: 128000
+    };
   }
   if (low.startsWith("routerai:")) {
     const hit = Array.isArray(routerModelsCache.items)
@@ -6005,7 +6089,10 @@ function getModelCapabilities(modelId) {
       return {
         supportsTools: hit.supportsTools !== false,
         supportsVision: Boolean(hit.supportsVision),
+        supportsAudioInput: Boolean(hit.supportsAudioInput || (Array.isArray(hit.modalities) && hit.modalities.includes("audio")) || /gpt-audio|gpt-4o-audio|qwen.*omni|gemini-(?:2\.5|3|4)/i.test(low)),
+        supportsAudioOutput: Boolean(hit.supportsAudioOutput || /gpt-audio|gpt-4o-audio/i.test(low)),
         supportsReasoning: Boolean(hit.supportsReasoning),
+        supportsReasoningParam: Boolean(hit.supportsReasoningParam),
         supportsTemperature: hit.supportsTemperature !== false,
         contextLength: Number(hit.contextLength) || 128000
       };
@@ -6015,7 +6102,10 @@ function getModelCapabilities(modelId) {
     return {
       supportsTools: !noTools,
       supportsVision: modelSupportsVisionById(raw),
+      supportsAudioInput: /gpt-audio|gpt-4o-audio|qwen.*omni|gemini-(?:2\.5|3|4)|voxtral-small|mimo-v2\.6|gpt-6\.3-astra/i.test(low),
+      supportsAudioOutput: /gpt-audio|gpt-4o-audio/i.test(low),
       supportsReasoning: /\br1\b|reason|think|qwq|o[134](?:\b|-)/i.test(low),
+      supportsReasoningParam: /deepseek|qwen|\br1\b|think|gemini-(?:2\.5|3|4)/i.test(low),
       supportsTemperature: !noTemp,
       contextLength: 128000
     };
@@ -6028,7 +6118,10 @@ function getModelCapabilities(modelId) {
     return {
       supportsTools: !isOllama,
       supportsVision: modelSupportsVisionById(raw),
+      supportsAudioInput: /gpt-audio|gpt-4o-audio|qwen.*omni|gemini/i.test(mName),
+      supportsAudioOutput: /gpt-audio|gpt-4o-audio/i.test(mName),
       supportsReasoning: /\br1\b|reason|think|qwq|o[134](?:\b|-)/i.test(mName),
+      supportsReasoningParam: false,
       supportsTemperature: !/(?:^|\/)(?:o1|o3|o4)(?:\b|-)/i.test(mName),
       contextLength: 128000
     };
@@ -6038,7 +6131,10 @@ function getModelCapabilities(modelId) {
   return {
     supportsTools: !isGemma,
     supportsVision: !/gemma-2/i.test(low),
+    supportsAudioInput: !isGemma,
+    supportsAudioOutput: false,
     supportsReasoning: /2\.5|3\.|4\.|thinking/i.test(low),
+    supportsReasoningParam: false,
     supportsTemperature: true,
     contextLength: 1000000
   };
@@ -9062,6 +9158,10 @@ function isDangerousDestructiveCommand(cmd) {
       };
     }
 
+    if (type === "manage_automation") {
+      return await handleManageAutomationTool(action);
+    }
+
     return { ok: false, error: `Неизвестное действие: ${type}` };
   } catch (err) {
     return { ok: false, error: (err && err.message) || String(err || "Ошибка файловой операции") };
@@ -9092,9 +9192,393 @@ function getLocalScriptsEngine() {
     path,
     os,
     executePcAgentAction,
-    getConfig: () => appConfig
+    getConfig: () => appConfig,
+    getAutomations: () => getAutomationsEngine()
   });
   return localScriptsEngine;
+}
+
+// ==================== V5.4 ШАГ 4: АВТОМАТИЗАЦИИ И УМНЫЕ ДЕЖУРНЫЕ ====================
+let automationsEngineInstance = null;
+let automationToastWin = null;
+const automationToastQueue = [];
+let automationToastActive = null;
+
+function getAutomationsStoragePath() {
+  const localBase = process.env.LOCALAPPDATA || app.getPath("userData");
+  return path.join(localBase, "DeepSeekAssistant", "automations.json");
+}
+
+async function isFullscreenAppActiveForAutomations() {
+  try {
+    const fg = await getForegroundWindowFullInfo();
+    if (!fg || !fg.rect) return false;
+    const proc = String(fg.processName || "").toLowerCase().replace(/\.exe$/i, "");
+    if (!proc) return false;
+    const ignoredProcs = new Set([
+      "electron", "vektor", "vektor-ai", "vektor ai", "deepseek-desktop-assistant",
+      "explorer", "progman", "workerw", "shellexperiencehost", "searchhost", "startmenuexperiencehost", "applicationframehost"
+    ]);
+    if (ignoredProcs.has(proc)) return false;
+    const w = Math.max(0, Number(fg.rect.right) - Number(fg.rect.left));
+    const h = Math.max(0, Number(fg.rect.bottom) - Number(fg.rect.top));
+    if (w < 320 || h < 240) return false;
+    const disp = screen.getDisplayMatching({
+      x: Math.round(fg.rect.left),
+      y: Math.round(fg.rect.top),
+      width: Math.round(w),
+      height: Math.round(h)
+    }) || screen.getPrimaryDisplay();
+    if (!disp || !disp.bounds) return false;
+    const db = disp.bounds;
+    const dispArea = Math.max(1, db.width * db.height);
+    const interW = Math.max(0, Math.min(fg.rect.right, db.x + db.width) - Math.max(fg.rect.left, db.x));
+    const interH = Math.max(0, Math.min(fg.rect.bottom, db.y + db.height) - Math.max(fg.rect.top, db.y));
+    const coverage = (interW * interH) / dispArea;
+    return coverage >= 0.98;
+  } catch (_) {
+    return false;
+  }
+}
+
+async function speakAutomationTextInAmbient(text) {
+  const clean = String(text || "").replace(/\s+/g, " ").trim().slice(0, 1800);
+  if (!clean) return;
+  try {
+    cancelTtsControllers({ sessionId: "ambient-tts" });
+    if (!ambientWin || ambientWin.isDestroyed()) {
+      createAmbientEngineWindow();
+      await new Promise((resolve) => {
+        if (!ambientWin || ambientWin.isDestroyed()) return resolve();
+        if (ambientWin.webContents.isLoading()) {
+          ambientWin.webContents.once("did-finish-load", () => setTimeout(resolve, 120));
+        } else {
+          resolve();
+        }
+      });
+    }
+    if (ambientWin && !ambientWin.isDestroyed()) {
+      ambientWin.webContents.send("ambient-command", { type: "tts", text: clean });
+    }
+  } catch (_) {}
+}
+
+function positionAutomationToastWin(win, heightPx = 190) {
+  if (!win || win.isDestroyed()) return;
+  try {
+    const disp = screen.getPrimaryDisplay();
+    const wa = disp && disp.workArea ? disp.workArea : { x: 0, y: 0, width: 1920, height: 1040 };
+    const w = 360;
+    const h = Math.max(120, Math.min(420, Math.round(Number(heightPx) || 190)));
+    const x = Math.round(wa.x + wa.width - w - 18);
+    const y = Math.round(wa.y + wa.height - h - 18);
+    win.setBounds({ x, y, width: w, height: h }, false);
+  } catch (_) {}
+}
+
+function showNextAutomationToast() {
+  if (automationToastActive || !automationToastQueue.length) return;
+  const item = automationToastQueue.shift();
+  automationToastActive = item;
+
+  const sendPayload = (win) => {
+    if (!win || win.isDestroyed()) return;
+    positionAutomationToastWin(win, item.kind === "ai_briefing" ? 260 : 185);
+    win.webContents.send("automation-toast-show", {
+      ...item,
+      queueRemaining: automationToastQueue.length,
+      theme: appConfig.theme || "aurora",
+      squareFrames: Boolean(appConfig.squareFrames)
+    });
+    try {
+      win.setAlwaysOnTop(true, "screen-saver", 2);
+      win.showInactive();
+    } catch (_) {}
+  };
+
+  if (automationToastWin && !automationToastWin.isDestroyed()) {
+    sendPayload(automationToastWin);
+    return;
+  }
+
+  const disp = screen.getPrimaryDisplay();
+  const wa = disp && disp.workArea ? disp.workArea : { x: 0, y: 0, width: 1920, height: 1040 };
+  const initH = item.kind === "ai_briefing" ? 260 : 185;
+  const win = new BrowserWindow({
+    x: Math.round(wa.x + wa.width - 360 - 18),
+    y: Math.round(wa.y + wa.height - initH - 18),
+    width: 360,
+    height: initH,
+    frame: false,
+    thickFrame: false,
+    transparent: true,
+    backgroundColor: "#00000000",
+    hasShadow: false,
+    focusable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+  automationToastWin = win;
+  stripNativeWindowFrame(win);
+  win.setAlwaysOnTop(true, "screen-saver", 2);
+  win.loadFile(path.join(__dirname, "ui", "automation-toast.html"));
+  win.webContents.once("did-finish-load", () => {
+    setTimeout(() => sendPayload(win), 40);
+  });
+  win.on("closed", () => {
+    if (automationToastWin === win) automationToastWin = null;
+    automationToastActive = null;
+    if (automationToastQueue.length) {
+      setTimeout(() => showNextAutomationToast(), 180);
+    }
+  });
+}
+
+function enqueueAutomationToast(payload) {
+  if (!payload) return;
+  automationToastQueue.push(payload);
+  if (automationToastQueue.length > 15) automationToastQueue.shift();
+  if (!automationToastActive) {
+    showNextAutomationToast();
+  } else if (automationToastWin && !automationToastWin.isDestroyed()) {
+    // Обновляем бейдж очереди на текущем тосте, не затирая его
+    try {
+      automationToastWin.webContents.send("automation-toast-show", {
+        ...automationToastActive,
+        queueRemaining: automationToastQueue.length,
+        updateQueueOnly: true
+      });
+    } catch (_) {}
+  }
+}
+
+function openAgentBriefingWindow({ title = "ИИ-сводка", markdown = "" } = {}) {
+  const cleanMd = String(markdown || "").trim();
+  if (!cleanMd) return { ok: false };
+  const cleanTitle = String(title || "ИИ-сводка").trim().slice(0, 80);
+  const win = openAgentWindow(false, { keepCurrentTab: true });
+  if (!win || win.isDestroyed()) return { ok: false };
+  const sendNow = () => {
+    if (win && !win.isDestroyed()) {
+      try { bringWindowAboveEverything(win, true); } catch (_) {}
+      win.webContents.send("agent-open-briefing", { title: cleanTitle, markdown: cleanMd });
+    }
+  };
+  const meta = cardMeta.get(win.id);
+  if (meta && meta.loaded) {
+    sendNow();
+  } else {
+    win.webContents.once("did-finish-load", () => {
+      setTimeout(sendNow, 90);
+    });
+  }
+  return { ok: true };
+}
+
+function getAutomationsEngine() {
+  if (automationsEngineInstance) return automationsEngineInstance;
+  automationsEngineInstance = automationsCore.createAutomationsEngine({
+    storagePath: getAutomationsStoragePath(),
+    getConfig: () => appConfig,
+    getRouterBalance: () => routerBalanceCache.value,
+    resolveFolderPath: (p) => resolvePcAgentPath(p || "Downloads"),
+    getDefaultPaths: () => ({
+      downloads: app.getPath("downloads"),
+      desktop: app.getPath("desktop"),
+      documents: app.getPath("documents")
+    }),
+    isFullscreenAppActive: () => isFullscreenAppActiveForAutomations(),
+    onDeliverToast: (payload) => enqueueAutomationToast(payload),
+    onSpeakOnly: (text) => { speakAutomationTextInAmbient(text).catch(() => {}); },
+    onStateChanged: (snap) => { broadcastToAllWindows("automations-updated", snap); },
+    onRecordSpend: ({ costRub, ruleName, model }) => {
+      if (!(typeof costRub === "number" && costRub > 0)) return;
+      addBalanceHistoryEntry({
+        type: "spend",
+        amount: costRub,
+        balanceAfter: routerBalanceCache.value,
+        source: "desktop",
+        action: `Автоматизация: ${ruleName || "ИИ-сводка"}`,
+        model: friendlyModelName(model || automationsCore.DEFAULT_BRIEFING_MODEL),
+        detail: "Запланированная ИИ-сводка"
+      });
+      setTimeout(() => { fetchRouterBalance(true).catch(() => {}); }, 1800);
+    },
+    webSearchFn: async (query) => executePcAgentAction({ type: "web_search", query }),
+    logError: (ctx, err) => {
+      writeErrorLog({
+        source: "desktop",
+        context: ctx || "automations",
+        message: (err && err.message) || String(err || "Automation error"),
+        stack: err && err.stack ? err.stack : ""
+      });
+    }
+  });
+  return automationsEngineInstance;
+}
+
+async function handleManageAutomationTool(action = {}) {
+  const eng = getAutomationsEngine();
+  const act = String(action.action || "list").trim();
+
+  if (act === "list") {
+    const snap = eng.getSnapshot();
+    const rulesBrief = snap.rules.map((r) => ({
+      id: r.id,
+      kind: r.kind,
+      name: r.name,
+      enabled: r.enabled,
+      trigger: r.trigger,
+      nextRunAt: r.nextRunAt,
+      config: r.config
+    }));
+    const recentHistory = snap.history.slice(0, 8).map((h) => ({
+      id: h.id,
+      ruleName: h.ruleName,
+      kind: h.kind,
+      at: h.at,
+      status: h.status,
+      summary: h.summary,
+      costRub: h.costRub,
+      canRollback: Boolean(h.kind === "folder_sort" && !h.rolledBack && Array.isArray(h.moves) && h.moves.length > 0)
+    }));
+    return {
+      ok: true,
+      type: "manage_automation",
+      action: "list",
+      count: rulesBrief.length,
+      rules: rulesBrief,
+      recentHistory,
+      summaryText: rulesBrief.length
+        ? `Найдено правил автоматизации: ${rulesBrief.length}.`
+        : "Правил автоматизации пока нет."
+    };
+  }
+
+  if (act === "create") {
+    const res = eng.createRule({
+      kind: action.kind,
+      name: action.name,
+      enabled: action.enabled !== undefined ? action.enabled : true,
+      trigger_type: action.trigger_type,
+      time: action.time,
+      days: action.days,
+      delay_minutes: action.delay_minutes,
+      run_at_iso: action.run_at_iso,
+      interval_minutes: action.interval_minutes,
+      message: action.message,
+      speak: action.speak,
+      folder_path: action.folder_path,
+      prompt: action.prompt,
+      weather: action.weather,
+      city: action.city,
+      rates: action.rates,
+      news: action.news,
+      max_rub_per_run: action.max_rub_per_run
+    });
+    if (!res.ok) return { ok: false, type: "manage_automation", error: res.error };
+    return {
+      ok: true,
+      type: "manage_automation",
+      action: "create",
+      rule: res.rule,
+      summaryText: `Создано правило «${res.rule.name}» (${res.rule.kind}, ID: ${res.rule.id}${res.rule.nextRunAt ? `, след. запуск: ${new Date(res.rule.nextRunAt).toLocaleString("ru-RU")}` : ""}).`
+    };
+  }
+
+  if (act === "update") {
+    const res = eng.updateRule(String(action.id || "").trim(), action);
+    if (!res.ok) return { ok: false, type: "manage_automation", error: res.error };
+    return {
+      ok: true,
+      type: "manage_automation",
+      action: "update",
+      rule: res.rule,
+      summaryText: `Правило «${res.rule.name}» обновлено.`
+    };
+  }
+
+  if (act === "toggle") {
+    const res = eng.toggleRule(String(action.id || "").trim(), typeof action.enabled === "boolean" ? action.enabled : undefined);
+    if (!res.ok) return { ok: false, type: "manage_automation", error: res.error };
+    return {
+      ok: true,
+      type: "manage_automation",
+      action: "toggle",
+      rule: res.rule,
+      summaryText: `Правило «${res.rule.name}» ${res.rule.enabled ? "включено" : "выключено"}.`
+    };
+  }
+
+  if (act === "delete") {
+    const res = eng.deleteRule(String(action.id || "").trim());
+    if (!res.ok) return { ok: false, type: "manage_automation", error: res.error };
+    return {
+      ok: true,
+      type: "manage_automation",
+      action: "delete",
+      deletedId: res.deletedId,
+      summaryText: `Правило ${res.deletedId} удалено.`
+    };
+  }
+
+  if (act === "run_now") {
+    const res = await eng.executeRuleById(String(action.id || "").trim(), { source: "manual" });
+    if (!res.ok) return { ok: false, type: "manage_automation", error: res.error };
+    return {
+      ok: true,
+      type: "manage_automation",
+      action: "run_now",
+      runId: res.runId,
+      costRub: res.costRub || 0,
+      summaryText: res.summary || "Правило выполнено."
+    };
+  }
+
+  if (act === "preview_sort") {
+    const res = eng.previewFolderSort(action.folder_path || action.id || "Downloads");
+    if (!res.ok) return { ok: false, type: "manage_automation", error: res.error };
+    const cats = Object.entries(res.byCategory).map(([k, v]) => `${k}: ${v}`).join(", ");
+    return {
+      ok: true,
+      type: "manage_automation",
+      action: "preview_sort",
+      folderPath: res.folderPath,
+      totalFiles: res.totalFiles,
+      skippedCount: res.skippedCount,
+      byCategory: res.byCategory,
+      sample: (res.plan || []).slice(0, 20).map((p) => `${p.fileName} -> ${p.category}/`),
+      summaryText: res.totalFiles > 0
+        ? `Предпросмотр ${res.folderPath}: ${res.totalFiles} файл(ов) (${cats}), пропущено: ${res.skippedCount}.`
+        : `В папке ${res.folderPath} нет файлов верхнего уровня для сортировки.`
+    };
+  }
+
+  if (act === "rollback_sort") {
+    const res = eng.rollbackSortRun(String(action.id || "").trim());
+    if (!res.ok) return { ok: false, type: "manage_automation", error: res.error };
+    return {
+      ok: true,
+      type: "manage_automation",
+      action: "rollback_sort",
+      restoredCount: res.restoredCount,
+      skippedCount: res.skippedCount,
+      removedDirs: res.removedDirs,
+      summaryText: `Откат выполнен: возвращено файлов ${res.restoredCount}, удалено пустых папок категорий: ${(res.removedDirs || []).length}.`
+    };
+  }
+
+  return { ok: false, type: "manage_automation", error: `Неизвестное действие автоматизации: ${act}` };
 }
 
 async function tryLocalFastScript(payload = {}) {
@@ -9485,6 +9969,7 @@ function buildTrayMenuState() {
     autoSendErrorLogs: appConfig.autoSendErrorLogs !== false,
     priceSuffix,
     priceAlert,
+    liveTranslateLocked: Boolean(liveClickThroughLocked && liveTranslatorWin && !liveTranslatorWin.isDestroyed()),
     caps
   };
 }
@@ -9492,6 +9977,7 @@ function buildTrayMenuState() {
 function estimateTrayMenuHeight(st) {
   let rows = 12; // Открыть чат, экран, текст, модели, подключение ключей, баланс, музыка, настройки, обновления, перезапустить, выход
   let seps = 4;
+  if (st.liveTranslateLocked) rows += 1;
   if (st.isDev) { rows += 4; seps += 1; }
   else { rows += 1; seps += 1; }
   return Math.min(720, 78 + rows * 35 + seps * 8);
@@ -9703,6 +10189,12 @@ function executeTrayMenuAction(action) {
     case "live-translate":
       startScreenCapture({ captureMode: "live-translate" });
       break;
+    case "game-copilot":
+      setTimeout(() => { triggerGameCopilot().catch(() => {}); }, 130);
+      break;
+    case "unlock-live-translate":
+      setLiveClickThrough(false);
+      break;
     case "clipboard-history":
       openClipboardHistoryWindow();
       break;
@@ -9861,6 +10353,7 @@ const DEFAULT_F2_CONFIG = {
     arrow: true,
     rect: true,
     marker: true,
+    pen: true,
     saveTool: true,
     pinTool: true
   },
@@ -9912,6 +10405,7 @@ function getF2ConfigNormalized() {
       arrow: rawTools.arrow !== false,
       rect: rawTools.rect !== false,
       marker: rawTools.marker !== false,
+      pen: rawTools.pen !== false,
       saveTool: rawTools.saveTool !== false,
       pinTool: rawTools.pinTool !== false
     },
@@ -10706,6 +11200,1409 @@ async function triggerPushToTalk() {
   });
 }
 
+// ==================== ИГРОВОЙ ИИ-ШТУРМАН (GAME COPILOT БЕЗ ALT+TAB) ====================
+let gameCopilotWin = null;
+let gameCopilotLoaded = false;
+let gameCopilotPhase = "idle"; // "idle" | "listening" | "busy" | "visible"
+let gameCopilotAbortCtrl = null;
+let gameCopilotActiveReqId = "";
+let gameCopilotIdleDestroyTimer = null;
+const gameCopilotCaptures = new Map();
+const gameCopilotSession = gameCopilot.createSessionStore();
+let gameCopilotUnflushedRub = 0;
+let gameCopilotUnflushedCalls = 0;
+let gameCopilotUnflushedModel = gameCopilot.DEFAULT_GAME_COPILOT_MODEL;
+let gameCopilotFlushTimer = null;
+let gameCopilotLastBalanceSyncAt = 0;
+
+function flushGameCopilotBalanceHistory(reason = "сессия") {
+  if (gameCopilotUnflushedRub <= 0.00005) {
+    gameCopilotUnflushedRub = 0;
+    gameCopilotUnflushedCalls = 0;
+    return;
+  }
+  const amount = Math.round(gameCopilotUnflushedRub * 10000) / 10000;
+  const calls = Math.max(1, gameCopilotUnflushedCalls);
+  const model = gameCopilotUnflushedModel || gameCopilot.DEFAULT_GAME_COPILOT_MODEL;
+  gameCopilotUnflushedRub = 0;
+  gameCopilotUnflushedCalls = 0;
+  try {
+    addBalanceHistoryEntry({
+      type: "spend",
+      amount,
+      balanceAfter: routerBalanceCache.value,
+      source: "desktop",
+      action: "Игровой штурман",
+      model: friendlyModelName(model),
+      detail: `${calls} запрос. (${reason})`
+    });
+  } catch (_) {}
+}
+
+function recordGameCopilotSpend(stepCost, modelId) {
+  const cost = Math.max(0, Number(stepCost) || 0);
+  if (cost > 0) {
+    gameCopilotUnflushedRub += cost;
+    gameCopilotUnflushedCalls += 1;
+    gameCopilotUnflushedModel = modelId || gameCopilotUnflushedModel;
+    if (typeof routerBalanceCache.value === "number" && isFinite(routerBalanceCache.value)) {
+      routerBalanceCache.value = Math.max(0, Math.round((routerBalanceCache.value - cost) * 10000) / 10000);
+    }
+  }
+  if (!gameCopilotFlushTimer) {
+    gameCopilotFlushTimer = setInterval(() => {
+      flushGameCopilotBalanceHistory("авто-сводка");
+    }, 120000);
+  }
+  // Асинхронная сверка баланса в фоне не чаще раза в 20 сек — 0 мс блокировки ответа!
+  const now = Date.now();
+  if (now - gameCopilotLastBalanceSyncAt >= 20000) {
+    gameCopilotLastBalanceSyncAt = now;
+    fetchRouterBalance(true).catch(() => {});
+  }
+}
+
+function resolveDisplayForWindowInfo(fg) {
+  try {
+    if (fg && fg.rect && fg.rect.width > 10 && fg.rect.height > 10) {
+      let dipRect = fg.rect;
+      if (typeof screen.screenToDipRect === "function") {
+        try { dipRect = screen.screenToDipRect(null, fg.rect); } catch (_) {}
+      }
+      const d = screen.getDisplayMatching(dipRect);
+      if (d) return d;
+    }
+  } catch (_) {}
+  try {
+    return screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+  } catch (_) {
+    return screen.getPrimaryDisplay();
+  }
+}
+
+async function captureActiveDisplayForCopilot(fg, preFastShot = null) {
+  const targetDisplay = resolveDisplayForWindowInfo(fg);
+  const allDisplays = screen.getAllDisplays();
+  const displays = allDisplays.length ? allDisplays : [targetDisplay];
+  const virtualBounds = getVirtualDesktopBounds(displays);
+
+  let fullImg = null;
+  try {
+    const fast = preFastShot || (await captureAllDisplaysFastWin32());
+    if (fast && fast.buffer) {
+      const ni = nativeImage.createFromBuffer(fast.buffer);
+      if (ni && !ni.isEmpty()) fullImg = ni;
+    }
+  } catch (_) {}
+
+  let cropped = null;
+  if (fullImg) {
+    const sz = fullImg.getSize();
+    if (displays.length <= 1) {
+      cropped = fullImg;
+    } else {
+      let cx = 0, cy = 0, cw = sz.width, ch = sz.height;
+      let usedPhys = false;
+      if (typeof screen.dipToScreenRect === "function") {
+        try {
+          const physList = displays.map((d) => screen.dipToScreenRect(null, d.bounds));
+          const pMinX = Math.min(...physList.map((r) => r.x));
+          const pMinY = Math.min(...physList.map((r) => r.y));
+          const pMaxX = Math.max(...physList.map((r) => r.x + r.width));
+          const pMaxY = Math.max(...physList.map((r) => r.y + r.height));
+          const pW = pMaxX - pMinX;
+          const pH = pMaxY - pMinY;
+          if (Math.abs(pW - sz.width) <= 24 && Math.abs(pH - sz.height) <= 24) {
+            const tdP = screen.dipToScreenRect(null, targetDisplay.bounds);
+            cx = Math.round(tdP.x - pMinX);
+            cy = Math.round(tdP.y - pMinY);
+            cw = Math.round(tdP.width);
+            ch = Math.round(tdP.height);
+            usedPhys = true;
+          }
+        } catch (_) {}
+      }
+      if (!usedPhys) {
+        const sx = sz.width / Math.max(1, virtualBounds.width);
+        const sy = sz.height / Math.max(1, virtualBounds.height);
+        cx = Math.round((targetDisplay.bounds.x - virtualBounds.x) * sx);
+        cy = Math.round((targetDisplay.bounds.y - virtualBounds.y) * sy);
+        cw = Math.round(targetDisplay.bounds.width * sx);
+        ch = Math.round(targetDisplay.bounds.height * sy);
+      }
+      cx = Math.max(0, Math.min(sz.width - 1, cx));
+      cy = Math.max(0, Math.min(sz.height - 1, cy));
+      cw = Math.max(1, Math.min(sz.width - cx, cw));
+      ch = Math.max(1, Math.min(sz.height - cy, ch));
+      try {
+        cropped = fullImg.crop({ x: cx, y: cy, width: cw, height: ch });
+      } catch (_) {
+        cropped = fullImg;
+      }
+    }
+  } else {
+    try {
+      const fb = await captureAllDisplaysClean([targetDisplay]);
+      if (fb && fb.image && !fb.image.isEmpty()) cropped = fb.image;
+    } catch (_) {}
+  }
+
+  if (!cropped || cropped.isEmpty()) {
+    return { display: targetDisplay, imageBase64: "", bytes: 0, pngBuffer: null };
+  }
+
+  // Сохраняем полноразмерный lossless PNG для мгновенного фонового WinRT OCR (до сжатия JPEG)
+  let pngBuffer = null;
+  try {
+    const rawPng = cropped.toPNG();
+    if (rawPng && rawPng.length) pngBuffer = rawPng;
+  } catch (_) {}
+
+  // Vision-скриншот: до 1920px по ширине (без апскейла на меньших мониторах) и качество 86
+  let visionImg = cropped;
+  try {
+    const cSz = cropped.getSize();
+    if (cSz.width > 1920) {
+      visionImg = cropped.resize({ width: 1920, quality: "good" });
+    }
+  } catch (_) {}
+
+  const jpgBuf = visionImg.toJPEG(86);
+  return {
+    display: targetDisplay,
+    imageBase64: jpgBuf && jpgBuf.length ? jpgBuf.toString("base64") : "",
+    bytes: jpgBuf ? jpgBuf.length : 0,
+    pngBuffer
+  };
+}
+
+// ==================== ТЁПЛЫЙ ФОНОВЫЙ WINRT OCR ВОРКЕР ДЛЯ ИИ-ШТУРМАНА ====================
+let copilotOcrProc = null;
+let copilotOcrReady = false;
+let copilotOcrBuf = "";
+let copilotOcrPending = null;
+let copilotOcrIdleTimer = null;
+let copilotOcrChain = Promise.resolve();
+const COPILOT_OCR_IDLE_MS = 5 * 60 * 1000;
+
+function resetCopilotOcrIdleTimer() {
+  if (copilotOcrIdleTimer) { clearTimeout(copilotOcrIdleTimer); copilotOcrIdleTimer = null; }
+  if (!copilotOcrProc) return;
+  copilotOcrIdleTimer = setTimeout(() => {
+    copilotOcrIdleTimer = null;
+    if (!copilotOcrPending) stopCopilotOcrWorker();
+  }, COPILOT_OCR_IDLE_MS);
+}
+
+function stopCopilotOcrWorker() {
+  if (copilotOcrIdleTimer) { clearTimeout(copilotOcrIdleTimer); copilotOcrIdleTimer = null; }
+  if (copilotOcrPending) {
+    const p = copilotOcrPending;
+    copilotOcrPending = null;
+    clearTimeout(p.tm);
+    try { p.resolve({ ok: false, items: [] }); } catch (_) {}
+  }
+  if (copilotOcrProc) {
+    try { copilotOcrProc.stdin.write("QUIT\n"); } catch (_) {}
+    try { copilotOcrProc.kill(); } catch (_) {}
+    copilotOcrProc = null;
+  }
+  copilotOcrReady = false;
+  copilotOcrBuf = "";
+}
+
+function ensureCopilotOcrWorker() {
+  if (process.platform !== "win32") return Promise.resolve(false);
+  if (copilotOcrProc && !copilotOcrProc.killed && copilotOcrReady) {
+    resetCopilotOcrIdleTimer();
+    return Promise.resolve(true);
+  }
+  return new Promise((resolve) => {
+    stopCopilotOcrWorker();
+    const psPath = getHelperPath("copilot-ocr-worker.ps1");
+    if (!fs.existsSync(psPath)) return resolve(false);
+    try {
+      const proc = spawn("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", psPath], {
+        windowsHide: true,
+        stdio: ["pipe", "pipe", "ignore"]
+      });
+      copilotOcrProc = proc;
+      copilotOcrBuf = "";
+      let settled = false;
+      const readyTm = setTimeout(() => {
+        if (!settled) { settled = true; resolve(false); }
+      }, 6500);
+
+      proc.stdout.on("data", (chunk) => {
+        copilotOcrBuf += chunk.toString("utf8");
+        let idx;
+        while ((idx = copilotOcrBuf.indexOf("\n")) >= 0) {
+          const line = copilotOcrBuf.slice(0, idx).trim();
+          copilotOcrBuf = copilotOcrBuf.slice(idx + 1);
+          if (!line) continue;
+          let obj = null;
+          try { obj = JSON.parse(line); } catch (_) {}
+          if (!obj) continue;
+          if (obj.ready) {
+            copilotOcrReady = true;
+            resetCopilotOcrIdleTimer();
+            if (!settled) { settled = true; clearTimeout(readyTm); resolve(true); }
+            continue;
+          }
+          if (copilotOcrPending) {
+            const p = copilotOcrPending;
+            copilotOcrPending = null;
+            clearTimeout(p.tm);
+            resetCopilotOcrIdleTimer();
+            p.resolve(obj);
+          }
+        }
+      });
+
+      proc.on("exit", () => {
+        if (copilotOcrProc === proc) {
+          copilotOcrProc = null;
+          copilotOcrReady = false;
+        }
+        if (!settled) { settled = true; clearTimeout(readyTm); resolve(false); }
+        if (copilotOcrPending) {
+          const p = copilotOcrPending;
+          copilotOcrPending = null;
+          clearTimeout(p.tm);
+          p.resolve({ ok: false, items: [] });
+        }
+      });
+    } catch (_) {
+      resolve(false);
+    }
+  });
+}
+
+function runCopilotOcrFromPngBuffer(pngBuffer) {
+  if (process.platform !== "win32" || !pngBuffer || !pngBuffer.length) {
+    return Promise.resolve({ ok: false, items: [] });
+  }
+  const task = async () => {
+    const tmpFile = path.join(os.tmpdir(), `vektor_gc_ocr_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.png`);
+    try {
+      await fs.promises.writeFile(tmpFile, pngBuffer);
+      const ok = await ensureCopilotOcrWorker();
+      if (!ok || !copilotOcrProc || copilotOcrProc.killed) {
+        return { ok: false, items: [] };
+      }
+      return await new Promise((resolve) => {
+        const tm = setTimeout(() => {
+          if (copilotOcrPending) {
+            copilotOcrPending = null;
+            stopCopilotOcrWorker();
+            resolve({ ok: false, items: [] });
+          }
+        }, 7000);
+        copilotOcrPending = { resolve, tm };
+        try {
+          copilotOcrProc.stdin.write(`SCAN ${tmpFile}\n`);
+        } catch (_) {
+          clearTimeout(tm);
+          copilotOcrPending = null;
+          stopCopilotOcrWorker();
+          resolve({ ok: false, items: [] });
+        }
+      });
+    } catch (_) {
+      return { ok: false, items: [] };
+    } finally {
+      try { await fs.promises.unlink(tmpFile); } catch (_) {}
+    }
+  };
+  const next = copilotOcrChain.then(task, task);
+  copilotOcrChain = next.catch(() => {});
+  return next;
+}
+
+let gameCopilotLastDisplay = null;
+
+function getGameCopilotBounds(display) {
+  const d = display || gameCopilotLastDisplay || screen.getPrimaryDisplay();
+  const wa = (d && (d.workArea || d.bounds)) || { x: 0, y: 0, width: 1920, height: 1080 };
+  const b = gameCopilot.computeGameCopilotBounds(wa, appConfig.gameCopilotPosition);
+  return { x: b.x, y: b.y, width: b.width, height: b.height };
+}
+
+function repositionGameCopilotWindowIfOpen() {
+  if (gameCopilotWin && !gameCopilotWin.isDestroyed()) {
+    try {
+      gameCopilotWin.setBounds(getGameCopilotBounds(gameCopilotLastDisplay));
+    } catch (_) {}
+  }
+}
+
+function scheduleGameCopilotIdleDestroy() {
+  if (gameCopilotIdleDestroyTimer) {
+    clearTimeout(gameCopilotIdleDestroyTimer);
+    gameCopilotIdleDestroyTimer = null;
+  }
+  gameCopilotIdleDestroyTimer = setTimeout(() => {
+    gameCopilotIdleDestroyTimer = null;
+    if (gameCopilotPhase === "idle" && gameCopilotWin && !gameCopilotWin.isDestroyed() && !gameCopilotWin.isVisible()) {
+      try { gameCopilotWin.destroy(); } catch (_) {}
+      gameCopilotWin = null;
+      gameCopilotLoaded = false;
+    }
+  }, 5 * 60 * 1000);
+}
+
+function ensureGameCopilotWindow(display) {
+  if (gameCopilotIdleDestroyTimer) {
+    clearTimeout(gameCopilotIdleDestroyTimer);
+    gameCopilotIdleDestroyTimer = null;
+  }
+  const b = getGameCopilotBounds(display);
+  if (gameCopilotWin && !gameCopilotWin.isDestroyed()) {
+    try { gameCopilotWin.setBounds(b); } catch (_) {}
+    return gameCopilotWin;
+  }
+  gameCopilotLoaded = false;
+  gameCopilotWin = new BrowserWindow({
+    x: b.x,
+    y: b.y,
+    width: b.width,
+    height: b.height,
+    title: "Vektor AI — Игровой ИИ-штурман",
+    frame: false,
+    thickFrame: false,
+    transparent: true,
+    backgroundColor: "#00000000",
+    resizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    focusable: false,
+    hasShadow: false,
+    show: false,
+    icon: getAssetPath("icon.png"),
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+  gameCopilotWin.setAlwaysOnTop(true, "screen-saver", 3);
+  try { gameCopilotWin.setIgnoreMouseEvents(true, { forward: true }); } catch (_) {}
+  if (liveTrCore.supportsExcludeFromCapture(process.platform, os.release())) {
+    try { gameCopilotWin.setContentProtection(true); } catch (_) {}
+  }
+  stripNativeWindowFrame(gameCopilotWin);
+  gameCopilotWin.loadFile(path.join(__dirname, "ui", "game-copilot-hud.html"));
+  gameCopilotWin.webContents.once("did-finish-load", () => {
+    gameCopilotLoaded = true;
+  });
+  gameCopilotWin.on("closed", () => {
+    gameCopilotWin = null;
+    gameCopilotLoaded = false;
+    gameCopilotPhase = "idle";
+  });
+  return gameCopilotWin;
+}
+
+function showAndSendGameCopilotCommand(display, cmdPayload) {
+  gameCopilotLastDisplay = display || gameCopilotLastDisplay || screen.getPrimaryDisplay();
+  const win = ensureGameCopilotWindow(gameCopilotLastDisplay);
+  const dispatch = () => {
+    if (!win || win.isDestroyed()) return;
+    try { win.setBounds(getGameCopilotBounds(gameCopilotLastDisplay)); } catch (_) {}
+    try { win.setIgnoreMouseEvents(true, { forward: true }); } catch (_) {}
+    try { win.setAlwaysOnTop(true, "screen-saver", 3); } catch (_) {}
+    try { win.showInactive(); } catch (_) {}
+    try { win.setAlwaysOnTop(true, "screen-saver", 3); } catch (_) {}
+    try { win.webContents.send("game-copilot-command", cmdPayload); } catch (_) {}
+  };
+  if (gameCopilotLoaded) {
+    dispatch();
+  } else {
+    win.webContents.once("did-finish-load", () => {
+      gameCopilotLoaded = true;
+      dispatch();
+    });
+  }
+}
+
+function abortActiveGameCopilotRequest(reqId = "") {
+  if (reqId && gameCopilotActiveReqId && reqId !== gameCopilotActiveReqId) return;
+  if (gameCopilotAbortCtrl) {
+    try { gameCopilotAbortCtrl.abort(); } catch (_) {}
+    gameCopilotAbortCtrl = null;
+  }
+  gameCopilotActiveReqId = "";
+  try { stopActiveGameCopilotTracking(); } catch (_) {}
+}
+
+// ==================== ВОЗВРАТ ФОКУСА В ИГРУ + AR-МАРКЕРЫ + ТРЕКИНГ + ТЕКСТОВЫЙ ВВОД ШТУРМАНА ====================
+let gameCopilotMarkerWin = null;
+let gameCopilotMarkerLoaded = false;
+let gameCopilotMarkerIdleTimer = null;
+let gameCopilotMarkerDemoTimer = null;
+let gameCopilotMarkerHideDelayTimer = null;
+let gameCopilotMarkerCursorTimer = null;
+let gameCopilotMarkerActive = false;
+let gameCopilotMarkerDisplayBounds = null;
+let gameCopilotTrackerCursorHidden = false;
+
+const GAME_COPILOT_MARKER_STATIC_MS = 5520; // 0.52с прорисовка + 5с показ
+const GAME_COPILOT_TRACK_POLL_MS = 150;
+const GAME_COPILOT_TRACK_MAX_MS = 20000;
+
+// Тёплый переиспользуемый C#-воркер трекинга предметов (0 ₽, авто-стоп 5 мин)
+let copilotTrackerProc = null;
+let copilotTrackerReady = false;
+let copilotTrackerBuf = "";
+let copilotTrackerPending = null;
+let copilotTrackerIdleTimer = null;
+let copilotTrackerChain = Promise.resolve();
+const COPILOT_TRACKER_IDLE_MS = 5 * 60 * 1000;
+
+let gameCopilotTrackSessionId = 0;
+let gameCopilotTrackTimer = null;
+let gameCopilotTrackAbortCtrl = null;
+let gameCopilotTrackActive = false;
+
+function resetCopilotTrackerIdleTimer() {
+  if (copilotTrackerIdleTimer) { clearTimeout(copilotTrackerIdleTimer); copilotTrackerIdleTimer = null; }
+  if (!copilotTrackerProc) return;
+  copilotTrackerIdleTimer = setTimeout(() => {
+    copilotTrackerIdleTimer = null;
+    if (!gameCopilotTrackActive && !copilotTrackerPending) stopCopilotTrackerWorker();
+  }, COPILOT_TRACKER_IDLE_MS);
+}
+
+function stopCopilotTrackerWorker() {
+  if (copilotTrackerIdleTimer) { clearTimeout(copilotTrackerIdleTimer); copilotTrackerIdleTimer = null; }
+  if (copilotTrackerPending) {
+    const p = copilotTrackerPending;
+    copilotTrackerPending = null;
+    clearTimeout(p.tm);
+    try { p.resolve({ ok: false, error: "stopped" }); } catch (_) {}
+  }
+  if (copilotTrackerProc) {
+    try { copilotTrackerProc.stdin.write("QUIT\n"); } catch (_) {}
+    try { copilotTrackerProc.kill(); } catch (_) {}
+    copilotTrackerProc = null;
+  }
+  copilotTrackerReady = false;
+  copilotTrackerBuf = "";
+}
+
+function ensureCopilotTrackerWorker() {
+  if (process.platform !== "win32") return Promise.resolve(false);
+  if (copilotTrackerProc && !copilotTrackerProc.killed && copilotTrackerReady) {
+    resetCopilotTrackerIdleTimer();
+    return Promise.resolve(true);
+  }
+  return new Promise((resolve) => {
+    stopCopilotTrackerWorker();
+    const psPath = getHelperPath("copilot-tracker-worker.ps1");
+    if (!fs.existsSync(psPath)) return resolve(false);
+    try {
+      const proc = spawn("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", psPath], {
+        windowsHide: true,
+        stdio: ["pipe", "pipe", "ignore"]
+      });
+      copilotTrackerProc = proc;
+      copilotTrackerBuf = "";
+      let settled = false;
+      const readyTm = setTimeout(() => {
+        if (!settled) { settled = true; resolve(false); }
+      }, 6500);
+
+      proc.stdout.on("data", (chunk) => {
+        copilotTrackerBuf += chunk.toString("utf8");
+        let idx;
+        while ((idx = copilotTrackerBuf.indexOf("\n")) >= 0) {
+          const line = copilotTrackerBuf.slice(0, idx).trim();
+          copilotTrackerBuf = copilotTrackerBuf.slice(idx + 1);
+          if (!line) continue;
+          let obj = null;
+          try { obj = JSON.parse(line); } catch (_) {}
+          if (!obj) continue;
+          if (obj.ready) {
+            copilotTrackerReady = true;
+            resetCopilotTrackerIdleTimer();
+            if (!settled) { settled = true; clearTimeout(readyTm); resolve(true); }
+            continue;
+          }
+          if (copilotTrackerPending) {
+            const p = copilotTrackerPending;
+            copilotTrackerPending = null;
+            clearTimeout(p.tm);
+            resetCopilotTrackerIdleTimer();
+            p.resolve(obj);
+          }
+        }
+      });
+
+      proc.on("exit", () => {
+        if (copilotTrackerProc === proc) {
+          copilotTrackerProc = null;
+          copilotTrackerReady = false;
+        }
+        if (!settled) { settled = true; clearTimeout(readyTm); resolve(false); }
+        if (copilotTrackerPending) {
+          const p = copilotTrackerPending;
+          copilotTrackerPending = null;
+          clearTimeout(p.tm);
+          p.resolve({ ok: false, error: "exited" });
+        }
+      });
+    } catch (_) {
+      resolve(false);
+    }
+  });
+}
+
+function sendCopilotTrackerCmd(cmdLine, timeoutMs = 1800) {
+  const task = async () => {
+    const ok = await ensureCopilotTrackerWorker();
+    if (!ok || !copilotTrackerProc || copilotTrackerProc.killed) {
+      return { ok: false, error: "tracker unavailable" };
+    }
+    return await new Promise((resolve) => {
+      const tm = setTimeout(() => {
+        if (copilotTrackerPending) {
+          copilotTrackerPending = null;
+          stopCopilotTrackerWorker();
+          resolve({ ok: false, error: "timeout" });
+        }
+      }, timeoutMs);
+      copilotTrackerPending = { resolve, tm };
+      try {
+        copilotTrackerProc.stdin.write(cmdLine);
+      } catch (_) {
+        clearTimeout(tm);
+        copilotTrackerPending = null;
+        stopCopilotTrackerWorker();
+        resolve({ ok: false, error: "write error" });
+      }
+    });
+  };
+  const next = copilotTrackerChain.then(task, task);
+  copilotTrackerChain = next.catch(() => {});
+  return next;
+}
+
+function stopMarkerCursorPoll() {
+  if (gameCopilotMarkerCursorTimer) {
+    clearInterval(gameCopilotMarkerCursorTimer);
+    gameCopilotMarkerCursorTimer = null;
+  }
+  gameCopilotMarkerDisplayBounds = null;
+}
+
+function startMarkerCursorPoll(displayBounds) {
+  stopMarkerCursorPoll();
+  const b = getNormalizedDisplayBounds(displayBounds);
+  gameCopilotMarkerDisplayBounds = b;
+  gameCopilotMarkerCursorTimer = setInterval(() => {
+    if (!gameCopilotMarkerWin || gameCopilotMarkerWin.isDestroyed() || !gameCopilotMarkerWin.isVisible()) {
+      stopMarkerCursorPoll();
+      return;
+    }
+    try {
+      const pt = screen.getCursorScreenPoint();
+      const lx = pt.x - b.x;
+      const ly = pt.y - b.y;
+      gameCopilotMarkerWin.webContents.send("game-copilot-marker-command", {
+        action: "cursor",
+        x: lx,
+        y: ly,
+        cursorHidden: Boolean(gameCopilotTrackerCursorHidden)
+      });
+    } catch (_) {}
+  }, 55);
+}
+
+function stopActiveGameCopilotTracking() {
+  gameCopilotTrackSessionId += 1;
+  gameCopilotTrackActive = false;
+  gameCopilotTrackerCursorHidden = false;
+  if (gameCopilotTrackTimer) {
+    clearTimeout(gameCopilotTrackTimer);
+    gameCopilotTrackTimer = null;
+  }
+  if (gameCopilotTrackAbortCtrl) {
+    try { gameCopilotTrackAbortCtrl.abort(); } catch (_) {}
+    gameCopilotTrackAbortCtrl = null;
+  }
+  resetCopilotTrackerIdleTimer();
+}
+
+function getPhysicalRectForDisplay(display, dipBounds) {
+  const b = getNormalizedDisplayBounds(dipBounds || display);
+  if (typeof screen.dipToScreenRect === "function") {
+    try {
+      const pr = screen.dipToScreenRect(null, b);
+      if (pr && pr.width > 100 && pr.height > 100) {
+        return {
+          x: Math.round(pr.x),
+          y: Math.round(pr.y),
+          width: Math.round(pr.width),
+          height: Math.round(pr.height)
+        };
+      }
+    } catch (_) {}
+  }
+  const sf = (display && Number(display.scaleFactor)) || 1;
+  return {
+    x: Math.round(b.x * sf),
+    y: Math.round(b.y * sf),
+    width: Math.round(b.width * sf),
+    height: Math.round(b.height * sf)
+  };
+}
+
+function transformTrackedItemToBox(baseItem, baseBox, nextBox) {
+  const bw0 = Math.max(2, baseBox.x2 - baseBox.x1);
+  const bh0 = Math.max(2, baseBox.y2 - baseBox.y1);
+  const bw1 = Math.max(2, nextBox.x2 - nextBox.x1);
+  const bh1 = Math.max(2, nextBox.y2 - nextBox.y1);
+  const sx = bw1 / bw0;
+  const sy = bh1 / bh0;
+  const baseContour = Array.isArray(baseItem && baseItem.contour) ? baseItem.contour : [];
+  const nextContour = baseContour.map((pt) => ({
+    x: Math.max(0, Math.min(1000, Math.round(nextBox.x1 + (pt.x - baseBox.x1) * sx))),
+    y: Math.max(0, Math.min(1000, Math.round(nextBox.y1 + (pt.y - baseBox.y1) * sy)))
+  }));
+  return {
+    kind: "object",
+    label: baseItem.label || "",
+    box: { ...nextBox },
+    contour: nextContour
+  };
+}
+
+async function captureCopilotDisplayForReacquire(display) {
+  const targetDisplay = display || gameCopilotLastDisplay || screen.getPrimaryDisplay();
+  try {
+    const cap = await captureActiveDisplayForCopilot({
+      windowRect: targetDisplay.bounds
+    }, null);
+    if (!cap || !cap.imageBase64) return "";
+    const ni = nativeImage.createFromBuffer(Buffer.from(cap.imageBase64, "base64"));
+    if (!ni || ni.isEmpty()) return cap.imageBase64;
+    const sz = ni.getSize();
+    const resized = sz.width > 960 ? ni.resize({ width: 960, quality: "good" }) : ni;
+    const jpg = resized.toJPEG(75);
+    return jpg && jpg.length ? jpg.toString("base64") : cap.imageBase64;
+  } catch (_) {
+    return "";
+  }
+}
+
+function sendMarkerCmdSafe(payload) {
+  if (!gameCopilotMarkerWin || gameCopilotMarkerWin.isDestroyed()) return;
+  try { gameCopilotMarkerWin.webContents.send("game-copilot-marker-command", payload); } catch (_) {}
+}
+
+function startGameCopilotObjectTracking({ display, displayBounds, items, sourceHwnd = "" } = {}) {
+  stopActiveGameCopilotTracking();
+  if (process.platform !== "win32") return false;
+  const objItem = Array.isArray(items) ? items.find((it) => it && it.kind === "object" && it.box) : null;
+  if (!objItem) return false;
+
+  const sessionId = ++gameCopilotTrackSessionId;
+  const ac = new AbortController();
+  gameCopilotTrackAbortCtrl = ac;
+  gameCopilotTrackActive = true;
+
+  const b = getNormalizedDisplayBounds(displayBounds || display);
+  const phys = getPhysicalRectForDisplay(display, b);
+  const hwndClean = /^\d+$/.test(String(sourceHwnd || "")) ? String(sourceHwnd) : "0";
+
+  let anchorBaseItem = {
+    kind: "object",
+    label: objItem.label || "",
+    box: { ...objItem.box },
+    contour: Array.isArray(objItem.contour) ? objItem.contour.map((p) => ({ ...p })) : []
+  };
+  let anchorBaseBox = { ...objItem.box };
+  let drawnBox = { ...objItem.box };
+  let curBox = { ...objItem.box };
+  let curItem = anchorBaseItem;
+
+  const startedAt = Date.now();
+  let cumCamShiftPx = 0;
+  let shiftSinceRedrawPx = 0;
+  let lastMoveAt = 0;
+  let lostSinceAt = 0;
+  let aimHoldStartAt = 0;
+  let reacquireCount = 0;
+  let reacquiring = false;
+  let lastOffscreenDir = "";
+
+  const isAlive = () => sessionId === gameCopilotTrackSessionId && gameCopilotTrackActive && !ac.signal.aborted;
+
+  const scheduleNext = (delayMs) => {
+    if (!isAlive()) return;
+    gameCopilotTrackTimer = setTimeout(tick, Math.max(25, delayMs));
+  };
+
+  const tick = async () => {
+    gameCopilotTrackTimer = null;
+    if (!isAlive()) return;
+    const now0 = Date.now();
+    if (now0 - startedAt >= GAME_COPILOT_TRACK_MAX_MS) {
+      hideGameCopilotMarkers(false);
+      return;
+    }
+
+    const t0 = Date.now();
+    const res = await sendCopilotTrackerCmd("TRACK\n", 1800);
+    if (!isAlive()) return;
+
+    const now = Date.now();
+    if (!res || !res.ok) {
+      if (now - startedAt >= GAME_COPILOT_MARKER_STATIC_MS) {
+        hideGameCopilotMarkers(false);
+      } else {
+        scheduleNext(GAME_COPILOT_TRACK_POLL_MS);
+      }
+      return;
+    }
+
+    if (res.windowChanged) {
+      hideGameCopilotMarkers(true);
+      return;
+    }
+
+    gameCopilotTrackerCursorHidden = Boolean(res.cursorHidden);
+
+    const camStepPx = Math.hypot(
+      ((Number(res.camDx) || 0) / 1000) * b.width,
+      ((Number(res.camDy) || 0) / 1000) * b.height
+    );
+    if (camStepPx >= 4) {
+      cumCamShiftPx += camStepPx;
+      shiftSinceRedrawPx += camStepPx;
+    }
+    if (camStepPx >= 8) {
+      lastMoveAt = now;
+    }
+
+    // Статичная сцена: камера за первые 5с (после 0.52с прорисовки) не двигалась -> спокойно гасим (0 ₽)
+    if (now - startedAt >= GAME_COPILOT_MARKER_STATIC_MS && cumCamShiftPx < 22) {
+      hideGameCopilotMarkers(false);
+      return;
+    }
+
+    const score = Number(res.score) || 0;
+    const color = gameCopilot.normalizeMarkerColor(appConfig.gameCopilotMarkerColor);
+
+    if (res.found && score >= 0.56) {
+      lostSinceAt = 0;
+      const wasOffscreen = Boolean(lastOffscreenDir);
+      lastOffscreenDir = "";
+
+      const nextBox = {
+        x1: Math.max(0, Math.min(1000, Math.round(Number(res.x1) || 0))),
+        y1: Math.max(0, Math.min(1000, Math.round(Number(res.y1) || 0))),
+        x2: Math.max(2, Math.min(1000, Math.round(Number(res.x2) || 0))),
+        y2: Math.max(2, Math.min(1000, Math.round(Number(res.y2) || 0)))
+      };
+      curBox = nextBox;
+      curItem = transformTrackedItemToBox(anchorBaseItem, anchorBaseBox, nextBox);
+
+      // Проверка победы: игрок навёл прицел (или курсор после поворота камеры) на предмет >= 350 мс
+      const canAimWin = Boolean(res.cursorHidden) || cumCamShiftPx >= 22;
+      if (canAimWin) {
+        const aimPxX = ((Number(res.aimX) || 500) / 1000) * b.width;
+        const aimPxY = ((Number(res.aimY) || 500) / 1000) * b.height;
+        const bx1 = (curBox.x1 / 1000) * b.width;
+        const by1 = (curBox.y1 / 1000) * b.height;
+        const bx2 = (curBox.x2 / 1000) * b.width;
+        const by2 = (curBox.y2 / 1000) * b.height;
+        const inTarget = aimPxX >= bx1 - 28 && aimPxX <= bx2 + 28 && aimPxY >= by1 - 28 && aimPxY <= by2 + 28;
+        if (inTarget) {
+          if (!aimHoldStartAt) aimHoldStartAt = now;
+          if (now - aimHoldStartAt >= 350) {
+            stopActiveGameCopilotTracking();
+            sendMarkerCmdSafe({ action: "target-acquired", box: curBox, label: curItem.label });
+            if (gameCopilotMarkerDemoTimer) clearTimeout(gameCopilotMarkerDemoTimer);
+            gameCopilotMarkerDemoTimer = setTimeout(() => {
+              gameCopilotMarkerDemoTimer = null;
+              hideGameCopilotMarkers(false);
+            }, 460);
+            return;
+          }
+        } else {
+          aimHoldStartAt = 0;
+        }
+      }
+
+      const drawnCx = (drawnBox.x1 + drawnBox.x2) / 2;
+      const drawnCy = (drawnBox.y1 + drawnBox.y2) / 2;
+      const curCx = (curBox.x1 + curBox.x2) / 2;
+      const curCy = (curBox.y1 + curBox.y2) / 2;
+      const dxPx = ((curCx - drawnCx) / 1000) * b.width;
+      const dyPx = ((curCy - drawnCy) / 1000) * b.height;
+      const distFromDrawn = Math.hypot(dxPx, dyPx);
+      const scale = Math.max(0.75, Math.min(1.35, (curBox.x2 - curBox.x1) / Math.max(2, drawnBox.x2 - drawnBox.x1)));
+
+      // Если предмет вернулся с края экрана ИЛИ камера повернулась > 28px и притормозила >= 220мс -> свежая перерисовка с искрой!
+      const settledAfterPan = Math.max(shiftSinceRedrawPx, distFromDrawn) > 28 && lastMoveAt > 0 && (now - lastMoveAt) >= 220;
+      if (wasOffscreen || settledAfterPan) {
+        sendMarkerCmdSafe({
+          action: "track-redraw",
+          items: [curItem],
+          color,
+          displayBounds: b
+        });
+        drawnBox = { ...curBox };
+        shiftSinceRedrawPx = 0;
+      } else if (distFromDrawn >= 2) {
+        sendMarkerCmdSafe({
+          action: "track-move",
+          dxPx,
+          dyPx,
+          scale,
+          box: curBox
+        });
+      }
+    } else if (score < 0.44 || !res.found) {
+      aimHoldStartAt = 0;
+      if (!lostSinceAt) lostSinceAt = now;
+      const offDir = String(res.offscreenDir || "");
+      if (offDir && offDir !== lastOffscreenDir) {
+        lastOffscreenDir = offDir;
+        sendMarkerCmdSafe({
+          action: "offscreen",
+          dir: offDir,
+          label: curItem.label || "Цель",
+          color
+        });
+      }
+
+      // Редкий экономный Vision Re-Acquire (макс 2 раза за сессию, только если камера остановилась >= 450мс)
+      const camQuietMs = now - Math.max(startedAt, lastMoveAt);
+      if (!reacquiring && reacquireCount < 2 && !offDir && (now - lostSinceAt) >= 900 && camQuietMs >= 450) {
+        reacquiring = true;
+        reacquireCount += 1;
+        (async () => {
+          try {
+            const imgB64 = await captureCopilotDisplayForReacquire(display);
+            if (!isAlive() || !imgB64) return;
+            const apiKey = (appConfig.deepseekApiKey || "").trim() || DEFAULT_DEEPSEEK_KEY;
+            const model = gameCopilot.resolveCopilotModel(appConfig.gameCopilotModel);
+            const ra = await gameCopilot.reacquireCopilotObject({
+              apiKey,
+              baseUrl: appConfig.deepseekApiUrl || DEFAULT_ROUTER_URL,
+              model,
+              imageBase64: imgB64,
+              label: curItem.label || "предмет",
+              prevBox: curBox,
+              signal: ac.signal
+            });
+            if (ra && ra.costRub > 0) recordGameCopilotSpend(ra.costRub, model);
+            if (!isAlive()) return;
+            if (ra && ra.ok && ra.found && ra.box) {
+              anchorBaseBox = { ...ra.box };
+              anchorBaseItem = {
+                kind: "object",
+                label: curItem.label || "",
+                box: { ...ra.box },
+                contour: Array.isArray(ra.contour) ? ra.contour : []
+              };
+              curBox = { ...ra.box };
+              curItem = anchorBaseItem;
+              drawnBox = { ...ra.box };
+              lostSinceAt = 0;
+              shiftSinceRedrawPx = 0;
+              lastOffscreenDir = "";
+              const reInitCmd = `INIT ${phys.x} ${phys.y} ${phys.width} ${phys.height} ${ra.box.x1} ${ra.box.y1} ${ra.box.x2} ${ra.box.y2} ${hwndClean}\n`;
+              await sendCopilotTrackerCmd(reInitCmd, 1800);
+              if (!isAlive()) return;
+              sendMarkerCmdSafe({
+                action: "track-redraw",
+                items: [curItem],
+                color: gameCopilot.normalizeMarkerColor(appConfig.gameCopilotMarkerColor),
+                displayBounds: b
+              });
+            }
+          } catch (_) {
+          } finally {
+            reacquiring = false;
+          }
+        })();
+      }
+    }
+
+    const spent = Date.now() - t0;
+    scheduleNext(Math.max(30, GAME_COPILOT_TRACK_POLL_MS - spent));
+  };
+
+  // Инициализируем локальный шаблон в воркере и запускаем цикл 150 мс
+  const initCmd = `INIT ${phys.x} ${phys.y} ${phys.width} ${phys.height} ${anchorBaseBox.x1} ${anchorBaseBox.y1} ${anchorBaseBox.x2} ${anchorBaseBox.y2} ${hwndClean}\n`;
+  sendCopilotTrackerCmd(initCmd, 2500).then((initRes) => {
+    if (!isAlive()) return;
+    if (initRes && initRes.ok) {
+      scheduleNext(GAME_COPILOT_TRACK_POLL_MS);
+    } else {
+      // Фоллбэк: если воркер недоступен — обычный 5с таймер показа
+      stopActiveGameCopilotTracking();
+      if (gameCopilotMarkerDemoTimer) clearTimeout(gameCopilotMarkerDemoTimer);
+      gameCopilotMarkerDemoTimer = setTimeout(() => {
+        gameCopilotMarkerDemoTimer = null;
+        hideGameCopilotMarkers(false);
+      }, GAME_COPILOT_MARKER_STATIC_MS);
+    }
+  }).catch(() => {
+    if (isAlive()) stopActiveGameCopilotTracking();
+  });
+
+  return true;
+}
+
+let gameCopilotInputWin = null;
+let gameCopilotInputLoaded = false;
+let gameCopilotInputIdleTimer = null;
+let gameCopilotLastSourceHwnd = "";
+
+function restoreGameFocus(hwnd) {
+  const h = String(hwnd || "").trim();
+  if (!h || !/^\d+$/.test(h) || h === "0") return;
+  if (process.platform !== "win32") return;
+  const exe = getHelperPath("ForegroundHelper.exe");
+  if (!fs.existsSync(exe)) return;
+  try {
+    execFile(exe, ["--focus", h], { windowsHide: true, timeout: 1000 }, () => {});
+  } catch (_) {}
+}
+
+function getNormalizedDisplayBounds(displayOrBounds) {
+  const src = (displayOrBounds && displayOrBounds.bounds) ? displayOrBounds.bounds : displayOrBounds;
+  if (src && typeof src === "object" && Number.isFinite(Number(src.width)) && Number(src.width) > 100) {
+    return {
+      x: Math.round(Number(src.x) || 0),
+      y: Math.round(Number(src.y) || 0),
+      width: Math.round(Number(src.width)),
+      height: Math.round(Number(src.height) || 1080)
+    };
+  }
+  const p = screen.getPrimaryDisplay();
+  return (p && p.bounds) ? { ...p.bounds } : { x: 0, y: 0, width: 1920, height: 1080 };
+}
+
+function scheduleGameCopilotMarkerIdleDestroy() {
+  if (gameCopilotMarkerIdleTimer) { clearTimeout(gameCopilotMarkerIdleTimer); gameCopilotMarkerIdleTimer = null; }
+  gameCopilotMarkerIdleTimer = setTimeout(() => {
+    gameCopilotMarkerIdleTimer = null;
+    if (gameCopilotMarkerWin && !gameCopilotMarkerWin.isDestroyed() && !gameCopilotMarkerWin.isVisible()) {
+      try { gameCopilotMarkerWin.destroy(); } catch (_) {}
+      gameCopilotMarkerWin = null;
+      gameCopilotMarkerLoaded = false;
+    }
+  }, 5 * 60 * 1000);
+}
+
+function ensureGameCopilotMarkerWindow(displayBounds) {
+  if (gameCopilotMarkerIdleTimer) { clearTimeout(gameCopilotMarkerIdleTimer); gameCopilotMarkerIdleTimer = null; }
+  const b = getNormalizedDisplayBounds(displayBounds);
+  // Минус 1px снизу — защита от Windows DWM-бага чёрного фона на полноэкранных transparent окнах Chromium
+  const winBounds = { x: b.x, y: b.y, width: b.width, height: Math.max(200, b.height - 1) };
+  if (gameCopilotMarkerWin && !gameCopilotMarkerWin.isDestroyed()) {
+    try { gameCopilotMarkerWin.setBounds(winBounds); } catch (_) {}
+    return gameCopilotMarkerWin;
+  }
+  gameCopilotMarkerLoaded = false;
+  gameCopilotMarkerWin = new BrowserWindow({
+    x: winBounds.x,
+    y: winBounds.y,
+    width: winBounds.width,
+    height: winBounds.height,
+    title: "Vektor AI — AR-подсветка Штурмана",
+    frame: false,
+    thickFrame: false,
+    transparent: true,
+    backgroundColor: "#00000000",
+    resizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    focusable: false,
+    hasShadow: false,
+    show: false,
+    icon: getAssetPath("icon.png"),
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+  gameCopilotMarkerWin.setAlwaysOnTop(true, "screen-saver", 4);
+  try { gameCopilotMarkerWin.setIgnoreMouseEvents(true); } catch (_) {}
+  if (liveTrCore.supportsExcludeFromCapture(process.platform, os.release())) {
+    try { gameCopilotMarkerWin.setContentProtection(true); } catch (_) {}
+  }
+  stripNativeWindowFrame(gameCopilotMarkerWin);
+  gameCopilotMarkerWin.loadFile(path.join(__dirname, "ui", "game-copilot-marker.html"));
+  gameCopilotMarkerWin.webContents.once("did-finish-load", () => {
+    gameCopilotMarkerLoaded = true;
+  });
+  gameCopilotMarkerWin.on("closed", () => {
+    stopMarkerCursorPoll();
+    stopActiveGameCopilotTracking();
+    gameCopilotMarkerActive = false;
+    gameCopilotMarkerWin = null;
+    gameCopilotMarkerLoaded = false;
+  });
+  return gameCopilotMarkerWin;
+}
+
+function showGameCopilotMarkers(displayBounds, items, opts = {}) {
+  if (!Array.isArray(items) || !items.length) return;
+  if (gameCopilotMarkerDemoTimer) { clearTimeout(gameCopilotMarkerDemoTimer); gameCopilotMarkerDemoTimer = null; }
+  if (gameCopilotMarkerHideDelayTimer) { clearTimeout(gameCopilotMarkerHideDelayTimer); gameCopilotMarkerHideDelayTimer = null; }
+  stopActiveGameCopilotTracking();
+
+  const b = getNormalizedDisplayBounds(displayBounds);
+  const winBounds = { x: b.x, y: b.y, width: b.width, height: Math.max(200, b.height - 1) };
+  const win = ensureGameCopilotMarkerWindow(b);
+  const payload = {
+    action: "show",
+    items,
+    color: gameCopilot.normalizeMarkerColor(appConfig.gameCopilotMarkerColor),
+    displayBounds: b
+  };
+  gameCopilotMarkerActive = true;
+
+  const dispatch = () => {
+    if (!win || win.isDestroyed() || !gameCopilotMarkerActive) return;
+    try { win.setBounds(winBounds); } catch (_) {}
+    try { win.setIgnoreMouseEvents(true); } catch (_) {}
+    try { win.setAlwaysOnTop(true, "screen-saver", 4); } catch (_) {}
+    try { win.showInactive(); } catch (_) {}
+    try { win.setAlwaysOnTop(true, "screen-saver", 4); } catch (_) {}
+    try { win.webContents.send("game-copilot-marker-command", payload); } catch (_) {}
+    startMarkerCursorPoll(b);
+  };
+  if (gameCopilotMarkerLoaded) {
+    dispatch();
+  } else {
+    win.webContents.once("did-finish-load", () => {
+      gameCopilotMarkerLoaded = true;
+      dispatch();
+    });
+  }
+
+  const hasObject = items.some((it) => it && it.kind === "object" && it.box);
+  const shouldTrack = !opts.isDemo && !opts.disableTracking && hasObject && process.platform === "win32";
+  if (shouldTrack) {
+    startGameCopilotObjectTracking({
+      display: opts.display || gameCopilotLastDisplay,
+      displayBounds: b,
+      items,
+      sourceHwnd: opts.sourceHwnd || gameCopilotLastSourceHwnd
+    });
+  } else {
+    const lifetimeMs = opts.autoHideMs > 0 ? opts.autoHideMs : GAME_COPILOT_MARKER_STATIC_MS;
+    gameCopilotMarkerDemoTimer = setTimeout(() => {
+      gameCopilotMarkerDemoTimer = null;
+      hideGameCopilotMarkers(false);
+    }, lifetimeMs);
+  }
+}
+
+function hideGameCopilotMarkers(immediate = false) {
+  if (gameCopilotMarkerDemoTimer) { clearTimeout(gameCopilotMarkerDemoTimer); gameCopilotMarkerDemoTimer = null; }
+  if (gameCopilotMarkerHideDelayTimer) { clearTimeout(gameCopilotMarkerHideDelayTimer); gameCopilotMarkerHideDelayTimer = null; }
+  stopActiveGameCopilotTracking();
+  stopMarkerCursorPoll();
+  gameCopilotMarkerActive = false;
+
+  if (!gameCopilotMarkerWin || gameCopilotMarkerWin.isDestroyed()) return;
+  const w = gameCopilotMarkerWin;
+  try { w.webContents.send("game-copilot-marker-command", { action: "clear", immediate: Boolean(immediate) }); } catch (_) {}
+  if (immediate) {
+    try { w.hide(); } catch (_) {}
+    scheduleGameCopilotMarkerIdleDestroy();
+  } else {
+    gameCopilotMarkerHideDelayTimer = setTimeout(() => {
+      gameCopilotMarkerHideDelayTimer = null;
+      if (w && !w.isDestroyed() && !gameCopilotMarkerActive) {
+        try { w.hide(); } catch (_) {}
+        scheduleGameCopilotMarkerIdleDestroy();
+      }
+    }, 220);
+  }
+}
+
+function openGameCopilotTestMarker() {
+  let disp = screen.getPrimaryDisplay();
+  try { disp = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()); } catch (_) {}
+  const demoItems = [
+    {
+      kind: "word",
+      label: "Кнопка PLAY",
+      box: { x1: 230, y1: 260, x2: 390, y2: 320 },
+      contour: []
+    },
+    {
+      kind: "object",
+      label: "Боевой нож",
+      box: { x1: 560, y1: 410, x2: 750, y2: 565 },
+      contour: [
+        { x: 565, y: 540 },
+        { x: 605, y: 500 },
+        { x: 640, y: 472 },
+        { x: 685, y: 432 },
+        { x: 742, y: 414 },
+        { x: 726, y: 458 },
+        { x: 676, y: 500 },
+        { x: 642, y: 525 },
+        { x: 616, y: 548 },
+        { x: 586, y: 562 }
+      ]
+    }
+  ];
+  showGameCopilotMarkers(disp.bounds, demoItems, { isDemo: true, autoHideMs: GAME_COPILOT_MARKER_STATIC_MS });
+  return { ok: true };
+}
+
+function getGameCopilotInputBounds(display) {
+  const d = display || gameCopilotLastDisplay || screen.getPrimaryDisplay();
+  const wa = (d && (d.workArea || d.bounds)) || { x: 0, y: 0, width: 1920, height: 1080 };
+  const w = Math.min(540, Math.max(320, wa.width - 48));
+  const h = 76;
+  const x = Math.round(wa.x + (wa.width - w) / 2);
+  const pos = gameCopilot.normalizePosition(appConfig.gameCopilotPosition);
+  const y = pos.startsWith("top-")
+    ? Math.round(wa.y + 84)
+    : Math.round(wa.y + wa.height - h - 96);
+  return { x, y, width: w, height: h };
+}
+
+function scheduleGameCopilotInputIdleDestroy() {
+  if (gameCopilotInputIdleTimer) { clearTimeout(gameCopilotInputIdleTimer); gameCopilotInputIdleTimer = null; }
+  gameCopilotInputIdleTimer = setTimeout(() => {
+    gameCopilotInputIdleTimer = null;
+    if (gameCopilotInputWin && !gameCopilotInputWin.isDestroyed() && !gameCopilotInputWin.isVisible()) {
+      try { gameCopilotInputWin.destroy(); } catch (_) {}
+      gameCopilotInputWin = null;
+      gameCopilotInputLoaded = false;
+    }
+  }, 5 * 60 * 1000);
+}
+
+function ensureGameCopilotInputWindow(display) {
+  if (gameCopilotInputIdleTimer) { clearTimeout(gameCopilotInputIdleTimer); gameCopilotInputIdleTimer = null; }
+  const b = getGameCopilotInputBounds(display);
+  if (gameCopilotInputWin && !gameCopilotInputWin.isDestroyed()) {
+    try { gameCopilotInputWin.setBounds(b); } catch (_) {}
+    return gameCopilotInputWin;
+  }
+  gameCopilotInputLoaded = false;
+  gameCopilotInputWin = new BrowserWindow({
+    x: b.x,
+    y: b.y,
+    width: b.width,
+    height: b.height,
+    title: "Vektor AI — Вопрос Штурману",
+    frame: false,
+    thickFrame: false,
+    transparent: true,
+    backgroundColor: "#00000000",
+    resizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    focusable: true,
+    hasShadow: false,
+    show: false,
+    icon: getAssetPath("icon.png"),
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+  gameCopilotInputWin.setAlwaysOnTop(true, "screen-saver", 4);
+  if (liveTrCore.supportsExcludeFromCapture(process.platform, os.release())) {
+    try { gameCopilotInputWin.setContentProtection(true); } catch (_) {}
+  }
+  stripNativeWindowFrame(gameCopilotInputWin);
+  gameCopilotInputWin.loadFile(path.join(__dirname, "ui", "game-copilot-input.html"));
+  gameCopilotInputWin.webContents.once("did-finish-load", () => {
+    gameCopilotInputLoaded = true;
+  });
+  gameCopilotInputWin.on("closed", () => {
+    gameCopilotInputWin = null;
+    gameCopilotInputLoaded = false;
+  });
+  return gameCopilotInputWin;
+}
+
+function openGameCopilotTextInputWindow(captureId) {
+  const cap = gameCopilotCaptures.get(String(captureId || "")) || null;
+  const disp = (cap && cap.display) || gameCopilotLastDisplay || screen.getPrimaryDisplay();
+  gameCopilotLastDisplay = disp;
+  if (gameCopilotWin && !gameCopilotWin.isDestroyed() && gameCopilotWin.isVisible()) {
+    try { gameCopilotWin.hide(); } catch (_) {}
+  }
+  gameCopilotPhase = "input";
+  const win = ensureGameCopilotInputWindow(disp);
+  const payload = {
+    action: "open",
+    captureId: String(captureId || ""),
+    theme: appConfig.theme || "aurora",
+    squareFrames: Boolean(appConfig.squareFrames)
+  };
+  const dispatch = () => {
+    if (!win || win.isDestroyed()) return;
+    try { win.setBounds(getGameCopilotInputBounds(disp)); } catch (_) {}
+    try { win.setAlwaysOnTop(true, "screen-saver", 4); } catch (_) {}
+    try { win.show(); } catch (_) {}
+    try { win.focus(); } catch (_) {}
+    try { win.webContents.focus(); } catch (_) {}
+    try { win.webContents.send("game-copilot-input-command", payload); } catch (_) {}
+  };
+  if (gameCopilotInputLoaded) {
+    dispatch();
+  } else {
+    win.webContents.once("did-finish-load", () => {
+      gameCopilotInputLoaded = true;
+      dispatch();
+    });
+  }
+}
+
+function closeGameCopilotTextInputWindow(restoreFocus = true) {
+  if (gameCopilotInputWin && !gameCopilotInputWin.isDestroyed()) {
+    try { gameCopilotInputWin.webContents.send("game-copilot-input-command", { action: "close" }); } catch (_) {}
+    try { gameCopilotInputWin.hide(); } catch (_) {}
+    scheduleGameCopilotInputIdleDestroy();
+  }
+  if (restoreFocus && gameCopilotLastSourceHwnd) {
+    restoreGameFocus(gameCopilotLastSourceHwnd);
+  }
+}
+
+function buildGameCopilotUiPrefs() {
+  return {
+    outputMode: gameCopilot.normalizeOutputMode(appConfig.gameCopilotOutput),
+    autoHideSec: gameCopilot.normalizeAutoHideSec(appConfig.gameCopilotAutoHideSec),
+    position: gameCopilot.normalizePosition(appConfig.gameCopilotPosition),
+    fontSize: gameCopilot.normalizeFontSize(appConfig.gameCopilotFontSize),
+    voice: gameCopilot.normalizeVoice(appConfig.gameCopilotVoice),
+    typingSpeed: gameCopilot.normalizeTypingSpeed(appConfig.gameCopilotTypingSpeed),
+    inputMode: gameCopilot.normalizeInputMode(appConfig.gameCopilotInputMode),
+    hotkey: getHotkeys().gameCopilot || DEFAULT_HOTKEYS.gameCopilot,
+    theme: appConfig.theme || "aurora",
+    squareFrames: Boolean(appConfig.squareFrames)
+  };
+}
+
+async function triggerGameCopilot() {
+  // Повторное нажатие хоткея при открытом окне текстового ввода — мгновенно скрывает и возвращает фокус в игру
+  if (gameCopilotInputWin && !gameCopilotInputWin.isDestroyed() && gameCopilotInputWin.isVisible() && gameCopilotPhase === "input") {
+    closeGameCopilotTextInputWindow(true);
+    gameCopilotPhase = "idle";
+    return { ok: true, action: "close-input" };
+  }
+
+  // Повторное нажатие во время записи микрофона — мгновенно отправляет вопрос (или анализ экрана)
+  if (gameCopilotWin && !gameCopilotWin.isDestroyed() && gameCopilotWin.isVisible() && gameCopilotPhase === "listening") {
+    try {
+      gameCopilotWin.webContents.send("game-copilot-command", { action: "finish-listen" });
+    } catch (_) {}
+    return { ok: true, action: "finish-listen" };
+  }
+
+  // Повторное нажатие во время стрима/озвучки — мгновенно прерываем старый запрос, убираем AR-маркеры и начинаем новый кадр
+  abortActiveGameCopilotRequest();
+  hideGameCopilotMarkers(true);
+
+  const [fg, fastShot] = await Promise.all([
+    getForegroundWindowFullInfo(),
+    captureAllDisplaysFastWin32()
+  ]);
+  const cap = await captureActiveDisplayForCopilot(fg, fastShot);
+  const captureId = `cap_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+
+  const ownProcs = new Set(["electron", "vektor ai", "vektor-ai", "deepseek desktop assistant"]);
+  const isOwn = ownProcs.has(String(fg.processName || "").toLowerCase());
+  const gameTitle = isOwn ? "" : String(fg.title || "").trim().slice(0, 100);
+  const processName = isOwn ? "" : String(fg.processName || "").trim().slice(0, 60);
+  const sourceHwnd = isOwn ? "" : String(fg.hwnd || "").trim();
+  if (sourceHwnd) gameCopilotLastSourceHwnd = sourceHwnd;
+
+  const displayBounds = getNormalizedDisplayBounds(cap.display);
+  const ocrWasWarm = Boolean(copilotOcrProc && !copilotOcrProc.killed && copilotOcrReady);
+  const capEntry = {
+    imageBase64: cap.imageBase64,
+    bytes: cap.bytes,
+    gameTitle,
+    processName,
+    sourceHwnd,
+    display: cap.display,
+    displayBounds,
+    ocrWasWarm,
+    ocrItems: null,
+    ocrPromise: null,
+    createdAt: Date.now()
+  };
+
+  // Запускаем фоновый полноразмерный WinRT OCR немедленно (0 мс задержки пока пользователь говорит или печатает!)
+  if (cap.pngBuffer && cap.pngBuffer.length) {
+    capEntry.ocrPromise = runCopilotOcrFromPngBuffer(cap.pngBuffer)
+      .then((ocrRes) => {
+        const list = (ocrRes && ocrRes.ok && Array.isArray(ocrRes.items)) ? ocrRes.items : [];
+        capEntry.ocrItems = list;
+        return list;
+      })
+      .catch(() => {
+        capEntry.ocrItems = [];
+        return [];
+      });
+  } else {
+    capEntry.ocrItems = [];
+    capEntry.ocrPromise = Promise.resolve([]);
+  }
+
+  gameCopilotCaptures.set(captureId, capEntry);
+  while (gameCopilotCaptures.size > 2) {
+    const firstKey = gameCopilotCaptures.keys().next().value;
+    gameCopilotCaptures.delete(firstKey);
+  }
+
+  const inputMode = gameCopilot.normalizeInputMode(appConfig.gameCopilotInputMode);
+  if (inputMode === "text") {
+    openGameCopilotTextInputWindow(captureId);
+    return { ok: true, action: "text-input", captureId };
+  }
+
+  gameCopilotPhase = "listening";
+  showAndSendGameCopilotCommand(cap.display, {
+    action: "start",
+    captureId,
+    gameTitle,
+    processName,
+    ...buildGameCopilotUiPrefs()
+  });
+  return { ok: true, action: "start", captureId };
+}
+
+function openGameCopilotTestCard() {
+  abortActiveGameCopilotRequest();
+  let disp = screen.getPrimaryDisplay();
+  try { disp = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()); } catch (_) {}
+  gameCopilotPhase = "visible";
+  showAndSendGameCopilotCommand(disp, {
+    action: "test-card",
+    ...buildGameCopilotUiPrefs()
+  });
+  return { ok: true };
+}
+
 // ==================== КАРТОЧКИ (ОБЪЯСНИТЬ / ПЕРЕВЕСТИ / КАРТИНКИ / F2 / F8) ====================
 function dismissUndoWindow(destroyStashed = true) {
   if (!undoWin) return;
@@ -11185,6 +13082,16 @@ function openAgentWindow(prewarmOnly = false, opts = {}) {
           voiceIntroSeen: Boolean(appConfig.voiceIntroSeen),
           theme: appConfig.theme || "aurora",
         squareFrames: Boolean(appConfig.squareFrames),
+          gameCopilotOutput: gameCopilot.normalizeOutputMode(appConfig.gameCopilotOutput),
+          gameCopilotAutoHideSec: gameCopilot.normalizeAutoHideSec(appConfig.gameCopilotAutoHideSec),
+          gameCopilotModel: gameCopilot.resolveCopilotModel(appConfig.gameCopilotModel),
+          gameCopilotPosition: gameCopilot.normalizePosition(appConfig.gameCopilotPosition),
+          gameCopilotFontSize: gameCopilot.normalizeFontSize(appConfig.gameCopilotFontSize),
+          gameCopilotVoice: gameCopilot.normalizeVoice(appConfig.gameCopilotVoice),
+          gameCopilotTypingSpeed: gameCopilot.normalizeTypingSpeed(appConfig.gameCopilotTypingSpeed),
+          gameCopilotMarkerColor: gameCopilot.normalizeMarkerColor(appConfig.gameCopilotMarkerColor),
+          gameCopilotInputMode: gameCopilot.normalizeInputMode(appConfig.gameCopilotInputMode),
+          automationsRespectFullscreen: appConfig.automationsRespectFullscreen !== false,
           favoriteModels: getFavoriteModelsList(),
           customProviders: (appConfig.customProviders || []).map((c) => ({ id: c.id, name: c.name, model: c.model, apiUrl: c.apiUrl }))
         }
@@ -12773,6 +14680,177 @@ let liveTargetHwnd = 0;
 let liveVisTimer = null;
 let liveHiddenByAppSwitch = false;
 let liveAiSessionSpentRub = 0;
+let liveSessionLimitRub = 5;
+let liveCurrentRegion = null;
+let liveOverlayMode = false;
+let liveClickThroughLocked = false;
+let liveClickThroughShortcutRegistered = false;
+let liveTranslatorExcludeCapture = false;
+let liveAiUnflushedRub = 0;
+let liveAiUnflushedCalls = 0;
+let liveAiUnflushedModel = "";
+let liveAiFlushTimer = null;
+let liveLastBalanceSyncAt = 0;
+let liveSessionContextLines = [];
+let liveOcrLangsCache = null;
+const LIVE_CLICKTHROUGH_ACCEL = "Alt+Shift+K";
+const liveTypewriterTracker = liveTrCore.createTypewriterTracker({ maxWaitMs: 1150 });
+const liveVisionTypewriterTracker = liveTrCore.createTypewriterTracker({ maxWaitMs: 1150 });
+
+function pushLiveTranslateState() {
+  if (!liveTranslatorWin || liveTranslatorWin.isDestroyed()) return;
+  try {
+    liveTranslatorWin.webContents.send("live-translate-state", {
+      locked: Boolean(liveClickThroughLocked),
+      overlayMode: Boolean(liveOverlayMode),
+      excludeCapture: Boolean(liveTranslatorExcludeCapture),
+      limitRub: liveSessionLimitRub,
+      spentRub: liveAiSessionSpentRub
+    });
+  } catch (_) {}
+}
+
+function registerLiveClickThroughShortcut() {
+  if (liveClickThroughShortcutRegistered) return true;
+  if (!liveTranslatorWin || liveTranslatorWin.isDestroyed()) return false;
+  // Защита от конфликта: если пользователь сам переназначил Alt+Shift+K на другой хоткей — не перетираем его
+  try {
+    const hk = getHotkeys();
+    const conflict = Object.values(hk || {}).some((v) => String(v || "").trim().toLowerCase() === LIVE_CLICKTHROUGH_ACCEL.toLowerCase());
+    if (conflict) return false;
+  } catch (_) {}
+  try {
+    const ok = globalShortcut.register(LIVE_CLICKTHROUGH_ACCEL, () => {
+      if (!liveTranslatorWin || liveTranslatorWin.isDestroyed()) {
+        unregisterLiveClickThroughShortcut();
+        return;
+      }
+      setLiveClickThrough(!liveClickThroughLocked);
+    });
+    liveClickThroughShortcutRegistered = Boolean(ok);
+    return liveClickThroughShortcutRegistered;
+  } catch (_) {
+    liveClickThroughShortcutRegistered = false;
+    return false;
+  }
+}
+
+function unregisterLiveClickThroughShortcut() {
+  if (!liveClickThroughShortcutRegistered) return;
+  liveClickThroughShortcutRegistered = false;
+  try { globalShortcut.unregister(LIVE_CLICKTHROUGH_ACCEL); } catch (_) {}
+}
+
+function setLiveClickThrough(locked) {
+  const next = Boolean(locked) && Boolean(liveTranslatorWin && !liveTranslatorWin.isDestroyed());
+  liveClickThroughLocked = next;
+  if (liveTranslatorWin && !liveTranslatorWin.isDestroyed()) {
+    try {
+      if (next) {
+        liveTranslatorWin.setIgnoreMouseEvents(true, { forward: true });
+      } else {
+        liveTranslatorWin.setIgnoreMouseEvents(false);
+      }
+    } catch (_) {}
+    pushLiveTranslateState();
+  }
+  try { updateTrayMenu(); } catch (_) {}
+  return { ok: true, locked: liveClickThroughLocked };
+}
+
+function setLiveOverlayMode(enabled, { reposition = true } = {}) {
+  const next = Boolean(enabled) && Boolean(liveCurrentRegion);
+  liveOverlayMode = next;
+  if (next && liveCurrentRegion && liveTranslatorWin && !liveTranslatorWin.isDestroyed()) {
+    try {
+      const targetW = Math.max(260, Math.round(liveCurrentRegion.width));
+      const targetH = Math.max(72, Math.round(liveCurrentRegion.height));
+      const clamped = clampBoundsToDisplay(
+        Math.round(liveCurrentRegion.x),
+        Math.round(liveCurrentRegion.y),
+        targetW,
+        targetH,
+        { x: Math.round(liveCurrentRegion.x + targetW / 2), y: Math.round(liveCurrentRegion.y + targetH / 2) }
+      );
+      liveTranslatorWin.setBounds(clamped);
+      stripNativeWindowFrame(liveTranslatorWin);
+    } catch (_) {}
+    try { if (liveRegionWin && !liveRegionWin.isDestroyed()) liveRegionWin.hide(); } catch (_) {}
+  } else if (!next) {
+    if (liveCurrentRegion && !liveHiddenByAppSwitch) {
+      showLiveRegionOutline(liveCurrentRegion);
+    }
+    if (reposition && liveCurrentRegion && liveTranslatorWin && !liveTranslatorWin.isDestroyed()) {
+      try {
+        const b = liveTranslatorWin.getBounds();
+        const disp = screen.getDisplayNearestPoint({
+          x: Math.round(liveCurrentRegion.x + liveCurrentRegion.width / 2),
+          y: Math.round(liveCurrentRegion.y + liveCurrentRegion.height / 2)
+        });
+        const wa = disp.workArea;
+        const w = Math.max(260, b.width);
+        const h = Math.max(76, Math.min(220, b.height));
+        const x = Math.max(wa.x + 8, Math.min(Math.round(liveCurrentRegion.x), wa.x + wa.width - w - 8));
+        let y = Math.round(liveCurrentRegion.y - h - 14);
+        if (y < wa.y + 8) {
+          y = Math.min(wa.y + wa.height - h - 8, Math.round(liveCurrentRegion.y + liveCurrentRegion.height + 14));
+        }
+        liveTranslatorWin.setBounds({ x, y, width: w, height: h });
+        stripNativeWindowFrame(liveTranslatorWin);
+      } catch (_) {}
+    }
+  }
+  pushLiveTranslateState();
+  return { ok: true, overlayMode: liveOverlayMode };
+}
+
+function flushLiveAiBalanceHistory(reason = "сессия") {
+  if (liveAiUnflushedRub <= 0.00005) {
+    liveAiUnflushedRub = 0;
+    liveAiUnflushedCalls = 0;
+    return;
+  }
+  const amount = Math.round(liveAiUnflushedRub * 10000) / 10000;
+  const calls = Math.max(1, liveAiUnflushedCalls);
+  const model = liveAiUnflushedModel || liveTrCore.LIVE_TRANSLATE_TEXT_MODEL;
+  liveAiUnflushedRub = 0;
+  liveAiUnflushedCalls = 0;
+  try {
+    addBalanceHistoryEntry({
+      type: "spend",
+      amount,
+      balanceAfter: routerBalanceCache.value,
+      source: "desktop",
+      action: "Живой перевод экрана (ИИ)",
+      model: friendlyModelName(model),
+      detail: `${calls} обновл. (${reason})`
+    });
+  } catch (_) {}
+}
+
+function recordLiveAiSpend(stepCost, modelId) {
+  const cost = Math.max(0, Number(stepCost) || 0);
+  if (cost > 0) {
+    liveAiSessionSpentRub = Math.round((liveAiSessionSpentRub + cost) * 100000) / 100000;
+    liveAiUnflushedRub += cost;
+    liveAiUnflushedCalls += 1;
+    liveAiUnflushedModel = modelId || liveAiUnflushedModel;
+    if (typeof routerBalanceCache.value === "number" && isFinite(routerBalanceCache.value)) {
+      routerBalanceCache.value = Math.max(0, Math.round((routerBalanceCache.value - cost) * 10000) / 10000);
+    }
+  }
+  if (!liveAiFlushTimer) {
+    liveAiFlushTimer = setInterval(() => {
+      flushLiveAiBalanceHistory("авто-сводка");
+    }, 120000);
+  }
+  // Синхронизируем реальный баланс в фоне не чаще раза в 20 сек — 0 мс блокировки кадра!
+  const now = Date.now();
+  if (now - liveLastBalanceSyncAt >= 20000) {
+    liveLastBalanceSyncAt = now;
+    fetchRouterBalance(true).catch(() => {});
+  }
+}
 
 function getNativeHwndInt(win) {
   try {
@@ -12818,7 +14896,7 @@ function startLiveVisWatcher() {
         try { if (liveRegionWin && !liveRegionWin.isDestroyed()) liveRegionWin.hide(); } catch (_) {}
       } else if (res.vis && liveHiddenByAppSwitch) {
         liveHiddenByAppSwitch = false;
-        try { if (liveRegionWin && !liveRegionWin.isDestroyed()) liveRegionWin.showInactive(); } catch (_) {}
+        try { if (!liveOverlayMode && liveRegionWin && !liveRegionWin.isDestroyed()) liveRegionWin.showInactive(); } catch (_) {}
         try { if (liveTranslatorWin && !liveTranslatorWin.isDestroyed()) liveTranslatorWin.showInactive(); } catch (_) {}
       }
     } finally {
@@ -12869,6 +14947,9 @@ function showLiveRegionOutline(region) {
   });
   liveRegionWin.setAlwaysOnTop(true, "screen-saver", 1);
   liveRegionWin.setIgnoreMouseEvents(true, { forward: true });
+  if (liveTrCore.supportsExcludeFromCapture(process.platform, os.release())) {
+    try { liveRegionWin.setContentProtection(true); } catch (_) {}
+  }
   stripNativeWindowFrame(liveRegionWin);
   const svgHtml = `<!DOCTYPE html><html><head><meta charset="UTF-8"><style>*{margin:0;padding:0;box-sizing:border-box;}html,body{width:100%;height:100%;background:transparent;overflow:hidden;}svg{display:block;width:100%;height:100%;}</style></head><body><svg xmlns="http://www.w3.org/2000/svg"><rect x="1" y="1" width="calc(100% - 2px)" height="calc(100% - 2px)" rx="4" ry="4" fill="none" stroke="rgba(125,211,252,0.24)" stroke-width="1.2" stroke-dasharray="4 18"/></svg></body></html>`;
   liveRegionWin.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(svgHtml));
@@ -12883,26 +14964,46 @@ function showLiveRegionOutline(region) {
 function openLiveTranslatorWindow(region) {
   if (!region || !region.width || !region.height) return;
   if (captureSourceHwnd > 0) liveTargetHwnd = captureSourceHwnd;
-  showLiveRegionOutline(region);
+  liveCurrentRegion = {
+    x: Math.round(region.x),
+    y: Math.round(region.y),
+    width: Math.max(8, Math.round(region.width)),
+    height: Math.max(8, Math.round(region.height))
+  };
+  liveOverlayMode = false;
+  liveTypewriterTracker.reset();
+  liveVisionTypewriterTracker.reset();
+  liveSessionContextLines = [];
+  showLiveRegionOutline(liveCurrentRegion);
   const initLimit = (typeof appConfig.liveTranslateAiLimitRub === "number" && isFinite(appConfig.liveTranslateAiLimitRub))
     ? Math.max(0, appConfig.liveTranslateAiLimitRub)
     : 5;
+  liveSessionLimitRub = initLimit;
   fetchRouterBalance(false).catch(() => {});
+  if (!routerModelsCache.items || routerModelsCache.items.length === 0) {
+    fetchRouterModelsCatalog(false).catch(() => {});
+  }
   if (liveTranslatorWin && !liveTranslatorWin.isDestroyed()) {
+    if (liveClickThroughLocked) setLiveClickThrough(false);
     liveTranslatorWin.webContents.send("init-payload", {
-      region,
+      region: liveCurrentRegion,
       balance: routerBalanceCache.value,
-      aiLimitRub: initLimit,
-      aiSpentRub: liveAiSessionSpentRub
+      aiLimitRub: liveSessionLimitRub,
+      aiSpentRub: liveAiSessionSpentRub,
+      excludeCapture: liveTranslatorExcludeCapture,
+      visionModel: liveTrCore.resolveLiveVisionModel(appConfig.liveTranslateVisionModel)
     });
     bringWindowAboveEverything(liveTranslatorWin, true);
+    registerLiveClickThroughShortcut();
     startLiveVisWatcher();
     return;
   }
   liveAiSessionSpentRub = 0;
+  liveAiUnflushedRub = 0;
+  liveAiUnflushedCalls = 0;
   const disp = screen.getDisplayNearestPoint({ x: Math.round(region.x + region.width / 2), y: Math.round(region.y + region.height / 2) });
   const wa = disp.workArea;
-  const w = Math.max(300, Math.min(480, Math.round(region.width + 24)));
+  const w = Math.max(310, Math.min(480, Math.round(region.width + 24)));
   const h = 136;
   let x = Math.max(wa.x + 8, Math.min(Math.round(region.x), wa.x + wa.width - w - 8));
   // Ставим окно ВЫШЕ выделенной области (с запасом 16px), чтобы оно не наезжало на чат; вниз — только если сверху совсем нет места
@@ -12913,7 +15014,7 @@ function openLiveTranslatorWindow(region) {
 
   liveTranslatorWin = new BrowserWindow({
     x, y, width: w, height: h,
-    minWidth: 220, minHeight: 68,
+    minWidth: 260, minHeight: 72,
     title: "Живой перевод экрана — Vektor AI",
     frame: false,
     thickFrame: false,
@@ -12934,25 +15035,52 @@ function openLiveTranslatorWindow(region) {
     }
   });
   liveTranslatorWin.setAlwaysOnTop(true, "screen-saver", 2);
+  // Windows 10 19041+ / Windows 11: WDA_EXCLUDEFROMCAPTURE — BitBlt видит оригинал сквозь окно без моргания setOpacity(0)!
+  liveTranslatorExcludeCapture = false;
+  if (liveTrCore.supportsExcludeFromCapture(process.platform, os.release())) {
+    try {
+      liveTranslatorWin.setContentProtection(true);
+      liveTranslatorExcludeCapture = true;
+    } catch (_) {
+      liveTranslatorExcludeCapture = false;
+    }
+  }
   stripNativeWindowFrame(liveTranslatorWin);
   liveTranslatorWin.loadFile(path.join(__dirname, "ui", "live-translator.html"));
   liveTranslatorWin.webContents.once("did-finish-load", () => {
     if (liveTranslatorWin && !liveTranslatorWin.isDestroyed()) {
       liveTranslatorWin.webContents.send("init-payload", {
-        region,
+        region: liveCurrentRegion,
         balance: routerBalanceCache.value,
-        aiLimitRub: initLimit,
-        aiSpentRub: liveAiSessionSpentRub
+        aiLimitRub: liveSessionLimitRub,
+        aiSpentRub: liveAiSessionSpentRub,
+        excludeCapture: liveTranslatorExcludeCapture,
+        visionModel: liveTrCore.resolveLiveVisionModel(appConfig.liveTranslateVisionModel)
       });
       bringWindowAboveEverything(liveTranslatorWin, true);
+      registerLiveClickThroughShortcut();
       startLiveVisWatcher();
     }
   });
   liveTranslatorWin.on("closed", () => {
     liveTranslatorWin = null;
+    if (liveAiFlushTimer) {
+      clearInterval(liveAiFlushTimer);
+      liveAiFlushTimer = null;
+    }
+    flushLiveAiBalanceHistory("закрытие окна");
+    unregisterLiveClickThroughShortcut();
+    liveClickThroughLocked = false;
+    liveOverlayMode = false;
+    liveCurrentRegion = null;
+    liveTranslatorExcludeCapture = false;
+    liveTypewriterTracker.reset();
+    liveVisionTypewriterTracker.reset();
+    liveSessionContextLines = [];
     stopLiveVisWatcher();
     closeLiveRegionOutline();
     stopLiveOcrWorker();
+    try { updateTrayMenu(); } catch (_) {}
   });
 }
 
@@ -13069,12 +15197,33 @@ function sendLiveWorkerCmd(cmdLine, timeoutMs = 5000, restartOnTimeout = false) 
   return next;
 }
 
-function queryLiveOcrWorker(physRect, force = false, ocrLang = "en") {
-  const safeLang = ["en", "ru", "auto", "de", "uk"].includes(String(ocrLang || "").toLowerCase())
-    ? String(ocrLang).toLowerCase()
-    : "en";
-  const cmd = `${Math.round(physRect.x)} ${Math.round(physRect.y)} ${Math.max(8, Math.round(physRect.width))} ${Math.max(8, Math.round(physRect.height))} ${force ? 1 : 0} ${safeLang}\n`;
-  return sendLiveWorkerCmd(cmd, 6000, true);
+function queryLiveOcrWorker(physRect, force = false, ocrLang = "en", bgMode = "auto") {
+  const safeLang = liveTrCore.normalizeLiveOcrLang(ocrLang, "ru");
+  const safeBg = liveTrCore.normalizeLiveBgMode(bgMode);
+  const cmd = `${Math.round(physRect.x)} ${Math.round(physRect.y)} ${Math.max(8, Math.round(physRect.width))} ${Math.max(8, Math.round(physRect.height))} ${force ? 1 : 0} ${safeLang} ${safeBg}\n`;
+  return sendLiveWorkerCmd(cmd, 6500, true);
+}
+
+async function queryLiveOcrInstalledLangs(force = false) {
+  if (!force && liveOcrLangsCache && Array.isArray(liveOcrLangsCache.installedCodes)) {
+    return liveOcrLangsCache;
+  }
+  const res = await sendLiveWorkerCmd("LANGS\n", 5000, false);
+  if (res && res.ok) {
+    liveOcrLangsCache = {
+      ok: true,
+      installedCodes: Array.isArray(res.installedCodes) ? res.installedCodes : [],
+      langs: Array.isArray(res.langs) ? res.langs : [],
+      supported: liveTrCore.SUPPORTED_OCR_LANGS
+    };
+    return liveOcrLangsCache;
+  }
+  return {
+    ok: false,
+    installedCodes: ["en", "ru"],
+    langs: [],
+    supported: liveTrCore.SUPPORTED_OCR_LANGS
+  };
 }
 
 async function translateTextFreeSimple(rawText, provider = "google", targetLang = "ru") {
@@ -13090,7 +15239,7 @@ async function translateTextFreeSimple(rawText, provider = "google", targetLang 
   const doPost = async (url, body) => {
     const fetchFn = (typeof net !== "undefined" && net && typeof net.fetch === "function") ? net.fetch.bind(net) : fetch;
     const ctrl = new AbortController();
-    const tm = setTimeout(() => ctrl.abort(), 7500);
+    const tm = setTimeout(() => ctrl.abort(), 4500);
     try {
       const r = await fetchFn(url, { method: "POST", headers: uaHeaders, body, signal: ctrl.signal });
       clearTimeout(tm);
@@ -13102,7 +15251,7 @@ async function translateTextFreeSimple(rawText, provider = "google", targetLang 
       if (fetchFn !== fetch) {
         try {
           const ctrl2 = new AbortController();
-          const tm2 = setTimeout(() => ctrl2.abort(), 7000);
+          const tm2 = setTimeout(() => ctrl2.abort(), 4500);
           const r2 = await fetch(url, { method: "POST", headers: uaHeaders, body, signal: ctrl2.signal });
           clearTimeout(tm2);
           if (r2.ok) return await r2.text();
@@ -13535,7 +15684,17 @@ function setupIpc() {
             ...appConfig,
             ...importedCfg,
             ambient: { ...appConfig.ambient, ...(importedCfg.ambient || {}) },
-            hotkeys: { ...DEFAULT_HOTKEYS, ...(importedCfg.hotkeys || {}) }
+            hotkeys: { ...DEFAULT_HOTKEYS, ...(importedCfg.hotkeys || {}) },
+            gameCopilotOutput: gameCopilot.normalizeOutputMode(importedCfg.gameCopilotOutput !== undefined ? importedCfg.gameCopilotOutput : appConfig.gameCopilotOutput),
+            gameCopilotAutoHideSec: gameCopilot.normalizeAutoHideSec(importedCfg.gameCopilotAutoHideSec !== undefined ? importedCfg.gameCopilotAutoHideSec : appConfig.gameCopilotAutoHideSec),
+            gameCopilotModel: gameCopilot.resolveCopilotModel(importedCfg.gameCopilotModel !== undefined ? importedCfg.gameCopilotModel : appConfig.gameCopilotModel),
+            gameCopilotPosition: gameCopilot.normalizePosition(importedCfg.gameCopilotPosition !== undefined ? importedCfg.gameCopilotPosition : appConfig.gameCopilotPosition),
+            gameCopilotFontSize: gameCopilot.normalizeFontSize(importedCfg.gameCopilotFontSize !== undefined ? importedCfg.gameCopilotFontSize : appConfig.gameCopilotFontSize),
+            gameCopilotVoice: gameCopilot.normalizeVoice(importedCfg.gameCopilotVoice !== undefined ? importedCfg.gameCopilotVoice : appConfig.gameCopilotVoice),
+            gameCopilotTypingSpeed: gameCopilot.normalizeTypingSpeed(importedCfg.gameCopilotTypingSpeed !== undefined ? importedCfg.gameCopilotTypingSpeed : appConfig.gameCopilotTypingSpeed),
+            gameCopilotMarkerColor: gameCopilot.normalizeMarkerColor(importedCfg.gameCopilotMarkerColor !== undefined ? importedCfg.gameCopilotMarkerColor : appConfig.gameCopilotMarkerColor),
+            gameCopilotInputMode: gameCopilot.normalizeInputMode(importedCfg.gameCopilotInputMode !== undefined ? importedCfg.gameCopilotInputMode : appConfig.gameCopilotInputMode),
+            automationsRespectFullscreen: importedCfg.automationsRespectFullscreen !== undefined ? Boolean(importedCfg.automationsRespectFullscreen) : (appConfig.automationsRespectFullscreen !== false)
           };
           if (!String(importedCfg.deepseekApiKey || "").trim()) nextCfg.deepseekApiKey = keepDeepseek;
           if (!String(importedCfg.geminiApiKey || "").trim()) nextCfg.geminiApiKey = keepGemini;
@@ -13578,6 +15737,16 @@ function setupIpc() {
           spellCheckAuto: Boolean(appConfig.spellCheckAuto),
           theme: appConfig.theme || "aurora",
         squareFrames: Boolean(appConfig.squareFrames),
+          gameCopilotOutput: gameCopilot.normalizeOutputMode(appConfig.gameCopilotOutput),
+          gameCopilotAutoHideSec: gameCopilot.normalizeAutoHideSec(appConfig.gameCopilotAutoHideSec),
+          gameCopilotModel: gameCopilot.resolveCopilotModel(appConfig.gameCopilotModel),
+          gameCopilotPosition: gameCopilot.normalizePosition(appConfig.gameCopilotPosition),
+          gameCopilotFontSize: gameCopilot.normalizeFontSize(appConfig.gameCopilotFontSize),
+          gameCopilotVoice: gameCopilot.normalizeVoice(appConfig.gameCopilotVoice),
+          gameCopilotTypingSpeed: gameCopilot.normalizeTypingSpeed(appConfig.gameCopilotTypingSpeed),
+          gameCopilotMarkerColor: gameCopilot.normalizeMarkerColor(appConfig.gameCopilotMarkerColor),
+          gameCopilotInputMode: gameCopilot.normalizeInputMode(appConfig.gameCopilotInputMode),
+          automationsRespectFullscreen: appConfig.automationsRespectFullscreen !== false,
           favoriteModels: getFavoriteModelsList(),
           customProviders: (appConfig.customProviders || []).map((c) => ({ id: c.id, name: c.name, model: c.model, apiUrl: c.apiUrl }))
         });
@@ -13636,6 +15805,17 @@ function setupIpc() {
     syncInstalledOllamaCustomProviders(false).catch(() => {});
     return {
       ...appConfig,
+      liveTranslateVisionModel: liveTrCore.resolveLiveVisionModel(appConfig.liveTranslateVisionModel),
+      gameCopilotOutput: gameCopilot.normalizeOutputMode(appConfig.gameCopilotOutput),
+      gameCopilotAutoHideSec: gameCopilot.normalizeAutoHideSec(appConfig.gameCopilotAutoHideSec),
+      gameCopilotModel: gameCopilot.resolveCopilotModel(appConfig.gameCopilotModel),
+      gameCopilotPosition: gameCopilot.normalizePosition(appConfig.gameCopilotPosition),
+      gameCopilotFontSize: gameCopilot.normalizeFontSize(appConfig.gameCopilotFontSize),
+      gameCopilotVoice: gameCopilot.normalizeVoice(appConfig.gameCopilotVoice),
+      gameCopilotTypingSpeed: gameCopilot.normalizeTypingSpeed(appConfig.gameCopilotTypingSpeed),
+      gameCopilotMarkerColor: gameCopilot.normalizeMarkerColor(appConfig.gameCopilotMarkerColor),
+      gameCopilotInputMode: gameCopilot.normalizeInputMode(appConfig.gameCopilotInputMode),
+      automationsRespectFullscreen: appConfig.automationsRespectFullscreen !== false,
       screenshotSaveDir: getScreenshotSaveDir(),
       f2Config: getF2ConfigNormalized(),
       agentProConfig: getAgentProConfigNormalized(),
@@ -13724,6 +15904,41 @@ function setupIpc() {
       if (typeof patch.screenshotSaveDir === "string") appConfig.screenshotSaveDir = patch.screenshotSaveDir.trim();
       if (typeof patch.liveTranslateAiLimitRub === "number" && isFinite(patch.liveTranslateAiLimitRub)) {
         appConfig.liveTranslateAiLimitRub = Math.max(0, Math.min(500, Math.round(patch.liveTranslateAiLimitRub * 100) / 100));
+        liveSessionLimitRub = appConfig.liveTranslateAiLimitRub;
+      }
+      if (typeof patch.liveTranslateVisionModel === "string") {
+        appConfig.liveTranslateVisionModel = liveTrCore.resolveLiveVisionModel(patch.liveTranslateVisionModel);
+      }
+      if (typeof patch.gameCopilotOutput === "string") {
+        appConfig.gameCopilotOutput = gameCopilot.normalizeOutputMode(patch.gameCopilotOutput);
+      }
+      if (patch.gameCopilotAutoHideSec !== undefined) {
+        appConfig.gameCopilotAutoHideSec = gameCopilot.normalizeAutoHideSec(patch.gameCopilotAutoHideSec);
+      }
+      if (typeof patch.gameCopilotModel === "string") {
+        appConfig.gameCopilotModel = gameCopilot.resolveCopilotModel(patch.gameCopilotModel);
+      }
+      if (typeof patch.gameCopilotPosition === "string") {
+        appConfig.gameCopilotPosition = gameCopilot.normalizePosition(patch.gameCopilotPosition);
+        repositionGameCopilotWindowIfOpen();
+      }
+      if (patch.gameCopilotFontSize !== undefined) {
+        appConfig.gameCopilotFontSize = gameCopilot.normalizeFontSize(patch.gameCopilotFontSize);
+      }
+      if (typeof patch.gameCopilotVoice === "string") {
+        appConfig.gameCopilotVoice = gameCopilot.normalizeVoice(patch.gameCopilotVoice);
+      }
+      if (typeof patch.gameCopilotTypingSpeed === "string") {
+        appConfig.gameCopilotTypingSpeed = gameCopilot.normalizeTypingSpeed(patch.gameCopilotTypingSpeed);
+      }
+      if (typeof patch.gameCopilotMarkerColor === "string") {
+        appConfig.gameCopilotMarkerColor = gameCopilot.normalizeMarkerColor(patch.gameCopilotMarkerColor);
+      }
+      if (typeof patch.gameCopilotInputMode === "string") {
+        appConfig.gameCopilotInputMode = gameCopilot.normalizeInputMode(patch.gameCopilotInputMode);
+      }
+      if (typeof patch.automationsRespectFullscreen === "boolean") {
+        appConfig.automationsRespectFullscreen = patch.automationsRespectFullscreen;
       }
       if (patch.f2Config && typeof patch.f2Config === "object") {
         const curF2 = getF2ConfigNormalized();
@@ -13748,6 +15963,27 @@ function setupIpc() {
         appConfig.voiceInputMode = patch.voiceInputMode;
       }
       if (typeof patch.voiceIntroSeen === "boolean") appConfig.voiceIntroSeen = patch.voiceIntroSeen;
+      if (typeof patch.ttsEngine === "string" && ["edge", "routerai", "windows"].includes(patch.ttsEngine)) {
+        appConfig.ttsEngine = patch.ttsEngine;
+      }
+      if (typeof patch.ttsVoice === "string" && patch.ttsVoice.trim()) {
+        appConfig.ttsVoice = patch.ttsVoice.trim().slice(0, 80);
+      }
+      if (typeof patch.ttsRouterModel === "string" && patch.ttsRouterModel.trim()) {
+        appConfig.ttsRouterModel = patch.ttsRouterModel.trim().replace(/^routerai:/i, "").slice(0, 120);
+      }
+      if (typeof patch.ttsRouterVoice === "string") {
+        appConfig.ttsRouterVoice = patch.ttsRouterVoice.trim().slice(0, 120);
+      }
+      if (patch.ttsRate !== undefined && isFinite(Number(patch.ttsRate))) {
+        appConfig.ttsRate = ttsEngine.clampRate(patch.ttsRate);
+      }
+      if (typeof patch.companionVoiceEngine === "string" && ["live_audio", "chat_model"].includes(patch.companionVoiceEngine)) {
+        appConfig.companionVoiceEngine = patch.companionVoiceEngine;
+      }
+      if (typeof patch.companionAudioVoice === "string" && ["ash", "coral", "alloy", "verse", "sage", "shimmer"].includes(patch.companionAudioVoice)) {
+        appConfig.companionAudioVoice = patch.companionAudioVoice;
+      }
       if (typeof patch.theme === "string") {
         if (patch.theme === "sharp") {
           appConfig.theme = "aurora";
@@ -13838,9 +16074,27 @@ function setupIpc() {
         fullScreenshotToastEnabled: appConfig.fullScreenshotToastEnabled !== false,
         screenshotSaveDir: getScreenshotSaveDir(),
         liveTranslateAiLimitRub: typeof appConfig.liveTranslateAiLimitRub === "number" ? appConfig.liveTranslateAiLimitRub : 5,
+        liveTranslateVisionModel: liveTrCore.resolveLiveVisionModel(appConfig.liveTranslateVisionModel),
+        gameCopilotOutput: gameCopilot.normalizeOutputMode(appConfig.gameCopilotOutput),
+        gameCopilotAutoHideSec: gameCopilot.normalizeAutoHideSec(appConfig.gameCopilotAutoHideSec),
+        gameCopilotModel: gameCopilot.resolveCopilotModel(appConfig.gameCopilotModel),
+        gameCopilotPosition: gameCopilot.normalizePosition(appConfig.gameCopilotPosition),
+        gameCopilotFontSize: gameCopilot.normalizeFontSize(appConfig.gameCopilotFontSize),
+        gameCopilotVoice: gameCopilot.normalizeVoice(appConfig.gameCopilotVoice),
+        gameCopilotTypingSpeed: gameCopilot.normalizeTypingSpeed(appConfig.gameCopilotTypingSpeed),
+        gameCopilotMarkerColor: gameCopilot.normalizeMarkerColor(appConfig.gameCopilotMarkerColor),
+        gameCopilotInputMode: gameCopilot.normalizeInputMode(appConfig.gameCopilotInputMode),
+        automationsRespectFullscreen: appConfig.automationsRespectFullscreen !== false,
         f2Config: getF2ConfigNormalized(),
         voiceInputMode: appConfig.voiceInputMode || "routerai",
         voiceIntroSeen: Boolean(appConfig.voiceIntroSeen),
+        ttsEngine: ["edge", "routerai", "windows"].includes(appConfig.ttsEngine) ? appConfig.ttsEngine : ttsEngine.DEFAULT_TTS_ENGINE,
+        ttsVoice: appConfig.ttsVoice || ttsEngine.DEFAULT_EDGE_VOICE,
+        ttsRouterModel: appConfig.ttsRouterModel || ttsEngine.DEFAULT_ROUTER_MODEL,
+        ttsRouterVoice: typeof appConfig.ttsRouterVoice === "string" ? appConfig.ttsRouterVoice : ttsEngine.DEFAULT_ROUTER_VOICE,
+        ttsRate: ttsEngine.clampRate(appConfig.ttsRate),
+        companionVoiceEngine: ["live_audio", "chat_model"].includes(appConfig.companionVoiceEngine) ? appConfig.companionVoiceEngine : "live_audio",
+        companionAudioVoice: ["ash", "coral", "alloy", "verse", "sage", "shimmer"].includes(appConfig.companionAudioVoice) ? appConfig.companionAudioVoice : ttsEngine.DEFAULT_LIVE_AUDIO_VOICE,
         theme: appConfig.theme || "aurora",
         squareFrames: Boolean(appConfig.squareFrames),
         browserAutoSelectMenu: effCaps.allowBrowserAutoSelect && appConfig.browserAutoSelectMenu !== false,
@@ -14437,59 +16691,56 @@ function setupIpc() {
     }
   });
 
-const liveLineTranslateCache = new Map();
+const liveFreeLineCache = liveTrCore.createLiveLineCache(500);
+const liveAiTextLineCache = liveTrCore.createLiveLineCache(600);
 
 function splitGameChatPrefix(line) {
-  const s = String(line || "").trim();
-  if (!s || /^https?:\/\//i.test(s) || /^\*{2,}/.test(s)) return { prefix: "", body: s };
-  // Ловим игровые префиксы вида "19: Korhan: текст", "0: . : Korhan: текст", "[All] Player: текст"
-  const m = s.match(/^((?:\[[^\]]{1,18}\]\s*)?(?:\d{1,3}:\s*)?(?:[^:\n]{1,22}:\s+){1,2})(.+)$/);
-  if (m && m[1] && m[2] && !/https?:$/i.test(m[1].trim())) {
-    return { prefix: m[1], body: m[2].trim() };
-  }
-  return { prefix: "", body: s };
+  return liveTrCore.splitGameChatPrefix(line);
 }
 
-async function translateLinesMultilingual(lines, provider = "google", targetLang = "ru") {
+async function translateLinesMultilingual(lines, provider = "google", targetLang = "ru", style = "games") {
   const results = new Array(lines.length);
   const toFetch = [];
   let usedProvider = provider;
+  let fallbackUsed = false;
+  const effStyle = liveTrCore.normalizeLiveStyle(style);
+  const ns = `${provider}|${targetLang}|${effStyle}`;
 
   for (let i = 0; i < lines.length; i++) {
     const { prefix, body } = splitGameChatPrefix(lines[i]);
-    if (!body || !/[a-zA-Zа-яА-ЯёЁ\u00C0-\u024F\u0400-\u04FF\u0100-\u017F]/.test(body)) {
+    if (!body || !/[a-zA-Zа-яА-ЯёЁ\u00C0-\u024F\u0400-\u04FF\u0100-\u017F\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]/.test(body)) {
       results[i] = prefix + body;
       continue;
     }
-    const cacheKey = `${provider}|${targetLang}|${body.toLowerCase()}`;
-    if (liveLineTranslateCache.has(cacheKey)) {
-      results[i] = prefix + liveLineTranslateCache.get(cacheKey);
+    const cached = liveFreeLineCache.lookup(ns, body);
+    if (cached !== null) {
+      results[i] = prefix + cached;
       continue;
     }
-    toFetch.push({ i, prefix, body, cacheKey });
+    const preppedBody = liveTrCore.expandGameSlangForFreeTranslate(body, effStyle);
+    toFetch.push({ i, prefix, rawBody: body, preppedBody });
   }
 
   let anyOk = results.some((r) => typeof r === "string");
   let lastErr = "";
 
-  // Переводим новые строки параллельно (по 4 за раз), чтобы переводчик сам определял язык КАЖДОЙ строки (EN/DE/TR/PL/FR/ES...)
+  // Переводим новые строки параллельно (по 4 за раз), авто-фоллбэк Google <-> Яндекс внутри translateTextFreeSimple
   for (let k = 0; k < toFetch.length; k += 4) {
     const chunk = toFetch.slice(k, k + 4);
     await Promise.all(chunk.map(async (item) => {
-      const tr = await translateTextFreeSimple(item.body, provider, targetLang);
+      const tr = await translateTextFreeSimple(item.preppedBody, provider, targetLang);
       if (tr && tr.ok && tr.translation) {
         anyOk = true;
-        if (tr.provider) usedProvider = tr.provider;
-        const cleanTr = String(tr.translation).replace(/\r?\n+/g, " ").trim();
-        liveLineTranslateCache.set(item.cacheKey, cleanTr);
-        if (liveLineTranslateCache.size > 400) {
-          const firstKey = liveLineTranslateCache.keys().next().value;
-          liveLineTranslateCache.delete(firstKey);
+        if (tr.provider) {
+          if (tr.provider !== provider) fallbackUsed = true;
+          usedProvider = tr.provider;
         }
+        const cleanTr = String(tr.translation).replace(/\r?\n+/g, " ").trim();
+        liveFreeLineCache.store(ns, item.rawBody, cleanTr);
         results[item.i] = item.prefix + cleanTr;
       } else {
         lastErr = (tr && tr.error) || lastErr;
-        results[item.i] = item.prefix + item.body;
+        results[item.i] = item.prefix + item.rawBody;
       }
     }));
   }
@@ -14497,12 +16748,80 @@ async function translateLinesMultilingual(lines, provider = "google", targetLang
   if (!anyOk && toFetch.length > 0) {
     return { ok: false, error: lastErr || "Ошибка перевода" };
   }
-  return { ok: true, translation: results.join("\n"), provider: usedProvider };
+  return { ok: true, translation: results.join("\n"), provider: usedProvider, fallbackUsed };
 }
 
-  ipcMain.handle("live-translate-tick", async (_ev, { region, provider = "google", targetLang = "ru", ocrLang = "", prevOrigNorm = "", force = false } = {}) => {
+async function withLiveSelfHidden(dipRect, fn) {
+  // На Windows 10 19041+ / Windows 11 включён setContentProtection(true) (WDA_EXCLUDEFROMCAPTURE):
+  // BitBlt видит оригинал прямо сквозь окно без setOpacity(0) и без моргания!
+  if (liveTranslatorExcludeCapture) {
+    return await fn();
+  }
+  let hidSelf = false;
+  try {
+    if (liveTranslatorWin && !liveTranslatorWin.isDestroyed()) {
+      const wb = liveTranslatorWin.getBounds();
+      const overlaps = !(wb.x + wb.width < dipRect.x || wb.x > dipRect.x + dipRect.width || wb.y + wb.height < dipRect.y || wb.y > dipRect.y + dipRect.height);
+      if (overlaps) {
+        liveTranslatorWin.setOpacity(0);
+        hidSelf = true;
+        await new Promise((r) => setTimeout(r, 20));
+      }
+    }
+  } catch (_) {}
+  try {
+    return await fn();
+  } finally {
+    if (hidSelf && liveTranslatorWin && !liveTranslatorWin.isDestroyed()) {
+      try { liveTranslatorWin.setOpacity(1); } catch (_) {}
+    }
+  }
+}
+
+  ipcMain.handle("live-translate-get-ocr-langs", async () => {
+    return await queryLiveOcrInstalledLangs(false);
+  });
+
+  ipcMain.handle("live-translate-extend-limit", (_ev, { addRub = 5 } = {}) => {
+    const inc = Math.max(1, Math.min(200, Number(addRub) || 5));
+    const base = Math.max(liveSessionLimitRub > 0 ? liveSessionLimitRub : 0, liveAiSessionSpentRub);
+    liveSessionLimitRub = Math.round((base + inc) * 100) / 100;
+    pushLiveTranslateState();
+    return { ok: true, limitRub: liveSessionLimitRub, spentRub: liveAiSessionSpentRub, balance: routerBalanceCache.value };
+  });
+
+  ipcMain.handle("live-translate-set-overlay", (_ev, { enabled } = {}) => {
+    return setLiveOverlayMode(Boolean(enabled), { reposition: true });
+  });
+
+  ipcMain.handle("live-translate-set-lock", (_ev, { locked } = {}) => {
+    return setLiveClickThrough(Boolean(locked));
+  });
+
+  ipcMain.on("live-translate-flush-spend", (_ev, { reason } = {}) => {
+    flushLiveAiBalanceHistory(String(reason || "пауза").slice(0, 40));
+  });
+
+  ipcMain.handle("live-translate-tick", async (_ev, {
+    region,
+    provider = "google",
+    targetLang = "ru",
+    ocrLang = "",
+    bgMode = "auto",
+    style = "games",
+    contextHint = "",
+    prevOrigNorm = "",
+    force = false
+  } = {}) => {
     if (!region || !region.width || !region.height) return { error: "Не задана область" };
     if (liveHiddenByAppSwitch) return { unchanged: true };
+
+    const effProvider = liveTrCore.normalizeLiveProvider(provider);
+    const effBgMode = liveTrCore.normalizeLiveBgMode(bgMode);
+    const effStyle = liveTrCore.normalizeLiveStyle(style);
+    const effOcrLang = liveTrCore.normalizeLiveOcrLang(ocrLang, targetLang);
+    const cleanHint = String(contextHint || "").replace(/\s+/g, " ").trim().slice(0, 80);
+
     const dipRect = {
       x: Math.round(region.x),
       y: Math.round(region.y),
@@ -14516,195 +16835,320 @@ async function translateLinesMultilingual(lines, provider = "google", targetLang
       }
     } catch (_) {}
 
-    // Режим ✨ ИИ (Vision) — для любых сложных/пёстрых фонов и игрового сленга, с жёстким лимитом расходов на окно
-    if (provider === "ai") {
+    const limitRub = (typeof liveSessionLimitRub === "number" && isFinite(liveSessionLimitRub))
+      ? Math.max(0, liveSessionLimitRub)
+      : 5;
+
+    // ==================== 1) РЕЖИМ «ИИ-Зрение» (ai_vision) ====================
+    // Выделенная дешёвая Vision-модель (НИКОГДА не appConfig.deepseekModel / appConfig.agentModel!),
+    // JPEG maxWidth=640 q=74, двойная защита: EdgeHash + OCR-precheck (>= 92%) + Typewriter Debounce!
+    if (effProvider === "ai_vision") {
       const apiKey = (appConfig.deepseekApiKey || "").trim() || DEFAULT_DEEPSEEK_KEY;
       const apiUrl = (appConfig.deepseekApiUrl || "").trim() || DEFAULT_DEEPSEEK_URL;
-      const model = (appConfig.deepseekModel || DEFAULT_DEEPSEEK_MODEL).trim();
-      const limitRub = (typeof appConfig.liveTranslateAiLimitRub === "number" && isFinite(appConfig.liveTranslateAiLimitRub))
-        ? Math.max(0, appConfig.liveTranslateAiLimitRub)
-        : 5;
+      const visionModel = liveTrCore.resolveLiveVisionModel(appConfig.liveTranslateVisionModel);
 
       if (!apiKey) {
         return { error: "Для ИИ-режима подключите API-ключ RouterAI в Настройках", balance: routerBalanceCache.value, spentRub: liveAiSessionSpentRub, limitRub };
       }
       if (limitRub > 0 && liveAiSessionSpentRub >= limitRub) {
+        flushLiveAiBalanceHistory("достигнут лимит");
         return { limitReached: true, spentRub: liveAiSessionSpentRub, limitRub, balance: routerBalanceCache.value };
       }
 
-      let hidSelfAi = false;
-      try {
-        if (liveTranslatorWin && !liveTranslatorWin.isDestroyed()) {
-          const wb = liveTranslatorWin.getBounds();
-          const overlaps = !(wb.x + wb.width < dipRect.x || wb.x > dipRect.x + dipRect.width || wb.y + wb.height < dipRect.y || wb.y > dipRect.y + dipRect.height);
-          if (overlaps) {
-            liveTranslatorWin.setOpacity(0);
-            hidSelfAi = true;
-            await new Promise((r) => setTimeout(r, 20));
-          }
-        }
-      } catch (_) {}
+      const capCmd = `CAPTURE ${Math.round(physRect.x)} ${Math.round(physRect.y)} ${Math.max(8, Math.round(physRect.width))} ${Math.max(8, Math.round(physRect.height))} ${force ? 1 : 0} 640 74 ${effOcrLang} ${effBgMode}\n`;
+      const capRes = await withLiveSelfHidden(dipRect, () => sendLiveWorkerCmd(capCmd, 6000, true));
 
-      let capRes = null;
-      try {
-        const capCmd = `CAPTURE ${Math.round(physRect.x)} ${Math.round(physRect.y)} ${Math.max(8, Math.round(physRect.width))} ${Math.max(8, Math.round(physRect.height))} ${force ? 1 : 0}\n`;
-        capRes = await sendLiveWorkerCmd(capCmd, 5000, true);
-      } finally {
-        if (hidSelfAi && liveTranslatorWin && !liveTranslatorWin.isDestroyed()) {
-          try { liveTranslatorWin.setOpacity(1); } catch (_) {}
+      if (!capRes) return { error: "Нет кадра от захвата" };
+      let jpegToSend = capRes.jpegBase64 || "";
+      let preOcrText = String(capRes.ocrText || "").trim();
+
+      if (capRes.unchanged) {
+        const flushed = liveVisionTypewriterTracker.flushOnUnchanged();
+        if (flushed && flushed.meta && flushed.meta.jpegBase64) {
+          jpegToSend = flushed.meta.jpegBase64;
+          preOcrText = flushed.text;
+        } else {
+          return { unchanged: true, spentRub: liveAiSessionSpentRub, limitRub, balance: routerBalanceCache.value };
+        }
+      } else {
+        if (capRes.error || !jpegToSend) return { error: capRes.error || "Не удалось снять кадр" };
+        // Быстрый OCR-precheck: если Windows OCR стабильно прочитал >= 12 симв., защищаем от шевеления 3D-фона и посимвольной печати!
+        if (!force && preOcrText.length >= 12) {
+          const obs = liveVisionTypewriterTracker.observe(preOcrText, { force: false, meta: { jpegBase64: jpegToSend } });
+          if (obs.action === "stabilizing") {
+            return { stabilizing: true, spentRub: liveAiSessionSpentRub, limitRub, balance: routerBalanceCache.value };
+          }
+          if (obs.action === "unchanged") {
+            return { unchanged: true, spentRub: liveAiSessionSpentRub, limitRub, balance: routerBalanceCache.value };
+          }
+          if (obs.meta && obs.meta.jpegBase64) {
+            jpegToSend = obs.meta.jpegBase64;
+            preOcrText = obs.text || preOcrText;
+          }
+        } else if (force) {
+          if (preOcrText.length >= 12) liveVisionTypewriterTracker.commit(preOcrText);
+          else liveVisionTypewriterTracker.reset();
         }
       }
 
-      if (!capRes) return { error: "Нет кадра от захвата" };
-      if (capRes.unchanged) return { unchanged: true, spentRub: liveAiSessionSpentRub, limitRub, balance: routerBalanceCache.value };
-      if (capRes.error || !capRes.jpegBase64) return { error: capRes.error || "Не удалось снять кадр" };
-
-      const langMap = { ru: "русский", en: "английский", uk: "украинский", de: "немецкий" };
-      const targetName = langMap[targetLang] || "русский";
-      const beforeBal = typeof routerBalanceCache.value === "number" ? routerBalanceCache.value : null;
+      const { systemPrompt, ctxBlock, targetName } = liveTrCore.buildLiveAiPrompts({
+        mode: "ai_vision",
+        targetLang,
+        style: effStyle,
+        contextHint: cleanHint,
+        recentTranslations: liveSessionContextLines
+      });
 
       try {
+        const reqBody = {
+          model: visionModel,
+          stream: false,
+          temperature: 0.15,
+          max_tokens: 340,
+          messages: [
+            { role: "system", content: systemPrompt },
+            {
+              role: "user",
+              content: [
+                { type: "text", text: `${ctxBlock}Translate all text on the screenshot to ${targetName}:` },
+                { type: "image_url", image_url: { url: `data:image/jpeg;base64,${jpegToSend}` } }
+              ]
+            }
+          ]
+        };
+        if (apiUrl.includes("routerai.ru") && /deepseek|qwen4|qwen3|gemma-4/i.test(visionModel)) {
+          reqBody.reasoning = { enabled: false };
+        }
         const resp = await fetch(apiUrl, {
           method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${apiKey}`
-          },
-          body: JSON.stringify({
-            model,
-            stream: false,
-            temperature: 0.15,
-            max_tokens: 700,
-            ...(apiUrl.includes("routerai.ru") && /deepseek/i.test(model) ? { reasoning: { enabled: false } } : {}),
-            messages: [
-              {
-                role: "system",
-                content: `Ты переводчик игровых чатов и субтитров по скриншоту. ОБЯЗАТЕЛЬНО переведи смысл КАЖДОЙ реплики на ${targetName} язык (английский, турецкий, немецкий, польский и любые другие языки). НИКОГДА не возвращай непереведённый оригинал! Ники игроков и номера в начале строки ("12: BlockFire:") оставляй как есть, а весь текст сообщения после двоеточия переводи на ${targetName} (пример: "10: Fumo: cool" -> "10: Fumo: круто"; "24: B12: seni kucuk cocuk sanmis" -> "24: B12: принял тебя за маленького ребёнка"). Понимай сленг (gg = хорошая игра, mb = моя ошибка, calm = спокойно, bruh = братан). Выводи ТОЛЬКО перевод построчно, без пояснений. Если текста нет — ответь EMPTY.`
-              },
-              {
-                role: "user",
-                content: [
-                  { type: "text", text: `Переведи все реплики со скриншота на ${targetName} язык (не оставляй на иностранном):` },
-                  { type: "image_url", image_url: { url: `data:image/jpeg;base64,${capRes.jpegBase64}` } }
-                ]
-              }
-            ]
-          })
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+          body: JSON.stringify(reqBody)
         });
         if (!resp.ok) {
           const errTxt = await resp.text().catch(() => "");
-          return { error: `ИИ: HTTP ${resp.status}${errTxt ? " · " + errTxt.slice(0, 80) : ""}`, spentRub: liveAiSessionSpentRub, limitRub, balance: routerBalanceCache.value };
+          return { error: `ИИ-Зрение: HTTP ${resp.status}${errTxt ? " · " + errTxt.slice(0, 80) : ""}`, spentRub: liveAiSessionSpentRub, limitRub, balance: routerBalanceCache.value };
         }
         const data = await resp.json().catch(() => null);
         const content = String((data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content) || "").trim();
         const usage = (data && data.usage) || {};
-        const pTok = Number(usage.prompt_tokens) || 400;
-        const cTok = Number(usage.completion_tokens) || Math.max(20, Math.round(content.length / 3));
+        const pTok = Number(usage.prompt_tokens) || 320;
+        const cTok = Number(usage.completion_tokens) || Math.max(16, Math.round(content.length / 3));
 
-        // Обновляем баланс и считаем точный расход за этот кадр
-        const balRes = await fetchRouterBalance(true).catch(() => null);
-        const afterBal = (balRes && typeof balRes.balance === "number") ? balRes.balance : routerBalanceCache.value;
-        let stepCost = 0;
-        if (beforeBal !== null && typeof afterBal === "number" && beforeBal - afterBal > 0.0001 && beforeBal - afterBal < 5) {
-          stepCost = beforeBal - afterBal;
-        } else {
-          stepCost = Math.max(0.01, pTok * 0.000012 + cTok * 0.000035);
-        }
-        liveAiSessionSpentRub = Math.round((liveAiSessionSpentRub + stepCost) * 10000) / 10000;
+        const stepCost = liveTrCore.computeLiveAiStepCost(visionModel, pTok, cTok, routerModelsCache.items);
+        recordLiveAiSpend(stepCost, visionModel);
 
         if (!content || /^EMPTY$/i.test(content)) {
-          return { empty: true, spentRub: liveAiSessionSpentRub, limitRub, balance: afterBal };
+          return { empty: true, spentRub: liveAiSessionSpentRub, limitRub, balance: routerBalanceCache.value };
         }
-        // Страховка: если ИИ вдруг просто переписал латинский текст без перевода на русский/украинский — допереводим бесплатно построчно!
         let finalTr = content;
         if (targetLang === "ru" || targetLang === "uk") {
           const cyrCount = (content.match(/[а-яА-ЯёЁіїєґІЇЄҐ]/g) || []).length;
           const latCount = (content.match(/[a-zA-Z]/g) || []).length;
           if (latCount >= 12 && cyrCount < Math.max(4, latCount * 0.14)) {
             const linesFallback = content.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-            const trFb = await translateLinesMultilingual(linesFallback, "google", targetLang).catch(() => null);
+            const trFb = await translateLinesMultilingual(linesFallback, "google", targetLang, effStyle).catch(() => null);
             if (trFb && trFb.ok && trFb.translation) finalTr = trFb.translation;
           }
         }
+        liveSessionContextLines = liveTrCore.updateRollingContext(liveSessionContextLines, finalTr, 3);
+        const hitLimit = limitRub > 0 && liveAiSessionSpentRub >= limitRub;
+        if (hitLimit) flushLiveAiBalanceHistory("достигнут лимит");
         return {
           ok: true,
-          original: "",
+          original: preOcrText,
           translation: finalTr,
-          provider: "ai",
+          provider: "ai_vision",
+          modelUsed: visionModel,
+          stepCostRub: stepCost,
           spentRub: liveAiSessionSpentRub,
           limitRub,
-          balance: afterBal,
-          limitReached: limitRub > 0 && liveAiSessionSpentRub >= limitRub
+          balance: routerBalanceCache.value,
+          limitReached: hitLimit
         };
       } catch (e) {
-        return { error: `ИИ: ${(e && e.message) || "ошибка сети"}`, spentRub: liveAiSessionSpentRub, limitRub, balance: routerBalanceCache.value };
+        return { error: `ИИ-Зрение: ${(e && e.message) || "ошибка сети"}`, spentRub: liveAiSessionSpentRub, limitRub, balance: routerBalanceCache.value };
       }
     }
 
-    // Если окно переводчика пересекается с выбранной областью — прячем его на 20мс для чистого кадра
-    let hidSelf = false;
-    try {
-      if (liveTranslatorWin && !liveTranslatorWin.isDestroyed()) {
-        const wb = liveTranslatorWin.getBounds();
-        const overlaps = !(wb.x + wb.width < dipRect.x || wb.x > dipRect.x + dipRect.width || wb.y + wb.height < dipRect.y || wb.y > dipRect.y + dipRect.height);
-        if (overlaps) {
-          liveTranslatorWin.setOpacity(0);
-          hidSelf = true;
-          await new Promise((r) => setTimeout(r, 20));
-        }
+    // ==================== 2) OCR-ВЕТКА (Google 0 ₽ | Яндекс 0 ₽ | ИИ-Текст) ====================
+    if (effProvider === "ai_text") {
+      const apiKey = (appConfig.deepseekApiKey || "").trim() || DEFAULT_DEEPSEEK_KEY;
+      if (!apiKey) {
+        return { error: "Для ИИ-Текста подключите API-ключ RouterAI в Настройках", balance: routerBalanceCache.value, spentRub: liveAiSessionSpentRub, limitRub };
       }
-    } catch (_) {}
-
-    const effOcrLang = ocrLang || (targetLang === "en" ? "ru" : "en");
-    let ocrRes = null;
-    try {
-      ocrRes = await queryLiveOcrWorker(physRect, Boolean(force || !prevOrigNorm), effOcrLang);
-    } finally {
-      if (hidSelf && liveTranslatorWin && !liveTranslatorWin.isDestroyed()) {
-        try { liveTranslatorWin.setOpacity(1); } catch (_) {}
+      if (limitRub > 0 && liveAiSessionSpentRub >= limitRub) {
+        flushLiveAiBalanceHistory("достигнут лимит");
+        return { limitReached: true, spentRub: liveAiSessionSpentRub, limitRub, balance: routerBalanceCache.value };
       }
     }
 
+    const ocrRes = await withLiveSelfHidden(dipRect, () =>
+      queryLiveOcrWorker(physRect, Boolean(force || !prevOrigNorm), effOcrLang, effBgMode)
+    );
     if (!ocrRes) return { error: "Нет ответа от OCR" };
-    if (ocrRes.unchanged) return { unchanged: true };
     if (ocrRes.error) return { error: ocrRes.error };
 
-    const rawLines = String(ocrRes.text || "")
-      .split(/\r?\n/)
-      .map((l) => l
-        .replace(/^\s*[^a-zA-Zа-яА-ЯёЁ0-9*#\[("'-]\s+/, "")
-        .replace(/^\s*[a-zA-Z]\s+(\d{1,3}:\s+)/, "$1")
-        // Частый артефакт OCR в игровых командах: "/credits" читается как "[credits" (без закрывающей скобки)
-        .replace(/(["'«])\[([a-zA-Z0-9_-]{2,24})(["'»])/g, "$1/$2$3")
-        .trim())
-      .filter(Boolean);
-    // Склеиваем переносы одного предложения (если следующая строка начинается со строчной буквы и не является новой репликой чата)
-    const mergedLines = [];
-    for (const ln of rawLines) {
-      const prev = mergedLines.length ? mergedLines[mergedLines.length - 1] : "";
-      const isNewChatLine = /^(\d{1,3}:\s|\*{2,}|\[|<|—|- )/.test(ln);
-      const prevEndsSentence = /[.!?…:]$/.test(prev);
-      const startsContinuation = /^[a-zа-яё,;)]/.test(ln);
-      if (prev && !isNewChatLine && !prevEndsSentence && startsContinuation) {
-        mergedLines[mergedLines.length - 1] = `${prev} ${ln}`;
-      } else {
-        mergedLines.push(ln);
+    let text = "";
+    let mergedLines = [];
+    const langMissing = Boolean(ocrRes.langMissing);
+
+    if (ocrRes.unchanged) {
+      const flushed = liveTypewriterTracker.flushOnUnchanged();
+      if (!flushed || !flushed.text) {
+        return { unchanged: true, spentRub: liveAiSessionSpentRub, limitRub, balance: routerBalanceCache.value };
+      }
+      text = flushed.text;
+      mergedLines = text.split(/\r?\n/).filter(Boolean);
+    } else {
+      mergedLines = liveTrCore.cleanAndMergeOcrLines(ocrRes.text || "", effStyle);
+      text = mergedLines.join("\n").trim();
+      if (!text) return { empty: true, langMissing, spentRub: liveAiSessionSpentRub, limitRub, balance: routerBalanceCache.value };
+
+      // Fuzzy-защита (>= 92%) + Typewriter Debounce (ожидание конца посимвольной печати в RPG/новелле)
+      const obs = liveTypewriterTracker.observe(text, { force: Boolean(force) });
+      if (obs.action === "stabilizing") {
+        return { stabilizing: true, langMissing, spentRub: liveAiSessionSpentRub, limitRub, balance: routerBalanceCache.value };
+      }
+      if (obs.action === "unchanged") {
+        return { unchanged: true, langMissing, spentRub: liveAiSessionSpentRub, limitRub, balance: routerBalanceCache.value };
+      }
+      if (obs.text && obs.text !== text) {
+        text = obs.text;
+        mergedLines = text.split(/\r?\n/).filter(Boolean);
+      }
+      if (!force && prevOrigNorm && liveTrCore.isFuzzySameOcrText(prevOrigNorm, text, 0.92)) {
+        return { unchanged: true, langMissing, spentRub: liveAiSessionSpentRub, limitRub, balance: routerBalanceCache.value };
       }
     }
-    const text = mergedLines.join("\n").trim();
-    if (!text) return { empty: true };
 
-    const norm = text
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .toLowerCase()
-      .replace(/\s+/g, " ")
-      .trim();
-    if (!force && prevOrigNorm && norm === prevOrigNorm) return { unchanged: true };
+    // ==================== 2A) ИИ-Текст (копейки, ~0.001 ₽/реплика) ====================
+    if (effProvider === "ai_text") {
+      const apiKey = (appConfig.deepseekApiKey || "").trim() || DEFAULT_DEEPSEEK_KEY;
+      const apiUrl = (appConfig.deepseekApiUrl || "").trim() || DEFAULT_DEEPSEEK_URL;
+      const textModel = liveTrCore.LIVE_TRANSLATE_TEXT_MODEL;
+      const cacheNs = `${targetLang}|${effStyle}|${cleanHint.toLowerCase()}`;
 
-    const tr = await translateLinesMultilingual(mergedLines, provider, targetLang);
-    if (!tr || !tr.ok) return { error: (tr && tr.error) || "Ошибка перевода" };
-    return { ok: true, original: text, translation: tr.translation, provider: tr.provider };
+      const results = new Array(mergedLines.length);
+      const toTranslate = [];
+      let cachedLines = 0;
+
+      for (let i = 0; i < mergedLines.length; i++) {
+        const { prefix, body } = splitGameChatPrefix(mergedLines[i]);
+        if (!body || !/[a-zA-Zа-яА-ЯёЁ\u00C0-\u024F\u0400-\u04FF\u0100-\u017F\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]/.test(body)) {
+          results[i] = prefix + body;
+          continue;
+        }
+        const hit = liveAiTextLineCache.lookup(cacheNs, body);
+        if (hit !== null) {
+          results[i] = prefix + hit;
+          cachedLines++;
+          continue;
+        }
+        toTranslate.push({ i, prefix, body });
+      }
+
+      // Все строки уже в кэше -> 0 ₽, 0 запросов к LLM!
+      if (toTranslate.length === 0) {
+        const finalTr = results.join("\n").trim();
+        return {
+          ok: true,
+          original: text,
+          translation: finalTr,
+          provider: "ai_text",
+          modelUsed: textModel,
+          stepCostRub: 0,
+          cachedLines,
+          newLines: 0,
+          langMissing,
+          spentRub: liveAiSessionSpentRub,
+          limitRub,
+          balance: routerBalanceCache.value,
+          limitReached: false
+        };
+      }
+
+      const { systemPrompt, ctxBlock, targetName } = liveTrCore.buildLiveAiPrompts({
+        mode: "ai_text",
+        targetLang,
+        style: effStyle,
+        contextHint: cleanHint,
+        recentTranslations: liveSessionContextLines
+      });
+      const numberedPayload = toTranslate.map((item, idx) => `[${idx + 1}] ${item.body}`).join("\n");
+
+      try {
+        const reqBody = {
+          model: textModel,
+          stream: false,
+          temperature: 0.15,
+          max_tokens: 280,
+          ...(apiUrl.includes("routerai.ru") ? { reasoning: { enabled: false } } : {}),
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: `${ctxBlock}Translate to ${targetName}:\n${numberedPayload}` }
+          ]
+        };
+        const resp = await fetch(apiUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+          body: JSON.stringify(reqBody)
+        });
+        if (!resp.ok) {
+          const errTxt = await resp.text().catch(() => "");
+          return { error: `ИИ-Текст: HTTP ${resp.status}${errTxt ? " · " + errTxt.slice(0, 80) : ""}`, spentRub: liveAiSessionSpentRub, limitRub, balance: routerBalanceCache.value };
+        }
+        const data = await resp.json().catch(() => null);
+        const rawOut = String((data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content) || "").trim();
+        const usage = (data && data.usage) || {};
+        const pTok = Number(usage.prompt_tokens) || 120;
+        const cTok = Number(usage.completion_tokens) || Math.max(12, Math.round(rawOut.length / 3));
+
+        const stepCost = liveTrCore.computeLiveAiStepCost(textModel, pTok, cTok, routerModelsCache.items);
+        recordLiveAiSpend(stepCost, textModel);
+
+        const parsed = liveTrCore.parseNumberedAiTranslations(rawOut, toTranslate.length);
+        for (let j = 0; j < toTranslate.length; j++) {
+          const item = toTranslate[j];
+          const trLine = (parsed[j] || item.body).replace(/\r?\n+/g, " ").trim();
+          if (parsed[j]) liveAiTextLineCache.store(cacheNs, item.body, trLine);
+          results[item.i] = item.prefix + trLine;
+        }
+        const finalTr = results.join("\n").trim();
+        liveSessionContextLines = liveTrCore.updateRollingContext(liveSessionContextLines, finalTr, 3);
+        const hitLimit = limitRub > 0 && liveAiSessionSpentRub >= limitRub;
+        if (hitLimit) flushLiveAiBalanceHistory("достигнут лимит");
+
+        return {
+          ok: true,
+          original: text,
+          translation: finalTr,
+          provider: "ai_text",
+          modelUsed: textModel,
+          stepCostRub: stepCost,
+          cachedLines,
+          newLines: toTranslate.length,
+          langMissing,
+          spentRub: liveAiSessionSpentRub,
+          limitRub,
+          balance: routerBalanceCache.value,
+          limitReached: hitLimit
+        };
+      } catch (e) {
+        return { error: `ИИ-Текст: ${(e && e.message) || "ошибка сети"}`, spentRub: liveAiSessionSpentRub, limitRub, balance: routerBalanceCache.value };
+      }
+    }
+
+    // ==================== 2B) Бесплатный режим (0 ₽ · Google / Яндекс + авто-фоллбэк) ====================
+    const tr = await translateLinesMultilingual(mergedLines, effProvider, targetLang, effStyle);
+    if (!tr || !tr.ok) return { error: (tr && tr.error) || "Ошибка перевода", langMissing };
+    return {
+      ok: true,
+      original: text,
+      translation: tr.translation,
+      provider: tr.provider,
+      fallbackUsed: Boolean(tr.fallbackUsed),
+      langMissing
+    };
   });
 
   ipcMain.on("live-translate-repick", () => {
@@ -15947,6 +18391,67 @@ async function translateLinesMultilingual(lines, provider = "google", targetLang
     }
 
     const beforeBal = routerBalanceCache.value;
+    // Для живого диалога (fastDialogue) на RouterAI используем сверхбыстрый /api/v1/audio/transcriptions
+    // (openai/gpt-4o-mini-transcribe ~650мс, резерв mistralai/voxtral-mini-transcribe-3-1 ~635мс — в 2.5× быстрее Gemini Flash Lite!)
+    if (fastDialogue && !isFileMode && apiUrl.includes("routerai.ru")) {
+      const fastSttModels = ["openai/gpt-4o-mini-transcribe", "mistralai/voxtral-mini-transcribe-3-1"];
+      const wavBytes = Buffer.from(b64, "base64");
+      const mimeMap = { wav: "audio/wav", mp3: "audio/mpeg", ogg: "audio/ogg", flac: "audio/flac", webm: "audio/webm", m4a: "audio/mp4" };
+      const sttMime = mimeMap[audioFmt] || "audio/wav";
+      for (const sttModel of fastSttModels) {
+        const tStt0 = Date.now();
+        try {
+          const ctrlFast = new AbortController();
+          const tmFast = setTimeout(() => ctrlFast.abort(), 9000);
+          const form = new FormData();
+          form.append("file", new Blob([wavBytes], { type: sttMime }), `speech.${audioFmt}`);
+          form.append("model", sttModel);
+          form.append("language", "ru");
+          const respFast = await fetch("https://routerai.ru/api/v1/audio/transcriptions", {
+            method: "POST",
+            signal: ctrlFast.signal,
+            headers: { Authorization: `Bearer ${apiKey}` },
+            body: form
+          });
+          clearTimeout(tmFast);
+          if (respFast.status === 401) {
+            return {
+              ok: false,
+              errorCode: "ROUTERAI_KEY_INVALID",
+              error: "API-ключ RouterAI недействителен (401). Проверьте ключ по инструкции RouterAI."
+            };
+          }
+          if (respFast.ok) {
+            const jFast = await respFast.json().catch(() => null);
+            const rawTxt = String((jFast && jFast.text) || "").replace(/^["«]|["»]$/g, "").trim();
+            if (!rawTxt) {
+              return { ok: false, empty: true, sttModel, elapsedMs: Date.now() - tStt0, error: "Речь не распознана — тишина или шум." };
+            }
+            const dur = Math.max(1, Math.round(durationSec || 0));
+            setTimeout(async () => {
+              try {
+                const fresh = await fetchRouterBalance(true);
+                if (fresh && fresh.success && typeof beforeBal === "number" && typeof fresh.balance === "number") {
+                  const spent = Math.max(0, beforeBal - fresh.balance);
+                  if (spent > 0.00005) {
+                    addBalanceHistoryEntry({
+                      type: "spend",
+                      amount: spent,
+                      balanceAfter: fresh.balance,
+                      action: "🎙 Быстрый голосовой диалог (STT)",
+                      model: sttModel,
+                      detail: `${dur}с: ${rawTxt.slice(0, 60)}`
+                    });
+                  }
+                }
+              } catch (_) {}
+            }, 2500);
+            return { ok: true, text: rawTxt, isSong: false, songGuess: "", sttModel, elapsedMs: Date.now() - tStt0 };
+          }
+        } catch (_) {}
+      }
+    }
+
     const transcribePrompt = isFileMode
       ? "Ты точный расшифровщик аудио, голосовых сообщений и песен. Если на записи МУЗЫКАЛЬНАЯ ПЕСНЯ (музыка + вокал), на самой первой строке напиши строго: [SONG: Исполнитель — Название] (если узнал песню) или [SONG: UNKNOWN] (если не уверен), а со следующей строки максимально точно расшифруй ВСЕ услышанные слова песни (куплеты, припевы, на языке оригинала). Если это ОБЫЧНАЯ РЕЧЬ / голосовое сообщение (не песня) — НЕ пиши [SONG], просто выведи чистый текст речи с правильной пунктуацией и абзацами (если несколько говорящих — отделяй реплики), без вводных слов. Если на записи тишина или только шум без слов, ответь строго: [EMPTY]"
       : (fastDialogue
@@ -16147,6 +18652,64 @@ public class WinHDict {
   });
 
   ipcMain.handle("agent-chats-load", () => loadSavedAgentChats());
+
+  // ==================== IPC АВТОМАТИЗАЦИЙ И УМНЫХ ДЕЖУРНЫХ ====================
+  ipcMain.handle("automations-get-state", () => getAutomationsEngine().getSnapshot());
+  ipcMain.handle("automations-create", (_ev, rule = {}) => getAutomationsEngine().createRule(rule));
+  ipcMain.handle("automations-update", (_ev, { id, patch } = {}) => getAutomationsEngine().updateRule(id, patch || {}));
+  ipcMain.handle("automations-toggle", (_ev, { id, enabled } = {}) => getAutomationsEngine().toggleRule(id, enabled));
+  ipcMain.handle("automations-delete", (_ev, { id } = {}) => getAutomationsEngine().deleteRule(id));
+  ipcMain.handle("automations-run-now", async (_ev, { id } = {}) => getAutomationsEngine().executeRuleById(id, { source: "manual" }));
+  ipcMain.handle("automations-preview-sort", (_ev, { folderPath } = {}) => getAutomationsEngine().previewFolderSort(folderPath || "Downloads"));
+  ipcMain.handle("automations-rollback-sort", (_ev, { runId } = {}) => getAutomationsEngine().rollbackSortRun(runId || ""));
+  ipcMain.handle("automations-pick-folder", async (ev) => {
+    const owner = BrowserWindow.fromWebContents(ev.sender) || settingsWin || undefined;
+    const res = await dialog.showOpenDialog(owner, {
+      title: "Выберите папку для автоматического разбора",
+      defaultPath: app.getPath("downloads"),
+      properties: ["openDirectory"]
+    });
+    if (res.canceled || !res.filePaths || !res.filePaths.length) return { ok: false, canceled: true };
+    const picked = res.filePaths[0];
+    const check = automationsCore.isProtectedSortFolder(picked);
+    if (check.blocked) return { ok: false, error: check.reason };
+    return { ok: true, path: check.resolved };
+  });
+  ipcMain.on("automation-toast-resize", (_ev, { height } = {}) => {
+    if (automationToastWin && !automationToastWin.isDestroyed()) {
+      positionAutomationToastWin(automationToastWin, height);
+    }
+  });
+  ipcMain.on("automation-toast-action", (_ev, payload = {}) => {
+    const act = String(payload.action || "").trim();
+    const cur = automationToastActive;
+    if (act === "snooze") {
+      if (cur) {
+        getAutomationsEngine().snoozeToast({
+          title: cur.title,
+          body: cur.body,
+          minutes: Number(payload.minutes) || 10,
+          speak: Boolean(cur.speak)
+        });
+      }
+    } else if (act === "open-f8") {
+      if (cur && (cur.markdown || cur.body)) {
+        openAgentBriefingWindow({ title: cur.title || "ИИ-сводка", markdown: cur.markdown || cur.body });
+      }
+    } else if (act === "rollback") {
+      if (cur && cur.runId) {
+        getAutomationsEngine().rollbackSortRun(cur.runId);
+      }
+    }
+    if (act === "dismiss" || act === "snooze" || act === "open-f8" || act === "rollback") {
+      automationToastActive = null;
+      if (automationToastQueue.length > 0) {
+        showNextAutomationToast();
+      } else if (automationToastWin && !automationToastWin.isDestroyed()) {
+        try { automationToastWin.hide(); } catch (_) {}
+      }
+    }
+  });
   ipcMain.handle("agent-new-chat-insert", async (_ev, payload = {}) => {
     const clean = String((payload && payload.text) || "").trim();
     const imgUrl = String((payload && payload.imageDataUrl) || "").trim();
@@ -16309,7 +18872,7 @@ public class WinHDict {
 
   ipcMain.handle("hotkeys-save", (_ev, { hotkeys } = {}) => {
     const prev = getHotkeys();
-    const keysList = ["capture", "agent", "textPrimary", "textSecondary", "ptt", "liveTranslate", "colorPicker", "clipboardHistory", "fixLayout", "fullScreenshot"];
+    const keysList = ["capture", "agent", "textPrimary", "textSecondary", "ptt", "liveTranslate", "colorPicker", "clipboardHistory", "fixLayout", "fullScreenshot", "gameCopilot"];
     const next = {};
     for (const k of keysList) {
       next[k] = typeof (hotkeys && hotkeys[k]) === "string" ? hotkeys[k].trim() : prev[k];
@@ -16664,7 +19227,17 @@ public class WinHDict {
     const win = BrowserWindow.fromWebContents(ev.sender);
     if (!win || win.isDestroyed()) return;
     const b = win.getBounds();
-    win.setBounds({ x: Math.round(x), y: Math.round(y), width: b.width, height: b.height });
+    const nx = Math.round(x);
+    const ny = Math.round(y);
+    win.setBounds({ x: nx, y: ny, width: b.width, height: b.height });
+    // Если окно «Живого переводчика» было в режиме «Поверх» и пользователь утащил его в сторону — возвращаем пунктирную рамку!
+    if (liveTranslatorWin && !liveTranslatorWin.isDestroyed() && win.id === liveTranslatorWin.id && liveOverlayMode && liveCurrentRegion) {
+      const dx = Math.abs(nx - Math.round(liveCurrentRegion.x));
+      const dy = Math.abs(ny - Math.round(liveCurrentRegion.y));
+      if (dx > 36 || dy > 36) {
+        setLiveOverlayMode(false, { reposition: false });
+      }
+    }
   });
 
   ipcMain.on("window-resize-self", (ev, { width, height, anchorBottom }) => {
@@ -17446,6 +20019,323 @@ public class WinHDict {
     }
   });
 
+  ipcMain.handle("quick-search-files", async (_ev, { query = "", workspaceDir = "", limit = 12 } = {}) => {
+    try {
+      return await quickFileIndex.searchLocalFiles(query, { workspaceDir, limit });
+    } catch (err) {
+      return { ok: false, items: [], error: (err && err.message) || "Не удалось выполнить поиск файлов" };
+    }
+  });
+
+  // ==================== LIVE CANVAS / ARTIFACTS IPC ====================
+  const CANVAS_SAFE_READ_EXTS = new Set([".html", ".htm", ".svg", ".md", ".markdown", ".mmd", ".txt"]);
+  const CANVAS_MAX_FILE_BYTES = 2 * 1024 * 1024;
+
+  function sanitizeCanvasFileName(rawName, fallbackExt = "html") {
+    const cleanExt = String(fallbackExt || "html").toLowerCase().replace(/[^a-z0-9]/g, "") || "html";
+    let base = String(rawName || "artifact")
+      .replace(/[<>:"/\\|?*\x00-\x1F]/g, "_")
+      .replace(/\s+/g, "_")
+      .replace(/^_+|_+$/g, "")
+      .slice(0, 80);
+    if (!base) base = "artifact";
+    if (!base.toLowerCase().endsWith("." + cleanExt)) {
+      base = base.replace(/\.[^.]{1,10}$/, "") + "." + cleanExt;
+    }
+    return base;
+  }
+
+  ipcMain.handle("canvas-read-file", async (_ev, { filePath = "", workspaceDir = "" } = {}) => {
+    try {
+      const resolved = resolvePcAgentPath(filePath, workspaceDir);
+      if (!resolved || !fs.existsSync(resolved)) {
+        return { ok: false, error: "Файл не найден" };
+      }
+      const st = fs.statSync(resolved);
+      if (!st.isFile()) {
+        return { ok: false, error: "Указанный путь не является файлом" };
+      }
+      const ext = path.extname(resolved).toLowerCase();
+      if (!CANVAS_SAFE_READ_EXTS.has(ext)) {
+        return { ok: false, error: `Формат ${ext || "(без расширения)"} не поддерживается в Live Canvas` };
+      }
+      if (st.size > CANVAS_MAX_FILE_BYTES) {
+        return { ok: false, error: `Файл слишком большой для Live Canvas (${Math.round(st.size / 1024)} КБ > 2 МБ)` };
+      }
+      const rawBuf = await fs.promises.readFile(resolved);
+      const dec = decodeTextBuffer(rawBuf);
+      if (!dec || !dec.ok) {
+        return { ok: false, error: "Файл бинарный и не может быть открыт в Live Canvas" };
+      }
+      return {
+        ok: true,
+        content: dec.text,
+        filePath: resolved,
+        name: path.basename(resolved),
+        ext: ext.replace(/^\./, "")
+      };
+    } catch (err) {
+      return { ok: false, error: (err && err.message) || "Не удалось прочитать файл для Live Canvas" };
+    }
+  });
+
+  ipcMain.handle("canvas-open-temp", async (_ev, { content = "", ext = "html", title = "preview" } = {}) => {
+    try {
+      const safeExt = String(ext || "html").toLowerCase() === "svg" ? "svg" : "html";
+      const dir = path.join(os.tmpdir(), "vektor-canvas-preview");
+      await fs.promises.mkdir(dir, { recursive: true });
+      const base = sanitizeCanvasFileName(title, safeExt).replace(/\.[^.]+$/, "");
+      const filePath = path.join(dir, `${base}_${Date.now()}.${safeExt}`);
+      await fs.promises.writeFile(filePath, String(content || ""), "utf8");
+      const errMsg = await shell.openPath(filePath);
+      if (errMsg) return { ok: false, error: errMsg };
+      return { ok: true, filePath };
+    } catch (err) {
+      return { ok: false, error: (err && err.message) || "Не удалось открыть предпросмотр в браузере" };
+    }
+  });
+
+  ipcMain.handle("canvas-save-file", async (ev, { content = "", suggestedName = "artifact.html", ext = "html" } = {}) => {
+    const win = BrowserWindow.fromWebContents(ev.sender);
+    const wasTop = win && !win.isDestroyed() && win.isAlwaysOnTop();
+    try {
+      const safeExt = ["html", "htm", "svg", "md", "mmd", "txt"].includes(String(ext || "").toLowerCase())
+        ? String(ext).toLowerCase()
+        : "html";
+      const fileName = sanitizeCanvasFileName(suggestedName, safeExt);
+      const defaultPath = path.join(app.getPath("desktop"), fileName);
+      if (wasTop) win.setAlwaysOnTop(false, "normal", 0);
+      const res = await dialog.showSaveDialog(win || undefined, {
+        title: "Сохранить артефакт Live Canvas",
+        defaultPath,
+        filters: [
+          { name: `${safeExt.toUpperCase()} файл`, extensions: [safeExt] },
+          { name: "Все файлы", extensions: ["*"] }
+        ]
+      });
+      if (res.canceled || !res.filePath) return { ok: false, canceled: true };
+      await fs.promises.writeFile(res.filePath, String(content || ""), "utf8");
+      return { ok: true, filePath: res.filePath };
+    } catch (err) {
+      return { ok: false, error: (err && err.message) || "Не удалось сохранить файл" };
+    } finally {
+      if (wasTop && win && !win.isDestroyed()) win.setAlwaysOnTop(true, "screen-saver", 1);
+    }
+  });
+
+  ipcMain.handle("canvas-export-pdf", async (ev, { html = "", suggestedName = "artifact.pdf" } = {}) => {
+    const win = BrowserWindow.fromWebContents(ev.sender);
+    const wasTop = win && !win.isDestroyed() && win.isAlwaysOnTop();
+    try {
+      const pdfBuf = await canvasExport.renderCanvasPdfBuffer(BrowserWindow, html);
+      const fileName = sanitizeCanvasFileName(suggestedName, "pdf");
+      const defaultPath = path.join(app.getPath("desktop"), fileName);
+      if (wasTop) win.setAlwaysOnTop(false, "normal", 0);
+      const res = await dialog.showSaveDialog(win || undefined, {
+        title: "Экспорт артефакта в PDF",
+        defaultPath,
+        filters: [{ name: "PDF документ", extensions: ["pdf"] }]
+      });
+      if (res.canceled || !res.filePath) return { ok: false, canceled: true };
+      await fs.promises.writeFile(res.filePath, pdfBuf);
+      return { ok: true, filePath: res.filePath, bytes: pdfBuf.length };
+    } catch (err) {
+      return { ok: false, error: (err && err.message) || "Не удалось экспортировать PDF" };
+    } finally {
+      if (wasTop && win && !win.isDestroyed()) win.setAlwaysOnTop(true, "screen-saver", 1);
+    }
+  });
+
+  ipcMain.handle("canvas-export-png", async (ev, { html = "", width = 960, height = 700, suggestedName = "artifact.png" } = {}) => {
+    const win = BrowserWindow.fromWebContents(ev.sender);
+    const wasTop = win && !win.isDestroyed() && win.isAlwaysOnTop();
+    try {
+      const pngBuf = await canvasExport.renderCanvasPngBuffer(BrowserWindow, html, { width, height });
+      const fileName = sanitizeCanvasFileName(suggestedName, "png");
+      const defaultPath = path.join(app.getPath("desktop"), fileName);
+      if (wasTop) win.setAlwaysOnTop(false, "normal", 0);
+      const res = await dialog.showSaveDialog(win || undefined, {
+        title: "Сохранить скриншот артефакта (PNG)",
+        defaultPath,
+        filters: [{ name: "Изображение PNG", extensions: ["png"] }]
+      });
+      if (res.canceled || !res.filePath) return { ok: false, canceled: true };
+      await fs.promises.writeFile(res.filePath, pngBuf);
+      return { ok: true, filePath: res.filePath, bytes: pngBuf.length };
+    } catch (err) {
+      return { ok: false, error: (err && err.message) || "Не удалось сохранить скриншот PNG" };
+    } finally {
+      if (wasTop && win && !win.isDestroyed()) win.setAlwaysOnTop(true, "screen-saver", 1);
+    }
+  });
+
+  // ==================== ИГРОВОЙ ИИ-ШТУРМАН (GAME COPILOT IPC) ====================
+  ipcMain.handle("game-copilot-ask", async (ev, { reqId = "", captureId = "", audioBase64 = "", audioFormat = "wav", hadSpeech = false, textQuestion = "" } = {}) => {
+    const rid = String(reqId || `gc_${Date.now()}`);
+    abortActiveGameCopilotRequest();
+    hideGameCopilotMarkers(true);
+    const ac = new AbortController();
+    gameCopilotAbortCtrl = ac;
+    gameCopilotActiveReqId = rid;
+    gameCopilotPhase = "busy";
+
+    const sendEv = (payload) => {
+      try {
+        if (!ev.sender.isDestroyed()) ev.sender.send("game-copilot-stream-event", { reqId: rid, ...payload });
+      } catch (_) {}
+    };
+
+    try {
+      const cap = gameCopilotCaptures.get(String(captureId || "")) || null;
+      const imageBase64 = cap ? cap.imageBase64 : "";
+      const gameTitle = cap ? cap.gameTitle : "";
+      const processName = cap ? cap.processName : "";
+      const apiKey = (appConfig.deepseekApiKey || "").trim() || DEFAULT_DEEPSEEK_KEY;
+      const model = gameCopilot.resolveCopilotModel(appConfig.gameCopilotModel);
+      const history = gameCopilotSession.getHistory(processName);
+
+      // Забираем готовый фоновый OCR (0 мс если уже успел); при холодном старте даём до 1600 мс (на тёплом 900 мс)
+      let ocrItems = [];
+      if (cap) {
+        if (Array.isArray(cap.ocrItems)) {
+          ocrItems = cap.ocrItems;
+        } else if (cap.ocrPromise) {
+          const ocrWaitMs = cap.ocrWasWarm ? 900 : 1600;
+          try {
+            const raced = await Promise.race([
+              cap.ocrPromise,
+              new Promise((r) => setTimeout(() => r(null), ocrWaitMs))
+            ]);
+            if (Array.isArray(raced)) ocrItems = raced;
+          } catch (_) {}
+        }
+      }
+
+      const res = await gameCopilot.streamGameCopilotAnswer({
+        apiKey,
+        baseUrl: appConfig.deepseekApiUrl || DEFAULT_DEEPSEEK_URL,
+        model,
+        gameTitle,
+        processName,
+        history,
+        imageBase64,
+        audioBase64: String(audioBase64 || ""),
+        audioFormat: String(audioFormat || "wav"),
+        textQuestion: String(textQuestion || ""),
+        ocrItems,
+        ocrPromise: cap ? cap.ocrPromise : null,
+        signal: ac.signal,
+        onStatus: (status) => sendEv({ type: "status", status }),
+        onDelta: (chunk, fullText) => sendEv({ type: "delta", chunk, fullText }),
+        onMarkers: (items) => {
+          if (gameCopilotActiveReqId !== rid || ac.signal.aborted) return;
+          if (cap && cap.displayBounds && Array.isArray(items) && items.length) {
+            showGameCopilotMarkers(cap.displayBounds, items, {
+              display: cap.display,
+              sourceHwnd: cap.sourceHwnd
+            });
+          }
+        }
+      });
+
+      if (gameCopilotActiveReqId !== rid || ac.signal.aborted || res.aborted) {
+        return { ok: false, aborted: true };
+      }
+
+      if (res.ok && (res.text || (res.markers && res.markers.length))) {
+        const cleanText = res.text || "";
+        const userHistLabel = res.transcript
+          ? res.transcript
+          : (hadSpeech ? "(голосовой вопрос по экрану)" : "(подсказка по экрану)");
+        if (cleanText) gameCopilotSession.recordTurn(processName, userHistLabel, cleanText);
+        recordGameCopilotSpend(res.costRub, res.modelUsed || model);
+        gameCopilotPhase = "visible";
+        sendEv({
+          type: "done",
+          text: cleanText,
+          markers: res.markers || [],
+          ocrRescued: Boolean(res.ocrRescued),
+          modelUsed: res.modelUsed || model,
+          modelLabel: friendlyModelName(res.modelUsed || model),
+          ttftMs: res.ttftMs || 0,
+          totalMs: res.totalMs || 0,
+          costRub: res.costRub || 0,
+          usedFallbackStt: Boolean(res.usedFallbackStt)
+        });
+        return { ok: true, text: cleanText, markers: res.markers || [], ttftMs: res.ttftMs, totalMs: res.totalMs, costRub: res.costRub };
+      }
+
+      gameCopilotPhase = "visible";
+      const errMsg = res.error || "Не удалось получить ответ штурмана";
+      sendEv({ type: "error", error: errMsg });
+      return { ok: false, error: errMsg };
+    } catch (err) {
+      if (ac.signal.aborted) return { ok: false, aborted: true };
+      gameCopilotPhase = "visible";
+      const errMsg = (err && err.message) || "Ошибка ИИ-штурмана";
+      sendEv({ type: "error", error: errMsg });
+      return { ok: false, error: errMsg };
+    } finally {
+      if (gameCopilotActiveReqId === rid) {
+        gameCopilotAbortCtrl = null;
+        gameCopilotActiveReqId = "";
+      }
+    }
+  });
+
+  ipcMain.on("game-copilot-abort", (_ev, { reqId = "" } = {}) => {
+    abortActiveGameCopilotRequest(reqId);
+    hideGameCopilotMarkers(true);
+  });
+
+  ipcMain.on("game-copilot-hide", () => {
+    gameCopilotPhase = "idle";
+    if (gameCopilotWin && !gameCopilotWin.isDestroyed()) {
+      try { gameCopilotWin.hide(); } catch (_) {}
+    }
+    // AR-маркеры живут независимо (5с таймер слов/статики или трекер объекта до 20с/нацеливания)
+    scheduleGameCopilotIdleDestroy();
+  });
+
+  ipcMain.on("game-copilot-open-text-input", (_ev, { captureId = "" } = {}) => {
+    openGameCopilotTextInputWindow(captureId);
+  });
+
+  ipcMain.on("game-copilot-text-submit", (_ev, { captureId = "", text = "" } = {}) => {
+    closeGameCopilotTextInputWindow(true);
+    const cap = gameCopilotCaptures.get(String(captureId || "")) || null;
+    const disp = (cap && cap.display) || gameCopilotLastDisplay || screen.getPrimaryDisplay();
+    gameCopilotPhase = "busy";
+    showAndSendGameCopilotCommand(disp, {
+      action: "ask-text",
+      captureId: String(captureId || ""),
+      textQuestion: String(text || "").trim(),
+      ...buildGameCopilotUiPrefs()
+    });
+  });
+
+  ipcMain.on("game-copilot-text-cancel", () => {
+    closeGameCopilotTextInputWindow(true);
+    if (gameCopilotPhase === "input") gameCopilotPhase = "idle";
+  });
+
+  ipcMain.handle("game-copilot-test-card", () => {
+    return openGameCopilotTestCard();
+  });
+
+  ipcMain.handle("game-copilot-test-marker", () => {
+    return openGameCopilotTestMarker();
+  });
+
+  ipcMain.handle("game-copilot-trigger", async () => {
+    const caps = getEffectiveFeatureCaps();
+    if (!caps.allowF2) {
+      return { ok: false, error: "Игровой ИИ-штурман отключён режимом оптимизации." };
+    }
+    setTimeout(() => { triggerGameCopilot().catch(() => {}); }, 120);
+    return { ok: true };
+  });
+
   ipcMain.handle("read-clipboard-attachments", () => {
     try {
       const items = [];
@@ -17586,11 +20476,323 @@ public class WinHDict {
     } catch (_) {}
   }
 
-  // Бесплатная фоновая озвучка текста (0 ₽) через скрытое окно ambientWin (не обрывается при закрытии тулбара)
+  // ==================== НЕЙРОСЕТЕВОЙ TTS (EDGE NEURAL / ROUTERAI / WINDOWS FALLBACK) ====================
+  const activeTtsControllers = new Map(); // requestId -> { controller, sessionId }
+  let ttsRouterSpendTimer = null;
+  let ttsRouterSpendPending = null;
+
+  function cancelTtsControllers({ requestId = "", sessionId = "" } = {}) {
+    let cancelled = 0;
+    const reqFilter = String(requestId || "").trim();
+    const sessFilter = String(sessionId || "").trim();
+    for (const [id, entry] of Array.from(activeTtsControllers.entries())) {
+      const match = reqFilter
+        ? id === reqFilter
+        : (sessFilter ? entry.sessionId === sessFilter : true);
+      if (match) {
+        try { entry.controller.abort(); } catch (_) {}
+        activeTtsControllers.delete(id);
+        cancelled++;
+      }
+    }
+    return cancelled;
+  }
+
+  async function flushTtsRouterSpendSync() {
+    if (ttsRouterSpendTimer) {
+      clearTimeout(ttsRouterSpendTimer);
+      ttsRouterSpendTimer = null;
+    }
+    const pending = ttsRouterSpendPending;
+    ttsRouterSpendPending = null;
+    if (!pending || pending.phrases <= 0) return;
+    try {
+      const prevBal = typeof pending.startBalance === "number" ? pending.startBalance : routerBalanceCache.value;
+      const res = await fetchRouterBalance(true);
+      if (res && res.success && typeof res.balance === "number" && typeof prevBal === "number") {
+        const diff = prevBal - res.balance;
+        if (diff >= 0.0001) {
+          addBalanceHistoryEntry({
+            type: "spend",
+            amount: diff,
+            balanceAfter: res.balance,
+            source: "desktop",
+            action: "Озвучка речи (RouterAI TTS)",
+            model: prettyModelName(pending.model),
+            detail: `${pending.phrases} фраз (${pending.chars} симв.)`
+          });
+        }
+      }
+    } catch (_) {}
+  }
+
+  function recordTtsRouterSpendChunk(model, textLen, sessionId) {
+    const m = String(model || ttsEngine.DEFAULT_ROUTER_MODEL);
+    if (!ttsRouterSpendPending || ttsRouterSpendPending.model !== m) {
+      if (ttsRouterSpendPending) flushTtsRouterSpendSync().catch(() => {});
+      ttsRouterSpendPending = {
+        startBalance: typeof routerBalanceCache.value === "number" ? routerBalanceCache.value : null,
+        model: m,
+        phrases: 0,
+        chars: 0,
+        sessionId: String(sessionId || "")
+      };
+    }
+    ttsRouterSpendPending.phrases += 1;
+    ttsRouterSpendPending.chars += Math.max(0, Number(textLen) || 0);
+    if (ttsRouterSpendTimer) clearTimeout(ttsRouterSpendTimer);
+    ttsRouterSpendTimer = setTimeout(() => {
+      flushTtsRouterSpendSync().catch(() => {});
+    }, 3500);
+  }
+
+  global.__vektorCancelAllTts = () => {
+    try { cancelTtsControllers(); } catch (_) {}
+    try { ttsEngine.closeWarmEdgeSocket(true); } catch (_) {}
+    if (ttsRouterSpendTimer) {
+      clearTimeout(ttsRouterSpendTimer);
+      ttsRouterSpendTimer = null;
+    }
+  };
+
+  ipcMain.handle("tts-synthesize", async (_ev, payload = {}) => {
+    const rawText = String((payload && payload.text) || "").trim();
+    if (!rawText) {
+      return { ok: false, aborted: false, fallbackToWindows: false, error: "Пустой текст" };
+    }
+    const text = rawText.slice(0, 1200);
+    const engine = ["edge", "routerai", "windows", "live_audio"].includes(payload.engine)
+      ? payload.engine
+      : (["edge", "routerai", "windows"].includes(appConfig.ttsEngine) ? appConfig.ttsEngine : ttsEngine.DEFAULT_TTS_ENGINE);
+    const voice = (typeof payload.voice === "string" && payload.voice.trim())
+      ? payload.voice.trim()
+      : (engine === "live_audio" ? (appConfig.companionAudioVoice || ttsEngine.DEFAULT_LIVE_AUDIO_VOICE) : (appConfig.ttsVoice || ttsEngine.DEFAULT_EDGE_VOICE));
+    const routerModel = (typeof payload.routerModel === "string" && payload.routerModel.trim())
+      ? payload.routerModel.trim().replace(/^routerai:/i, "")
+      : (appConfig.ttsRouterModel || ttsEngine.DEFAULT_ROUTER_MODEL);
+    const routerVoice = (typeof payload.routerVoice === "string")
+      ? payload.routerVoice.trim()
+      : (typeof appConfig.ttsRouterVoice === "string" ? appConfig.ttsRouterVoice : ttsEngine.DEFAULT_ROUTER_VOICE);
+    const rate = ttsEngine.clampRate(payload.rate !== undefined ? payload.rate : appConfig.ttsRate);
+    const reqId = String(payload.requestId || `tts_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`);
+    const sessionId = String(payload.sessionId || "default");
+
+    if (engine === "windows") {
+      return { ok: false, aborted: false, fallbackToWindows: true, engineUsed: "windows", error: "" };
+    }
+
+    const controller = new AbortController();
+    activeTtsControllers.set(reqId, { controller, sessionId });
+    try {
+      const apiKey = (appConfig.deepseekApiKey || "").trim() || DEFAULT_DEEPSEEK_KEY;
+      const res = await ttsEngine.synthesizeSpeech({
+        text,
+        engine,
+        voice,
+        routerModel,
+        routerVoice,
+        apiKey,
+        rate,
+        signal: controller.signal
+      });
+      if (res && res.ok && Buffer.isBuffer(res.buffer) && res.buffer.length > 0) {
+        if (res.engineUsed === "routerai" || res.engineUsed === "live_audio") {
+          recordTtsRouterSpendChunk(res.model || (res.engineUsed === "live_audio" ? ttsEngine.LIVE_AUDIO_MODEL : routerModel), text.length, sessionId);
+        }
+        return {
+          ok: true,
+          audioBase64: res.buffer.toString("base64"),
+          mime: res.mime || "audio/mpeg",
+          engineUsed: res.engineUsed || engine,
+          voice: res.voice || voice,
+          requestedVoice: res.requestedVoice || voice,
+          fallbackVoiceUsed: Boolean(res.fallbackVoiceUsed),
+          model: res.model || "",
+          elapsedMs: res.elapsedMs || 0
+        };
+      }
+      return {
+        ok: false,
+        aborted: Boolean(res && res.aborted),
+        fallbackToWindows: Boolean(res ? res.fallbackToWindows : true) && !(res && res.aborted),
+        engineUsed: (res && res.engineUsed) || engine,
+        error: (res && res.error) || "Не удалось синтезировать речь"
+      };
+    } catch (err) {
+      const aborted = Boolean(controller.signal.aborted);
+      return {
+        ok: false,
+        aborted,
+        fallbackToWindows: !aborted,
+        engineUsed: engine,
+        error: aborted ? "Отменено" : ((err && err.message) || "Ошибка синтеза речи")
+      };
+    } finally {
+      activeTtsControllers.delete(reqId);
+    }
+  });
+
+  ipcMain.handle("tts-cancel", (_ev, payload = {}) => {
+    const cancelled = cancelTtsControllers({
+      requestId: payload && payload.requestId,
+      sessionId: payload && payload.sessionId
+    });
+    return { ok: true, cancelled };
+  });
+
+  ipcMain.handle("tts-prewarm", async (_ev, { active = true } = {}) => {
+    try {
+      if (!active) {
+        ttsEngine.closeWarmEdgeSocket(true);
+        return { ok: true, warmed: false };
+      }
+      const eng = ["edge", "routerai", "windows"].includes(appConfig.ttsEngine) ? appConfig.ttsEngine : ttsEngine.DEFAULT_TTS_ENGINE;
+      if (eng !== "edge") return { ok: true, warmed: false };
+      const warmed = await ttsEngine.prewarmEdgeSocket(true);
+      return { ok: true, warmed: Boolean(warmed) };
+    } catch (_) {
+      return { ok: false, warmed: false };
+    }
+  });
+
+  ipcMain.handle("tts-synthesize-stream", async (ev, payload = {}) => {
+    const sender = ev.sender;
+    const rawText = String((payload && payload.text) || "").trim();
+    const reqId = String((payload && payload.requestId) || `ttss_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`);
+    const sessionId = String((payload && payload.sessionId) || "default");
+
+    const emitStream = (data) => {
+      if (sender && !sender.isDestroyed()) {
+        try { sender.send("tts-stream-event", { requestId: reqId, sessionId, ...data }); } catch (_) {}
+      }
+    };
+
+    if (!rawText) {
+      const out = { ok: false, aborted: false, fallbackToWindows: false, error: "Пустой текст" };
+      emitStream({ type: "end", ...out });
+      return { requestId: reqId, ...out };
+    }
+
+    const text = rawText.slice(0, 1200);
+    const engine = ["edge", "routerai", "windows", "live_audio"].includes(payload.engine)
+      ? payload.engine
+      : (["edge", "routerai", "windows"].includes(appConfig.ttsEngine) ? appConfig.ttsEngine : ttsEngine.DEFAULT_TTS_ENGINE);
+    const voice = (typeof payload.voice === "string" && payload.voice.trim())
+      ? payload.voice.trim()
+      : (engine === "live_audio" ? (appConfig.companionAudioVoice || ttsEngine.DEFAULT_LIVE_AUDIO_VOICE) : (appConfig.ttsVoice || ttsEngine.DEFAULT_EDGE_VOICE));
+    const routerModel = (typeof payload.routerModel === "string" && payload.routerModel.trim())
+      ? payload.routerModel.trim().replace(/^routerai:/i, "")
+      : (appConfig.ttsRouterModel || ttsEngine.DEFAULT_ROUTER_MODEL);
+    const routerVoice = (typeof payload.routerVoice === "string")
+      ? payload.routerVoice.trim()
+      : (typeof appConfig.ttsRouterVoice === "string" ? appConfig.ttsRouterVoice : ttsEngine.DEFAULT_ROUTER_VOICE);
+    const rate = ttsEngine.clampRate(payload.rate !== undefined ? payload.rate : appConfig.ttsRate);
+
+    if (engine === "windows") {
+      const out = { ok: false, aborted: false, fallbackToWindows: true, engineUsed: "windows", error: "" };
+      emitStream({ type: "end", ...out });
+      return { requestId: reqId, ...out };
+    }
+
+    const controller = new AbortController();
+    activeTtsControllers.set(reqId, { controller, sessionId });
+    try {
+      const apiKey = (appConfig.deepseekApiKey || "").trim() || DEFAULT_DEEPSEEK_KEY;
+      const res = await ttsEngine.synthesizeSpeechStream({
+        text,
+        engine,
+        voice,
+        routerModel,
+        routerVoice,
+        apiKey,
+        rate,
+        signal: controller.signal,
+        onChunk: (buf, meta) => {
+          if (controller.signal.aborted) return;
+          emitStream({
+            type: "chunk",
+            chunkBase64: buf.toString("base64"),
+            mime: (meta && meta.mime) || "audio/mpeg",
+            chunkIndex: (meta && meta.chunkIndex) || 0
+          });
+        }
+      });
+      if (res && res.ok) {
+        if (res.engineUsed === "routerai" || res.engineUsed === "live_audio") {
+          recordTtsRouterSpendChunk(res.model || (res.engineUsed === "live_audio" ? ttsEngine.LIVE_AUDIO_MODEL : routerModel), text.length, sessionId);
+        }
+        const out = {
+          ok: true,
+          mime: res.mime || "audio/mpeg",
+          engineUsed: res.engineUsed || engine,
+          voice: res.voice || voice,
+          requestedVoice: res.requestedVoice || voice,
+          fallbackVoiceUsed: Boolean(res.fallbackVoiceUsed),
+          prewarmed: Boolean(res.prewarmed),
+          model: res.model || "",
+          elapsedMs: res.elapsedMs || 0
+        };
+        emitStream({ type: "end", ...out });
+        return { requestId: reqId, ...out };
+      }
+      const errOut = {
+        ok: false,
+        aborted: Boolean(res && res.aborted),
+        fallbackToWindows: Boolean(res ? res.fallbackToWindows : true) && !(res && res.aborted),
+        engineUsed: (res && res.engineUsed) || engine,
+        error: (res && res.error) || "Не удалось синтезировать речь"
+      };
+      emitStream({ type: "end", ...errOut });
+      return { requestId: reqId, ...errOut };
+    } catch (err) {
+      const aborted = Boolean(controller.signal.aborted);
+      const errOut = {
+        ok: false,
+        aborted,
+        fallbackToWindows: !aborted,
+        engineUsed: engine,
+        error: aborted ? "Отменено" : ((err && err.message) || "Ошибка потокового синтеза")
+      };
+      emitStream({ type: "end", ...errOut });
+      return { requestId: reqId, ...errOut };
+    } finally {
+      activeTtsControllers.delete(reqId);
+    }
+  });
+
+  ipcMain.handle("tts-list-options", async (_ev, { force = false } = {}) => {
+    const apiKey = (appConfig.deepseekApiKey || "").trim() || DEFAULT_DEEPSEEK_KEY;
+    const hasRouterKey = Boolean(apiKey);
+    let routerModels = [];
+    try {
+      routerModels = await ttsEngine.fetchRouterTtsCatalog(apiKey, Boolean(force));
+    } catch (_) {}
+    return {
+      ok: true,
+      edgeVoices: ttsEngine.EDGE_VOICES,
+      routerPresets: ttsEngine.ROUTERAI_TTS_PRESETS,
+      routerModels,
+      liveAudioModel: ttsEngine.LIVE_AUDIO_MODEL,
+      liveAudioVoices: ttsEngine.LIVE_AUDIO_VOICES,
+      hasRouterKey,
+      config: {
+        ttsEngine: ["edge", "routerai", "windows"].includes(appConfig.ttsEngine) ? appConfig.ttsEngine : ttsEngine.DEFAULT_TTS_ENGINE,
+        ttsVoice: appConfig.ttsVoice || ttsEngine.DEFAULT_EDGE_VOICE,
+        ttsRouterModel: appConfig.ttsRouterModel || ttsEngine.DEFAULT_ROUTER_MODEL,
+        ttsRouterVoice: typeof appConfig.ttsRouterVoice === "string" ? appConfig.ttsRouterVoice : ttsEngine.DEFAULT_ROUTER_VOICE,
+        ttsRate: ttsEngine.clampRate(appConfig.ttsRate),
+        companionVoiceEngine: ["live_audio", "chat_model"].includes(appConfig.companionVoiceEngine) ? appConfig.companionVoiceEngine : "live_audio",
+        companionAudioVoice: ["ash", "coral", "alloy", "verse", "sage", "shimmer"].includes(appConfig.companionAudioVoice) ? appConfig.companionAudioVoice : ttsEngine.DEFAULT_LIVE_AUDIO_VOICE
+      }
+    };
+  });
+
+  // Фоновая озвучка выделенного текста через скрытое окно ambientWin (не обрывается при закрытии тулбара)
   ipcMain.handle("speak-text-tts", async (_ev, { text = "" } = {}) => {
     const clean = String(text || "").replace(/\s+/g, " ").trim().slice(0, 6000);
     if (!clean) return { ok: false };
     try {
+      cancelTtsControllers({ sessionId: "ambient-tts" });
       if (!ambientWin || ambientWin.isDestroyed()) {
         createAmbientEngineWindow();
         await new Promise((resolve) => {
@@ -17611,6 +20813,7 @@ public class WinHDict {
   });
 
   ipcMain.handle("stop-text-tts", () => {
+    cancelTtsControllers({ sessionId: "ambient-tts" });
     closeTtsPillWindow();
     if (ambientWin && !ambientWin.isDestroyed()) {
       try { ambientWin.webContents.send("ambient-command", { type: "tts-stop" }); } catch (_) {}
@@ -18106,7 +21309,18 @@ public class WinHDict {
 
   ipcMain.on("stream-start", async (ev, payload) => {
     const sender = ev.sender;
-    const { streamId, mode, messages, model: requestedModel, pcAgentEnabled, agentProEnabled, companionVoiceMode, workspaceDir } = payload || {};
+    const {
+      streamId,
+      mode,
+      messages,
+      model: requestedModel,
+      pcAgentEnabled,
+      agentProEnabled,
+      companionVoiceMode,
+      liveAudioMode,
+      liveAudioVoice,
+      workspaceDir
+    } = payload || {};
     const controller = new AbortController();
     activeStreams.set(streamId, controller);
 
@@ -18116,14 +21330,19 @@ public class WinHDict {
       }
     };
 
-    let effectiveModel = requestedModel;
+    const isLiveAudio = Boolean(mode === "agent" && companionVoiceMode && liveAudioMode);
+    const validLiveAudioVoice = ["ash", "coral", "alloy", "verse", "sage", "shimmer"].includes(liveAudioVoice)
+      ? liveAudioVoice
+      : (["ash", "coral", "alloy", "verse", "sage", "shimmer"].includes(appConfig.companionAudioVoice) ? appConfig.companionAudioVoice : ttsEngine.DEFAULT_LIVE_AUDIO_VOICE);
+    let effectiveModel = isLiveAudio ? `routerai:${ttsEngine.LIVE_AUDIO_MODEL}` : requestedModel;
     const apCfg = getAgentProConfigNormalized();
+    let isLocalOllamaEarly = false;
 
     try {
       let effectiveMessages = Array.isArray(messages) ? messages : [];
 
-      // Авто-оркестратор по умолчанию ВЫКЛЮЧЕН ("off"): работает строго выбранная пользователем модель
-      if (mode === "agent" && pcAgentEnabled && agentProEnabled && apCfg.orchestratorMode !== "off") {
+      // Авто-оркестратор по умолчанию ВЫКЛЮЧЕН ("off"): работает строго выбранная пользователем модель (и никогда не подменяет liveAudio)
+      if (!isLiveAudio && mode === "agent" && pcAgentEnabled && agentProEnabled && apCfg.orchestratorMode !== "off") {
         const orchRoute = selectAgentProOrchestratorRoute(requestedModel, effectiveMessages, apCfg);
         if (orchRoute && orchRoute.modelId) {
           effectiveModel = orchRoute.modelId;
@@ -18143,7 +21362,7 @@ public class WinHDict {
       }
       const modelCaps = getModelCapabilities(effectiveModel);
 
-      const isLocalOllamaEarly = (() => {
+      isLocalOllamaEarly = (() => {
         const rm = String(effectiveModel || "");
         if (!rm.startsWith("custom:")) return false;
         const cid = rm.slice("custom:".length);
@@ -18164,19 +21383,21 @@ public class WinHDict {
 
       const nowSysDt = new Date();
       const todaySysStr = `${String(nowSysDt.getDate()).padStart(2, "0")}.${String(nowSysDt.getMonth() + 1).padStart(2, "0")}.${nowSysDt.getFullYear()}`;
-      const lastUserTextForVoice = (() => {
-        if (!companionVoiceMode || !Array.isArray(effectiveMessages) || !effectiveMessages.length) return "";
+      const lastUserMsgForVoice = (() => {
+        if (!companionVoiceMode || !Array.isArray(effectiveMessages) || !effectiveMessages.length) return null;
         for (let i = effectiveMessages.length - 1; i >= 0; i--) {
-          if (effectiveMessages[i] && effectiveMessages[i].role === "user") {
-            return String(effectiveMessages[i].text || "");
-          }
+          if (effectiveMessages[i] && effectiveMessages[i].role === "user") return effectiveMessages[i];
         }
-        return "";
+        return null;
       })();
+      const lastUserTextForVoice = lastUserMsgForVoice ? String(lastUserMsgForVoice.text || "") : "";
+      const hasDirectAudioInput = Boolean(lastUserMsgForVoice && lastUserMsgForVoice.inputAudio && lastUserMsgForVoice.inputAudio.data);
       const voiceNeedsPcTools = !companionVoiceMode || !pcAgentEnabled
         ? Boolean(pcAgentEnabled)
-        : /открой|закрой|сверни|разверни|окно|экран|запусти|выключи|перезагрузи|удали|создай|сохрани|файл|папк|проводник|браузер|сайт|ютуб|youtube|гугл|яндекс|поиск|найди|скачай|установи|кликни|нажми|введи|напечатай|скопируй|вставь|скрин|громкост|звук|музык|таймер|будильник|код|скрипт|игр|excel|word|docx|xlsx|pptx|блокнот|терминал|powershell|cmd|discord|telegram|chrome|edge|программ|приложен|переключи|покажи на экране|сделай/i.test(lastUserTextForVoice)
-          || effectiveMessages.some((m) => m && (m.role === "tool" || (m.role === "user" && /\[РЕЗУЛЬТАТ С ПК/.test(String(m.text || "")))));
+        : (isLiveAudio || hasDirectAudioInput
+            ? true
+            : /открой|закрой|сверни|разверни|окно|экран|запусти|выключи|перезагрузи|удали|создай|сохрани|файл|папк|проводник|браузер|сайт|ютуб|youtube|гугл|яндекс|поиск|найди|скачай|установи|кликни|нажми|введи|напечатай|скопируй|вставь|скрин|громкост|звук|музык|таймер|будильник|код|скрипт|игр|excel|word|docx|xlsx|pptx|блокнот|терминал|powershell|cmd|discord|telegram|chrome|edge|программ|приложен|переключи|покажи на экране|сделай/i.test(lastUserTextForVoice)
+              || effectiveMessages.some((m) => m && (m.role === "tool" || (m.role === "user" && /\[РЕЗУЛЬТАТ С ПК/.test(String(m.text || ""))))));
 
       const useNativeTools = Boolean(mode === "agent" && pcAgentEnabled && voiceNeedsPcTools && modelCaps.supportsTools && !isLocalOllamaEarly);
       if (mode === "agent" && pcAgentEnabled && !modelCaps.supportsTools) {
@@ -18322,6 +21543,7 @@ public class WinHDict {
         const contents = agentModelAdapter.toGeminiContents(effectiveMessages, {
           targetModelId: effectiveModel,
           supportsVision: modelCaps.supportsVision,
+          supportsAudioInput: modelCaps.supportsAudioInput,
           supportsTools: useNativeTools
         });
 
@@ -18377,10 +21599,12 @@ public class WinHDict {
 
         const reader = resp.body.getReader();
         const decoder = new TextDecoder("utf-8");
+        const gemStreamStartedAt = Date.now();
+        let gemSseChunks = 0;
         let buf = "";
         let fullText = "";
         let geminiTotalTokens = 0;
-        let gemThinkChars = 0;
+        let gemReasoningText = "";
         let gemLastThinkEmit = 0;
         let gemFinishReason = "";
         const geminiToolCalls = [];
@@ -18395,43 +21619,58 @@ public class WinHDict {
           for (const raw of lines) {
             const l = raw.trim();
             if (!l.startsWith("data:")) continue;
+            let j = null;
             try {
-              const j = JSON.parse(l.slice(5).trim());
-              if (j && j.usageMetadata && typeof j.usageMetadata.totalTokenCount === "number") {
-                geminiTotalTokens = j.usageMetadata.totalTokenCount;
-              }
-              const cand = j?.candidates?.[0];
-              if (cand && cand.finishReason) gemFinishReason = String(cand.finishReason);
-              const parts = cand?.content?.parts || [];
-              for (const p of parts) {
-                if (p && p.thought && p.text) {
-                  gemThinkChars += String(p.text).length;
-                  const now = Date.now();
-                  if (!fullText && now - gemLastThinkEmit > 250) {
-                    gemLastThinkEmit = now;
-                    sendEv({ type: "thinking", estTokens: Math.max(1, Math.round(gemThinkChars / 3.8)) });
-                  }
-                } else if (p && p.text) {
-                  fullText += p.text;
-                  sendEv({ type: "chunk", delta: p.text });
-                } else if (p && p.functionCall && p.functionCall.name) {
-                  const argsStr = JSON.stringify(p.functionCall.args || {});
-                  const tc = {
-                    id: `call_gem_${Date.now()}_${++gemCallSeq}`,
-                    name: String(p.functionCall.name),
-                    arguments: argsStr,
-                    thoughtSignature: p.thoughtSignature || undefined
-                  };
-                  geminiToolCalls.push(tc);
-                  sendEv({
-                    type: "tool_call_progress",
-                    name: tc.name,
-                    bytes: argsStr.length,
-                    pathHint: extractPathHint(tc.name, argsStr)
-                  });
+              j = JSON.parse(l.slice(5).trim());
+            } catch (_) {
+              continue;
+            }
+            if (!j || typeof j !== "object") continue;
+            gemSseChunks++;
+            if (j.error) {
+              const rawGemErr = j.error;
+              const gemErrMsg = typeof rawGemErr === "string"
+                ? rawGemErr
+                : String(rawGemErr.message || rawGemErr.status || JSON.stringify(rawGemErr));
+              const sseErr = new Error(formatGoogleApiError(gemErrMsg, geminiModel, Number(rawGemErr.code) || 500));
+              sseErr._isSseMidStreamError = true;
+              sseErr._sseErrorCode = String(rawGemErr.code || "");
+              throw sseErr;
+            }
+            if (j.usageMetadata && typeof j.usageMetadata.totalTokenCount === "number") {
+              geminiTotalTokens = j.usageMetadata.totalTokenCount;
+            }
+            const cand = j?.candidates?.[0];
+            if (cand && cand.finishReason) gemFinishReason = String(cand.finishReason);
+            const parts = cand?.content?.parts || [];
+            for (const p of parts) {
+              if (p && p.thought && p.text) {
+                gemReasoningText += String(p.text);
+                const now = Date.now();
+                if (!fullText && geminiToolCalls.length === 0 && now - gemLastThinkEmit > 250) {
+                  gemLastThinkEmit = now;
+                  sendEv({ type: "thinking", estTokens: Math.max(1, Math.round(gemReasoningText.length / 3.8)) });
                 }
+              } else if (p && p.text) {
+                fullText += p.text;
+                sendEv({ type: "chunk", delta: p.text });
+              } else if (p && p.functionCall && p.functionCall.name) {
+                const argsStr = JSON.stringify(p.functionCall.args || {});
+                const tc = {
+                  id: `call_gem_${Date.now()}_${++gemCallSeq}`,
+                  name: String(p.functionCall.name),
+                  arguments: argsStr,
+                  thoughtSignature: p.thoughtSignature || undefined
+                };
+                geminiToolCalls.push(tc);
+                sendEv({
+                  type: "tool_call_progress",
+                  name: tc.name,
+                  bytes: argsStr.length,
+                  pathHint: extractPathHint(tc.name, argsStr)
+                });
               }
-            } catch (_) {}
+            }
           }
         }
 
@@ -18440,10 +21679,38 @@ public class WinHDict {
         }
         recordApiLimitSuccess(requestedModel, { tokensTotal: geminiTotalTokens, headers: resp.headers });
 
+        const gemFinalText = fullText.trim();
+        const gemDurationMs = Date.now() - gemStreamStartedAt;
+        const gemReasoningChars = gemReasoningText.length;
+        const gemReasoningTokensEst = gemReasoningChars > 0 ? Math.max(1, Math.round(gemReasoningChars / 3.8)) : 0;
+        const gemDiag = {
+          finishReason: gemFinishReason,
+          durationMs: gemDurationMs,
+          sseChunks: gemSseChunks,
+          reasoningChars: gemReasoningChars,
+          reasoningTokensEst: gemReasoningTokensEst,
+          usageTokens: geminiTotalTokens,
+          autoRetriedReason: ""
+        };
+        if (!gemFinalText && !geminiToolCalls.length && gemReasoningChars > 0) {
+          gemDiag.reasoningTail = gemReasoningText.slice(-260).replace(/\s+/g, " ").trim();
+        }
+
         if (controller.signal.aborted) {
-          sendEv({ type: "aborted", fullText, toolCalls: [], modelId: effectiveModel, finishReason: gemFinishReason });
+          sendEv({ type: "aborted", fullText: gemFinalText, toolCalls: [], modelId: effectiveModel, ...gemDiag });
         } else {
-          sendEv({ type: "done", fullText: fullText.trim(), toolCalls: geminiToolCalls, modelId: effectiveModel, finishReason: gemFinishReason });
+          if (!gemFinalText && !geminiToolCalls.length) {
+            try {
+              addBreadcrumb("stream:empty", `${effectiveModel}: dur=${Math.round(gemDurationMs / 1000)}s finish=${gemFinishReason || "-"} rTok=${gemReasoningTokensEst}`);
+            } catch (_) {}
+            writeErrorLog({
+              source: "desktop",
+              context: "stream:empty",
+              message: `Empty response from ${effectiveModel} (finishReason=${gemFinishReason || "none"}, reasoningTokensEst=${gemReasoningTokensEst})`,
+              extra: { model: effectiveModel, mode: mode || "chat", ...gemDiag }
+            });
+          }
+          sendEv({ type: "done", fullText: gemFinalText, toolCalls: geminiToolCalls, modelId: effectiveModel, ...gemDiag });
         }
         sendEv({ type: "cost", cost: 0, provider: "Google API" });
         return;
@@ -18499,6 +21766,7 @@ public class WinHDict {
         systemPrompt: sysPrompt,
         targetModelId: effectiveModel,
         supportsVision: modelCaps.supportsVision,
+        supportsAudioInput: isLiveAudio || modelCaps.supportsAudioInput,
         supportsTools: useNativeTools
       });
 
@@ -18734,7 +22002,9 @@ public class WinHDict {
 
       const openAiTools = useNativeTools ? agentToolsSchema.getToolsForOpenAI({ agentProEnabled }) : null;
       const fallbackSysPrompt = mode === "agent" ? chatOnlySysPrompt : sysPrompt;
-      const buildChatReqBody = (withTools) => {
+      const isRouterAiUrl = !isCustomNow && apiUrl.includes("routerai.ru");
+      const buildChatReqBody = (withTools, allowReasoningParam = true, opts = {}) => {
+        const { forceMinimalReasoning = false, allowStreamOptions = true } = opts || {};
         const body = {
           model,
           stream: true,
@@ -18744,10 +22014,18 @@ public class WinHDict {
                 systemPrompt: fallbackSysPrompt,
                 targetModelId: effectiveModel,
                 supportsVision: modelCaps.supportsVision,
+                supportsAudioInput: isLiveAudio || modelCaps.supportsAudioInput,
                 supportsTools: false
               }),
-          max_tokens: companionVoiceMode ? (voiceNeedsPcTools ? 12000 : 420) : (mode === "agent" ? 16384 : 3000)
+          max_tokens: companionVoiceMode ? (voiceNeedsPcTools ? 4096 : 420) : (mode === "agent" ? 16384 : 3000)
         };
+        if (allowStreamOptions && isRouterAiUrl) {
+          body.stream_options = { include_usage: true };
+        }
+        if (isLiveAudio) {
+          body.modalities = ["text", "audio"];
+          body.audio = { voice: validLiveAudioVoice, format: "pcm16" };
+        }
         if (modelCaps.supportsTemperature !== false) {
           body.temperature = mode === "ocr_translate" || mode === "ocr_link"
             ? 0.2
@@ -18757,240 +22035,590 @@ public class WinHDict {
           body.tools = openAiTools;
           body.tool_choice = "auto";
         }
-        // В агентском режиме НЕ отключаем мышление! Отключаем только для сверхбыстрой устной болтовни без инструментов
-        if (!isCustomNow && apiUrl.includes("routerai.ru") && companionVoiceMode && !voiceNeedsPcTools && /deepseek|qwen|r1|thinking/i.test(model)) {
-          body.reasoning = { enabled: false };
+        // Отключаем/минимизируем reasoning в живом диалоге или при авто-ретрае после зацикливания (сохраняя tools!)
+        const wantMinimalReasoning = Boolean(
+          forceMinimalReasoning ||
+          (companionVoiceMode && !isLiveAudio && (!voiceNeedsPcTools || hasDirectAudioInput))
+        );
+        if (allowReasoningParam && isRouterAiUrl && wantMinimalReasoning) {
+          const rPatch = agentModelAdapter.buildCompanionReasoningParam({
+            modelId: model,
+            supportsReasoning: Boolean(modelCaps.supportsReasoning || forceMinimalReasoning),
+            supportsReasoningParam: Boolean(modelCaps.supportsReasoningParam || forceMinimalReasoning),
+            isLiveAudio
+          });
+          if (rPatch) body.reasoning = rPatch;
         }
         return body;
       };
 
-      let resp = await fetch(apiUrl, {
-        method: "POST",
-        signal: controller.signal,
-        headers: reqHeaders,
-        body: JSON.stringify(buildChatReqBody(useNativeTools))
-      });
+      const REASONING_EMPTY_CHAR_CAP = agentProEnabled ? 56000 : 36000;
+      const REASONING_EMPTY_TIMEOUT_MS = 45000;
+      const SSE_IDLE_TIMEOUT_MS = 45000;
 
-      if (!resp.ok && useNativeTools && resp.status === 400) {
-        const probeErr = await resp.clone().json().catch(() => null);
-        const probeMsg = String((probeErr && probeErr.error && (probeErr.error.message || probeErr.error)) || "");
-        if (/tool[_\s-]?use|tools?\b.*not\s+support|function\s+call.*not\s+support|unsupported.*tools/i.test(probeMsg)) {
-          sendEv({ type: "capability_notice", supportsTools: false, model: effectiveModel });
-          resp = await fetch(apiUrl, {
-            method: "POST",
-            signal: controller.signal,
-            headers: reqHeaders,
-            body: JSON.stringify(buildChatReqBody(false))
-          });
+      const runOpenAiAttempt = async ({ withTools, forceMinimalReasoning = false }) => {
+        const attemptCtrl = new AbortController();
+        const onUserAbort = () => {
+          try { attemptCtrl.abort(); } catch (_) {}
+        };
+        if (controller.signal.aborted) {
+          onUserAbort();
+        } else {
+          controller.signal.addEventListener("abort", onUserAbort, { once: true });
         }
-      }
 
-      if (!resp.ok) {
-        const errData = await resp.json().catch(() => null);
-        const msg =
-          (errData && errData.error && (errData.error.message || errData.error)) ||
-          `Ошибка сервера (${resp.status})`;
-        const msgStr = typeof msg === "string" ? msg : JSON.stringify(msg);
-        // Авто-переключение на OpenAI Responses API (/v1/responses), если провайдер отключил /v1/chat/completions
-        if (isCustomNow && /\/v1\/responses|responses\s+api/i.test(msgStr) && /\/chat\/completions(?:\?|$)/i.test(apiUrl)) {
-          const autoResponsesUrl = apiUrl.replace(/\/chat\/completions(?=\?|$)/i, "/responses");
-          try {
-            const cid = String(requestedModel || "").startsWith("custom:") ? String(requestedModel).slice(7) : "";
-            const cp = (appConfig.customProviders || []).find((x) => x && x.id === cid);
-            if (cp) {
-              cp.apiUrl = autoResponsesUrl;
-              saveConfig();
+        const streamStartedAt = Date.now();
+        let sseChunkCount = 0;
+        let reasoningText = "";
+        let reasoningFirstAt = 0;
+        let lastLoopCheckLen = 0;
+        let attemptAbortReason = "";
+        let idleTimer = null;
+        let lastIdleResetAt = 0;
+        let curWithTools = Boolean(withTools);
+        let curAllowReasoning = true;
+        let curAllowStreamOptions = true;
+
+        const clearIdleTimer = () => {
+          if (idleTimer) {
+            clearTimeout(idleTimer);
+            idleTimer = null;
+          }
+        };
+        const resetIdleTimer = (force = false) => {
+          const now = Date.now();
+          if (!force && idleTimer && now - lastIdleResetAt < 1000) return;
+          lastIdleResetAt = now;
+          clearIdleTimer();
+          idleTimer = setTimeout(() => {
+            if (!controller.signal.aborted && !attemptCtrl.signal.aborted) {
+              attemptAbortReason = "idle_timeout";
+              try { attemptCtrl.abort(); } catch (_) {}
             }
-          } catch (_) {}
-          await runResponsesApiStream(autoResponsesUrl);
-          return;
-        }
-        if (isCustomNow && resp.status === 429) {
-          recordApiLimit429(requestedModel, msgStr, resp.headers);
-        }
-        const isAuthErr = !isCustomNow && (resp.status === 401 || /unauthori[zs]ed|no auth credentials|invalid.*api.?key|authentication/i.test(msgStr));
-        const isBalanceErr = !isCustomNow && (resp.status === 402 || /insufficient.*(credits|balance|funds)|not enough credits/i.test(msgStr));
-        if (isAuthErr) {
-          const authCode = !apiKey ? "ROUTERAI_KEY_MISSING" : "ROUTERAI_KEY_INVALID";
-          const authMsg = !apiKey
-            ? "Для работы ИИ-функций нужно привязать API-ключ RouterAI (работает в РФ без VPN, в среднем ~0,01–0,03 ₽ за запрос)."
-            : "API-ключ RouterAI не подошёл или недействителен (401). Проверьте ключ или создайте новый по инструкции RouterAI.";
-          sendEv({ type: "error", errorCode: authCode, error: authMsg });
-          return;
-        }
-        if (isBalanceErr) {
-          sendEv({
-            type: "error",
-            errorCode: "ROUTERAI_LOW_BALANCE",
-            error: "На балансе RouterAI закончились средства. Пополните баланс в личном кабинете (от 50 ₽ хватит на тысячи запросов)."
+          }, SSE_IDLE_TIMEOUT_MS);
+        };
+
+        try {
+          resetIdleTimer(true);
+          let curReqBody = buildChatReqBody(curWithTools, curAllowReasoning, {
+            forceMinimalReasoning,
+            allowStreamOptions: curAllowStreamOptions
           });
-          return;
+          let resp = await fetch(apiUrl, {
+            method: "POST",
+            signal: attemptCtrl.signal,
+            headers: reqHeaders,
+            body: JSON.stringify(curReqBody)
+          });
+
+          if (!resp.ok && resp.status === 400 && curReqBody.stream_options) {
+            const probeErrS = await resp.clone().json().catch(() => null);
+            const probeMsgS = String((probeErrS && probeErrS.error && (probeErrS.error.message || probeErrS.error)) || "");
+            if (/stream_options|include_usage|unknown.*param|unrecognized|extra_forbidden/i.test(probeMsgS)) {
+              curAllowStreamOptions = false;
+              curReqBody = buildChatReqBody(curWithTools, curAllowReasoning, {
+                forceMinimalReasoning,
+                allowStreamOptions: false
+              });
+              resetIdleTimer(true);
+              resp = await fetch(apiUrl, {
+                method: "POST",
+                signal: attemptCtrl.signal,
+                headers: reqHeaders,
+                body: JSON.stringify(curReqBody)
+              });
+            }
+          }
+
+          if (!resp.ok && resp.status === 400 && curReqBody.reasoning) {
+            const probeErrR = await resp.clone().json().catch(() => null);
+            const probeMsgR = String((probeErrR && probeErrR.error && (probeErrR.error.message || probeErrR.error)) || "");
+            if (/reasoning|unsupported|unknown.*param|unrecognized/i.test(probeMsgR)) {
+              curAllowReasoning = false;
+              curReqBody = buildChatReqBody(curWithTools, false, {
+                forceMinimalReasoning,
+                allowStreamOptions: curAllowStreamOptions
+              });
+              resetIdleTimer(true);
+              resp = await fetch(apiUrl, {
+                method: "POST",
+                signal: attemptCtrl.signal,
+                headers: reqHeaders,
+                body: JSON.stringify(curReqBody)
+              });
+            }
+          }
+
+          if (!resp.ok && curWithTools && resp.status === 400) {
+            const probeErr = await resp.clone().json().catch(() => null);
+            const probeMsg = String((probeErr && probeErr.error && (probeErr.error.message || probeErr.error)) || "");
+            if (/tool[_\s-]?use|tools?\b.*not\s+support|function\s+call.*not\s+support|unsupported.*tools/i.test(probeMsg)) {
+              sendEv({ type: "capability_notice", supportsTools: false, model: effectiveModel });
+              curWithTools = false;
+              curAllowReasoning = false;
+              curReqBody = buildChatReqBody(false, false, {
+                forceMinimalReasoning,
+                allowStreamOptions: curAllowStreamOptions
+              });
+              resetIdleTimer(true);
+              resp = await fetch(apiUrl, {
+                method: "POST",
+                signal: attemptCtrl.signal,
+                headers: reqHeaders,
+                body: JSON.stringify(curReqBody)
+              });
+            }
+          }
+
+          if (!resp.ok) {
+            clearIdleTimer();
+            const errData = await resp.json().catch(() => null);
+            const msg =
+              (errData && errData.error && (errData.error.message || errData.error)) ||
+              `Ошибка сервера (${resp.status})`;
+            const msgStr = typeof msg === "string" ? msg : JSON.stringify(msg);
+            // Авто-переключение на OpenAI Responses API (/v1/responses), если провайдер отключил /v1/chat/completions
+            if (isCustomNow && /\/v1\/responses|responses\s+api/i.test(msgStr) && /\/chat\/completions(?:\?|$)/i.test(apiUrl)) {
+              const autoResponsesUrl = apiUrl.replace(/\/chat\/completions(?=\?|$)/i, "/responses");
+              try {
+                const cid = String(requestedModel || "").startsWith("custom:") ? String(requestedModel).slice(7) : "";
+                const cp = (appConfig.customProviders || []).find((x) => x && x.id === cid);
+                if (cp) {
+                  cp.apiUrl = autoResponsesUrl;
+                  saveConfig();
+                }
+              } catch (_) {}
+              await runResponsesApiStream(autoResponsesUrl);
+              return { handledError: true };
+            }
+            if (isCustomNow && resp.status === 429) {
+              recordApiLimit429(requestedModel, msgStr, resp.headers);
+            }
+            const isAuthErr = !isCustomNow && (resp.status === 401 || /unauthori[zs]ed|no auth credentials|invalid.*api.?key|authentication/i.test(msgStr));
+            const isBalanceErr = !isCustomNow && (resp.status === 402 || /insufficient.*(credits|balance|funds)|not enough credits/i.test(msgStr));
+            if (isAuthErr) {
+              const authCode = !apiKey ? "ROUTERAI_KEY_MISSING" : "ROUTERAI_KEY_INVALID";
+              const authMsg = !apiKey
+                ? "Для работы ИИ-функций нужно привязать API-ключ RouterAI (работает в РФ без VPN, в среднем ~0,01–0,03 ₽ за запрос)."
+                : "API-ключ RouterAI не подошёл или недействителен (401). Проверьте ключ или создайте новый по инструкции RouterAI.";
+              sendEv({ type: "error", errorCode: authCode, error: authMsg });
+              return { handledError: true };
+            }
+            if (isBalanceErr) {
+              sendEv({
+                type: "error",
+                errorCode: "ROUTERAI_LOW_BALANCE",
+                error: "На балансе RouterAI закончились средства. Пополните баланс в личном кабинете (от 50 ₽ хватит на тысячи запросов)."
+              });
+              return { handledError: true };
+            }
+            writeErrorLog({
+              source: "desktop",
+              context: `api-http:${resp.status}:${mode || "chat"}`,
+              message: msgStr,
+              extra: { status: resp.status, model }
+            });
+            sendEv({ type: "error", error: msgStr });
+            return { handledError: true };
+          }
+
+          const reader = resp.body.getReader();
+          const decoder = new TextDecoder("utf-8");
+          let buf = "";
+          let fullText = "";
+          let lastThinkEmit = 0;
+          let lastToolProgEmit = 0;
+          let usageTokens = 0;
+          let usageCost = 0;
+          let oaiFinishReason = "";
+          const toolCallsByIndex = new Map();
+          const reasoningDetailsMap = new Map();
+
+          try {
+            while (true) {
+              const { done, value } = await reader.read();
+              if (done || controller.signal.aborted || attemptCtrl.signal.aborted) break;
+              resetIdleTimer(false);
+              buf += decoder.decode(value, { stream: true });
+              const lines = buf.split(/\r?\n/);
+              buf = lines.pop() || "";
+              for (const raw of lines) {
+                const l = raw.trim();
+                if (!l || !l.startsWith("data:")) continue;
+                const d = l.slice(5).trim();
+                if (!d || d === "[DONE]") continue;
+                let parsed = null;
+                try {
+                  parsed = JSON.parse(d);
+                } catch (_) {
+                  continue;
+                }
+                if (!parsed || typeof parsed !== "object") continue;
+                sseChunkCount++;
+
+                // Mid-stream SSE ошибки НЕ внутри try/catch JSON.parse, чтобы гарантированно пробрасываться наверх!
+                if (parsed.error) {
+                  const rawErr = parsed.error;
+                  const errMsg = typeof rawErr === "string"
+                    ? rawErr
+                    : String(rawErr.message || rawErr.code || JSON.stringify(rawErr));
+                  const errCode = (rawErr && typeof rawErr === "object" && rawErr.code) ? String(rawErr.code) : "";
+                  const sseErr = new Error(errCode ? `${errMsg} (${errCode})` : errMsg);
+                  sseErr._isSseMidStreamError = true;
+                  sseErr._sseErrorCode = errCode;
+                  sseErr._sseChunks = sseChunkCount;
+                  throw sseErr;
+                }
+
+                if (parsed.usage && typeof parsed.usage === "object") {
+                  if (typeof parsed.usage.total_tokens === "number") {
+                    usageTokens = parsed.usage.total_tokens;
+                  }
+                  if (typeof parsed.usage.cost === "number" && Number.isFinite(parsed.usage.cost) && parsed.usage.cost > 0) {
+                    usageCost = parsed.usage.cost;
+                  }
+                }
+                const choice0 = parsed?.choices?.[0];
+                if (choice0 && choice0.finish_reason) {
+                  oaiFinishReason = String(choice0.finish_reason);
+                  if (oaiFinishReason === "error") {
+                    const sseErr = new Error("Провайдер прервал генерацию ответа с ошибкой (finish_reason: error).");
+                    sseErr._isSseMidStreamError = true;
+                    sseErr._sseErrorCode = "finish_reason_error";
+                    sseErr._sseChunks = sseChunkCount;
+                    throw sseErr;
+                  }
+                }
+                const delta = choice0?.delta;
+                if (!delta) continue;
+
+                if (delta.audio && typeof delta.audio === "object") {
+                  if (typeof delta.audio.data === "string" && delta.audio.data) {
+                    sendEv({ type: "audio_chunk", data: delta.audio.data, format: "pcm16", sampleRate: 24000 });
+                  }
+                  if (typeof delta.audio.transcript === "string" && delta.audio.transcript) {
+                    fullText += delta.audio.transcript;
+                    sendEv({ type: "chunk", delta: delta.audio.transcript, isTranscript: true });
+                  }
+                }
+                if (delta.content) {
+                  fullText += delta.content;
+                  sendEv({ type: "chunk", delta: delta.content });
+                }
+
+                // Собираем reasoningText из delta.reasoning/reasoning_content И из текстовых полей delta.reasoning_details (без дублирования в одном чанке)
+                const directReasoningChunk = String(delta.reasoning || delta.reasoning_content || "");
+                let detailsReasoningChunk = "";
+                if (Array.isArray(delta.reasoning_details) && delta.reasoning_details.length) {
+                  for (const rd of delta.reasoning_details) {
+                    agentModelAdapter.mergeReasoningDetailDelta(reasoningDetailsMap, rd);
+                    if (rd && typeof rd === "object") {
+                      if (typeof rd.text === "string" && rd.text) detailsReasoningChunk += rd.text;
+                      else if (typeof rd.summary === "string" && rd.summary) detailsReasoningChunk += rd.summary;
+                    }
+                  }
+                }
+                const reasoningDelta = directReasoningChunk || detailsReasoningChunk;
+                if (reasoningDelta) {
+                  reasoningText += reasoningDelta;
+                  const now = Date.now();
+                  if (!fullText && toolCallsByIndex.size === 0) {
+                    if (!reasoningFirstAt) reasoningFirstAt = now;
+                    if (now - lastThinkEmit > 260) {
+                      lastThinkEmit = now;
+                      sendEv({ type: "thinking", estTokens: Math.max(1, Math.round(reasoningText.length / 3.8)) });
+                    }
+                    // Предохранители в реальном времени (строго пока нет ни ответа, ни tool_calls)
+                    if (reasoningText.length >= 6000 && (reasoningText.length - lastLoopCheckLen) >= 1500) {
+                      lastLoopCheckLen = reasoningText.length;
+                      if (agentModelAdapter.detectReasoningLoop(reasoningText)) {
+                        attemptAbortReason = "reasoning_loop";
+                        try { attemptCtrl.abort(); } catch (_) {}
+                        break;
+                      }
+                    }
+                    if (reasoningText.length >= REASONING_EMPTY_CHAR_CAP) {
+                      attemptAbortReason = "reasoning_cap";
+                      try { attemptCtrl.abort(); } catch (_) {}
+                      break;
+                    }
+                    if (reasoningFirstAt && (now - reasoningFirstAt) > REASONING_EMPTY_TIMEOUT_MS) {
+                      attemptAbortReason = "reasoning_timeout";
+                      try { attemptCtrl.abort(); } catch (_) {}
+                      break;
+                    }
+                  }
+                }
+
+                if (Array.isArray(delta.tool_calls)) {
+                  for (const tc of delta.tool_calls) {
+                    if (!tc) continue;
+                    const idx = typeof tc.index === "number" ? tc.index : 0;
+                    let entry = toolCallsByIndex.get(idx);
+                    if (!entry) {
+                      entry = {
+                        id: String(tc.id || `call_${Date.now()}_${idx}`),
+                        name: "",
+                        arguments: ""
+                      };
+                      toolCallsByIndex.set(idx, entry);
+                    } else if (tc.id) {
+                      entry.id = String(tc.id);
+                    }
+                    if (tc.function) {
+                      if (tc.function.name) entry.name += String(tc.function.name);
+                      if (typeof tc.function.arguments === "string") entry.arguments += tc.function.arguments;
+                    }
+                    const now = Date.now();
+                    if (entry.name && (now - lastToolProgEmit > 200 || entry.arguments.length < 40)) {
+                      lastToolProgEmit = now;
+                      sendEv({
+                        type: "tool_call_progress",
+                        name: entry.name,
+                        bytes: entry.arguments.length,
+                        pathHint: extractPathHint(entry.name, entry.arguments)
+                      });
+                    }
+                  }
+                }
+              }
+              if (attemptAbortReason || controller.signal.aborted || attemptCtrl.signal.aborted) break;
+            }
+          } catch (readErr) {
+            if (!attemptAbortReason && !controller.signal.aborted) {
+              throw readErr;
+            }
+          } finally {
+            if (attemptAbortReason || controller.signal.aborted) {
+              try { reader.cancel().catch(() => {}); } catch (_) {}
+            }
+          }
+
+          const finalOutText = fullText.trim();
+          const assembledToolCalls = Array.from(toolCallsByIndex.entries())
+            .sort((a, b) => a[0] - b[0])
+            .map(([, v]) => v)
+            .filter((tc) => tc && tc.name);
+          const assembledReasoningDetails = agentModelAdapter.finalizeReasoningDetails(reasoningDetailsMap);
+
+          return {
+            handledError: false,
+            resp,
+            usedWithTools: curWithTools,
+            finalOutText,
+            assembledToolCalls,
+            assembledReasoningDetails,
+            reasoningText,
+            oaiFinishReason,
+            usageTokens,
+            usageCost,
+            sseChunkCount,
+            durationMs: Date.now() - streamStartedAt,
+            attemptAbortReason
+          };
+        } catch (attErr) {
+          // Если fetch упал именно из-за нашего idle_timeout (а не ручного abort пользователя)
+          if (attemptAbortReason === "idle_timeout" && !controller.signal.aborted) {
+            return {
+              handledError: false,
+              resp: null,
+              usedWithTools: curWithTools,
+              finalOutText: "",
+              assembledToolCalls: [],
+              assembledReasoningDetails: undefined,
+              reasoningText,
+              oaiFinishReason: "",
+              usageTokens: 0,
+              usageCost: 0,
+              sseChunkCount,
+              durationMs: Date.now() - streamStartedAt,
+              attemptAbortReason: "idle_timeout"
+            };
+          }
+          throw attErr;
+        } finally {
+          clearIdleTimer();
+          controller.signal.removeEventListener("abort", onUserAbort);
         }
+      };
+
+      const attempt1 = await runOpenAiAttempt({ withTools: useNativeTools, forceMinimalReasoning: false });
+      if (attempt1.handledError) return;
+
+      let finalAtt = attempt1;
+      let totalDurationMs = attempt1.durationMs;
+      let totalSseChunks = attempt1.sseChunkCount;
+      let totalUsageTokens = attempt1.usageTokens;
+      let totalUsageCost = attempt1.usageCost;
+      let autoRetriedReason = "";
+
+      // Зависшее соединение без данных (45с) без единого символа ответа
+      if (!controller.signal.aborted && attempt1.attemptAbortReason === "idle_timeout" && !attempt1.finalOutText && !attempt1.assembledToolCalls.length) {
+        try { addBreadcrumb("stream:idle-timeout", `${effectiveModel}: 45s no data (chunks=${attempt1.sseChunkCount})`); } catch (_) {}
         writeErrorLog({
           source: "desktop",
-          context: `api-http:${resp.status}:${mode || "chat"}`,
-          message: msgStr,
-          extra: { status: resp.status, model }
+          context: "stream:idle-timeout",
+          message: `Соединение с моделью зависло (45 с без данных): ${effectiveModel}`,
+          extra: { model: effectiveModel, mode: mode || "chat", sseChunks: attempt1.sseChunkCount, durationMs: attempt1.durationMs }
         });
-        sendEv({ type: "error", error: msgStr });
+        sendEv({ type: "error", error: "Соединение с моделью зависло (45 с без данных). Попробуйте отправить запрос ещё раз." });
         return;
       }
 
-      const reader = resp.body.getReader();
-      const decoder = new TextDecoder("utf-8");
-      let buf = "";
-      let fullText = "";
-      let reasoningText = "";
-      let lastThinkEmit = 0;
-      let lastToolProgEmit = 0;
-      let customUsageTokens = 0;
-      let oaiFinishReason = "";
-      const toolCallsByIndex = new Map();
-      const reasoningDetailsMap = new Map();
+      // Безопасный 1-кратный авто-ретрай при зацикливании/перерасходе reasoning или пустом ответе с reasoning/length
+      const triggeredReasoningGuard = ["reasoning_loop", "reasoning_cap", "reasoning_timeout"].includes(attempt1.attemptAbortReason);
+      const emptyAfterReasoningOrLength = !attempt1.finalOutText && !attempt1.assembledToolCalls.length && (
+        triggeredReasoningGuard ||
+        attempt1.reasoningText.length > 0 ||
+        attempt1.oaiFinishReason === "length"
+      );
 
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done || controller.signal.aborted) break;
-        buf += decoder.decode(value, { stream: true });
-        const lines = buf.split(/\r?\n/);
-        buf = lines.pop() || "";
-        for (const raw of lines) {
-          const l = raw.trim();
-          if (!l || !l.startsWith("data:")) continue;
-          const d = l.slice(5).trim();
-          if (!d || d === "[DONE]") continue;
-          try {
-            const parsed = JSON.parse(d);
-            if (parsed && parsed.usage && typeof parsed.usage.total_tokens === "number") {
-              customUsageTokens = parsed.usage.total_tokens;
-            }
-            const choice0 = parsed?.choices?.[0];
-            if (choice0 && choice0.finish_reason) oaiFinishReason = String(choice0.finish_reason);
-            const delta = choice0?.delta;
-            if (!delta) continue;
-            if (delta.content) {
-              fullText += delta.content;
-              sendEv({ type: "chunk", delta: delta.content });
-            }
-            if (delta.reasoning || delta.reasoning_content) {
-              reasoningText += String(delta.reasoning || delta.reasoning_content || "");
-              const now = Date.now();
-              if (!fullText && toolCallsByIndex.size === 0 && now - lastThinkEmit > 260) {
-                lastThinkEmit = now;
-                sendEv({ type: "thinking", estTokens: Math.max(1, Math.round(reasoningText.length / 3.8)) });
-              }
-            }
-            if (Array.isArray(delta.reasoning_details) && delta.reasoning_details.length) {
-              for (const rd of delta.reasoning_details) {
-                agentModelAdapter.mergeReasoningDetailDelta(reasoningDetailsMap, rd);
-              }
-            }
-            if (Array.isArray(delta.tool_calls)) {
-              for (const tc of delta.tool_calls) {
-                if (!tc) continue;
-                const idx = typeof tc.index === "number" ? tc.index : 0;
-                let entry = toolCallsByIndex.get(idx);
-                if (!entry) {
-                  entry = {
-                    id: String(tc.id || `call_${Date.now()}_${idx}`),
-                    name: "",
-                    arguments: ""
-                  };
-                  toolCallsByIndex.set(idx, entry);
-                } else if (tc.id) {
-                  entry.id = String(tc.id);
-                }
-                if (tc.function) {
-                  if (tc.function.name) entry.name += String(tc.function.name);
-                  if (typeof tc.function.arguments === "string") entry.arguments += tc.function.arguments;
-                }
-                const now = Date.now();
-                if (entry.name && (now - lastToolProgEmit > 200 || entry.arguments.length < 40)) {
-                  lastToolProgEmit = now;
-                  sendEv({
-                    type: "tool_call_progress",
-                    name: entry.name,
-                    bytes: entry.arguments.length,
-                    pathHint: extractPathHint(entry.name, entry.arguments)
-                  });
-                }
-              }
-            }
-          } catch (_) {}
+      if (!controller.signal.aborted && !isCustomNow && mode === "agent" && emptyAfterReasoningOrLength) {
+        autoRetriedReason = attempt1.attemptAbortReason || (attempt1.oaiFinishReason === "length" ? "length_empty" : "reasoning_empty");
+        const estTok = Math.max(1, Math.round(attempt1.reasoningText.length / 3.8));
+        try {
+          addBreadcrumb("stream:auto-retry", `${effectiveModel}: ${autoRetriedReason} (~${estTok} tok) -> minimal reasoning`);
+        } catch (_) {}
+        sendEv({
+          type: "thinking",
+          estTokens: estTok,
+          statusText: `⚡ Модель зациклилась в размышлениях (~${estTok} ток.) — перезапрашиваю напрямую…`
+        });
+
+        const attempt2 = await runOpenAiAttempt({ withTools: attempt1.usedWithTools, forceMinimalReasoning: true });
+        if (attempt2.handledError) return;
+        totalDurationMs += attempt2.durationMs;
+        totalSseChunks += attempt2.sseChunkCount;
+        totalUsageTokens += attempt2.usageTokens;
+        totalUsageCost += attempt2.usageCost;
+        finalAtt = attempt2;
+
+        if (!controller.signal.aborted && attempt2.attemptAbortReason === "idle_timeout" && !attempt2.finalOutText && !attempt2.assembledToolCalls.length) {
+          try { addBreadcrumb("stream:idle-timeout", `${effectiveModel}: retry 45s no data`); } catch (_) {}
+          writeErrorLog({
+            source: "desktop",
+            context: "stream:idle-timeout",
+            message: `Соединение с моделью зависло на автоповторе (45 с без данных): ${effectiveModel}`,
+            extra: { model: effectiveModel, mode: mode || "chat", autoRetriedReason, durationMs: totalDurationMs }
+          });
+          sendEv({ type: "error", error: "Соединение с моделью зависло (45 с без данных). Попробуйте отправить запрос ещё раз." });
+          return;
         }
       }
 
-      const finalOutText = fullText.trim();
-      const assembledToolCalls = Array.from(toolCallsByIndex.entries())
-        .sort((a, b) => a[0] - b[0])
-        .map(([, v]) => v)
-        .filter((tc) => tc && tc.name);
-
-      const assembledReasoningDetails = agentModelAdapter.finalizeReasoningDetails(reasoningDetailsMap);
+      const finalOutText = finalAtt.finalOutText;
+      const assembledToolCalls = finalAtt.assembledToolCalls;
+      const assembledReasoningDetails = finalAtt.assembledReasoningDetails;
+      const diagReasoningText = finalAtt.reasoningText || attempt1.reasoningText || "";
+      const reasoningChars = diagReasoningText.length;
+      const reasoningTokensEst = reasoningChars > 0 ? Math.max(1, Math.round(reasoningChars / 3.8)) : 0;
+      const diagPayload = {
+        finishReason: finalAtt.oaiFinishReason || attempt1.oaiFinishReason || "",
+        durationMs: totalDurationMs,
+        sseChunks: totalSseChunks,
+        reasoningChars,
+        reasoningTokensEst,
+        usageTokens: totalUsageTokens,
+        autoRetriedReason
+      };
+      if (!finalOutText && !assembledToolCalls.length && diagReasoningText) {
+        diagPayload.reasoningTail = diagReasoningText.slice(-260).replace(/\s+/g, " ").trim();
+      }
 
       if (controller.signal.aborted) {
-        sendEv({ type: "aborted", fullText: finalOutText, toolCalls: [], modelId: effectiveModel, finishReason: oaiFinishReason });
+        sendEv({ type: "aborted", fullText: finalOutText, toolCalls: [], modelId: effectiveModel, ...diagPayload });
       } else {
+        if (!finalOutText && !assembledToolCalls.length) {
+          try {
+            addBreadcrumb(
+              "stream:empty",
+              `${effectiveModel}: dur=${Math.round(totalDurationMs / 1000)}s finish=${diagPayload.finishReason || "-"} rTok=${reasoningTokensEst} retry=${autoRetriedReason || "no"}`
+            );
+          } catch (_) {}
+          writeErrorLog({
+            source: "desktop",
+            context: "stream:empty",
+            message: `Empty response from ${effectiveModel} (finishReason=${diagPayload.finishReason || "none"}, reasoningTokensEst=${reasoningTokensEst}, autoRetriedReason=${autoRetriedReason || "none"})`,
+            extra: { model: effectiveModel, mode: mode || "chat", ...diagPayload }
+          });
+        }
         sendEv({
           type: "done",
           fullText: finalOutText,
           toolCalls: assembledToolCalls,
           modelId: effectiveModel,
-          finishReason: oaiFinishReason,
-          reasoningDetails: assembledReasoningDetails
+          reasoningDetails: assembledReasoningDetails,
+          ...diagPayload
         });
       }
 
       if (isCustomNow) {
-        const approxTok = customUsageTokens || Math.max(10, Math.round(fullText.length / 4));
-        recordApiLimitSuccess(requestedModel, { tokensTotal: approxTok, headers: resp.headers });
+        const approxTok = totalUsageTokens || Math.max(10, Math.round(finalOutText.length / 4));
+        recordApiLimitSuccess(requestedModel, { tokensTotal: approxTok, headers: finalAtt.resp ? finalAtt.resp.headers : undefined });
         sendEv({ type: "cost", cost: 0, provider: customProviderName || "Свой API" });
         return;
       }
 
-      // Обновляем баланс RouterAI через 2.2с после ответа (+ контрольная проверка ещё через 3с),
-      // отправляем точное списание в окно и записываем в общую историю трат
+      // Точный учёт трат по usage.cost (чтобы параллельные вызовы ИИ-штурмана не приписывались к сообщению чата)
+      // с фоллбэком на разницу баланса RouterAI, если usage.cost не пришёл.
       const spendDesc = describeDesktopSpend(mode, messages);
       const modelLabel = friendlyModelName(model);
-      setTimeout(async () => {
-        const r = await fetchRouterBalance(true);
-        const spent1 = r.success && typeof beforeVal === "number" ? Math.max(0, beforeVal - r.balance) : 0;
-        if (spent1 > 0.00005) {
-          sendEv({ type: "cost", cost: spent1, balance: r.balance });
+      if (totalUsageCost > 0) {
+        sendEv({ type: "cost", cost: totalUsageCost });
+        setTimeout(async () => {
+          const r = await fetchRouterBalance(true);
           addBalanceHistoryEntry({
             type: "spend",
-            amount: spent1,
-            balanceAfter: r.balance,
+            amount: totalUsageCost,
+            balanceAfter: r.success ? r.balance : routerBalanceCache.value,
             source: "desktop",
             action: spendDesc.action,
             model: modelLabel,
             detail: spendDesc.detail
           });
-        } else {
-          setTimeout(async () => {
-            const r2 = await fetchRouterBalance(true);
-            const spent2 = r2.success && typeof beforeVal === "number" ? Math.max(0, beforeVal - r2.balance) : 0;
-            sendEv({ type: "cost", cost: spent2, balance: r2.balance });
-            if (spent2 > 0.00005) {
-              addBalanceHistoryEntry({
-                type: "spend",
-                amount: spent2,
-                balanceAfter: r2.balance,
-                source: "desktop",
-                action: spendDesc.action,
-                model: modelLabel,
-                detail: spendDesc.detail
-              });
-            }
-          }, 3000);
-        }
-      }, 2200);
+        }, 1800);
+      } else {
+        setTimeout(async () => {
+          const r = await fetchRouterBalance(true);
+          const spent1 = r.success && typeof beforeVal === "number" ? Math.max(0, beforeVal - r.balance) : 0;
+          if (spent1 > 0.00005) {
+            sendEv({ type: "cost", cost: spent1, balance: r.balance });
+            addBalanceHistoryEntry({
+              type: "spend",
+              amount: spent1,
+              balanceAfter: r.balance,
+              source: "desktop",
+              action: spendDesc.action,
+              model: modelLabel,
+              detail: spendDesc.detail
+            });
+          } else {
+            setTimeout(async () => {
+              const r2 = await fetchRouterBalance(true);
+              const spent2 = r2.success && typeof beforeVal === "number" ? Math.max(0, beforeVal - r2.balance) : 0;
+              sendEv({ type: "cost", cost: spent2, balance: r2.balance });
+              if (spent2 > 0.00005) {
+                addBalanceHistoryEntry({
+                  type: "spend",
+                  amount: spent2,
+                  balanceAfter: r2.balance,
+                  source: "desktop",
+                  action: spendDesc.action,
+                  model: modelLabel,
+                  detail: spendDesc.detail
+                });
+              }
+            }, 3000);
+          }
+        }, 2200);
+      }
     } catch (err) {
       if (controller.signal.aborted) {
-        sendEv({ type: "aborted", fullText: "" });
+        sendEv({ type: "aborted", fullText: "", toolCalls: [], modelId: effectiveModel, finishReason: "aborted", durationMs: 0, sseChunks: 0, reasoningChars: 0, reasoningTokensEst: 0, usageTokens: 0, autoRetriedReason: "" });
       } else {
         const errMsgRaw = (err && err.message) ? String(err.message) : "Сетевая ошибка";
         const causeCode = (err && err.cause && err.cause.code) ? String(err.cause.code) : "";
+        const isSseErr = Boolean(err && err._isSseMidStreamError);
         const isOllamaConnErr = Boolean(isLocalOllamaEarly) && (
           /fetch failed|ECONNREFUSED|ECONNRESET|ENOTFOUND|network/i.test(errMsgRaw) ||
           /ECONNREFUSED|ECONNRESET|ENOTFOUND/i.test(causeCode)
@@ -19000,10 +22628,15 @@ public class WinHDict {
         } catch (_) {}
         writeErrorLog({
           source: "desktop",
-          context: `stream:${mode || "chat"}`,
+          context: isSseErr ? "stream:sse-error" : `stream:${mode || "chat"}`,
           message: `${errMsgRaw}${causeCode ? ` (${causeCode})` : ""}`,
           stack: err && err.stack ? err.stack : "",
-          extra: { model: requestedModel || appConfig.deepseekModel, isLocalOllama: Boolean(isLocalOllamaEarly) }
+          extra: {
+            model: requestedModel || appConfig.deepseekModel,
+            isLocalOllama: Boolean(isLocalOllamaEarly),
+            sseErrorCode: (err && err._sseErrorCode) ? String(err._sseErrorCode) : "",
+            sseChunks: (err && typeof err._sseChunks === "number") ? err._sseChunks : undefined
+          }
         });
         if (isOllamaConnErr) {
           sendEv({
@@ -19058,6 +22691,38 @@ function getForegroundWindowInfo() {
   });
 }
 
+function getForegroundWindowFullInfo() {
+  return new Promise((resolve) => {
+    const exe = getHelperPath("ForegroundHelper.exe");
+    if (!fs.existsSync(exe)) {
+      resolve({ hwnd: "", processName: "", title: "", rect: null });
+      return;
+    }
+    execFile(exe, ["--get-full"], { windowsHide: true, timeout: 1200, encoding: "utf8" }, async (err, stdout) => {
+      const raw = String(stdout || "").trim();
+      const parts = raw.split("|");
+      if (!err && parts.length >= 3) {
+        let rect = null;
+        const rcParts = String(parts[3] || "").split(",").map((n) => parseInt(n, 10));
+        if (rcParts.length === 4 && rcParts.every((n) => Number.isFinite(n))) {
+          const [l, t, r, b] = rcParts;
+          if (r > l && b > t) rect = { x: l, y: t, width: r - l, height: b - t };
+        }
+        resolve({
+          hwnd: (parts[0] || "").trim(),
+          processName: (parts[1] || "").trim().toLowerCase(),
+          title: (parts[2] || "").trim(),
+          rect
+        });
+        return;
+      }
+      // Безопасный fallback на старый --get
+      const fb = await getForegroundWindowInfo();
+      resolve({ hwnd: fb.hwnd || "", processName: fb.processName || "", title: "", rect: null });
+    });
+  });
+}
+
 function closeF8Chooser() {
   if (f8ChooserWin && !f8ChooserWin.isDestroyed()) {
     f8ChooserWin.close();
@@ -19083,7 +22748,8 @@ function getHotkeys() {
     colorPicker: typeof raw.colorPicker === "string" ? raw.colorPicker.trim() : DEFAULT_HOTKEYS.colorPicker,
     clipboardHistory: typeof raw.clipboardHistory === "string" ? raw.clipboardHistory.trim() : DEFAULT_HOTKEYS.clipboardHistory,
     fixLayout: typeof raw.fixLayout === "string" ? raw.fixLayout.trim() : DEFAULT_HOTKEYS.fixLayout,
-    fullScreenshot: typeof raw.fullScreenshot === "string" ? raw.fullScreenshot.trim() : DEFAULT_HOTKEYS.fullScreenshot
+    fullScreenshot: typeof raw.fullScreenshot === "string" ? raw.fullScreenshot.trim() : DEFAULT_HOTKEYS.fullScreenshot,
+    gameCopilot: typeof raw.gameCopilot === "string" ? raw.gameCopilot.trim() : DEFAULT_HOTKEYS.gameCopilot
   };
 }
 
@@ -19176,6 +22842,16 @@ function registerAllGlobalShortcuts(overrideMap = null) {
     addBreadcrumb(`hotkey:${hk.fullScreenshot}`);
     triggerFullVirtualScreenshot();
   });
+  tryReg("gameCopilot", hk.gameCopilot, () => {
+    if (!caps.allowF2) { notifyOptBlocked("Игровой ИИ-штурман"); return; }
+    addBreadcrumb(`hotkey:${hk.gameCopilot}`);
+    triggerGameCopilot().catch(() => {});
+  });
+
+  if (liveTranslatorWin && !liveTranslatorWin.isDestroyed()) {
+    liveClickThroughShortcutRegistered = false;
+    registerLiveClickThroughShortcut();
+  }
 
   if (tray && !tray.isDestroyed()) {
     try {
@@ -20778,7 +24454,10 @@ async function fetchRouterModelsCatalog(force = false) {
           ? (supportedParams.includes("tools") || supportedParams.includes("tool_choice"))
           : !/gemma-2|distill-qwen-1\.5b/i.test(id);
         const supportsVision = modalities.includes("image");
-        const supportsReasoning = supportedParams.includes("reasoning")
+        const supportsAudioInput = modalities.includes("audio") || (Array.isArray(arch.input_modalities) && arch.input_modalities.includes("audio"));
+        const supportsAudioOutput = Array.isArray(arch.output_modalities) && arch.output_modalities.includes("audio");
+        const supportsReasoningParam = supportedParams.includes("reasoning") || supportedParams.includes("reasoning_effort");
+        const supportsReasoning = supportsReasoningParam
           || supportedParams.includes("include_reasoning")
           || /\br1\b|qwq|o[134](?:\b|-)|reason|think/i.test(id + " " + cleanName);
         const supportsTemperature = supportedParams.length > 0
@@ -20789,13 +24468,18 @@ async function fetchRouterModelsCatalog(force = false) {
           rawId: id,
           name: cleanName,
           provider,
+          priceIn: pIn,
+          priceOut: pOut,
           avgRub,
           tier,
           tierLabel,
           modalities,
           supportsTools,
           supportsVision,
+          supportsAudioInput,
+          supportsAudioOutput,
           supportsReasoning,
+          supportsReasoningParam,
           supportsTemperature,
           contextLength,
           created: Number(m.created) || 0,
@@ -21656,6 +25340,11 @@ app.whenReady().then(() => {
   if (!process.argv.includes("--smoke-test") && !getEffectiveFeatureCaps().ultra) {
     setTimeout(() => startClipboardHistoryWatcher(), 1800);
   }
+  if (!process.argv.includes("--smoke-test")) {
+    setTimeout(() => {
+      try { getAutomationsEngine().start(); } catch (_) {}
+    }, 2400);
+  }
 
   // Пауза фоновой активности и освобождение warmCaptureWin при сне / блокировке экрана Windows
   if (!process.argv.includes("--smoke-test") && powerMonitor) {
@@ -21665,12 +25354,18 @@ app.whenReady().then(() => {
         clearTimeout(clipboardWatcherTimer);
         clipboardWatcherTimer = null;
       }
+      if (automationsEngineInstance) {
+        try { automationsEngineInstance.pause(); } catch (_) {}
+      }
       destroyWarmCaptureWindow();
     };
     const onPowerResume = () => {
       isSystemSuspendedOrLocked = false;
       if (clipboardWatcherActive) {
         scheduleNextClipboardPoll(true);
+      }
+      if (automationsEngineInstance) {
+        try { automationsEngineInstance.resume(); } catch (_) {}
       }
     };
     try {
@@ -21793,11 +25488,33 @@ app.on("window-all-closed", (ev) => {
   if (!isQuitting) ev.preventDefault();
 });
 
+app.on("before-quit", () => {
+  try { if (automationsEngineInstance) automationsEngineInstance.stop(); } catch (_) {}
+  try { stopActiveGameCopilotTracking(); } catch (_) {}
+  try { stopMarkerCursorPoll(); } catch (_) {}
+  try { stopCopilotOcrWorker(); } catch (_) {}
+  try { stopCopilotTrackerWorker(); } catch (_) {}
+});
+
 app.on("will-quit", () => {
+  try { if (automationsEngineInstance) automationsEngineInstance.stop(); } catch (_) {}
+  try { if (automationToastWin && !automationToastWin.isDestroyed()) automationToastWin.destroy(); } catch (_) {}
   try { setAgentProGlobalEsc(false); } catch (_) {}
+  try { flushLiveAiBalanceHistory("выход"); } catch (_) {}
+  try { flushGameCopilotBalanceHistory("выход"); } catch (_) {}
+  try { abortActiveGameCopilotRequest(); } catch (_) {}
+  try { stopActiveGameCopilotTracking(); } catch (_) {}
+  try { stopMarkerCursorPoll(); } catch (_) {}
+  try { if (gameCopilotWin && !gameCopilotWin.isDestroyed()) gameCopilotWin.destroy(); } catch (_) {}
+  try { if (gameCopilotMarkerWin && !gameCopilotMarkerWin.isDestroyed()) gameCopilotMarkerWin.destroy(); } catch (_) {}
+  try { if (gameCopilotInputWin && !gameCopilotInputWin.isDestroyed()) gameCopilotInputWin.destroy(); } catch (_) {}
+  try { unregisterLiveClickThroughShortcut(); } catch (_) {}
   try { stopLiveOcrWorker(); } catch (_) {}
+  try { stopCopilotOcrWorker(); } catch (_) {}
+  try { stopCopilotTrackerWorker(); } catch (_) {}
   try { stopClipboardHistoryWatcher(); } catch (_) {}
   try { destroyWarmCaptureWindow(); } catch (_) {}
+  try { if (typeof global.__vektorCancelAllTts === "function") global.__vektorCancelAllTts(); } catch (_) {}
   flushPendingDiskWritesSync();
   globalShortcut.unregisterAll();
   stopSystemAudioMonitor();

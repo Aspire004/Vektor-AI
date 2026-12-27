@@ -289,6 +289,14 @@
         <span class="item-l"><span class="item-ico">${vIcon("languages", 14)}</span><span class="item-lbl">Живой перевод экрана</span></span>
         ${hk.liveTranslate ? `<span class="item-kbd">${esc(hk.liveTranslate)}</span>` : ""}
       </button>` : ""}
+      ${caps.allowF2 ? `<button type="button" class="item" data-act="game-copilot">
+        <span class="item-l"><span class="item-ico">${vIcon("gamepad", 14)}</span><span class="item-lbl">Игровой ИИ-штурман</span></span>
+        ${hk.gameCopilot ? `<span class="item-kbd">${esc(hk.gameCopilot)}</span>` : ""}
+      </button>` : ""}
+      ${st.liveTranslateLocked ? `<button type="button" class="item is-update" data-act="unlock-live-translate">
+        <span class="item-l"><span class="item-ico">${vIcon("unlock", 14)}</span><span class="item-lbl">Разблокировать живой перевод</span></span>
+        <span class="item-kbd">Alt+Shift+K</span>
+      </button>` : ""}
       ${!caps.ultra ? `<button type="button" class="item" data-act="clipboard-history">
         <span class="item-l"><span class="item-ico">${vIcon("clipboard", 14)}</span><span class="item-lbl">История буфера</span></span>
         ${hk.clipboardHistory ? `<span class="item-kbd">${esc(hk.clipboardHistory)}</span>` : ""}

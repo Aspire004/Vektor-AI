@@ -9,6 +9,8 @@
   <script src="qr-gen.js"></script>
   <script src="model-picker.js"></script>
   <script src="command-palette.js"></script>
+  <script src="live-canvas.js"></script>
+  <script src="tts-player.js"></script>
 </head>
 <body>
   <div class="card-shell" id="shell">
@@ -27,11 +29,10 @@
           <span class="fs-plus">＋</span><span>Новый чат</span>
         </button>
         <div class="fs-chat-search-wrap">
-          <span class="fs-chat-search-ico">⌕</span>
+          <span class="fs-chat-search-ico" data-vico="search" data-vsize="13"></span>
           <input type="text" class="fs-chat-search-inp" id="fsChatSearchInp" placeholder="Поиск по чатам…" autocomplete="off" spellcheck="false" />
           <button type="button" class="fs-chat-search-clr" id="fsChatSearchClr" title="Очистить" style="display:none;">&times;</button>
         </div>
-        <div class="fs-section-lbl">Диалоги</div>
       </div>
       <button type="button" class="tab-nav-btn" id="tabScrollLeft" title="Прокрутить чаты влево" style="display:none;">‹</button>
       <div class="tabs-list" id="tabsList" title="Крутите колёсико мыши для прокрутки чатов"></div>
@@ -76,6 +77,7 @@
     <div class="messages-area" id="bodyArea"></div>
 
     <div class="card-footer" id="footer" style="display:none;"></div>
+    <aside class="live-canvas-pane" id="liveCanvasPane" tabindex="-1" aria-label="Живой предпросмотр артефакта"></aside>
 
     <div class="lightbox" id="lightbox" style="display:none;"></div>
 
@@ -378,6 +380,9 @@
       if (sq) document.documentElement.setAttribute("data-corners", "square");
       else document.documentElement.removeAttribute("data-corners");
     }
+    if (window.__vektorLiveCanvas && typeof window.__vektorLiveCanvas.refreshTheme === "function") {
+      window.__vektorLiveCanvas.refreshTheme();
+    }
   }
   if (window.desktopAI && window.desktopAI.getConfig) {
     window.desktopAI.getConfig().then((cfg) => {
@@ -614,8 +619,14 @@
     if (tabsList) {
       tabsList.style.display = isFullscreen ? "" : "none";
     }
+    if (typeof window._renderTabs === "function") {
+      window._renderTabs();
+    }
     if (typeof window._updateTabsNav === "function") {
       window._updateTabsNav();
+    }
+    if (window.__vektorLiveCanvas && typeof window.__vektorLiveCanvas.updateResponsiveMode === "function") {
+      window.__vektorLiveCanvas.updateResponsiveMode();
     }
   }
 
@@ -791,11 +802,15 @@
     const dlBtn = opts.showDownload
       ? `<button type="button" class="code-dl-btn" data-lang="${esc(langLbl)}" data-fname="${esc(opts.fileName || "")}">⬇ Скачать</button>`
       : "";
+    const canPreview = !opts.streaming && Boolean(codeStr.trim()) && /^(?:html?|svg|mermaid|mmd)$/i.test(langLbl);
+    const previewBtn = canPreview
+      ? `<button type="button" class="code-preview-btn" data-lang="${esc(langLbl)}" data-fname="${esc(opts.fileName || "")}" title="Открыть живой предпросмотр в Live Canvas">${vIcon("play", 11)} Предпросмотр</button>`
+      : "";
     const expandBar = collapsible
       ? `<button type="button" class="code-expand-bar" data-lines="${linesCount}">${startCollapsed ? `⤢ Развернуть весь код (${linesCount} строк)` : "⤡ Свернуть код"}</button>`
       : "";
     const highlighted = opts.streaming ? esc(codeStr) : highlightCodeSafe(codeStr, langLbl);
-    return `<div class="${cls}"><div class="code-block-head"><span class="code-block-lang" title="${esc(langLbl + fileLabel)}">${esc(langLbl)}${esc(fileLabel)}${metaLbl}</span><div class="code-head-actions">${expandBtn}<button type="button" class="code-copy-btn">📋 Копировать</button>${dlBtn}</div></div><div class="code-body"><pre><code>${highlighted}</code></pre></div>${expandBar}</div>`;
+    return `<div class="${cls}"><div class="code-block-head"><span class="code-block-lang" title="${esc(langLbl + fileLabel)}">${esc(langLbl)}${esc(fileLabel)}${metaLbl}</span><div class="code-head-actions">${previewBtn}${expandBtn}<button type="button" class="code-copy-btn">📋 Копировать</button>${dlBtn}</div></div><div class="code-body"><pre><code>${highlighted}</code></pre></div>${expandBar}</div>`;
   }
 
   function formatMd(raw, streaming) {
@@ -949,6 +964,21 @@
       const barBtn = wrap.querySelector(".code-expand-bar");
       if (headBtn) headBtn.textContent = collapsedNow ? "⤢ Развернуть" : "⤡ Свернуть";
       if (barBtn) barBtn.textContent = collapsedNow ? `⤢ Развернуть весь код (${lines} строк)` : "⤡ Свернуть код";
+      return;
+    }
+
+    const prevBtn = ev.target && ev.target.closest && ev.target.closest(".code-preview-btn");
+    if (prevBtn && typeof window.__vektorOpenCodeInCanvas === "function") {
+      const wrap = prevBtn.closest(".code-block-wrap");
+      const codeEl = wrap && wrap.querySelector("pre code");
+      if (!codeEl) return;
+      const lang = prevBtn.dataset.lang || "html";
+      const fname = prevBtn.dataset.fname || "";
+      window.__vektorOpenCodeInCanvas({
+        content: codeEl.textContent || "",
+        lang,
+        title: fname || (lang.toLowerCase() === "mermaid" || lang.toLowerCase() === "mmd" ? "Диаграмма Mermaid" : (lang.toLowerCase() === "svg" ? "SVG-графика" : "HTML-предпросмотр"))
+      });
       return;
     }
 
@@ -2727,9 +2757,10 @@
             <span id="companionStatusTxt">Режим «Собеседник» активен · Говорите вопрос</span>
           </div>
           <div class="companion-controls">
-            <button type="button" class="bar-mini-btn" id="companionPauseBtn" title="Пауза тишины для отправки фразы (быстрая 0.65с / обычная 1.05с)">⚡ 0.65с</button>
-            <button type="button" class="bar-mini-btn" id="companionRateBtn" title="Скорость озвучки ответа">1.15×</button>
-            <button type="button" class="bar-mini-btn" id="companionStopBtn">⏹ Стоп</button>
+            <button type="button" class="bar-mini-btn is-live-mode" id="companionModeBtn" title="Режим «Собеседника»: Живой диалог (gpt-audio-mini, ~1 сек) или Текущая модель чата"></button>
+            <button type="button" class="bar-mini-btn" id="companionPauseBtn" title="Пауза тишины для отправки фразы (быстрая 0.45с / спокойная 0.85с)"></button>
+            <button type="button" class="bar-mini-btn" id="companionRateBtn" title="Скорость озвучки ответа">1.05×</button>
+            <button type="button" class="bar-mini-btn" id="companionStopBtn"></button>
           </div>
         </div>
         <div class="agent-pro-stop-bar" id="agentProStopBar">
@@ -4125,6 +4156,7 @@
       }
       finishAgentProWorkBox(t, null, true);
       updateAgentProStopBar(t);
+      renderTabs();
       if (wasActive && t.pane) {
         const stopNote = document.createElement("div");
         stopNote.className = "fast-script-badge";
@@ -4890,7 +4922,16 @@
             theme: currentThemeName,
             squareFrames: currentSquareFrames,
             activeTabId,
-            tabs: tabs.map((t) => ({ id: t.id, num: t.num, title: t.title, workspaceDir: t.workspaceDir || "" })),
+            activeTabPinned: Boolean(curTab && curTab.pinned),
+            tabs: tabs.map((t) => ({
+              id: t.id,
+              num: t.num,
+              title: t.title,
+              pinned: Boolean(t.pinned),
+              pinnedAt: t.pinned ? (t.pinnedAt || t.updatedAt || null) : null,
+              updatedAt: t.updatedAt || t.createdAt || "",
+              workspaceDir: t.workspaceDir || ""
+            })),
             favoriteModels: (favoriteModels || []).slice(0, 5).map((fid) => {
               const info = prettyModelLabel(fid);
               return { id: fid, label: info.fullLabel || info.label, rawId: info.rawId || "" };
@@ -4898,6 +4939,27 @@
           };
         },
         onNewChat: () => { createTab(); switchTab(tabs[tabs.length - 1].id); },
+        onTogglePinActiveTab: () => { if (activeTabId != null) togglePinTab(activeTabId); },
+        searchChats: (query) => searchAllChatsForPalette(query),
+        onJumpToChat: (tabId, matchInfo) => jumpToChatMatch(tabId, matchInfo),
+        searchLocalFiles: (query) => {
+          const cur = typeof getActiveTab === "function" ? getActiveTab() : null;
+          if (!window.desktopAI || typeof window.desktopAI.quickSearchFiles !== "function") {
+            return Promise.resolve({ ok: true, items: [] });
+          }
+          return window.desktopAI.quickSearchFiles(query, (cur && cur.workspaceDir) || "");
+        },
+        onOpenLocalFile: (filePath) => {
+          if (filePath && window.desktopAI && window.desktopAI.pcAgentOpenPath) {
+            window.desktopAI.pcAgentOpenPath(filePath, false);
+          }
+        },
+        onShowLocalFileInFolder: (filePath) => {
+          if (filePath && window.desktopAI && window.desktopAI.pcAgentOpenPath) {
+            window.desktopAI.pcAgentOpenPath(filePath, true);
+          }
+        },
+        onAskAiAboutFile: (fileItem) => askAiAboutLocalFile(fileItem),
         onToggleFullscreen: () => toggleFullscreenMode(),
         onOpenModelPicker: () => {
           if (isFullscreen && !sidebarCollapsed && fsActiveModelCard) fsActiveModelCard.click();
@@ -4921,6 +4983,7 @@
         onCaptureFull: () => { if (camFullOpt) camFullOpt.click(); },
         onVoiceInput: () => { if (micBtn) micBtn.click(); },
         onToggleCompanion: () => { if (companionBtn) companionBtn.click(); },
+        onTriggerGameCopilot: () => { if (window.desktopAI && window.desktopAI.gameCopilotTrigger) window.desktopAI.gameCopilotTrigger(); },
         onToggleScripts: () => {
           localScriptsEnabled = !localScriptsEnabled;
           syncTogglesUi();
@@ -4937,6 +5000,8 @@
           window.desktopAI.saveConfig({ autoOpenCreatedFiles });
         },
         onOpenSettings: (tabName) => window.desktopAI.openSettings(tabName || "general"),
+        loadAutomations: () => (window.desktopAI && window.desktopAI.automationsGetState ? window.desktopAI.automationsGetState() : Promise.resolve({ rules: [] })),
+        onRunAutomation: (id) => { if (id && window.desktopAI && window.desktopAI.automationsRunNow) window.desktopAI.automationsRunNow(id); },
         onOpenCatalog: () => window.desktopAI.openModelsCatalog(),
         onOpenBalance: () => { if (window.desktopAI.openBalanceHistory) window.desktopAI.openBalanceHistory(); },
         onOpenFeatures: () => window.desktopAI.openOnboarding("features"),
@@ -4953,6 +5018,74 @@
         onCloseFocus: () => { if (agentInput) agentInput.focus(); }
       });
     }
+
+    // ==================== LIVE CANVAS / ARTIFACTS (Боковая панель предпросмотра) ====================
+    const CANVAS_FILE_EXT_RE = /\.(?:html?|svg|md|markdown|mmd)$/i;
+    const CANVAS_AUTO_OPEN_EXT_RE = /\.(?:html?|svg)$/i;
+    let liveCanvas = null;
+
+    if (window.VektorLiveCanvas && typeof window.VektorLiveCanvas.create === "function") {
+      liveCanvas = window.VektorLiveCanvas.create({
+        container: document.getElementById("liveCanvasPane"),
+        shell,
+        highlightCodeSafe,
+        formatMd,
+        onCopyText: (txt) => { if (window.desktopAI && window.desktopAI.copyText) window.desktopAI.copyText(txt); },
+        onOpenFile: (fp) => { if (fp && window.desktopAI && window.desktopAI.pcAgentOpenPath) window.desktopAI.pcAgentOpenPath(fp, false); },
+        onOpenTemp: (payload) => { if (window.desktopAI && window.desktopAI.canvasOpenTemp) window.desktopAI.canvasOpenTemp(payload); },
+        onSaveFile: (payload) => (window.desktopAI && window.desktopAI.canvasSaveFile ? window.desktopAI.canvasSaveFile(payload) : Promise.resolve({ ok: false })),
+        onExportPdf: (payload) => (window.desktopAI && window.desktopAI.canvasExportPdf ? window.desktopAI.canvasExportPdf(payload) : Promise.resolve({ ok: false })),
+        onExportPng: (payload) => (window.desktopAI && window.desktopAI.canvasExportPng ? window.desktopAI.canvasExportPng(payload) : Promise.resolve({ ok: false })),
+        onExpandToFullscreen: () => { if (!isFullscreen) toggleFullscreenMode(true); },
+        isCmdPaletteOpen: () => Boolean(window.__vektorCmdPalette && window.__vektorCmdPalette.isOpen()),
+        onFixWithAi: (art, errInfo) => {
+          if (!agentInput || !art) return;
+          const refName = art.filePath || art.title || "артефакте";
+          const prefix = errInfo && errInfo.fullText
+            ? `Исправь JS-ошибку в ${refName}: ${errInfo.fullText}\n`
+            : `Поправь артефакт (${refName}): `;
+          const curVal = String(agentInput.value || "");
+          agentInput.value = curVal ? `${prefix}${curVal}` : prefix;
+          agentInput.dispatchEvent(new Event("input"));
+          if (shell.classList.contains("is-canvas-overlay") && liveCanvas) {
+            liveCanvas.close();
+          }
+          agentInput.focus();
+          try { agentInput.setSelectionRange(agentInput.value.length, agentInput.value.length); } catch (_) {}
+        }
+      });
+      window.__vektorLiveCanvas = liveCanvas;
+    }
+
+    async function openFileInLiveCanvas(filePath, targetTab = null) {
+      if (!liveCanvas || !filePath || !window.desktopAI || !window.desktopAI.canvasReadFile) return false;
+      const t = targetTab || (typeof getActiveTab === "function" ? getActiveTab() : null);
+      if (!t) return false;
+      try {
+        const res = await window.desktopAI.canvasReadFile(filePath, t.workspaceDir || "");
+        if (res && res.ok) {
+          liveCanvas.openArtifact(t, {
+            content: res.content || "",
+            ext: res.ext || "",
+            lang: res.ext || "",
+            title: res.name || String(filePath).split(/[\\/]/).pop(),
+            filePath: res.filePath || filePath
+          });
+          return true;
+        }
+      } catch (_) {}
+      return false;
+    }
+
+    function openCodeSnippetInLiveCanvas(art) {
+      if (!liveCanvas || !art) return;
+      const t = typeof getActiveTab === "function" ? getActiveTab() : null;
+      if (!t) return;
+      liveCanvas.openArtifact(t, art);
+    }
+
+    window.__vektorOpenFileInCanvas = openFileInLiveCanvas;
+    window.__vektorOpenCodeInCanvas = openCodeSnippetInLiveCanvas;
 
     if (window.desktopAI.onConfigUpdated) {
       window.desktopAI.onConfigUpdated((d) => {
@@ -5001,6 +5134,22 @@
           if (typeof updateMicTooltip === "function") updateMicTooltip();
         }
         if (typeof d.voiceIntroSeen === "boolean") voiceIntroSeen = d.voiceIntroSeen;
+        if (d.ttsRate !== undefined && isFinite(Number(d.ttsRate))) {
+          const nextR = Math.max(0.8, Math.min(1.4, Math.round(Number(d.ttsRate) * 100) / 100));
+          companionSpeechRate = nextR;
+          if (companionRateBtn) companionRateBtn.textContent = formatCompanionRate(nextR);
+        }
+        if (typeof d.companionVoiceEngine === "string" && ["live_audio", "chat_model"].includes(d.companionVoiceEngine)) {
+          companionVoiceEngine = d.companionVoiceEngine;
+          syncCompanionControlsUi();
+          if (voiceCompanionActive && window.desktopAI && window.desktopAI.ttsPrewarm) {
+            window.desktopAI.ttsPrewarm(companionVoiceEngine === "chat_model").catch(() => {});
+          }
+        }
+        if (typeof d.companionAudioVoice === "string" && ["ash", "coral", "alloy", "verse", "sage", "shimmer"].includes(d.companionAudioVoice)) {
+          companionAudioVoice = d.companionAudioVoice;
+          syncCompanionControlsUi();
+        }
         if (Array.isArray(d.customProviders)) customProviders = d.customProviders;
         if (Array.isArray(d.favoriteModels)) favoriteModels = d.favoriteModels.slice();
         if (d.agentModel && d.agentModel !== activeModel) {
@@ -5616,14 +5765,20 @@
     const companionDot = document.getElementById("companionDot");
     const companionVuFill = document.getElementById("companionVuFill");
     const companionStatusTxt = document.getElementById("companionStatusTxt");
+    const companionModeBtn = document.getElementById("companionModeBtn");
     const companionPauseBtn = document.getElementById("companionPauseBtn");
     const companionRateBtn = document.getElementById("companionRateBtn");
     const companionStopBtn = document.getElementById("companionStopBtn");
 
-    // ==================== БЫСТРЫЙ ГОЛОСОВОЙ ДИАЛОГ «СОБЕСЕДНИК 2.0» ====================
-    // Единый постоянный микрофон (AEC+NS+AGC) + Pre-roll буфер 380мс + Адаптивный VAD + Мгновенное перебивание + Потоковая озвучка по фразам
+    // ==================== БЫСТРЫЙ ГОЛОСОВОЙ ДИАЛОГ «СОБЕСЕДНИК 2.5» ====================
+    // 1) Живой аудио-диалог (gpt-audio-mini: 1 запрос WAV -> PCM16 24kHz стрим, отклик ~1 сек)
+    // 2) Ускоренный режим «Текущая модель» (direct input_audio / быстрый STT ~650мс + прогретый потоковый TTS)
     let voiceCompanionActive = false;
     let companionPhase = "idle"; // idle | listening | capturing | transcribing | thinking | speaking
+    let companionVoiceEngine = (p.config && p.config.companionVoiceEngine === "chat_model") ? "chat_model" : "live_audio";
+    let companionAudioVoice = (p.config && ["ash", "coral", "alloy", "verse", "sage", "shimmer"].includes(p.config.companionAudioVoice))
+      ? p.config.companionAudioVoice
+      : "ash";
     let companionMicStream = null;
     let companionAudioCtx = null;
     let companionProc = null;
@@ -5637,15 +5792,125 @@
     let companionCaptureStartMs = 0;
     let companionListenGuardUntil = 0;
     let companionBargeArmedAt = 0;
-    let companionSilenceLimitMs = 650; // 650мс быстрый / 1050мс обычный
-    let companionSpeechRate = 1.15;    // 1.0 / 1.15 / 1.25
-    let companionUtter = null;
-    let companionSpeakQueue = [];
+    let companionSilenceLimitMs = 450; // 450мс быстрый / 850мс спокойный
+    let companionTurnStartMs = 0;
+    let companionLastLatencyMs = 0;
+    let companionTurnFirstAudioRecorded = false;
+    let companionLiveAudioGen = 0;
+    let companionPendingToolCycle = false;
+    let companionSpeechRate = (p.config && typeof p.config.ttsRate === "number" && isFinite(p.config.ttsRate))
+      ? Math.max(0.8, Math.min(1.4, Math.round(p.config.ttsRate * 100) / 100))
+      : 1.05;
+    function formatCompanionRate(r) {
+      return Number(r).toFixed(2).replace(/0$/, "").replace(/\.0$/, ".0") + "×";
+    }
+    function formatCompanionLatencyHint() {
+      if (!companionLastLatencyMs || companionLastLatencyMs <= 0) return "";
+      return ` (~${(companionLastLatencyMs / 1000).toFixed(1)}с)`;
+    }
+    function syncCompanionControlsUi() {
+      const isLive = companionVoiceEngine === "live_audio";
+      if (companionModeBtn) {
+        companionModeBtn.classList.toggle("is-live-mode", isLive);
+        companionModeBtn.innerHTML = isLive
+          ? `${vIcon("zap", 11)} Живой диалог`
+          : `${vIcon("messageSquare", 11)} Текущая модель`;
+        const lat = companionLastLatencyMs > 0 ? ` · последний отклик ${(companionLastLatencyMs / 1000).toFixed(1)}с` : "";
+        companionModeBtn.title = isLive
+          ? `Живой аудио-диалог (gpt-audio-mini · голос ${companionAudioVoice}, ~1 сек, ~0,15 ₽/реплика${lat}). Нажмите, чтобы переключить на текущую модель чата.`
+          : `Текущая модель чата + потоковый TTS${lat}. Нажмите, чтобы переключить на Живой диалог (gpt-audio-mini, ~1 сек).`;
+      }
+      if (companionPauseBtn) {
+        const fast = companionSilenceLimitMs <= 550;
+        companionPauseBtn.innerHTML = fast
+          ? `${vIcon("zap", 11)} 0.45с`
+          : `${vIcon("clock", 11)} 0.85с`;
+      }
+      if (companionRateBtn) {
+        companionRateBtn.textContent = formatCompanionRate(companionSpeechRate);
+        companionRateBtn.style.display = isLive ? "none" : "";
+      }
+      if (companionStopBtn) {
+        companionStopBtn.innerHTML = `${vIcon("square", 10)} Стоп`;
+      }
+    }
+    syncCompanionControlsUi();
     let companionSpeaking = false;
     let companionStreamDone = true;
     let companionStreamSpokenLen = 0;
     let companionFirstChunkSpoken = false;
     let companionVuLastAt = 0;
+
+    const companionLiveAudioPlayer = (window.VektorTtsPlayer && window.VektorTtsPlayer.createPcm16StreamPlayer)
+      ? window.VektorTtsPlayer.createPcm16StreamPlayer({
+          sampleRate: 24000,
+          onFirstAudio: () => {
+            if (!voiceCompanionActive) return;
+            if (!companionTurnFirstAudioRecorded && companionTurnStartMs > 0) {
+              companionTurnFirstAudioRecorded = true;
+              companionLastLatencyMs = Math.max(100, Date.now() - companionTurnStartMs);
+              syncCompanionControlsUi();
+            }
+            companionSpeaking = true;
+            companionPhase = "speaking";
+            companionBargeFrames = 0;
+            companionBargeArmedAt = Date.now() + 220;
+            setCompanionStatus(`Говорю${formatCompanionLatencyHint()} · просто перебейте голосом`, "speaking");
+          },
+          onAllDone: () => {
+            companionSpeaking = false;
+            if (voiceCompanionActive && !companionPendingToolCycle && companionStreamDone) {
+              enterCompanionListening(`Слушаю следующий вопрос...${formatCompanionLatencyHint()}`, 140);
+            }
+          }
+        })
+      : null;
+
+    const companionTtsPlayer = (window.VektorTtsPlayer && window.VektorTtsPlayer.create)
+      ? window.VektorTtsPlayer.create({
+          sessionId: "f8-companion",
+          getOverrides: () => ({ rate: companionSpeechRate }),
+          onChunkStart: () => {
+            if (!voiceCompanionActive) return;
+            if (!companionTurnFirstAudioRecorded && companionTurnStartMs > 0) {
+              companionTurnFirstAudioRecorded = true;
+              companionLastLatencyMs = Math.max(100, Date.now() - companionTurnStartMs);
+              syncCompanionControlsUi();
+            }
+            companionSpeaking = true;
+            companionPhase = "speaking";
+            companionBargeFrames = 0;
+            companionBargeArmedAt = Date.now() + 220; // короткий анти-клик на старте фразы
+            setCompanionStatus(`Говорю${formatCompanionLatencyHint()} · просто перебейте голосом`, "speaking");
+          },
+          onIdle: () => {
+            companionSpeaking = false;
+            if (voiceCompanionActive && !companionPendingToolCycle && companionStreamDone) {
+              enterCompanionListening(`Слушаю следующий вопрос...${formatCompanionLatencyHint()}`, 140);
+            }
+          }
+        })
+      : null;
+
+    function pruneOldVoiceAudioInTab(tab, maxKeep = 3) {
+      if (!tab || !Array.isArray(tab.messages)) return;
+      const idxs = [];
+      for (let i = 0; i < tab.messages.length; i++) {
+        if (tab.messages[i] && tab.messages[i].role === "user" && tab.messages[i].inputAudio && tab.messages[i].inputAudio.data) {
+          idxs.push(i);
+        }
+      }
+      if (idxs.length <= maxKeep) return;
+      const toDrop = idxs.slice(0, idxs.length - maxKeep);
+      for (const idx of toDrop) {
+        const m = tab.messages[idx];
+        const dur = Number(m.inputAudio && m.inputAudio.durationSec) || 0;
+        delete m.inputAudio;
+        if (!m.text || /^🎙?\s*Голосовая реплика/i.test(m.text)) {
+          m.text = dur > 0 ? `[Голосовая реплика пользователя (${dur.toFixed(1)}с)]` : "[Голосовая реплика пользователя]";
+        }
+      }
+    }
 
     // Прогреваем список системных голосов, чтобы сразу выбрать самый приятный (Natural/Neural/Svetlana/Dmitry/Google)
     if (window.speechSynthesis) {
@@ -5730,9 +5995,46 @@
       try {
         const b64 = encodeMonoWav16k(chunks, companionSampleRate);
         if (!b64) {
-          enterCompanionListening("🎙 Слушаю вас...", 120);
+          enterCompanionListening("Слушаю вас...", 120);
           return;
         }
+        const actTab = getActiveTab();
+        if (!actTab || actTab.streaming) {
+          enterCompanionListening("Слушаю вас...", 150);
+          return;
+        }
+        companionTurnStartMs = Date.now();
+        companionTurnFirstAudioRecorded = false;
+        companionPendingToolCycle = false;
+
+        // ПУТЬ 1: ⚡ Живой аудио-диалог (openai/gpt-audio-mini) — 1 запрос WAV -> PCM16, БЕЗ отдельного STT!
+        if (companionVoiceEngine === "live_audio") {
+          companionPhase = "thinking";
+          setCompanionStatus("Отвечаю голосом...", "thinking");
+          sendAgentMsg(actTab, "", false, [], {
+            inputAudio: { data: b64, format: "wav", durationSec },
+            liveAudioMode: true
+          });
+          return;
+        }
+
+        // ПУТЬ 2: 💬 Текущая модель с нативным аудио-входом (Gemini / Qwen Omni / GPT-6.3-Astra и др.) — 1 запрос без STT!
+        let curModelCaps = null;
+        if (window.desktopAI && typeof window.desktopAI.getModelCapabilities === "function") {
+          try { curModelCaps = await window.desktopAI.getModelCapabilities(activeModel); } catch (_) {}
+        }
+        if (!voiceCompanionActive) return;
+        if (curModelCaps && curModelCaps.supportsAudioInput) {
+          companionPhase = "thinking";
+          setCompanionStatus("Думаю...", "thinking");
+          sendAgentMsg(actTab, "", false, [], {
+            inputAudio: { data: b64, format: "wav", durationSec },
+            liveAudioMode: false
+          });
+          return;
+        }
+
+        // ПУТЬ 3: 💬 Текстовая модель — сверхбыстрый STT (/api/v1/audio/transcriptions ~650мс) + потоковый TTS!
         const res = await window.desktopAI.transcribeVoiceAudio({
           audioBase64: b64,
           durationSec,
@@ -5741,12 +6043,11 @@
         if (!voiceCompanionActive) return;
         if (res && res.ok && res.text) {
           companionPhase = "thinking";
-          setCompanionStatus("🧠 Думаю...", "thinking");
-          const actTab = getActiveTab();
+          setCompanionStatus("Думаю...", "thinking");
           if (actTab && !actTab.streaming) {
             sendAgentMsg(actTab, res.text, false, []);
           } else {
-            enterCompanionListening("🎙 Слушаю вас...", 150);
+            enterCompanionListening("Слушаю вас...", 150);
           }
         } else {
           if (res && (res.errorCode === "ROUTERAI_KEY_MISSING" || res.errorCode === "ROUTERAI_KEY_INVALID")) {
@@ -5754,21 +6055,26 @@
             stopVoiceCompanion();
             return;
           }
-          enterCompanionListening("🎙 Не расслышал — повторите...", 180);
+          enterCompanionListening("Не расслышал — повторите...", 180);
         }
       } catch (err) {
         if (voiceCompanionActive) {
-          showVoiceNoticeInline("⚠️ Ошибка распознавания: " + ((err && err.message) || ""), true);
-          enterCompanionListening("🎙 Слушаю вас...", 300);
+          showVoiceNoticeInline("⚠️ Ошибка голосового диалога: " + ((err && err.message) || ""), true);
+          enterCompanionListening("Слушаю вас...", 300);
         }
       }
     }
 
     function interruptCompanionSpeechAndListen(captureFromPreRoll = false) {
-      companionSpeakQueue = [];
       companionSpeaking = false;
       companionStreamDone = true;
-      companionUtter = null;
+      companionPendingToolCycle = false;
+      if (companionLiveAudioPlayer) {
+        try { companionLiveAudioPlayer.stop(); } catch (_) {}
+      }
+      if (companionTtsPlayer) {
+        try { companionTtsPlayer.stop({ forceEmit: false }); } catch (_) {}
+      }
       try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (_) {}
       const actTab = getActiveTab();
       if (actTab && actTab.streaming && actTab.streamId && window.desktopAI && window.desktopAI.abortStream) {
@@ -5911,11 +6217,14 @@
     }
 
     function cleanSpeechChunk(raw) {
+      if (window.VektorTtsPlayer && typeof window.VektorTtsPlayer.prepareTextForSpeech === "function") {
+        return window.VektorTtsPlayer.prepareTextForSpeech(raw);
+      }
       return String(raw || "")
         .replace(/<(analysis|summary|think|reasoning)>[\s\S]*?<\/\1>/gi, " ")
         .replace(/<(analysis|summary|think|reasoning)>[\s\S]*$/gi, " ")
         .replace(/<[｜|]+DSML[｜|]+[\s\S]*$/gi, " ")
-        .replace(/```[\s\S]*?```/g, " (фрагмент кода) ")
+        .replace(/```[\s\S]*?```/g, " — код в чате. ")
         .replace(/\[(PC_ACTIONS|PC_FILE|AGENT_PLAN|CHOICES)[\s\S]*?\[\/\1\]/gi, " ")
         .replace(/\[(PC_ACTIONS|PC_FILE|AGENT_PLAN|CHOICES)[\s\S]*$/gi, " ")
         .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
@@ -5928,131 +6237,126 @@
       voiceCompanionActive = false;
       companionPhase = "idle";
       stopCompanionAudioEngine();
-      companionSpeakQueue = [];
       companionSpeaking = false;
       companionStreamDone = true;
+      companionPendingToolCycle = false;
       companionStreamSpokenLen = 0;
       companionFirstChunkSpoken = false;
       if (companionBtn) companionBtn.classList.remove("is-companion-on");
       if (companionBar) companionBar.style.display = "none";
+      if (companionLiveAudioPlayer) {
+        try { companionLiveAudioPlayer.stop(); } catch (_) {}
+      }
+      if (companionTtsPlayer) {
+        try { companionTtsPlayer.stop({ forceEmit: false }); } catch (_) {}
+      }
+      if (window.desktopAI && window.desktopAI.ttsPrewarm) {
+        window.desktopAI.ttsPrewarm(false).catch(() => {});
+      }
       try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (_) {}
-      companionUtter = null;
       closeVoiceWaveVisual();
     }
 
-    function pumpCompanionSpeechQueue() {
-      if (!voiceCompanionActive) return;
-      if (companionSpeaking) return;
-      if (!companionSpeakQueue.length) {
-        if (companionStreamDone) {
-          enterCompanionListening("🎙 Слушаю следующий вопрос...", 140);
-        }
-        return;
-      }
-      if (!window.speechSynthesis) {
-        companionSpeakQueue = [];
-        if (companionStreamDone) enterCompanionListening("🎙 Слушаю следующий вопрос...", 140);
-        return;
-      }
-      const nextText = companionSpeakQueue.shift();
-      if (!nextText) {
-        pumpCompanionSpeechQueue();
-        return;
-      }
-      companionSpeaking = true;
-      companionPhase = "speaking";
-      companionBargeFrames = 0;
-      companionBargeArmedAt = Date.now() + 220; // короткий анти-клик на старте фразы
-      const isRu = /[а-яА-ЯёЁ]/.test(nextText);
-      const u = new SpeechSynthesisUtterance(nextText);
-      u.lang = isRu ? "ru-RU" : "en-US";
-      u.rate = companionSpeechRate;
-      u.pitch = 1.02;
-      const bestVoice = pickBestPleasantVoice(isRu);
-      if (bestVoice) u.voice = bestVoice;
-      companionUtter = u;
-      setCompanionStatus("🔊 Говорю... (просто перебейте голосом)", "speaking");
-      const onDone = () => {
-        if (companionUtter !== u) return;
-        companionUtter = null;
-        companionSpeaking = false;
-        pumpCompanionSpeechQueue();
-      };
-      u.onend = onDone;
-      u.onerror = onDone;
-      try {
-        window.speechSynthesis.speak(u);
-      } catch (_) {
-        onDone();
-      }
-    }
-
-    function companionResetStreamSpeech() {
-      companionSpeakQueue = [];
+    function companionResetStreamSpeech(isLiveAudioTurn = false) {
+      stopTtsPlayback();
       companionSpeaking = false;
       companionStreamDone = false;
       companionStreamSpokenLen = 0;
       companionFirstChunkSpoken = false;
       if (voiceCompanionActive) {
         companionPhase = "thinking";
-        setCompanionStatus("🧠 Думаю...", "thinking");
+        setCompanionStatus(isLiveAudioTurn ? "Отвечаю голосом..." : "Думаю...", "thinking");
       }
-      try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (_) {}
+      if (isLiveAudioTurn) {
+        if (companionTtsPlayer) {
+          try { companionTtsPlayer.stop({ forceEmit: false }); } catch (_) {}
+        }
+        if (companionLiveAudioPlayer) {
+          companionLiveAudioGen = companionLiveAudioPlayer.beginStream();
+        }
+      } else {
+        if (companionLiveAudioPlayer) {
+          try { companionLiveAudioPlayer.stop(); } catch (_) {}
+        }
+        if (companionTtsPlayer) {
+          try { companionTtsPlayer.beginStream(); } catch (_) {}
+        } else {
+          try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (_) {}
+        }
+      }
     }
 
     function companionFeedStreamProgress(rawFull) {
-      if (!voiceCompanionActive || !window.speechSynthesis) return;
+      if (!voiceCompanionActive || !companionTtsPlayer) return;
       const cleanAll = cleanSpeechChunk(rawFull);
       if (cleanAll.length <= companionStreamSpokenLen) return;
-      const unseen = cleanAll.slice(companionStreamSpokenLen);
-      // Для самой первой фразы стартуем максимально быстро (даже по запятой/тире от 28 симв. или короткому предложению от 8 симв.)
-      let m = null;
-      if (!companionFirstChunkSpoken) {
-        m = unseen.match(/^([\s\S]{8,}?[.!?…])(?:\s+|$)/) || unseen.match(/^([\s\S]{28,}?[,;:—–])(?:\s+)/);
-      } else {
-        m = unseen.match(/^([\s\S]{16,}?[.!?…])(?:\s+|$)/);
-      }
-      if (m && m[1]) {
+      let unseen = cleanAll.slice(companionStreamSpokenLen);
+      // Первую фразу отдаём в потоковый TTS уже от 22+ симв. по запятой/тире или 8+ по точке — звук стартует после первых 3-4 слов!
+      for (let guard = 0; guard < 6; guard++) {
+        let m = null;
+        if (!companionFirstChunkSpoken) {
+          m = unseen.match(/^([\s\S]{8,}?[.!?…])(?:\s+|$)/) || unseen.match(/^([\s\S]{22,}?[,;:—–])(?:\s+)/);
+        } else {
+          m = unseen.match(/^([\s\S]{16,}?[.!?…])(?:\s+|$)/) || (unseen.length > 220 ? unseen.match(/^([\s\S]{110,215}?[,;:—–])(?:\s+)/) : null);
+        }
+        if (!m || !m[1]) break;
         const sentence = m[1].trim();
         companionStreamSpokenLen += m[0].length;
-        if (sentence && companionSpeakQueue.length < 18) {
+        unseen = cleanAll.slice(companionStreamSpokenLen);
+        if (sentence) {
           companionFirstChunkSpoken = true;
-          companionSpeakQueue.push(sentence);
-          pumpCompanionSpeechQueue();
+          companionTtsPlayer.enqueueChunk(sentence);
         }
       }
     }
 
     function speakForCompanion(rawText, keepBusyForNextStep = false) {
       if (!voiceCompanionActive) return;
+      companionPendingToolCycle = Boolean(keepBusyForNextStep);
       companionStreamDone = !keepBusyForNextStep;
-      const cleanAll = cleanSpeechChunk(rawText).slice(0, 1800);
+      const cleanAll = cleanSpeechChunk(rawText).slice(0, 2400);
       const tail = cleanAll.slice(companionStreamSpokenLen).trim();
       companionStreamSpokenLen = cleanAll.length;
-      if (tail) {
-        const parts = tail.match(/[^.!?]+[.!?…]*/g) || [tail];
-        for (const p of parts) {
-          const s = p.trim();
-          if (s) companionSpeakQueue.push(s);
+      if (companionTtsPlayer) {
+        if (tail) {
+          const chunks = (window.VektorTtsPlayer && typeof window.VektorTtsPlayer.splitSpeechChunks === "function")
+            ? window.VektorTtsPlayer.splitSpeechChunks(tail, 240)
+            : [tail];
+          for (const ch of chunks) {
+            if (ch) companionTtsPlayer.enqueueChunk(ch);
+          }
         }
-      }
-      if (!companionSpeaking) {
-        pumpCompanionSpeechQueue();
+        if (!keepBusyForNextStep) {
+          companionTtsPlayer.markStreamDone();
+        }
+      } else if (!keepBusyForNextStep) {
+        enterCompanionListening("Слушаю следующий вопрос...", 140);
       }
     }
 
+    if (companionModeBtn) {
+      companionModeBtn.addEventListener("click", () => {
+        companionVoiceEngine = companionVoiceEngine === "live_audio" ? "chat_model" : "live_audio";
+        syncCompanionControlsUi();
+        try { window.desktopAI.saveConfig({ companionVoiceEngine }); } catch (_) {}
+        if (voiceCompanionActive && window.desktopAI && window.desktopAI.ttsPrewarm) {
+          window.desktopAI.ttsPrewarm(companionVoiceEngine === "chat_model").catch(() => {});
+        }
+      });
+    }
     if (companionPauseBtn) {
       companionPauseBtn.addEventListener("click", () => {
-        companionSilenceLimitMs = companionSilenceLimitMs <= 700 ? 1050 : 650;
-        companionPauseBtn.textContent = companionSilenceLimitMs <= 700 ? "⚡ 0.65с" : "⏱ 1.05с";
+        companionSilenceLimitMs = companionSilenceLimitMs <= 550 ? 850 : 450;
+        syncCompanionControlsUi();
       });
     }
     if (companionRateBtn) {
       companionRateBtn.addEventListener("click", () => {
-        const rates = [1.0, 1.15, 1.25];
-        const nextIdx = (rates.indexOf(companionSpeechRate) + 1) % rates.length;
-        companionSpeechRate = rates[nextIdx];
-        companionRateBtn.textContent = companionSpeechRate.toFixed(companionSpeechRate === 1 ? 1 : 2).replace(/0$/, "") + "×";
+        const rates = [1.0, 1.05, 1.15, 1.25];
+        const curIdx = rates.findIndex((r) => Math.abs(r - companionSpeechRate) < 0.02);
+        companionSpeechRate = rates[(curIdx + 1) % rates.length];
+        syncCompanionControlsUi();
+        try { window.desktopAI.saveConfig({ ttsRate: companionSpeechRate }); } catch (_) {}
       });
     }
 
@@ -6062,7 +6366,7 @@
           stopVoiceCompanion();
           return;
         }
-        if (voiceInputMode === "windows") {
+        if (voiceInputMode === "windows" && companionVoiceEngine !== "live_audio") {
           showVoiceNoticeInline("⚠️ Для «Собеседника» переключите голосовой ввод на RouterAI в Настройках → Голос.", true);
           return;
         }
@@ -6070,7 +6374,11 @@
         voiceCompanionActive = true;
         companionBtn.classList.add("is-companion-on");
         if (companionBar) companionBar.style.display = "flex";
-        setCompanionStatus("🎙 Подключаю микрофон...");
+        syncCompanionControlsUi();
+        if (companionVoiceEngine === "chat_model" && window.desktopAI && window.desktopAI.ttsPrewarm) {
+          window.desktopAI.ttsPrewarm(true).catch(() => {});
+        }
+        setCompanionStatus("Подключаю микрофон...");
         await startCompanionAudioEngine();
       });
     }
@@ -6306,7 +6614,7 @@
     function persistChats(immediate = false) {
       if (!window.desktopAI.saveAgentChats) return;
       const run = () => {
-        const started = tabs.filter((t) => (t.displayItems && t.displayItems.length > 0) || (t.messages && t.messages.length > 0));
+        const started = tabs.filter((t) => Boolean(t.pinned) || (t.displayItems && t.displayItems.length > 0) || (t.messages && t.messages.length > 0));
         const payload = {
           activeTabId,
           tabs: started.map((t) => ({
@@ -6314,6 +6622,8 @@
             num: t.num,
             title: t.title,
             custom: t.custom,
+            pinned: Boolean(t.pinned),
+            pinnedAt: t.pinned ? (t.pinnedAt || t.updatedAt || new Date().toISOString()) : null,
             createdAt: t.createdAt,
             updatedAt: t.updatedAt,
             workspaceDir: t.workspaceDir || "",
@@ -6462,8 +6772,9 @@
       if (tabAllBtn) {
         const curT = getActiveTab();
         const curName = curT && curT.title ? curT.title.slice(0, 24) : "Чат";
+        const isPin = Boolean(curT && curT.pinned);
         tabAllBtn.style.display = "inline-flex";
-        tabAllBtn.textContent = `💬 ${curName} (${tabs.length}) ▾`;
+        tabAllBtn.innerHTML = `<span class="tab-all-btn-ico${isPin ? " is-pinned" : ""}">${vIcon(isPin ? "pin" : "messageSquare", 12)}</span><span>${esc(curName)} (${tabs.length})</span><span>▾</span>`;
       }
     }
     window._updateTabsNav = updateTabsNav;
@@ -6513,6 +6824,287 @@
       });
     }
 
+    let fsChatSortMode = "activity";
+    try {
+      const savedSort = localStorage.getItem("vektor_fs_chat_sort");
+      if (savedSort === "name" || savedSort === "activity") fsChatSortMode = savedSort;
+    } catch (_) {}
+    let inlineRenamingTabId = null;
+
+    function tabTimeMs(iso) {
+      const n = Date.parse(iso || "");
+      return Number.isFinite(n) ? n : 0;
+    }
+
+    function formatRelativeChatTime(isoStr) {
+      const ms = tabTimeMs(isoStr);
+      if (!ms) return "";
+      const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+      if (diffSec < 120) return "сейчас";
+      const mins = Math.floor(diffSec / 60);
+      if (mins < 60) return `${mins}м`;
+      const hrs = Math.floor(mins / 60);
+      if (hrs < 24) return `${hrs}ч`;
+      const days = Math.floor(hrs / 24);
+      if (days < 14) return `${days}д`;
+      const weeks = Math.floor(days / 7);
+      return `${weeks}н`;
+    }
+
+    function getOrderedTabGroups(sourceTabs, sortMode = "activity") {
+      const list = Array.isArray(sourceTabs) ? sourceTabs.slice() : [];
+      const cmp = (a, b, isPinGroup) => {
+        if (sortMode === "name") {
+          return String(a.title || "").localeCompare(String(b.title || ""), "ru", { sensitivity: "base" });
+        }
+        if (isPinGroup) {
+          return (tabTimeMs(b.pinnedAt || b.updatedAt) - tabTimeMs(a.pinnedAt || a.updatedAt))
+            || (tabTimeMs(b.updatedAt) - tabTimeMs(a.updatedAt));
+        }
+        return tabTimeMs(b.updatedAt || b.createdAt) - tabTimeMs(a.updatedAt || a.createdAt);
+      };
+      const pinned = list.filter((t) => Boolean(t.pinned)).sort((a, b) => cmp(a, b, true));
+      const regular = list.filter((t) => !t.pinned).sort((a, b) => cmp(a, b, false));
+      return { pinned, regular, all: pinned.concat(regular) };
+    }
+
+    function togglePinTab(id) {
+      const t = tabs.find((x) => x.id === id);
+      if (!t) return;
+      t.pinned = !t.pinned;
+      t.pinnedAt = t.pinned ? new Date().toISOString() : null;
+      renderTabs();
+      if (tabsPopover && tabsPopover.classList.contains("open")) {
+        const listEl = tabsPopover.querySelector("#tabsPopList");
+        if (listEl) renderTabsPopoverList(listEl);
+      }
+      persistChats(true);
+    }
+
+    function startInlineRenameTab(id, rowEl) {
+      const t = tabs.find((x) => x.id === id);
+      if (!t || !rowEl) return;
+      if (inlineRenamingTabId === id) return;
+      const titleEl = rowEl.querySelector(".tab-title");
+      if (!titleEl) return;
+      inlineRenamingTabId = id;
+      rowEl.classList.add("is-editing");
+
+      const inp = document.createElement("input");
+      inp.type = "text";
+      inp.className = "tab-rename-inp";
+      inp.value = t.title || "";
+      inp.maxLength = 80;
+      titleEl.replaceWith(inp);
+
+      let finished = false;
+      const finish = (commit) => {
+        if (finished) return;
+        finished = true;
+        inlineRenamingTabId = null;
+        if (commit) {
+          const next = String(inp.value || "").trim().slice(0, 80);
+          if (next && next !== t.title) {
+            t.title = next;
+            t.custom = true;
+            persistChats(true);
+          }
+        }
+        renderTabs();
+        if (tabsPopover && tabsPopover.classList.contains("open")) {
+          const listEl = tabsPopover.querySelector("#tabsPopList");
+          if (listEl) renderTabsPopoverList(listEl);
+        }
+      };
+
+      inp.addEventListener("click", (ev) => ev.stopPropagation());
+      inp.addEventListener("dblclick", (ev) => ev.stopPropagation());
+      inp.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter") {
+          ev.preventDefault();
+          ev.stopPropagation();
+          finish(true);
+        } else if (ev.key === "Escape") {
+          ev.preventDefault();
+          ev.stopPropagation();
+          finish(false);
+        }
+      });
+      inp.addEventListener("blur", () => finish(true));
+      requestAnimationFrame(() => {
+        try {
+          inp.focus();
+          inp.select();
+        } catch (_) {}
+      });
+    }
+
+    function buildSnippetAroundMatch(rawText, tokens, maxLen = 70) {
+      const clean = String(rawText || "").replace(/\s+/g, " ").trim();
+      if (!clean) return "";
+      const low = clean.toLowerCase();
+      let pos = -1;
+      for (const tk of tokens) {
+        const idx = low.indexOf(tk);
+        if (idx >= 0 && (pos === -1 || idx < pos)) pos = idx;
+      }
+      if (pos < 0) return clean.slice(0, maxLen) + (clean.length > maxLen ? "…" : "");
+      const half = Math.floor(maxLen / 2);
+      const start = Math.max(0, pos - Math.min(24, half));
+      const end = Math.min(clean.length, start + maxLen);
+      const prefix = start > 0 ? "…" : "";
+      const suffix = end < clean.length ? "…" : "";
+      return `${prefix}${clean.slice(start, end).trim()}${suffix}`;
+    }
+
+    function searchAllChatsForPalette(rawQuery) {
+      const q = String(rawQuery || "").trim().toLowerCase();
+      if (!q) return [];
+      const tokens = q.split(/\s+/).filter(Boolean);
+      if (!tokens.length) return [];
+      const hits = [];
+
+      for (const t of tabs) {
+        if (!t) continue;
+        const titleStr = String(t.title || "");
+        const titleLow = titleStr.toLowerCase();
+        const titleMatches = tokens.every((tk) => titleLow.includes(tk));
+        let bestSnippet = "";
+        let matchText = "";
+        let displayIdx = -1;
+        let score = titleMatches ? 400 : 0;
+
+        const disp = Array.isArray(t.displayItems) ? t.displayItems : [];
+        for (let i = disp.length - 1; i >= 0; i--) {
+          const d = disp[i];
+          if (!d) continue;
+          const txt = String(d.text || "");
+          const actTxt = Array.isArray(d.actions) ? d.actions.map((a) => `${a.lbl || ""} ${a.path || ""}`).join(" ") : "";
+          const hay = `${txt} ${actTxt}`.trim();
+          const low = hay.toLowerCase();
+          if (hay && tokens.every((tk) => low.includes(tk))) {
+            bestSnippet = buildSnippetAroundMatch(txt || actTxt, tokens, 70);
+            matchText = (txt || actTxt).slice(0, 120);
+            displayIdx = i;
+            score = Math.max(score, 260);
+            break;
+          }
+        }
+
+        if (displayIdx < 0 && Array.isArray(t.messages)) {
+          for (let i = t.messages.length - 1; i >= 0; i--) {
+            const m = t.messages[i];
+            if (!m || m.role === "tool") continue;
+            const txt = String(m.text || "");
+            if (!txt || txt.startsWith("[РЕЗУЛЬТАТ С ПК")) continue;
+            const low = txt.toLowerCase();
+            if (tokens.every((tk) => low.includes(tk))) {
+              bestSnippet = buildSnippetAroundMatch(txt, tokens, 70);
+              matchText = txt.slice(0, 120);
+              score = Math.max(score, 220);
+              break;
+            }
+          }
+        }
+
+        // Также допускаем совпадение, когда часть токенов в заголовке, а часть в тексте чата
+        if (score === 0) {
+          const combinedText = `${titleStr} ${disp.map((d) => (d && d.text) || "").join(" ")}`;
+          const combLow = combinedText.toLowerCase();
+          if (tokens.every((tk) => combLow.includes(tk))) {
+            score = 140;
+            bestSnippet = buildSnippetAroundMatch(disp.map((d) => (d && d.text) || "").join(" "), tokens, 70);
+            matchText = tokens[0];
+          }
+        }
+
+        if (score > 0) {
+          if (t.pinned) score += 45;
+          hits.push({
+            tabId: t.id,
+            title: titleStr || `Чат ${t.num || ""}`,
+            pinned: Boolean(t.pinned),
+            updatedAt: t.updatedAt || t.createdAt || "",
+            snippet: bestSnippet || (t.workspaceDir ? `Папка: ${t.workspaceDir}` : ""),
+            matchText: matchText || q,
+            displayIdx,
+            _score: score,
+            _ts: tabTimeMs(t.updatedAt || t.createdAt)
+          });
+        }
+      }
+
+      hits.sort((a, b) => (b._score - a._score) || (b._ts - a._ts));
+      return hits.slice(0, 8).map(({ _score, _ts, ...clean }) => clean);
+    }
+
+    function jumpToChatMatch(tabId, matchInfo = null) {
+      const targetTab = tabs.find((t) => t.id === tabId);
+      if (!targetTab) return;
+      switchTab(tabId);
+      if (!matchInfo || !targetTab.pane) return;
+
+      let targetEl = null;
+      if (typeof matchInfo.displayIdx === "number" && matchInfo.displayIdx >= 0) {
+        targetEl = targetTab.pane.querySelector(`[data-display-idx="${matchInfo.displayIdx}"]`);
+      }
+      if (!targetEl && matchInfo.matchText) {
+        const needle = String(matchInfo.matchText || "").trim().toLowerCase().slice(0, 48);
+        if (needle) {
+          const bubbles = Array.from(targetTab.pane.querySelectorAll(".msg-bubble"));
+          for (let i = bubbles.length - 1; i >= 0; i--) {
+            if ((bubbles[i].textContent || "").toLowerCase().includes(needle)) {
+              targetEl = bubbles[i];
+              break;
+            }
+          }
+        }
+      }
+      if (!targetEl) return;
+      const collapsedWork = targetEl.closest && targetEl.closest(".ap-work-box");
+      if (collapsedWork && !collapsedWork.classList.contains("is-open")) {
+        collapsedWork.classList.add("is-open");
+      }
+      targetEl.classList.remove("msg-jump-highlight");
+      void targetEl.offsetWidth;
+      targetEl.classList.add("msg-jump-highlight");
+      try {
+        targetEl.scrollIntoView({ block: "center", behavior: "smooth" });
+      } catch (_) {}
+      setTimeout(() => {
+        try { targetEl.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (_) {}
+      }, 30);
+      setTimeout(() => {
+        try { targetEl.classList.remove("msg-jump-highlight"); } catch (_) {}
+      }, 1550);
+    }
+
+    async function askAiAboutLocalFile(fileItem) {
+      if (!fileItem || !fileItem.path) return;
+      const insertPathFallback = (pStr) => {
+        if (!agentInput) return;
+        const curVal = String(agentInput.value || "");
+        const sep = curVal && !/\s$/.test(curVal) ? "\n" : "";
+        agentInput.value = `${curVal}${sep}${pStr} `;
+        agentInput.dispatchEvent(new Event("input"));
+        agentInput.focus();
+        try { agentInput.setSelectionRange(agentInput.value.length, agentInput.value.length); } catch (_) {}
+      };
+      try {
+        if (window.desktopAI && typeof window.desktopAI.readAgentFilePaths === "function") {
+          const res = await window.desktopAI.readAgentFilePaths([fileItem.path]);
+          const item = res && res.ok && Array.isArray(res.items) && res.items[0] ? res.items[0] : null;
+          const isLargeNonMedia = Boolean(item && fileItem.size > 512 * 1024 && item.kind !== "image" && item.kind !== "audio");
+          if (item && !item.isBinary && !item.isDir && !isLargeNonMedia) {
+            addAttachments([item]);
+            if (agentInput) agentInput.focus();
+            return;
+          }
+        }
+      } catch (_) {}
+      insertPathFallback(fileItem.path);
+    }
+
     function renderTabsPopoverList(listEl) {
       if (!listEl) return;
       listEl.innerHTML = "";
@@ -6521,28 +7113,48 @@
         listEl.innerHTML = `<div class="tabs-pop-empty">Чаты не найдены</div>`;
         return;
       }
-      filtered.forEach((t) => {
-        const isStarted = (t.displayItems && t.displayItems.length > 0) || (t.messages && t.messages.length > 0);
-        const showClose = tabs.length > 1 || isStarted;
-        const msgCnt = (t.messages && t.messages.length) ? Math.ceil(t.messages.length / 2) : 0;
-        const row = document.createElement("div");
-        row.className = `tabs-pop-row ${t.id === activeTabId ? "active" : ""}`;
-        row.innerHTML = `<span class="tabs-pop-title">${esc(t.title)}</span>${msgCnt ? `<span class="tabs-pop-cnt">${msgCnt}</span>` : ""}${showClose ? `<button class="tab-close" title="Удалить чат">&times;</button>` : ""}`;
-        row.addEventListener("click", (ev) => {
-          ev.stopPropagation();
-          tabsPopover.classList.remove("open");
-          switchTab(t.id);
+      const { pinned, regular } = getOrderedTabGroups(filtered, "activity");
+      const appendGroup = (groupTabs) => {
+        groupTabs.forEach((t) => {
+          const isStarted = Boolean(t.pinned) || (t.displayItems && t.displayItems.length > 0) || (t.messages && t.messages.length > 0);
+          const showClose = tabs.length > 1 || isStarted;
+          const msgCnt = (t.messages && t.messages.length) ? Math.ceil(t.messages.length / 2) : 0;
+          const row = document.createElement("div");
+          row.className = `tabs-pop-row ${t.id === activeTabId ? "active" : ""}${t.pinned ? " is-pinned" : ""}`;
+          row.innerHTML = `
+            <span class="tabs-pop-title">${esc(t.title)}</span>
+            ${msgCnt ? `<span class="tabs-pop-cnt">${msgCnt}</span>` : ""}
+            <button type="button" class="tabs-pop-pin${t.pinned ? " is-pinned" : ""}" title="${t.pinned ? "Открепить чат" : "Закрепить чат"}">${vIcon(t.pinned ? "pinOff" : "pin", 12)}</button>
+            ${showClose ? `<button type="button" class="tab-close" title="Удалить чат">${vIcon("x", 12)}</button>` : ""}
+          `;
+          row.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            tabsPopover.classList.remove("open");
+            switchTab(t.id);
+          });
+          const pinBtn = row.querySelector(".tabs-pop-pin");
+          if (pinBtn) pinBtn.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            togglePinTab(t.id);
+          });
+          const cl = row.querySelector(".tab-close");
+          if (cl) cl.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            closeTab(t.id, false);
+            if (tabsPopover && tabsPopover.classList.contains("open")) {
+              renderTabsPopoverList(listEl);
+            }
+          });
+          listEl.appendChild(row);
         });
-        const cl = row.querySelector(".tab-close");
-        if (cl) cl.addEventListener("click", (ev) => {
-          ev.stopPropagation();
-          closeTab(t.id, false);
-          if (tabsPopover && tabsPopover.classList.contains("open")) {
-            renderTabsPopoverList(listEl);
-          }
-        });
-        listEl.appendChild(row);
-      });
+      };
+      appendGroup(pinned);
+      if (pinned.length && regular.length) {
+        const sep = document.createElement("div");
+        sep.className = "tabs-pop-sep";
+        listEl.appendChild(sep);
+      }
+      appendGroup(regular);
     }
 
     function renderTabsPopover() {
@@ -6550,7 +7162,7 @@
       tabsPopFilterQuery = "";
       tabsPopover.innerHTML = `
         <div class="tabs-pop-search-wrap">
-          <span class="tabs-pop-search-ico">⌕</span>
+          <span class="tabs-pop-search-ico">${vIcon("search", 13)}</span>
           <input type="text" class="tabs-pop-search-inp" id="tabsPopSearchInp" placeholder="Найти чат…" autocomplete="off" spellcheck="false" />
         </div>
         <div class="tabs-pop-list" id="tabsPopList"></div>
@@ -6630,22 +7242,122 @@
       const filteredTabs = isFullscreen && fsChatFilterQuery.trim()
         ? tabs.filter((t) => matchesTabQuery(t, fsChatFilterQuery))
         : tabs;
+
       if (!filteredTabs.length) {
         tabsList.innerHTML = `<div class="fs-tabs-empty">Ничего не найдено</div>`;
+        updateTabsNav();
+        return;
       }
-      filteredTabs.forEach((t) => {
-        const isStarted = (t.displayItems && t.displayItems.length > 0) || (t.messages && t.messages.length > 0);
-        const showClose = tabs.length > 1 || isStarted;
-        const el = document.createElement("div");
-        el.className = `tab-item ${t.id === activeTabId ? "active" : ""}`;
-        el.title = t.title;
-        el.innerHTML = `<span class="tab-ico">${CHAT_ICO_SVG}</span><span class="tab-title">${esc(t.title)}</span>${showClose ? `<button class="tab-close" title="Удалить чат">&times;</button>` : ""}`;
-        el.addEventListener("click", () => switchTab(t.id));
-        const cl = el.querySelector(".tab-close");
-        if (cl) cl.addEventListener("click", (ev) => { ev.stopPropagation(); closeTab(t.id, false); });
-        tabsList.appendChild(el);
-        if (t.id === activeTabId) activeEl = el;
-      });
+
+      if (isFullscreen) {
+        const { pinned, regular } = getOrderedTabGroups(filteredTabs, fsChatSortMode);
+        const makeSectionHeader = (title, withSortBtn, spaced) => {
+          const head = document.createElement("div");
+          head.className = `fs-sec-head${spaced ? " is-spaced" : ""}`;
+          const lbl = document.createElement("span");
+          lbl.textContent = title;
+          head.appendChild(lbl);
+          if (withSortBtn) {
+            const sBtn = document.createElement("button");
+            sBtn.type = "button";
+            sBtn.className = `fs-sort-btn${fsChatSortMode === "name" ? " is-name" : ""}`;
+            sBtn.title = fsChatSortMode === "name"
+              ? "Сортировка: По имени (нажмите для сортировки по активности)"
+              : "Сортировка: По активности (нажмите для сортировки по имени)";
+            sBtn.innerHTML = vIcon("sliders", 13);
+            sBtn.addEventListener("click", (ev) => {
+              ev.stopPropagation();
+              fsChatSortMode = fsChatSortMode === "name" ? "activity" : "name";
+              try { localStorage.setItem("vektor_fs_chat_sort", fsChatSortMode); } catch (_) {}
+              renderTabs();
+            });
+            head.appendChild(sBtn);
+          }
+          return head;
+        };
+
+        const appendFsRow = (t) => {
+          const isStarted = Boolean(t.pinned) || (t.displayItems && t.displayItems.length > 0) || (t.messages && t.messages.length > 0);
+          const showClose = tabs.length > 1 || isStarted;
+          const isWorking = Boolean(t.streaming || t.agentProWorking);
+          const relTime = formatRelativeChatTime(t.updatedAt || t.createdAt);
+          const el = document.createElement("div");
+          el.className = `tab-item ${t.id === activeTabId ? "active" : ""}${t.pinned ? " is-pinned" : ""}`;
+          el.dataset.tabId = String(t.id);
+          el.title = t.title;
+          const rightMetaHtml = isWorking
+            ? `<span class="tab-meta-right"><span class="tab-live-ind" title="Генерация ответа…"><span class="tab-live-dot"></span></span></span>`
+            : `<span class="tab-meta-right"><span class="tab-time">${esc(relTime)}</span></span>`;
+          el.innerHTML = `
+            <span class="tab-title">${esc(t.title)}</span>
+            ${rightMetaHtml}
+            <span class="tab-hover-acts">
+              <button type="button" class="tab-act-btn${t.pinned ? " is-pinned" : ""}" data-tab-pin="1" title="${t.pinned ? "Открепить" : "Закрепить"}">${vIcon(t.pinned ? "pinOff" : "pin", 12)}</button>
+              <button type="button" class="tab-act-btn" data-tab-ren="1" title="Переименовать">${vIcon("penLine", 12)}</button>
+              ${showClose ? `<button type="button" class="tab-act-btn is-del" data-tab-del="1" title="Удалить чат">${vIcon("x", 12)}</button>` : ""}
+            </span>
+          `;
+          el.addEventListener("click", (ev) => {
+            if (inlineRenamingTabId === t.id) return;
+            if (ev.target && ev.target.closest && ev.target.closest(".tab-act-btn, .tab-rename-inp")) return;
+            switchTab(t.id);
+          });
+          const titleSpan = el.querySelector(".tab-title");
+          if (titleSpan) {
+            titleSpan.addEventListener("dblclick", (ev) => {
+              ev.stopPropagation();
+              startInlineRenameTab(t.id, el);
+            });
+          }
+          const pinB = el.querySelector("[data-tab-pin]");
+          if (pinB) pinB.addEventListener("click", (ev) => { ev.stopPropagation(); togglePinTab(t.id); });
+          const renB = el.querySelector("[data-tab-ren]");
+          if (renB) renB.addEventListener("click", (ev) => { ev.stopPropagation(); startInlineRenameTab(t.id, el); });
+          const delB = el.querySelector("[data-tab-del]");
+          if (delB) delB.addEventListener("click", (ev) => { ev.stopPropagation(); closeTab(t.id, false); });
+          tabsList.appendChild(el);
+          if (t.id === activeTabId) activeEl = el;
+        };
+
+        if (pinned.length) {
+          tabsList.appendChild(makeSectionHeader("Закреплённые", true, false));
+          pinned.forEach(appendFsRow);
+          if (regular.length) {
+            tabsList.appendChild(makeSectionHeader("Недавние", false, true));
+            regular.forEach(appendFsRow);
+          }
+        } else {
+          tabsList.appendChild(makeSectionHeader("Недавние", true, false));
+          regular.forEach(appendFsRow);
+        }
+      } else {
+        const ordered = getOrderedTabGroups(filteredTabs, "activity").all;
+        ordered.forEach((t) => {
+          const isStarted = Boolean(t.pinned) || (t.displayItems && t.displayItems.length > 0) || (t.messages && t.messages.length > 0);
+          const showClose = tabs.length > 1 || isStarted;
+          const el = document.createElement("div");
+          el.className = `tab-item ${t.id === activeTabId ? "active" : ""}${t.pinned ? " is-pinned" : ""}`;
+          el.dataset.tabId = String(t.id);
+          el.title = `${t.title} (ПКМ — ${t.pinned ? "открепить" : "закрепить"})`;
+          const icoHtml = t.pinned
+            ? `<span class="tab-ico is-pin">${vIcon("pin", 11)}</span>`
+            : `<span class="tab-ico">${CHAT_ICO_SVG}</span>`;
+          el.innerHTML = `${icoHtml}<span class="tab-title">${esc(t.title)}</span><button type="button" class="tab-pin-btn" title="${t.pinned ? "Открепить" : "Закрепить"}">${vIcon(t.pinned ? "pinOff" : "pin", 11)}</button>${showClose ? `<button type="button" class="tab-close" title="Удалить чат">&times;</button>` : ""}`;
+          el.addEventListener("click", () => switchTab(t.id));
+          el.addEventListener("contextmenu", (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            togglePinTab(t.id);
+          });
+          const pinB = el.querySelector(".tab-pin-btn");
+          if (pinB) pinB.addEventListener("click", (ev) => { ev.stopPropagation(); togglePinTab(t.id); });
+          const cl = el.querySelector(".tab-close");
+          if (cl) cl.addEventListener("click", (ev) => { ev.stopPropagation(); closeTab(t.id, false); });
+          tabsList.appendChild(el);
+          if (t.id === activeTabId) activeEl = el;
+        });
+      }
+
       requestAnimationFrame(() => {
         if (activeEl && !isFullscreen) {
           try { activeEl.scrollIntoView({ inline: "nearest", block: "nearest", behavior: "smooth" }); } catch (_) {}
@@ -6653,14 +7365,42 @@
         updateTabsNav();
       });
     }
+    window._renderTabs = renderTabs;
 
-    // ==================== БЕСПЛАТНАЯ ОЗВУЧКА ОТВЕТОВ ИИ (TTS · 0 ₽) ====================
+    setInterval(() => {
+      if (isFullscreen && !document.hidden && inlineRenamingTabId == null && tabs.length) {
+        renderTabs();
+      }
+    }, 60000);
+
+    // ==================== НЕЙРОСЕТЕВАЯ ОЗВУЧКА ОТВЕТОВ ИИ (EDGE / ROUTERAI / WINDOWS) ====================
     let activeTtsBtn = null;
-    let activeTtsSeq = 0;
+    const msgTtsPlayer = (window.VektorTtsPlayer && window.VektorTtsPlayer.create)
+      ? window.VektorTtsPlayer.create({
+          sessionId: "f8-msg",
+          onStateChange: ({ speaking, loading }) => {
+            if (!activeTtsBtn) return;
+            if (speaking) {
+              activeTtsBtn.classList.add("is-speaking");
+              activeTtsBtn.textContent = "⏹ Стоп";
+            } else if (loading) {
+              activeTtsBtn.classList.add("is-speaking");
+              activeTtsBtn.textContent = "⏳ Готовлю…";
+            } else {
+              activeTtsBtn.classList.remove("is-speaking");
+              activeTtsBtn.textContent = "🔊 Озвучить";
+              activeTtsBtn = null;
+            }
+          }
+        })
+      : null;
 
     function stopTtsPlayback() {
-      activeTtsSeq += 1;
-      try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (_) {}
+      if (msgTtsPlayer) {
+        try { msgTtsPlayer.stop({ forceEmit: false }); } catch (_) {}
+      } else {
+        try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (_) {}
+      }
       if (activeTtsBtn) {
         activeTtsBtn.classList.remove("is-speaking");
         activeTtsBtn.textContent = "🔊 Озвучить";
@@ -6668,75 +7408,29 @@
       }
     }
 
-    function cleanTextForTts(raw) {
-      return String(raw || "")
-        .replace(/```[\s\S]*?```/g, " (фрагмент кода) ")
-        .replace(/`([^`]+)`/g, "$1")
-        .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
-        .replace(/https?:\/\/\S+/gi, "ссылка")
-        .replace(/[#*_~>|]/g, " ")
-        .replace(/\s+/g, " ")
-        .trim();
-    }
-
-    function pickBestVoice(isRussian) {
-      try {
-        const voices = (window.speechSynthesis && window.speechSynthesis.getVoices()) || [];
-        if (!voices.length) return null;
-        const langPrefix = isRussian ? "ru" : "en";
-        const matching = voices.filter((v) => String(v.lang || "").toLowerCase().startsWith(langPrefix));
-        if (!matching.length) return null;
-        return matching.find((v) => /svetlana|dmitry|irina|pavel|google|natural/i.test(v.name || "")) || matching[0];
-      } catch (_) { return null; }
-    }
-
     function toggleTtsSpeak(rawText, btnEl) {
-      if (!window.speechSynthesis) return;
+      if (!msgTtsPlayer) return;
       if (activeTtsBtn === btnEl) {
         stopTtsPlayback();
         return;
       }
+      // Взаимное исключение: останавливаем «Собеседника», если он сейчас говорит
+      if (companionLiveAudioPlayer && companionLiveAudioPlayer.isPlaying()) {
+        try { companionLiveAudioPlayer.stop(); } catch (_) {}
+        companionSpeaking = false;
+      }
+      if (companionTtsPlayer && companionTtsPlayer.isSpeaking()) {
+        try { companionTtsPlayer.stop({ forceEmit: false }); } catch (_) {}
+        companionSpeaking = false;
+      }
       stopTtsPlayback();
-      const clean = cleanTextForTts(rawText);
-      if (!clean) return;
-      const mySeq = activeTtsSeq;
       activeTtsBtn = btnEl;
       btnEl.classList.add("is-speaking");
-      btnEl.textContent = "⏹ Стоп";
-
-      const isRu = /[а-яё]/i.test(clean);
-      const voice = pickBestVoice(isRu);
-      // Разбиваем длинный ответ на фразы <= 220 символов, чтобы синтезатор Windows не обрывал речь
-      const sentences = clean.match(/[^.!?]+[.!?]*\s*/g) || [clean];
-      const chunks = [];
-      let buf = "";
-      for (const s of sentences) {
-        if ((buf + s).length > 220 && buf) {
-          chunks.push(buf.trim());
-          buf = s;
-        } else {
-          buf += s;
-        }
+      btnEl.textContent = "⏳ Готовлю…";
+      const started = msgTtsPlayer.speakText(rawText, null, 240);
+      if (!started) {
+        stopTtsPlayback();
       }
-      if (buf.trim()) chunks.push(buf.trim());
-
-      let idx = 0;
-      const speakNext = () => {
-        if (mySeq !== activeTtsSeq) return;
-        if (idx >= chunks.length) {
-          stopTtsPlayback();
-          return;
-        }
-        const u = new SpeechSynthesisUtterance(chunks[idx++]);
-        u.lang = isRu ? "ru-RU" : "en-US";
-        u.rate = 1.18;
-        u.pitch = 1.02;
-        if (voice) u.voice = voice;
-        u.onend = () => speakNext();
-        u.onerror = () => stopTtsPlayback();
-        try { window.speechSynthesis.speak(u); } catch (_) { stopTtsPlayback(); }
-      };
-      speakNext();
     }
 
     function pluralRu(n, one, few, many) {
@@ -6828,7 +7522,7 @@
       const ttsBtn = document.createElement("button");
       ttsBtn.type = "button";
       ttsBtn.className = "msg-tts-btn";
-      ttsBtn.title = "Озвучить ответ голосом (бесплатно, 0 ₽)";
+      ttsBtn.title = "Озвучить ответ голосом";
       ttsBtn.textContent = "🔊 Озвучить";
       ttsBtn.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -6853,7 +7547,18 @@
       if (meta) updateAssistantMetaInBubble(bubbleEl, meta);
     }
 
-    window.addEventListener("beforeunload", stopTtsPlayback);
+    window.addEventListener("beforeunload", () => {
+      stopTtsPlayback();
+      if (companionLiveAudioPlayer) {
+        try { companionLiveAudioPlayer.dispose(); } catch (_) {}
+      }
+      if (companionTtsPlayer) {
+        try { companionTtsPlayer.stop({ forceEmit: false }); } catch (_) {}
+      }
+      if (window.desktopAI && window.desktopAI.ttsPrewarm) {
+        window.desktopAI.ttsPrewarm(false).catch(() => {});
+      }
+    });
 
     function ensureTabRendered(tab) {
       if (!tab || tab.rendered) return;
@@ -6864,8 +7569,9 @@
         return;
       }
 
-      const renderAssistantRun = (runItems) => {
-        if (!runItems.length) return;
+      const renderAssistantRun = (runEntries) => {
+        if (!runEntries.length) return;
+        const runItems = runEntries.map((e) => e.item);
         const totalActions = runItems.reduce((sum, x) => sum + (Array.isArray(x.actions) ? x.actions.length : 0), 0);
         const hasWork = runItems.length > 1 || totalActions > 0;
 
@@ -6873,6 +7579,7 @@
           const item = runItems[0];
           const a = document.createElement("div");
           a.className = "msg-bubble msg-assistant";
+          a.dataset.displayIdx = String(runEntries[0].idx);
           a.innerHTML = item.text ? formatMd(item.text, false) : "";
           const metaObj = (item.modelId || item.modelLabel || typeof item.costRub === "number")
             ? { modelId: item.modelId, modelLabel: item.modelLabel, costRub: item.costRub, stepsCount: item.stepsCount }
@@ -6883,11 +7590,13 @@
         }
 
         // Последний элемент, если у него есть чистый итоговый текст и нет действий — выносим наружу, остальное сворачиваем в компактный блок (как в Antigravity)
-        const last = runItems[runItems.length - 1];
+        const lastEntry = runEntries[runEntries.length - 1];
+        const last = lastEntry.item;
         const lastHasOnlyFinalText = Boolean(last && last.text && (!last.actions || last.actions.length === 0));
-        const workItems = lastHasOnlyFinalText ? runItems.slice(0, -1) : runItems;
+        const workEntries = lastHasOnlyFinalText ? runEntries.slice(0, -1) : runEntries;
+        const workItems = workEntries.map((e) => e.item);
 
-        if (workItems.length) {
+        if (workEntries.length) {
           const box = document.createElement("div");
           box.className = "ap-work-box is-done";
           const stepCnt = (last && typeof last.stepsCount === "number" && last.stepsCount > 0) ? last.stepsCount : runItems.length;
@@ -6919,9 +7628,10 @@
           const head = box.querySelector(".ap-work-head");
           const body = box.querySelector(".ap-work-body");
           head.addEventListener("click", () => box.classList.toggle("is-open"));
-          workItems.forEach((wItem) => {
+          workEntries.forEach(({ item: wItem, idx: wIdx }) => {
             const a = document.createElement("div");
             a.className = "msg-bubble msg-assistant";
+            a.dataset.displayIdx = String(wIdx);
             if (wItem.text) a.innerHTML = formatMd(wItem.text, false);
             if (wItem.actions && wItem.actions.length) renderSavedActionsInBubble(a, wItem.actions);
             body.appendChild(a);
@@ -6932,6 +7642,7 @@
         if (lastHasOnlyFinalText) {
           const fin = document.createElement("div");
           fin.className = "msg-bubble msg-assistant";
+          fin.dataset.displayIdx = String(lastEntry.idx);
           fin.innerHTML = formatMd(last.text, false);
           const metaObj = (last.modelId || last.modelLabel || typeof last.costRub === "number" || typeof last.stepsCount === "number")
             ? {
@@ -6947,7 +7658,7 @@
       };
 
       let curAsstRun = [];
-      list.forEach((item) => {
+      list.forEach((item, dispIdx) => {
         if (item.kind === "user") {
           if (curAsstRun.length) {
             renderAssistantRun(curAsstRun);
@@ -6955,6 +7666,7 @@
           }
           const u = document.createElement("div");
           u.className = "msg-bubble msg-user";
+          u.dataset.displayIdx = String(dispIdx);
           const atts = Array.isArray(item.attachments) ? item.attachments : [];
           let html = "";
           if (atts.length) {
@@ -6966,8 +7678,20 @@
           if (txt) html += `<div class="msg-user-txt">${esc(txt).replace(/\n/g, "<br>")}</div>`;
           u.innerHTML = html;
           tab.pane.appendChild(u);
+        } else if (item.kind === "error" || item.kind === "aborted") {
+          if (curAsstRun.length) {
+            renderAssistantRun(curAsstRun);
+            curAsstRun = [];
+          }
+          const a = document.createElement("div");
+          a.className = "msg-bubble msg-assistant";
+          a.dataset.displayIdx = String(dispIdx);
+          a.innerHTML = item.kind === "aborted"
+            ? `<div class="muted-note">${esc(item.text || "Генерация остановлена.")}</div>`
+            : `<div class="error-text">${esc(item.text || "⚠️ Модель вернула пустой ответ.")}</div>`;
+          tab.pane.appendChild(a);
         } else {
-          curAsstRun.push(item);
+          curAsstRun.push({ item, idx: dispIdx });
         }
       });
       if (curAsstRun.length) renderAssistantRun(curAsstRun);
@@ -7010,6 +7734,7 @@
       syncAutoApproveChipUi();
       syncScrollBottomBtn();
       updateAgentProStopBar(getActiveTab());
+      if (liveCanvas) liveCanvas.syncTab(getActiveTab());
       if (balancePopOpen) renderSpendPopover();
       persistChats(false);
       if (!agentInput.disabled) agentInput.focus();
@@ -7077,8 +7802,10 @@
           : "";
         const isVisualFile = a.path && /\.(html?|svg|pdf|png|jpe?g|webp|gif)$/i.test(a.path);
         const isDocFile = a.path && /\.(docx?|rtf|odt)$/i.test(a.path);
+        const isCanvasFile = Boolean(a.path && CANVAS_FILE_EXT_RE.test(a.path));
         const btnParts = [];
         if (a.path) {
+          if (isCanvasFile) btnParts.push(`<button type="button" class="ocr-chip-btn is-canvas-btn" data-pc-canvas="1">${vIcon("play", 12)} В Canvas</button>`);
           if (isDocFile) btnParts.push(`<button class="ocr-chip-btn ocr-open-btn" data-pc-open="1">${vIcon("fileText", 12)} Открыть документ</button>`);
           else if (isVisualFile) btnParts.push(`<button class="ocr-chip-btn ocr-open-btn" data-pc-open="1">${vIcon("play", 12)} Открыть</button>`);
           if (!isDocFile && (a.code || !isVisualFile)) btnParts.push(`<button class="ocr-chip-btn" data-pc-notepad="1">${vIcon("fileCode", 12)} В Блокноте</button>`);
@@ -7101,10 +7828,12 @@
           ${btnParts.length ? `<div class="pc-act-btns">${btnParts.join("")}</div>` : ""}
           ${a.out ? `<div class="pc-act-out">${esc(a.out)}</div>` : ""}
         `;
+        const cBtn = card.querySelector("[data-pc-canvas]");
         const oBtn = card.querySelector("[data-pc-open]");
         const nBtn = card.querySelector("[data-pc-notepad]");
         const dBtn = card.querySelector("[data-pc-dir]");
         const uBtn = card.querySelector("[data-pc-undo]");
+        if (cBtn) cBtn.addEventListener("click", () => openFileInLiveCanvas(a.path));
         if (oBtn) oBtn.addEventListener("click", () => window.desktopAI.pcAgentOpenPath(a.path, false));
         if (nBtn) nBtn.addEventListener("click", () => window.desktopAI.pcAgentOpenPath(a.path, "notepad"));
         if (dBtn) dBtn.addEventListener("click", () => window.desktopAI.pcAgentOpenPath(a.path, true));
@@ -7154,10 +7883,15 @@
         num,
         title: String(st.title || `Чат ${num}`),
         custom: Boolean(st.custom),
+        pinned: Boolean(st.pinned),
+        pinnedAt: st.pinned ? (st.pinnedAt || st.updatedAt || new Date().toISOString()) : null,
         createdAt: st.createdAt || new Date().toISOString(),
         updatedAt: st.updatedAt || new Date().toISOString(),
         workspaceDir: typeof st.workspaceDir === "string" ? st.workspaceDir : "",
         autoApproveCommands: false,
+        canvasArtifacts: [],
+        activeCanvasId: null,
+        canvasOpen: false,
         pane,
         rendered: false,
         messages: Array.isArray(st.messages) ? st.messages.slice() : [],
@@ -7239,7 +7973,7 @@
       const pane = document.createElement("div");
       pane.className = "agent-pane";
       const nowIso = new Date().toISOString();
-      const tab = { id: tabSeq, num, title: `Чат ${num}`, custom: false, createdAt: nowIso, updatedAt: nowIso, workspaceDir: "", autoApproveCommands: false, pane, rendered: true, messages: [], displayItems: [], logEntries: [], spendHistory: [], streaming: false, streamId: null, bubble: null, lastDisplayItem: null, raw: "", agentStep: 0 };
+      const tab = { id: tabSeq, num, title: `Чат ${num}`, custom: false, pinned: false, pinnedAt: null, createdAt: nowIso, updatedAt: nowIso, workspaceDir: "", autoApproveCommands: false, canvasArtifacts: [], activeCanvasId: null, canvasOpen: false, pane, rendered: true, messages: [], displayItems: [], logEntries: [], spendHistory: [], streaming: false, streamId: null, bubble: null, lastDisplayItem: null, raw: "", agentStep: 0 };
       renderHeroInPane(pane, tab);
       pane.addEventListener("scroll", () => {
         const dist = pane.scrollHeight - pane.scrollTop - pane.clientHeight;
@@ -7522,6 +8256,20 @@
         edit_file: { icon: "edit", lbl: `Точечная правка ${shortP}` },
         verify_code: { icon: "flask", lbl: `Автопроверка кода в песочнице: ${shortP}` },
         check_runtime: { icon: "cpu", lbl: `Проверка окружения: ${act.target || "Python / Node"}` },
+        manage_automation: {
+          icon: "clock",
+          lbl: (() => {
+            const a = String(act.action || "list");
+            if (a === "list") return "Список автоматизаций и напоминаний";
+            if (a === "create") return `Создать автоматизацию: ${act.name || act.kind || ""}`;
+            if (a === "preview_sort") return `Предпросмотр разбора папки: ${act.folder_path || "Downloads"}`;
+            if (a === "rollback_sort") return "Откат сортировки папки";
+            if (a === "run_now") return `Запуск автоматизации (${act.id || ""})`;
+            if (a === "delete") return `Удаление автоматизации (${act.id || ""})`;
+            if (a === "toggle") return `Переключение автоматизации (${act.id || ""})`;
+            return `Обновление автоматизации: ${act.name || act.id || ""}`;
+          })()
+        },
         open_url: { icon: "globe", lbl: `Открыть в браузере: ${act.url || shortP}` },
         open_app: { icon: "rocket", lbl: `Запустить программу: ${act.app || act.name || shortP}` },
         window_list: { icon: "appWindow", lbl: "Список открытых окон Windows" },
@@ -7790,6 +8538,10 @@
         filesBox.className = "ap-final-files";
         for (const f of w.files.values()) {
           const isDocFile = /\.(docx?|rtf|odt)$/i.test(f.path);
+          const isCanvasFile = CANVAS_FILE_EXT_RE.test(f.path);
+          const pulseCls = Boolean(isCanvasFile && tab._compactCanvasHintPaths && tab._compactCanvasHintPaths.has(String(f.path).toLowerCase()))
+            ? " is-canvas-pulse"
+            : "";
           const card = document.createElement("div");
           card.className = "ap-final-file-card";
           card.innerHTML = `
@@ -7798,12 +8550,15 @@
               <small>${esc(f.path)}</small>
             </div>
             <div class="ap-final-file-btns">
+              ${isCanvasFile ? `<button type="button" class="ocr-chip-btn is-canvas-btn${pulseCls}" data-ap-canvas="1">${vIcon("play", 12)} В Canvas</button>` : ""}
               <button type="button" class="ocr-chip-btn ocr-open-btn" data-ap-open="1">${vIcon(isDocFile ? "fileText" : "play", 12)} ${isDocFile ? "Открыть документ" : "Открыть"}</button>
               <button type="button" class="ocr-chip-btn" data-ap-dir="1">${vIcon("folderOpen", 12)} Показать в папке</button>
             </div>
           `;
+          const cBtn = card.querySelector("[data-ap-canvas]");
           const oBtn = card.querySelector("[data-ap-open]");
           const dBtn = card.querySelector("[data-ap-dir]");
+          if (cBtn) cBtn.addEventListener("click", () => openFileInLiveCanvas(f.path, tab));
           if (oBtn) oBtn.addEventListener("click", () => window.desktopAI.pcAgentOpenPath(f.path, false));
           if (dBtn) dBtn.addEventListener("click", () => window.desktopAI.pcAgentOpenPath(f.path, true));
           filesBox.appendChild(card);
@@ -8005,6 +8760,7 @@
       search_program: ["query"],
       install_program: ["name", "wingetId"],
       download_file: ["url"],
+      manage_automation: ["action"],
       verify_code: ["path"],
       check_runtime: [],
       open_url: ["url"],
@@ -8252,6 +9008,22 @@
         out.summary = res.summaryText || `Файл ${res.path || act.path} обновлён`;
         out.path = res.path || act.path;
         if (typeof res.editsApplied === "number") out.edits_applied = res.editsApplied;
+        return out;
+      }
+      if (act.type === "manage_automation") {
+        out.summary = res.summaryText || `Автоматизация (${act.action || "ok"}) выполнена`;
+        if (res.action) out.action = res.action;
+        if (Array.isArray(res.rules)) out.rules = res.rules;
+        if (res.rule) out.rule = res.rule;
+        if (Array.isArray(res.recentHistory)) out.recent_history = res.recentHistory;
+        if (res.folderPath) out.folder_path = res.folderPath;
+        if (typeof res.totalFiles === "number") out.total_files = res.totalFiles;
+        if (res.byCategory) out.by_category = res.byCategory;
+        if (Array.isArray(res.sample)) out.sample = res.sample;
+        if (typeof res.restoredCount === "number") out.restored_count = res.restoredCount;
+        if (Array.isArray(res.removedDirs)) out.removed_dirs = res.removedDirs;
+        if (res.runId) out.run_id = res.runId;
+        if (typeof res.costRub === "number") out.cost_rub = res.costRub;
         return out;
       }
       if (act.type === "run_command") {
@@ -8703,10 +9475,38 @@
             tab.apWork.files.set(res.path, { path: res.path, name: fname, type: act.type });
           }
 
+          // Живое автообновление открытого Live Canvas при правке файла агентом + мягкое автооткрытие в F11 (>= 960px)
+          if (res.path && ["write_file", "edit_file", "append_file"].includes(act.type) && CANVAS_FILE_EXT_RE.test(res.path)) {
+            const writtenPath = res.path;
+            const isFirstHtmlOrSvgWrite = act.type === "write_file" && CANVAS_AUTO_OPEN_EXT_RE.test(writtenPath) && !tab._autoOpenedCanvasThisTurn;
+            if (isFirstHtmlOrSvgWrite && (!isFullscreen || window.innerWidth < 960)) {
+              if (!tab._compactCanvasHintPaths) tab._compactCanvasHintPaths = new Set();
+              tab._compactCanvasHintPaths.add(String(writtenPath).toLowerCase());
+            }
+            (async () => {
+              if (!liveCanvas || !window.desktopAI || !window.desktopAI.canvasReadFile) return;
+              const normW = String(writtenPath).replace(/\//g, "\\").toLowerCase();
+              const alreadyOpenHere = Array.isArray(tab.canvasArtifacts)
+                && tab.canvasArtifacts.some((a) => a && a.filePath && String(a.filePath).replace(/\//g, "\\").toLowerCase() === normW);
+              if (alreadyOpenHere) {
+                const fresh = await window.desktopAI.canvasReadFile(writtenPath, tab.workspaceDir || "").catch(() => null);
+                if (fresh && fresh.ok) liveCanvas.refreshIfFileOpen(tab, writtenPath, fresh.content);
+              } else if (isFirstHtmlOrSvgWrite && isFullscreen && window.innerWidth >= 960 && tab.id === activeTabId) {
+                tab._autoOpenedCanvasThisTurn = true;
+                await openFileInLiveCanvas(writtenPath, tab);
+              }
+            })();
+          }
+
           const btns = [];
           if (!inApWork && res.path && act.type !== "delete_to_trash") {
             const isVisualFile = /\.(html?|svg|pdf|png|jpe?g|webp|gif)$/i.test(res.path);
             const isDocFile = /\.(docx?|rtf|odt)$/i.test(res.path);
+            const isCanvasFile = CANVAS_FILE_EXT_RE.test(res.path);
+            const pulseCls = Boolean(isCanvasFile && tab._compactCanvasHintPaths && tab._compactCanvasHintPaths.has(String(res.path).toLowerCase()))
+              ? " is-canvas-pulse"
+              : "";
+            if (isCanvasFile) btns.push(`<button type="button" class="ocr-chip-btn is-canvas-btn${pulseCls}" data-pc-canvas="1">${vIcon("play", 12)} В Canvas</button>`);
             if (isCodeWrite) {
               if (isDocFile) btns.push(`<button class="ocr-chip-btn ocr-open-btn" data-pc-open="1">${vIcon("fileText", 12)} Открыть документ</button>`);
               else if (isVisualFile) btns.push(`<button class="ocr-chip-btn ocr-open-btn" data-pc-open="1">${vIcon("play", 12)} Открыть</button>`);
@@ -8723,10 +9523,12 @@
           if (btns.length) {
             btnsEl.innerHTML = btns.join("");
             btnsEl.style.display = "flex";
+            const cBtn = btnsEl.querySelector("[data-pc-canvas]");
             const oBtn = btnsEl.querySelector("[data-pc-open]");
             const nBtn = btnsEl.querySelector("[data-pc-notepad]");
             const dBtn = btnsEl.querySelector("[data-pc-dir]");
             const uBtn = btnsEl.querySelector("[data-pc-undo]");
+            if (cBtn) cBtn.addEventListener("click", () => openFileInLiveCanvas(res.path, tab));
             if (oBtn) oBtn.addEventListener("click", () => window.desktopAI.pcAgentOpenPath(res.path, false));
             if (nBtn) nBtn.addEventListener("click", () => window.desktopAI.pcAgentOpenPath(res.path, "notepad"));
             if (dBtn) dBtn.addEventListener("click", () => window.desktopAI.pcAgentOpenPath(res.path, true));
@@ -8906,7 +9708,7 @@
         smartScrollTab(tab);
 
         const obsAutoTypes = new Set([
-          "list_dir", "web_search", "fetch_url", "search_program", "verify_code", "check_runtime",
+          "list_dir", "web_search", "fetch_url", "search_program", "verify_code", "check_runtime", "manage_automation",
           "window_list", "window_focus", "ui_tree", "screen_observe", "click_text", "find_text"
         ]);
         const guiActionTypes = new Set(["mouse_click", "mouse_move", "mouse_scroll", "type_text", "hotkey", "open_app"]);
@@ -9103,11 +9905,16 @@
         }
         // Если «Собеседник» ждал следующий шаг после тихого действия (mkdir / open_file / open_url без текста) — озвучиваем «Готово» и возвращаем микрофон в прослушивание!
         if (voiceCompanionActive && tab === getActiveTab()) {
-          if (!tab.agentAborted && !companionFirstChunkSpoken && !companionSpeaking && companionSpeakQueue.length === 0) {
+          companionPendingToolCycle = false;
+          const isLiveBusy = Boolean(companionLiveAudioPlayer && companionLiveAudioPlayer.isPlaying());
+          const isTtsBusy = Boolean(companionTtsPlayer && companionTtsPlayer.isSpeaking());
+          if (!tab.agentAborted && !companionFirstChunkSpoken && !companionSpeaking && !isTtsBusy && !isLiveBusy) {
             speakForCompanion(hadFailedAct ? "Не удалось выполнить действие." : "Готово.", false);
           } else {
             companionStreamDone = true;
-            if (!companionSpeaking) pumpCompanionSpeechQueue();
+            if (isLiveBusy && companionLiveAudioPlayer) companionLiveAudioPlayer.markStreamEnded(companionLiveAudioGen);
+            else if (companionTtsPlayer) companionTtsPlayer.markStreamDone();
+            else enterCompanionListening("Слушаю следующий вопрос...", 140);
           }
         }
       } else {
@@ -9130,7 +9937,8 @@
         finalizeAgentProRunCost(tab, false, gatedHudPayload);
         if (voiceCompanionActive && tab === getActiveTab()) {
           companionStreamDone = true;
-          if (!companionSpeaking) pumpCompanionSpeechQueue();
+          if (companionTtsPlayer) companionTtsPlayer.markStreamDone();
+          else enterCompanionListening("🎙 Слушаю следующий вопрос...", 140);
         }
         syncInput();
         smartScrollTab(tab);
@@ -9276,9 +10084,6 @@
       if (!isInternalObservation && tab) {
         tab.apRanExternalActions = false;
         tab.apQuietFinish = false;
-        if (voiceCompanionActive && tab === getActiveTab()) {
-          companionResetStreamSpeech();
-        }
       }
       // Единая сворачиваемая лента шагов работает для ЛЮБОГО агентского запуска — и в обычном «Агенте», и в «Pro»
       const useWorkBox = Boolean(pcAgentEnabled);
@@ -9349,10 +10154,22 @@
       tab.agentProWorking = Boolean(agentProEnabled && pcAgentEnabled);
       updateAgentProStopBar(tab);
       syncInput();
+      renderTabs();
 
       const images = Array.isArray(imagesOrSingle)
         ? imagesOrSingle.filter(Boolean)
         : (imagesOrSingle ? [imagesOrSingle] : []);
+      const inputAudioOpt = (opts && opts.inputAudio && opts.inputAudio.data) ? opts.inputAudio : null;
+      const isCompanionThisTurn = Boolean(voiceCompanionActive && tab === getActiveTab());
+      const isLiveAudioThisTurn = Boolean(
+        isCompanionThisTurn &&
+        ((opts && typeof opts.liveAudioMode === "boolean") ? opts.liveAudioMode : (companionVoiceEngine === "live_audio"))
+      );
+      tab._isLiveAudioTurn = isLiveAudioThisTurn;
+      if (isCompanionThisTurn && (!isInternalObservation || isLiveAudioThisTurn)) {
+        companionResetStreamSpeech(isLiveAudioThisTurn);
+      }
+
       tab._lastTurnPushedUserMsg = !continueFromTools;
       if (!continueFromTools) {
         tab.messages.push({
@@ -9360,8 +10177,10 @@
           text,
           imageDataUrl: images.length === 1 ? images[0] : undefined,
           images: images.length > 1 ? images : undefined,
+          inputAudio: inputAudioOpt || undefined,
           hadScreen: images.length > 0
         });
+        if (inputAudioOpt) pruneOldVoiceAudioInTab(tab, 3);
         tab.logEntries.push({
           role: isInternalObservation ? "system-observation" : "user",
           at: new Date().toISOString(),
@@ -9387,23 +10206,28 @@
         model: activeModel,
         pcAgentEnabled,
         agentProEnabled: Boolean(agentProEnabled && pcAgentEnabled),
-        companionVoiceMode: Boolean(voiceCompanionActive && tab === getActiveTab()),
+        companionVoiceMode: isCompanionThisTurn,
+        liveAudioMode: isLiveAudioThisTurn,
+        liveAudioVoice: companionAudioVoice,
         workspaceDir: tab.workspaceDir || "",
         messages: tab.messages
       });
     }
 
-    async function sendAgentMsg(tab, rawText, forceScreen = false, attachedItems = []) {
+    async function sendAgentMsg(tab, rawText, forceScreen = false, attachedItems = [], voiceOpts = null) {
       stopWinDictationWaveMonitor();
       if (!tab || tab.streaming) return;
-      const text = String(rawText || "").trim();
+      const inputAudio = (voiceOpts && voiceOpts.inputAudio && voiceOpts.inputAudio.data) ? voiceOpts.inputAudio : null;
+      const durLbl = inputAudio ? `${Math.max(0.3, Number(inputAudio.durationSec) || 0).toFixed(1)}с` : "";
+      const voiceChipText = inputAudio ? `🎙 Голосовая реплика (${durLbl})` : "";
+      const text = String(rawText || "").trim() || voiceChipText;
       const items = Array.isArray(attachedItems) ? attachedItems.slice() : [];
-      if (!text && !items.length && !forceScreen) return;
+      if (!text && !items.length && !forceScreen && !inputAudio) return;
 
       const hero = tab.pane.querySelector(".hero-box");
       if (hero) hero.remove();
 
-      const titleSrc = text || (items[0] ? items[0].name : "Скриншот экрана");
+      const titleSrc = inputAudio ? "Голосовой диалог" : (text || (items[0] ? items[0].name : "Скриншот экрана"));
       if (!tab.custom) {
         tab.custom = true;
         const cleanTitle = titleSrc.replace(/\s+/g, " ").trim();
@@ -9443,7 +10267,9 @@
           `<span class="msg-att-pill" title="${esc(fi.path || fi.name)}">${fileIconForName(fi.name, fi.isDir)} ${esc(fi.name)}${fi.sizeText ? ` · ${esc(fi.sizeText)}` : ""}</span>`
         )).join("") + `</div>`;
       }
-      if (text) {
+      if (inputAudio) {
+        uHtml += `<div class="voice-msg-chip">${vIcon("audioLines", 13)}<span>Голосовая реплика (${esc(durLbl)})</span></div>`;
+      } else if (text) {
         uHtml += `<div class="msg-user-txt">${esc(text).replace(/\n/g, "<br>")}</div>`;
       }
       u.innerHTML = uHtml;
@@ -9463,6 +10289,7 @@
       tab.displayItems = tab.displayItems || [];
       const dispIdxBefore = tab.displayItems.length;
       const msgIdxBefore = Array.isArray(tab.messages) ? tab.messages.length : 0;
+      u.dataset.displayIdx = String(dispIdxBefore);
       tab.displayItems.push({
         kind: "user",
         text: text || "(прикреплённые материалы)",
@@ -9479,11 +10306,13 @@
         undone: false
       };
       tab.updatedAt = new Date().toISOString();
+      tab._autoOpenedCanvasThisTurn = false;
+      tab._compactCanvasHintPaths = new Set();
       renderTabs();
       persistChats(true);
 
-      // Быстрые локальные скрипты за 0 ₽ (в режиме «Агент Pro» отключаются, чтобы сложные запросы всегда вёл умный агент)
-      if (localScriptsEnabled && !(agentProEnabled && pcAgentEnabled) && !items.length && !forceScreen && text && window.desktopAI.tryLocalFastScript) {
+      // Быстрые локальные скрипты за 0 ₽ (в режиме «Агент Pro» или при прямом аудио-входе отключаются)
+      if (!inputAudio && localScriptsEnabled && !(agentProEnabled && pcAgentEnabled) && !items.length && !forceScreen && text && window.desktopAI.tryLocalFastScript) {
         const fast = await window.desktopAI.tryLocalFastScript({ text, pcAgentEnabled, localScriptsEnabled });
         if (fast && fast.handled) {
           const a = document.createElement("div");
@@ -9505,9 +10334,11 @@
           tab.logEntries.push({ role: "user", at: new Date().toISOString(), text });
           tab.logEntries.push({ role: "assistant", at: new Date().toISOString(), text: `[0 ₽ скрипт] ${fast.text || ""}` });
           const dispRec = { kind: "assistant", text: fast.text || "Готово.", modelLabel: "Локальный скрипт", costRub: 0, stepsCount: 1, actions: [] };
+          a.dataset.displayIdx = String(tab.displayItems.length);
           tab.displayItems.push(dispRec);
           tab.lastDisplayItem = dispRec;
           tab.updatedAt = new Date().toISOString();
+          renderTabs();
           persistChats(true);
 
           if (Array.isArray(fast.actions) && fast.actions.length) {
@@ -9598,7 +10429,10 @@
         }
       }
 
-      startAgentTurn(tab, promptForModel, imgItems.map((im) => im.dataUrl), false);
+      startAgentTurn(tab, promptForModel, imgItems.map((im) => im.dataUrl), false, {
+        inputAudio: inputAudio || undefined,
+        liveAudioMode: voiceOpts && typeof voiceOpts.liveAudioMode === "boolean" ? voiceOpts.liveAudioMode : undefined
+      });
     }
 
     // Группировка перерисовки стрима через requestAnimationFrame — плавный скролл и меньше нагрузки на CPU на длинном коде
@@ -9690,7 +10524,7 @@
         return;
       }
       if (ev.type === "thinking") {
-        const thinkLbl = `💭 Думает… (~${ev.estTokens || 1} ток.)`;
+        const thinkLbl = ev.statusText ? String(ev.statusText) : `💭 Думает… (~${ev.estTokens || 1} ток.)`;
         setAgentProWorkStatus(tab, thinkLbl);
         if (tab.bubble && !tab.raw) {
           const sp = tab.bubble.querySelector(".loading-row span");
@@ -9723,11 +10557,17 @@
         }
         return;
       }
+      if (ev.type === "audio_chunk" && ev.data) {
+        if (voiceCompanionActive && tab === getActiveTab() && tab._isLiveAudioTurn && companionLiveAudioPlayer) {
+          companionLiveAudioPlayer.pushBase64(ev.data, ev.sampleRate || 24000, companionLiveAudioGen);
+        }
+        return;
+      }
       if (ev.type === "chunk" && ev.delta) {
         tab.raw += ev.delta;
         localAiOnChunk(ev.streamId, ev.delta.length);
         scheduleStreamRender(tab);
-        if (voiceCompanionActive && tab === getActiveTab()) {
+        if (voiceCompanionActive && tab === getActiveTab() && !tab._isLiveAudioTurn) {
           companionFeedStreamProgress(tab.raw);
         }
       } else if (ev.type === "done" || ev.type === "aborted") {
@@ -9762,6 +10602,19 @@
         const inApWorkNow = Boolean(tab.apWork && tab.apWork.body && targetBubble && tab.apWork.body.contains(targetBubble));
         const finalModelId = ev.modelId || activeModel;
         const finalModelLabel = prettyModelLabel(finalModelId).fullLabel || prettyModelLabel(finalModelId).label;
+        const isAlreadyDeepSeekFlash = /deepseek-v4\.1-flash/i.test(String(finalModelId || ""));
+        const reasonTokEst = Math.max(0, Math.round(Number(ev.reasoningTokensEst) || 0));
+        const autoRetriedWhy = String(ev.autoRetriedReason || "");
+        const emptyDoneHtml = reasonTokEst > 0
+          ? `⚠️ Модель ушла в длинные размышления (~${reasonTokEst} ток.) и не успела выдать ответ.${autoRetriedWhy ? " Автоповтор напрямую тоже не помог." : ""} Попробуйте повторить запрос или выбрать другую модель из списка.`
+          : (isAlreadyDeepSeekFlash
+              ? `⚠️ Модель вернула пустой ответ (возможно, временный сбой на стороне провайдера). Попробуйте повторить запрос или выбрать другую модель из списка.`
+              : `⚠️ Модель вернула пустой ответ (возможно, эта модель не предназначена для обычного чата или временно недоступна). Попробуйте повторить запрос или выбрать <b>DeepSeek V4.1 Flash</b> / другую текстовую модель.`);
+        const emptyDonePlain = ev.type === "aborted"
+          ? "Генерация остановлена."
+          : (reasonTokEst > 0
+              ? `⚠️ Модель ушла в длинные размышления (~${reasonTokEst} ток.) и не успела выдать ответ.${autoRetriedWhy ? " Автоповтор напрямую тоже не помог." : ""}`
+              : "⚠️ Модель вернула пустой ответ.");
         if (tab._activeTurnMeta) {
           tab._activeTurnMeta.modelId = finalModelId;
           tab._activeTurnMeta.modelLabel = finalModelLabel;
@@ -9786,7 +10639,7 @@
           } else if (ev.type === "aborted") {
             targetBubble.innerHTML = `<div class="muted-note">Генерация остановлена.</div>`;
           } else {
-            targetBubble.innerHTML = `<div class="error-text">⚠️ Модель вернула пустой ответ (возможно, эта модель не предназначена для обычного чата или временно недоступна). Попробуйте выбрать <b>DeepSeek V4.1 Flash</b> или другую текстовую модель.</div>`;
+            targetBubble.innerHTML = `<div class="error-text">${emptyDoneHtml}</div>`;
           }
         }
         if (fin || nativeToolCalls.length) {
@@ -9825,16 +10678,62 @@
           };
           if (tab._activeTurnMeta && !willRunActions) tab._activeTurnMeta.dispRec = dispRec;
           tab.displayItems = tab.displayItems || [];
+          if (targetBubble) targetBubble.dataset.displayIdx = String(tab.displayItems.length);
           tab.displayItems.push(dispRec);
           tab.lastDisplayItem = dispRec;
           tab.updatedAt = new Date().toISOString();
           persistChats(true);
         } else {
-          tab.lastDisplayItem = null;
+          // Устраняем слепую зону в логах: всегда фиксируем пустой done или ручной abort с диагностикой
+          if (!Array.isArray(tab.logEntries)) tab.logEntries = [];
+          const nowIsoEmpty = new Date().toISOString();
+          const durationSec = typeof ev.durationMs === "number" && isFinite(ev.durationMs)
+            ? Number((ev.durationMs / 1000).toFixed(1))
+            : 0;
+          const diagFinish = String(ev.finishReason || "");
+          const diagSseChunks = Math.max(0, Math.round(Number(ev.sseChunks) || 0));
+          const diagTail = String(ev.reasoningTail || "").trim();
+          const diagParts = [
+            ev.type === "aborted" ? "[ABORTED_EMPTY]" : "[EMPTY_RESPONSE]",
+            `model=${finalModelId}`,
+            `durationSec=${durationSec}`,
+            `finishReason=${diagFinish || "none"}`,
+            `reasoningTokensEst=${reasonTokEst}`,
+            `sseChunks=${diagSseChunks}`
+          ];
+          if (autoRetriedWhy) diagParts.push(`autoRetriedReason=${autoRetriedWhy}`);
+          if (diagTail) diagParts.push(`reasoningTail="${diagTail}"`);
+          tab.logEntries.push({
+            role: ev.type === "aborted" ? "aborted" : "error",
+            at: nowIsoEmpty,
+            model: finalModelId,
+            durationSec,
+            finishReason: diagFinish,
+            reasoningTokensEst: reasonTokEst,
+            sseChunks: diagSseChunks,
+            autoRetriedReason: autoRetriedWhy,
+            reasoningTail: diagTail,
+            text: `${emptyDonePlain}\n${diagParts.join(" | ")}`
+          });
+          tab.displayItems = tab.displayItems || [];
+          const emptyDispRec = {
+            kind: ev.type === "aborted" ? "aborted" : "error",
+            at: nowIsoEmpty,
+            modelId: finalModelId,
+            modelLabel: finalModelLabel,
+            text: emptyDonePlain,
+            actions: []
+          };
+          if (targetBubble) targetBubble.dataset.displayIdx = String(tab.displayItems.length);
+          tab.displayItems.push(emptyDispRec);
+          tab.lastDisplayItem = emptyDispRec;
+          tab.updatedAt = nowIsoEmpty;
+          persistChats(true);
         }
         tab.lastStreamId = tab.streamId;
         tab.streaming = false; tab.bubble = null; tab.streamId = null;
         syncInput();
+        renderTabs();
         if (willRunActions) {
           runPcActionsInBubble(tab, targetBubble, nativeActions);
         } else {
@@ -9892,7 +10791,20 @@
           renderChoicesInBubble(tab, targetBubble, pRes.choices);
         }
         if (ev.type === "done" && voiceCompanionActive && tab === getActiveTab()) {
-          speakForCompanion(pRes.cleanText || "", willRunActions);
+          if (tab._isLiveAudioTurn && companionLiveAudioPlayer) {
+            companionPendingToolCycle = Boolean(willRunActions);
+            companionStreamDone = !willRunActions;
+            if (companionLiveAudioPlayer.hasAudio()) {
+              companionLiveAudioPlayer.markStreamEnded(companionLiveAudioGen);
+            } else if (!willRunActions) {
+              // Если live-модель вернула только текст без аудио — мягко дочитываем через TTS
+              speakForCompanion(pRes.cleanText || "", false);
+            } else {
+              companionLiveAudioPlayer.markStreamEnded(companionLiveAudioGen);
+            }
+          } else {
+            speakForCompanion(pRes.cleanText || "", willRunActions);
+          }
         }
       } else if (ev.type === "error") {
         cancelStreamRender(tab);
@@ -9904,6 +10816,8 @@
           at: new Date().toISOString(),
           text: `${ev.errorCode ? `[${ev.errorCode}] ` : ""}${ev.error || "Ошибка"}`
         });
+        tab.updatedAt = new Date().toISOString();
+        persistChats(true);
         recordSpendCost(ev.streamId, 0, "ошибка", [tab.spendHistory]);
         // Откатываем последнее сообщение ТОЛЬКО если этот шаг реально пушил role:"user" (не удаляем role:"tool" при continueFromTools!)
         if (tab._lastTurnPushedUserMsg && tab.messages.length && tab.messages[tab.messages.length - 1].role === "user") {
@@ -9914,6 +10828,7 @@
         tab.streaming = false; tab.bubble = null; tab.streamId = null;
         tab.agentProWorking = false;
         updateAgentProStopBar(tab);
+        renderTabs();
         const errHudPayload = (agentProEnabled && pcAgentEnabled)
           ? {
               tabId: tab.id || "",
@@ -9929,7 +10844,11 @@
         }
         syncInput();
         if (voiceCompanionActive && tab === getActiveTab()) {
-          enterCompanionListening("🎙 Ошибка ответа — слушаю вас...", 350);
+          companionPendingToolCycle = false;
+          companionSpeaking = false;
+          if (companionLiveAudioPlayer) { try { companionLiveAudioPlayer.stop(); } catch (_) {} }
+          if (companionTtsPlayer) { try { companionTtsPlayer.stop({ forceEmit: false }); } catch (_) {} }
+          enterCompanionListening("Ошибка ответа — слушаю вас...", 350);
         }
       }
     });
@@ -10490,16 +11409,83 @@
         setTimeout(() => submit(), 60);
       }
     };
+    agentReadyBriefingHandler = (title, markdown) => {
+      const cleanMd = String(markdown || "").trim();
+      if (!cleanMd) return;
+      const cleanTitle = String(title || "ИИ-сводка").trim().slice(0, 64) || "ИИ-сводка";
+      const cur = getActiveTab();
+      const canReuseEmpty = cur && !cur.streaming && cur.messages.length === 0
+        && (!cur.displayItems || cur.displayItems.length === 0)
+        && !agentInput.value.trim();
+      const existingBriefingTab = !canReuseEmpty
+        ? tabs.find((t) =>
+            t && !t.streaming && t.custom && t.title === cleanTitle
+            && Array.isArray(t.displayItems)
+            && t.displayItems.some((d) => d && d.modelLabel && String(d.modelLabel).startsWith("Автоматизация"))
+          )
+        : null;
+      let targetTab = cur;
+      if (existingBriefingTab) {
+        switchTab(existingBriefingTab.id);
+        targetTab = existingBriefingTab;
+      } else if (!canReuseEmpty) {
+        if (tabs.length >= 30) {
+          const oldestIdx = tabs.findIndex((t) => !t.pinned && !t.streaming);
+          if (oldestIdx >= 0) closeTab(tabs[oldestIdx].id);
+        }
+        createTab();
+        targetTab = getActiveTab();
+      }
+      if (!targetTab) return;
+      targetTab.title = cleanTitle;
+      targetTab.custom = true;
+      ensureTabRendered(targetTab);
+      const heroEl = targetTab.pane && targetTab.pane.querySelector(".hero-empty");
+      if (heroEl) heroEl.remove();
+
+      const nowIso = new Date().toISOString();
+      const a = document.createElement("div");
+      a.className = "msg-bubble msg-assistant";
+      a.innerHTML = formatMd(cleanMd, false);
+      attachAssistantActionBar(a, cleanMd, { modelLabel: "Автоматизация · Сводка" });
+      targetTab.displayItems = targetTab.displayItems || [];
+      a.dataset.displayIdx = String(targetTab.displayItems.length);
+      targetTab.pane.appendChild(a);
+      // Сохраняем скрытую user-метку перед assistant-сводкой, чтобы при продолжении диалога в F8
+      // история гарантированно начиналась с role:"user" (без обрезки контекста у Anthropic/Gemini)
+      targetTab.messages.push({ role: "user", text: `[Автоматическая сводка: ${cleanTitle}]` });
+      targetTab.messages.push({ role: "assistant", text: cleanMd, modelId: activeModel });
+      targetTab.displayItems.push({
+        kind: "assistant",
+        at: nowIso,
+        modelLabel: "Автоматизация · Сводка",
+        text: cleanMd,
+        actions: []
+      });
+      targetTab.logEntries = targetTab.logEntries || [];
+      targetTab.logEntries.push({ role: "assistant", at: nowIso, text: `[Автоматизация: ${cleanTitle}]\n${cleanMd}` });
+      targetTab.updatedAt = nowIso;
+      renderTabs();
+      smartScrollTab(targetTab);
+      persistChats(true);
+    };
     if (pendingScriptInsertPayload) {
       const queued = pendingScriptInsertPayload;
       pendingScriptInsertPayload = null;
       agentReadyInsertHandler(queued.text, queued.autoSend, queued.imageDataUrl || "");
+    }
+    if (pendingBriefingPayload) {
+      const qb = pendingBriefingPayload;
+      pendingBriefingPayload = null;
+      agentReadyBriefingHandler(qb.title, qb.markdown);
     }
   }
 
   // ==================== ИНИЦИАЛИЗАЦИЯ ОКНА ====================
   let pendingScriptInsertPayload = null;
   let agentReadyInsertHandler = null;
+  let pendingBriefingPayload = null;
+  let agentReadyBriefingHandler = null;
   if (window.desktopAI && window.desktopAI.onAgentNewChatInsert) {
     window.desktopAI.onAgentNewChatInsert((d) => {
       const clean = String((d && d.text) || "").trim();
@@ -10508,6 +11494,15 @@
       const autoSend = Boolean(d && d.autoSend);
       if (agentReadyInsertHandler) agentReadyInsertHandler(clean, autoSend, imgUrl);
       else pendingScriptInsertPayload = { text: clean, autoSend, imageDataUrl: imgUrl };
+    });
+  }
+  if (window.desktopAI && window.desktopAI.onAgentOpenBriefing) {
+    window.desktopAI.onAgentOpenBriefing((d) => {
+      const md = String((d && d.markdown) || "").trim();
+      if (!md) return;
+      const title = String((d && d.title) || "ИИ-сводка").trim();
+      if (agentReadyBriefingHandler) agentReadyBriefingHandler(title, md);
+      else pendingBriefingPayload = { title, markdown: md };
     });
   }
 

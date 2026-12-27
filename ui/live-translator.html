@@ -28,8 +28,11 @@
     .shell.is-hovered {
       border-color: var(--v-accent-border);
     }
+    .shell.is-locked {
+      border-color: color-mix(in srgb, var(--v-accent-border) 38%, transparent);
+    }
 
-    /* Плавающая компактная панель поверх текста — НЕ сдвигает вёрстку и НЕ мерцает */
+    /* Компактная hover-панель поверх текста — не сдвигает вёрстку и не перекрывает весь перевод */
     .chrome {
       position: absolute;
       top: 0; left: 0; right: 0;
@@ -40,22 +43,22 @@
       background: var(--v-bg-elevated);
       border-bottom: 1px solid var(--v-divider);
       box-shadow: var(--v-shadow-pop);
-      transition: opacity 0.15s ease, transform 0.15s ease;
+      transition: opacity 0.14s ease, transform 0.14s ease;
     }
-    .shell.is-hovered .chrome {
+    .shell.is-hovered:not(.is-locked) .chrome {
       opacity: 1;
       transform: translateY(0);
       pointer-events: auto;
     }
 
     .head {
-      display: flex; align-items: center; justify-content: space-between; gap: 5px;
-      padding: 5px 8px 4px;
+      display: flex; align-items: center; justify-content: space-between; gap: 4px;
+      padding: 4px 6px 3px;
       cursor: grab;
       user-select: none;
     }
     .head.dragging { cursor: grabbing; }
-    .head-l { display: flex; align-items: center; gap: 6px; min-width: 0; }
+    .head-l { display: flex; align-items: center; gap: 5px; min-width: 0; flex: 1; }
     .status-dot {
       width: 7px; height: 7px; border-radius: 50%;
       background: var(--v-ok-dot);
@@ -65,41 +68,53 @@
     .status-dot.busy { background: var(--v-accent); }
     .head-title {
       font-family: var(--v-font-display);
-      font-size: 11px; font-weight: 700; color: var(--v-text-strong);
+      font-size: 10.6px; font-weight: 700; color: var(--v-text-strong);
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      min-width: 0;
     }
-    .acts { display: flex; align-items: center; gap: 3px; flex-shrink: 0; }
+    .acts { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
     .btn {
-      display: inline-flex; align-items: center; justify-content: center; gap: 4px;
-      min-height: 22px; min-width: 22px;
-      padding: 2px 6px; border-radius: calc(var(--v-radius-btn) - 2px);
+      display: inline-flex; align-items: center; justify-content: center; gap: 3px;
+      min-height: 21px; min-width: 21px;
+      padding: 2px 4px; border-radius: calc(var(--v-radius-btn) - 2px);
       border: 1px solid var(--v-border);
       background: var(--v-surface);
-      color: var(--v-text); font-size: 10.6px; font-weight: 600;
-      cursor: pointer; font-family: inherit; line-height: 1.25;
+      color: var(--v-text); font-size: 10.4px; font-weight: 600;
+      cursor: pointer; font-family: inherit; line-height: 1.2;
       transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
     }
     .btn:hover { background: var(--v-surface-hover); border-color: var(--v-border-strong); color: var(--v-text-strong); }
     .btn.active { background: var(--v-accent-soft); border-color: var(--v-accent-border); color: var(--v-accent-text); }
     .btn.is-close:hover { background: var(--v-danger-bg); border-color: var(--v-danger-border); color: var(--v-danger-text); }
+    .btn-txt { padding: 2px 6px; }
 
     .bar {
-      display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
-      padding: 3px 8px 6px;
-      font-size: 10.5px;
+      display: flex; align-items: center; gap: 4px; flex-wrap: wrap;
+      padding: 2px 6px 5px;
+      font-size: 10.4px;
     }
     .sel {
-      padding: 2px 5px; border-radius: calc(var(--v-radius-input) - 2px);
+      padding: 2px 4px; border-radius: calc(var(--v-radius-input) - 2px);
       border: 1px solid var(--v-border-strong);
       background: var(--v-code-bg); color: var(--v-text-strong);
-      font-size: 10.5px; font-family: inherit; outline: none; cursor: pointer;
+      font-size: 10.2px; font-family: inherit; outline: none; cursor: pointer;
+      max-width: 100%;
     }
     .sel:focus { border-color: var(--v-accent-border); }
     .sel option { background: var(--v-bg-elevated); color: var(--v-text-strong); }
+
+    .font-grp {
+      display: inline-flex; align-items: center; gap: 2px; flex-shrink: 0;
+    }
+    .font-btn {
+      min-width: 22px; min-height: 20px; padding: 1px 4px;
+      font-size: 9.8px; font-weight: 700;
+    }
+
     .op-wrap {
-      display: inline-flex; align-items: center; gap: 4px;
-      margin-left: auto; font-size: 10px; color: var(--v-muted);
-      user-select: none;
+      display: inline-flex; align-items: center; gap: 3px;
+      margin-left: auto; font-size: 9.8px; color: var(--v-muted);
+      user-select: none; flex-shrink: 0;
     }
     .op-ico {
       border: none; background: transparent; color: var(--v-accent-text);
@@ -110,7 +125,7 @@
     .op-ico:hover { color: var(--v-text-strong); }
     .op-range {
       -webkit-appearance: none; appearance: none;
-      width: 56px; height: 4px; border-radius: 999px;
+      width: 48px; height: 4px; border-radius: 999px;
       background: var(--v-border-strong); outline: none; cursor: pointer;
     }
     .op-range::-webkit-slider-thumb {
@@ -118,15 +133,61 @@
       width: 10px; height: 10px; border-radius: 50%;
       background: var(--v-accent); border: 1.5px solid var(--v-bg-elevated); cursor: pointer;
     }
-    .op-val { min-width: 26px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; color: var(--v-accent-text); }
+    .op-val { min-width: 24px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; color: var(--v-accent-text); }
+
+    /* Раскрываемая мини-секция опций по кнопке sliders */
+    .opts-drawer {
+      display: none;
+      flex-direction: column;
+      gap: 5px;
+      padding: 5px 6px 6px;
+      border-top: 1px solid var(--v-divider);
+      background: var(--v-surface);
+    }
+    .opts-drawer.open { display: flex; }
+    .opts-row {
+      display: flex; align-items: center; gap: 4px; flex-wrap: wrap;
+    }
+    .opts-lbl {
+      font-size: 9.8px; font-weight: 600; color: var(--v-muted);
+      white-space: nowrap;
+    }
+    .ctx-inp {
+      flex: 1; min-width: 90px;
+      padding: 3px 6px;
+      border-radius: calc(var(--v-radius-input) - 2px);
+      border: 1px solid var(--v-border-strong);
+      background: var(--v-code-bg);
+      color: var(--v-text-strong);
+      font-size: 10.4px; font-family: inherit;
+      outline: none;
+    }
+    .ctx-inp::placeholder { color: var(--v-muted); }
+    .ctx-inp:focus { border-color: var(--v-accent-border); }
+
+    .pack-hint {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 3px 6px;
+      border-radius: calc(var(--v-radius-btn) - 2px);
+      background: var(--v-warn-bg);
+      border: 1px solid var(--v-warn-border);
+      color: var(--v-warn-text);
+      font-size: 9.8px;
+      line-height: 1.3;
+    }
+    .pack-hint.show { display: flex; }
+
     .ai-forecast {
       display: none;
       align-items: center;
       justify-content: space-between;
       gap: 6px;
-      padding: 3px 8px 5px;
+      padding: 3px 6px 4px;
       border-top: 1px solid var(--v-divider);
-      font-size: 9.8px;
+      font-size: 9.6px;
       color: var(--v-muted);
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
@@ -137,10 +198,10 @@
     .ai-forecast-in { display: inline-flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
     .ai-forecast b { color: var(--v-warn-text); font-weight: 700; }
 
-    /* Основная область с переводом — перетаскивается за пустое место без багов -webkit-app-region */
+    /* Основная область с переводом */
     .body {
       flex: 1; min-height: 0; overflow-y: auto;
-      padding: 9px 11px;
+      padding: 8px 10px;
       display: flex; flex-direction: column; gap: 6px;
       cursor: grab;
     }
@@ -148,16 +209,51 @@
     .body::-webkit-scrollbar { width: 4px; }
     .body::-webkit-scrollbar-track { background: transparent; }
     .body::-webkit-scrollbar-thumb { background: transparent; border-radius: 999px; }
-    .shell.is-hovered .body::-webkit-scrollbar-thumb { background: var(--v-scroll-thumb); }
+    .shell.is-hovered:not(.is-locked) .body::-webkit-scrollbar-thumb { background: var(--v-scroll-thumb); }
 
     .lt-box {
-      font-size: 14.5px; line-height: 1.44; font-weight: 600;
+      font-size: var(--lt-font-sz, 14.5px);
+      line-height: 1.42;
+      font-weight: 600;
       color: var(--v-text-strong);
-      text-shadow: 0 1px 2px var(--v-bg-elevated), 0 0 6px var(--v-bg-elevated);
-      white-space: pre-wrap; word-break: break-word;
+      /* Чёткая контрастная обводка/ореол — читаемо даже при 0% прозрачности фона */
+      text-shadow:
+        0 1px 2px var(--v-bg-elevated),
+        0 -1px 2px var(--v-bg-elevated),
+        1px 0 2px var(--v-bg-elevated),
+        -1px 0 2px var(--v-bg-elevated),
+        0 0 7px var(--v-bg-elevated);
+      white-space: pre-wrap;
+      word-break: break-word;
       user-select: text;
       cursor: text;
     }
+
+    .lt-feed {
+      display: none;
+      flex-direction: column;
+      gap: 4px;
+      font-size: var(--lt-font-sz, 14.5px);
+      line-height: 1.38;
+      font-weight: 600;
+      color: var(--v-text-strong);
+      text-shadow:
+        0 1px 2px var(--v-bg-elevated),
+        0 -1px 2px var(--v-bg-elevated),
+        1px 0 2px var(--v-bg-elevated),
+        -1px 0 2px var(--v-bg-elevated),
+        0 0 6px var(--v-bg-elevated);
+      user-select: text;
+      cursor: text;
+    }
+    .lt-feed.show { display: flex; }
+    .lt-feed-item {
+      padding: 2px 0;
+      border-bottom: 1px solid color-mix(in srgb, var(--v-divider) 55%, transparent);
+      word-break: break-word;
+    }
+    .lt-feed-item:last-child { border-bottom: none; }
+
     .lt-orig {
       display: none;
       padding: 5px 8px; border-radius: var(--v-radius-btn);
@@ -170,7 +266,40 @@
     }
     .lt-orig.show { display: block; }
 
-    /* Маленькая точка-индикатор и нативный бейдж баланса (только в режиме ИИ) */
+    /* Встроенный баннер при достижении лимита ИИ */
+    .limit-banner {
+      display: none;
+      flex-direction: column;
+      gap: 6px;
+      padding: 7px 9px;
+      border-radius: var(--v-radius-btn);
+      background: var(--v-bg-elevated);
+      border: 1px solid var(--v-warn-border);
+      color: var(--v-text-strong);
+      font-size: 11px;
+      line-height: 1.35;
+      cursor: default;
+    }
+    .limit-banner.show { display: flex; }
+    .limit-banner-acts {
+      display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
+    }
+    .limit-btn-primary {
+      background: var(--v-accent-soft);
+      border-color: var(--v-accent-border);
+      color: var(--v-accent-text);
+      padding: 3px 8px;
+      font-size: 10.8px;
+    }
+    .limit-btn-free {
+      background: var(--v-ok-bg);
+      border-color: var(--v-ok-border);
+      color: var(--v-ok-text);
+      padding: 3px 8px;
+      font-size: 10.8px;
+    }
+
+    /* Индикаторы в углах */
     .mini-dot {
       position: absolute;
       top: 5px; right: 6px;
@@ -182,7 +311,29 @@
     }
     .mini-dot.paused { background: var(--v-warn-dot); }
     .mini-dot.busy { background: var(--v-accent); }
-    .shell.is-hovered .mini-dot { opacity: 0; }
+    .shell.is-hovered:not(.is-locked) .mini-dot { opacity: 0; }
+    .shell.is-locked .mini-dot { opacity: 0; }
+
+    .lock-badge {
+      position: absolute;
+      top: 4px; right: 5px;
+      z-index: 8;
+      display: none;
+      align-items: center;
+      gap: 3px;
+      padding: 1px 5px;
+      border-radius: var(--v-radius-pill);
+      background: var(--v-bg-elevated);
+      border: 1px solid var(--v-accent-border);
+      color: var(--v-accent-text);
+      font-family: var(--v-font-mono);
+      font-size: 9px;
+      font-weight: 700;
+      opacity: 0.82;
+      pointer-events: none;
+    }
+    .shell.is-locked .lock-badge { display: inline-flex; }
+
     .ai-bal-pill {
       position: absolute;
       bottom: 4px; right: 7px;
@@ -195,7 +346,7 @@
       background: var(--v-bg-elevated);
       border: 1px solid var(--v-ok-border);
       color: var(--v-ok-text);
-      font-size: 9.8px;
+      font-size: 9.6px;
       font-weight: 700;
       font-variant-numeric: tabular-nums;
       pointer-events: none;
@@ -208,7 +359,9 @@
 <body>
   <div class="shell" id="shell">
     <span class="mini-dot" id="miniDot"></span>
+    <span class="lock-badge" id="lockBadge"><span data-vico="lock" data-vsz="9"></span> Alt+Shift+K</span>
     <span class="ai-bal-pill" id="aiBalPill"></span>
+
     <div class="chrome" id="chrome">
       <div class="head" id="dragHead">
         <div class="head-l">
@@ -216,20 +369,24 @@
           <span class="head-title" id="statusTxt">Живой перевод · 0 ₽</span>
         </div>
         <div class="acts">
-          <button type="button" class="btn" id="btnPause" title="Пауза / Продолжить" data-vico="pause" data-vsz="12"></button>
-          <button type="button" class="btn" id="btnNow" title="Обновить сейчас" data-vico="refreshCw" data-vsz="12"></button>
-          <button type="button" class="btn" id="btnRepick" title="Выбрать другую область экрана"><span data-vico="crop" data-vsz="12"></span> Область</button>
-          <button type="button" class="btn" id="btnOrig" title="Показать/скрыть оригинал" data-vico="eye" data-vsz="12"></button>
-          <button type="button" class="btn" id="btnCopy" title="Скопировать перевод" data-vico="copy" data-vsz="12"></button>
-          <button type="button" class="btn is-close" id="btnClose" title="Закрыть (Esc)" data-vico="x" data-vsz="12"></button>
+          <button type="button" class="btn" id="btnPause" title="Пауза / Продолжить" data-vico="pause" data-vsz="11"></button>
+          <button type="button" class="btn" id="btnNow" title="Обновить сейчас" data-vico="refreshCw" data-vsz="11"></button>
+          <button type="button" class="btn" id="btnOverlay" title="Поверх области (прячет рамку, перетаскивание возвращает её)" data-vico="layers" data-vsz="11"></button>
+          <button type="button" class="btn" id="btnLock" title="Сквозной клик для игр (Alt+Shift+K)" data-vico="lock" data-vsz="11"></button>
+          <button type="button" class="btn" id="btnDisplayMode" title="Режим: Субтитры / Лента (18 реплик)" data-vico="captions" data-vsz="11"></button>
+          <button type="button" class="btn" id="btnOpts" title="Настройки OCR, стиля и контекста" data-vico="sliders" data-vsz="11"></button>
+          <button type="button" class="btn" id="btnRepick" title="Выбрать другую область экрана" data-vico="crop" data-vsz="11"></button>
+          <button type="button" class="btn" id="btnCopy" title="Скопировать перевод" data-vico="copy" data-vsz="11"></button>
+          <button type="button" class="btn is-close" id="btnClose" title="Закрыть (Esc)" data-vico="x" data-vsz="11"></button>
         </div>
       </div>
 
       <div class="bar">
-        <select class="sel" id="selOcr" title="Язык текста в игре / на экране">
-          <option value="en">OCR: EN (Игры)</option>
-          <option value="auto">OCR: Авто</option>
-          <option value="ru">OCR: RU</option>
+        <select class="sel" id="selProvider" title="Движок перевода (Google/Яндекс — 0 ₽, ИИ-Текст — копейки, ИИ-Зрение — сложные шрифты)">
+          <option value="google">Google (0 ₽)</option>
+          <option value="yandex">Яндекс (0 ₽)</option>
+          <option value="ai_text">ИИ-Текст (копейки)</option>
+          <option value="ai_vision">ИИ-Зрение (Vision)</option>
         </select>
         <select class="sel" id="selLang" title="Перевести на язык">
           <option value="ru">→ RU</option>
@@ -237,32 +394,79 @@
           <option value="uk">→ UK</option>
           <option value="de">→ DE</option>
         </select>
-        <select class="sel" id="selProvider" title="Движок перевода (Google/Яндекс — 0 ₽, ИИ — для сложных фонов)">
-          <option value="google">Google (0 ₽)</option>
-          <option value="yandex">Яндекс (0 ₽)</option>
-          <option value="ai">ИИ (Vision)</option>
-        </select>
+        <div class="font-grp" title="Размер шрифта перевода (11–24 px)">
+          <button type="button" class="btn font-btn" id="btnFontDec">A-</button>
+          <button type="button" class="btn font-btn" id="btnFontInc">A+</button>
+        </div>
         <div class="op-wrap" title="Прозрачность фона (или Ctrl + колёсико). Текст всегда остаётся чётким!">
-          <button type="button" class="op-ico" id="btnOpQuick" title="Быстро: субтитры (12%) / плотный фон (72%)" data-vico="contrast" data-vsz="13"></button>
+          <button type="button" class="op-ico" id="btnOpQuick" title="Быстро: субтитры (0%) / плотный фон (72%)" data-vico="contrast" data-vsz="12"></button>
           <input type="range" class="op-range" id="opSlider" min="0" max="96" value="62" />
           <span class="op-val" id="opVal">62%</span>
         </div>
       </div>
+
+      <div class="opts-drawer" id="optsDrawer">
+        <div class="opts-row">
+          <span class="opts-lbl">Стиль:</span>
+          <select class="sel" id="selStyle" title="Стиль перевода и склейки строк">
+            <option value="games">Игры</option>
+            <option value="subs">Субтитры</option>
+            <option value="docs">Текст/Картинки</option>
+          </select>
+          <span class="opts-lbl">Фон OCR:</span>
+          <select class="sel" id="selBgMode" title="Пресет фильтра Windows OCR">
+            <option value="auto">Авто</option>
+            <option value="dark">Тёмный</option>
+            <option value="light">Светлый</option>
+            <option value="subs">Субтитры</option>
+          </select>
+          <select class="sel" id="selOcr" title="Язык текста на экране для Windows OCR">
+            <option value="en">OCR: EN</option>
+            <option value="auto">OCR: Авто</option>
+            <option value="ru">OCR: RU</option>
+            <option value="ja">OCR: JA</option>
+            <option value="zh">OCR: ZH</option>
+            <option value="ko">OCR: KO</option>
+            <option value="de">OCR: DE</option>
+            <option value="fr">OCR: FR</option>
+            <option value="es">OCR: ES</option>
+            <option value="tr">OCR: TR</option>
+            <option value="pl">OCR: PL</option>
+          </select>
+          <button type="button" class="btn btn-txt" id="btnOrig" title="Показать/скрыть распознанный оригинал"><span data-vico="eye" data-vsz="11"></span> Оригинал</button>
+        </div>
+        <div class="opts-row">
+          <input type="text" class="ctx-inp" id="inpContext" maxlength="80" placeholder="Контекст для ИИ: название игры, сериала или темы..." />
+        </div>
+        <div class="pack-hint" id="ocrPackHint">
+          <span id="ocrPackHintTxt">Язык не установлен в Windows OCR — лучше включить «ИИ-Зрение».</span>
+          <button type="button" class="btn btn-txt" id="btnSwitchVisionHint">ИИ-Зрение</button>
+        </div>
+      </div>
+
       <div class="ai-forecast" id="aiForecast" title="Прогноз автоматически пересчитывается по реальной активности чата (пока текст не меняется — 0 ₽)"></div>
     </div>
 
     <div class="body" id="bodyWrap">
       <div class="lt-orig" id="origBox"></div>
       <div class="lt-box" id="trBox">Распознаю область...</div>
+      <div class="lt-feed" id="feedBox"></div>
+      <div class="limit-banner" id="limitBanner">
+        <div id="limitBannerTxt">Лимит ИИ на окно исчерпан.</div>
+        <div class="limit-banner-acts">
+          <button type="button" class="btn limit-btn-primary" id="btnExtendLimit">+5 ₽ и продолжить</button>
+          <button type="button" class="btn limit-btn-free" id="btnSwitchFree">Перейти на 0 ₽ (Google)</button>
+        </div>
+      </div>
     </div>
   </div>
   <script>
   (() => {
-    function vIcon(name, size = 12) {
+    function vIcon(name, size = 11) {
       return (window.VektorIcons && window.VektorIcons.svg) ? window.VektorIcons.svg(name, size) : "";
     }
     document.querySelectorAll("[data-vico]").forEach((el) => {
-      el.innerHTML = vIcon(el.dataset.vico, Number(el.dataset.vsz) || 12);
+      el.innerHTML = vIcon(el.dataset.vico, Number(el.dataset.vsz) || 11);
     });
 
     const shell = document.getElementById("shell");
@@ -272,21 +476,44 @@
     const miniDot = document.getElementById("miniDot");
     const btnPause = document.getElementById("btnPause");
     const btnNow = document.getElementById("btnNow");
+    const btnOverlay = document.getElementById("btnOverlay");
+    const btnLock = document.getElementById("btnLock");
+    const btnDisplayMode = document.getElementById("btnDisplayMode");
+    const btnOpts = document.getElementById("btnOpts");
     const btnRepick = document.getElementById("btnRepick");
+    const btnCopy = document.getElementById("btnCopy");
     const btnClose = document.getElementById("btnClose");
-    const selOcr = document.getElementById("selOcr");
     const selProvider = document.getElementById("selProvider");
     const selLang = document.getElementById("selLang");
-    const btnOrig = document.getElementById("btnOrig");
-    const btnCopy = document.getElementById("btnCopy");
+    const btnFontDec = document.getElementById("btnFontDec");
+    const btnFontInc = document.getElementById("btnFontInc");
     const opSlider = document.getElementById("opSlider");
     const opVal = document.getElementById("opVal");
     const btnOpQuick = document.getElementById("btnOpQuick");
+    const optsDrawer = document.getElementById("optsDrawer");
+    const selStyle = document.getElementById("selStyle");
+    const selBgMode = document.getElementById("selBgMode");
+    const selOcr = document.getElementById("selOcr");
+    const btnOrig = document.getElementById("btnOrig");
+    const inpContext = document.getElementById("inpContext");
+    const ocrPackHint = document.getElementById("ocrPackHint");
+    const ocrPackHintTxt = document.getElementById("ocrPackHintTxt");
+    const btnSwitchVisionHint = document.getElementById("btnSwitchVisionHint");
     const origBox = document.getElementById("origBox");
     const trBox = document.getElementById("trBox");
+    const feedBox = document.getElementById("feedBox");
+    const limitBanner = document.getElementById("limitBanner");
+    const limitBannerTxt = document.getElementById("limitBannerTxt");
+    const btnExtendLimit = document.getElementById("btnExtendLimit");
+    const btnSwitchFree = document.getElementById("btnSwitchFree");
     const statusTxt = document.getElementById("statusTxt");
     const aiBalPill = document.getElementById("aiBalPill");
     const aiForecast = document.getElementById("aiForecast");
+
+    const OCR_LANG_LABELS = [
+      ["en", "EN"], ["auto", "Авто"], ["ru", "RU"], ["ja", "JA"], ["zh", "ZH"],
+      ["ko", "KO"], ["de", "DE"], ["fr", "FR"], ["es", "ES"], ["tr", "TR"], ["pl", "PL"]
+    ];
 
     let region = null;
     let paused = false;
@@ -295,6 +522,14 @@
     let lastTranslation = "";
     let timer = null;
     let bgOpacity = 62;
+    let fontSize = 14.5;
+    let displayMode = "subs"; // "subs" | "feed"
+    let feedLines = [];
+    let overlayMode = false;
+    let lockedMode = false;
+    let optsOpen = false;
+    let installedOcrCodes = new Set(["en", "ru"]);
+    let ocrLangsLoaded = false;
     let leaveTm = null;
     let balanceRub = null;
     let aiSpentRub = 0;
@@ -302,14 +537,70 @@
     let aiModeStartedAt = 0;
     let aiModeStartSpent = 0;
     let aiCallsCount = 0;
+    let contextDebounceTm = null;
+
+    function isAiProvider(p = selProvider.value) {
+      return p === "ai_text" || p === "ai_vision" || p === "ai";
+    }
 
     function fmtRub(v) {
       return Number(v || 0).toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     }
 
+    function normText(s) {
+      return String(s || "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .replace(/\s+/g, " ")
+        .trim();
+    }
+
+    function updateOcrPackHint() {
+      const code = selOcr.value || "en";
+      const missing = ocrLangsLoaded && code !== "auto" && !installedOcrCodes.has(code);
+      const show = missing && selProvider.value !== "ai_vision";
+      ocrPackHint.classList.toggle("show", show);
+      if (show) {
+        ocrPackHintTxt.textContent = `Пакет ${code.toUpperCase()} не установлен в Windows OCR — для этого языка сработает «ИИ-Зрение».`;
+      }
+    }
+
+    function renderOcrLangOptions() {
+      const prevVal = selOcr.value || "en";
+      selOcr.innerHTML = "";
+      for (const [code, short] of OCR_LANG_LABELS) {
+        const opt = document.createElement("option");
+        opt.value = code;
+        if (code === "auto") {
+          opt.textContent = "OCR: Авто";
+        } else if (ocrLangsLoaded) {
+          opt.textContent = installedOcrCodes.has(code) ? `OCR: ${short} ✓` : `OCR: ${short} (нет пакета)`;
+        } else {
+          opt.textContent = `OCR: ${short}`;
+        }
+        selOcr.appendChild(opt);
+      }
+      selOcr.value = OCR_LANG_LABELS.some(([c]) => c === prevVal) ? prevVal : "en";
+      updateOcrPackHint();
+    }
+
+    function loadInstalledOcrLangs() {
+      if (!window.desktopAI || typeof window.desktopAI.liveTranslateGetOcrLangs !== "function") return;
+      window.desktopAI.liveTranslateGetOcrLangs().then((res) => {
+        if (res && Array.isArray(res.installedCodes)) {
+          installedOcrCodes = new Set(res.installedCodes.map((c) => String(c || "").toLowerCase()));
+          ocrLangsLoaded = true;
+          renderOcrLangOptions();
+        }
+      }).catch(() => {});
+    }
+
     function updateAiBalUi() {
-      const isAi = selProvider.value === "ai";
-      selOcr.style.display = isAi ? "none" : "";
+      const prov = selProvider.value;
+      const isAi = isAiProvider(prov);
+      updateOcrPackHint();
+
       if (aiBalPill) {
         aiBalPill.classList.toggle("show", isAi);
         if (isAi) {
@@ -327,7 +618,7 @@
         if (isAi) {
           const elapsedMin = aiModeStartedAt > 0 ? (Date.now() - aiModeStartedAt) / 60000 : 0;
           const sessionDelta = Math.max(0, aiSpentRub - aiModeStartSpent);
-          let perMin = 0.08; // ориентир: ~6 обновл./мин × ~0,013 ₽
+          let perMin = prov === "ai_text" ? 0.008 : 0.015;
           let label = "Прогноз";
           if (elapsedMin >= 0.5 && sessionDelta > 0) {
             perMin = sessionDelta / elapsedMin;
@@ -336,21 +627,32 @@
             const avgCall = sessionDelta / aiCallsCount;
             perMin = avgCall * 6;
           }
-          aiForecast.innerHTML = `<span class="ai-forecast-in">${vIcon("barChart", 11)} ${label}: <b>~${fmtRub(perMin)} ₽</b>/мин · <b>~${fmtRub(perMin * 10)} ₽</b>/10м · <b>~${fmtRub(perMin * 30)} ₽</b>/30м · <b>~${fmtRub(perMin * 60)} ₽</b>/ч</span>`;
+          aiForecast.innerHTML = `<span class="ai-forecast-in">${vIcon("barChart", 11)} ${label}: <b>~${fmtRub(perMin)} ₽</b>/мин · <b>~${fmtRub(perMin * 10)} ₽</b>/10м · <b>~${fmtRub(perMin * 60)} ₽</b>/ч</span>`;
         }
       }
     }
 
+    // Восстанавливаем безопасные UI-настройки пользователя (движок всегда стартует безопасно с Google 0 ₽)
     try {
       const savedOp = Number(localStorage.getItem("vektor_lt_bg_op"));
       if (isFinite(savedOp) && savedOp >= 0 && savedOp <= 96) bgOpacity = savedOp;
+      const savedFont = Number(localStorage.getItem("vektor_lt_font_sz"));
+      if (isFinite(savedFont) && savedFont >= 11 && savedFont <= 24) fontSize = savedFont;
       const savedOcr = localStorage.getItem("vektor_lt_ocr");
-      if (savedOcr && ["en", "auto", "ru"].includes(savedOcr)) selOcr.value = savedOcr;
+      if (savedOcr && OCR_LANG_LABELS.some(([c]) => c === savedOcr)) selOcr.value = savedOcr;
+      const savedBg = localStorage.getItem("vektor_lt_bg_mode");
+      if (savedBg && ["auto", "dark", "light", "subs"].includes(savedBg)) selBgMode.value = savedBg;
+      const savedStyle = localStorage.getItem("vektor_lt_style");
+      if (savedStyle && ["games", "subs", "docs"].includes(savedStyle)) selStyle.value = savedStyle;
+      const savedDisp = localStorage.getItem("vektor_lt_disp_mode");
+      if (savedDisp === "feed" || savedDisp === "subs") displayMode = savedDisp;
+      const savedCtx = localStorage.getItem("vektor_lt_ctx_hint");
+      if (savedCtx) inpContext.value = savedCtx.slice(0, 80);
     } catch (_) {}
 
     function applyBgOpacity(pct) {
       bgOpacity = Math.max(0, Math.min(96, Math.round(Number(pct) || 0)));
-      // Минимум 2% — визуально полностью прозрачно, но Windows не делает дырки click-through и hover работает идеально
+      // Минимум 2% — визуально полностью прозрачно, но Windows сохраняет hover
       const bgPct = Math.max(2, bgOpacity);
       const bdPct = bgOpacity <= 5 ? 0 : Math.min(85, Math.round(bgOpacity * 0.9));
       shell.style.setProperty("--lt-bg-pct", `${bgPct}%`);
@@ -359,48 +661,141 @@
       opVal.textContent = `${bgOpacity}%`;
       try { localStorage.setItem("vektor_lt_bg_op", String(bgOpacity)); } catch (_) {}
     }
-    applyBgOpacity(bgOpacity);
 
-    function normText(s) {
-      return String(s || "")
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .toLowerCase()
-        .replace(/\s+/g, " ")
-        .trim();
+    function applyFontSize(sz) {
+      fontSize = Math.max(11, Math.min(24, Math.round(Number(sz) * 2) / 2));
+      shell.style.setProperty("--lt-font-sz", `${fontSize}px`);
+      try { localStorage.setItem("vektor_lt_font_sz", String(fontSize)); } catch (_) {}
+      autoFitHeight();
     }
+
+    function applyDisplayMode(mode) {
+      displayMode = mode === "feed" ? "feed" : "subs";
+      trBox.style.display = displayMode === "feed" ? "none" : "block";
+      feedBox.classList.toggle("show", displayMode === "feed");
+      btnDisplayMode.innerHTML = vIcon(displayMode === "feed" ? "list" : "captions", 11);
+      btnDisplayMode.classList.toggle("active", displayMode === "feed");
+      btnDisplayMode.title = displayMode === "feed"
+        ? "Режим: Лента (18 реплик) — нажмите для Субтитров"
+        : "Режим: Субтитры — нажмите для Ленты (18 реплик)";
+      try { localStorage.setItem("vektor_lt_disp_mode", displayMode); } catch (_) {}
+      renderFeed();
+      autoFitHeight();
+    }
+
+    function appendToFeed(text) {
+      const lines = String(text || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      let added = false;
+      for (const ln of lines) {
+        const n = normText(ln);
+        if (!n) continue;
+        // Дедупликация по последним 10 репликам ленты (прокручиваемый игровой чат не дублирует старые строки!)
+        const recent = feedLines.slice(-10);
+        const dup = recent.some((old) => {
+          const on = normText(old);
+          if (on === n) return true;
+          if (on.length >= 12 && n.length >= 12 && (on.includes(n) || n.includes(on))) {
+            const ratio = Math.min(on.length, n.length) / Math.max(on.length, n.length);
+            if (ratio >= 0.90) return true;
+          }
+          return false;
+        });
+        if (!dup) {
+          feedLines.push(ln);
+          added = true;
+        }
+      }
+      if (feedLines.length > 18) {
+        feedLines = feedLines.slice(-18);
+      }
+      if (added || feedBox.childElementCount === 0) {
+        renderFeed();
+      }
+    }
+
+    function renderFeed() {
+      if (displayMode !== "feed") return;
+      feedBox.innerHTML = "";
+      if (!feedLines.length) {
+        const empty = document.createElement("div");
+        empty.className = "lt-feed-item";
+        empty.textContent = lastTranslation || "Ожидаю реплики...";
+        feedBox.appendChild(empty);
+      } else {
+        for (const ln of feedLines) {
+          const div = document.createElement("div");
+          div.className = "lt-feed-item";
+          div.textContent = ln;
+          feedBox.appendChild(div);
+        }
+      }
+      requestAnimationFrame(() => {
+        bodyWrap.scrollTop = bodyWrap.scrollHeight;
+      });
+    }
+
+    function applyLockAndOverlayUi() {
+      shell.classList.toggle("is-locked", lockedMode);
+      btnLock.classList.toggle("active", lockedMode);
+      btnOverlay.classList.toggle("active", overlayMode);
+      if (lockedMode) {
+        shell.classList.remove("is-hovered");
+      }
+    }
+
+    function showLimitBanner(msg) {
+      limitBannerTxt.textContent = msg;
+      limitBanner.classList.add("show");
+      autoFitHeight();
+      requestAnimationFrame(() => {
+        bodyWrap.scrollTop = bodyWrap.scrollHeight;
+      });
+    }
+
+    function hideLimitBanner() {
+      limitBanner.classList.remove("show");
+    }
+
+    applyBgOpacity(bgOpacity);
+    applyFontSize(fontSize);
+    applyDisplayMode(displayMode);
+    renderOcrLangOptions();
 
     function updateDot() {
       const cls = paused ? " paused" : busy ? " busy" : "";
       statusDot.className = "status-dot" + cls;
       miniDot.className = "mini-dot" + cls;
-      btnPause.innerHTML = vIcon(paused ? "play" : "pause", 12);
+      btnPause.innerHTML = vIcon(paused ? "play" : "pause", 11);
       btnPause.classList.toggle("active", paused);
     }
 
     function autoFitHeight() {
+      if (overlayMode) return; // В режиме «Поверх» сохраняем точную высоту выделенной области
       if (!window.desktopAI || !window.desktopAI.resizeCurrentWindow) return;
       requestAnimationFrame(() => {
         const origH = origBox.classList.contains("show") ? (origBox.scrollHeight + 8) : 0;
-        const textH = trBox.scrollHeight || 24;
-        const minH = shell.classList.contains("is-hovered") ? 96 : 68;
-        // Растём ВВЕРХ только если окно стоит НЕПОСРЕДСТВЕННО НАД переводимой областью (пересекается по X).
-        // Если пользователь утащил окно вбок (справа/слева от чата) — верхняя граница остаётся на месте!
+        const activeContent = displayMode === "feed" ? feedBox : trBox;
+        const textH = activeContent.scrollHeight || 24;
+        const limH = limitBanner.classList.contains("show") ? (limitBanner.scrollHeight + 8) : 0;
+        const minH = optsOpen ? 156 : (shell.classList.contains("is-hovered") ? 96 : 72);
         const horizOverlap = Boolean(region && (window.screenX < region.x + region.width) && (window.screenX + window.outerWidth > region.x));
         const isAboveRegion = Boolean(horizOverlap && region && (window.screenY + window.outerHeight) <= (region.y + 42));
         const availAbove = isAboveRegion && region ? Math.max(96, Math.round(region.y - 22)) : 460;
         const maxH = Math.min(availAbove, 460, Math.max(200, (window.screen && window.screen.availHeight ? window.screen.availHeight - 100 : 420)));
-        const targetH = Math.max(minH, Math.min(maxH, Math.ceil(textH + origH + 24)));
+        const targetH = Math.max(minH, Math.min(maxH, Math.ceil(textH + origH + limH + 22)));
         if (Math.abs(targetH - window.outerHeight) >= 6) {
           window.desktopAI.resizeCurrentWindow(window.outerWidth, targetH, isAboveRegion);
         }
       });
     }
 
+    let nextFastTickMs = 0;
+
     async function runTick(force = false) {
       if (!region || busy || (!force && paused)) return;
       if (!window.desktopAI || !window.desktopAI.liveTranslateTick) return;
       busy = true;
+      nextFastTickMs = 0;
       updateDot();
       try {
         const res = await window.desktopAI.liveTranslateTick({
@@ -408,13 +803,16 @@
           provider: selProvider.value || "google",
           targetLang: selLang.value || "ru",
           ocrLang: selOcr.value || "en",
+          bgMode: selBgMode.value || "auto",
+          style: selStyle.value || "games",
+          contextHint: (inpContext.value || "").trim(),
           prevOrigNorm: force ? "" : lastOrigNorm,
           force: Boolean(force)
         });
         if (!res) return;
         if (typeof res.balance === "number" && isFinite(res.balance)) balanceRub = res.balance;
         if (typeof res.spentRub === "number" && isFinite(res.spentRub)) {
-          if (res.provider === "ai" && res.spentRub > aiSpentRub) aiCallsCount++;
+          if (isAiProvider(res.provider) && res.spentRub > aiSpentRub) aiCallsCount++;
           aiSpentRub = res.spentRub;
         }
         if (typeof res.limitRub === "number" && isFinite(res.limitRub)) aiLimitRub = res.limitRub;
@@ -423,15 +821,18 @@
         if (res.limitReached) {
           paused = true;
           updateDot();
-          const limMsg = `Лимит ИИ на окно исчерпан (${fmtRub(aiSpentRub)} / ${aiLimitRub} ₽). Переключитесь на Google (0 ₽) или увеличьте лимит в Настройках.`;
           statusTxt.textContent = `Лимит ${aiLimitRub} ₽`;
           if (res.translation) {
             lastTranslation = String(res.translation).trim();
-            trBox.textContent = `${lastTranslation}\n\n${limMsg}`;
-          } else {
-            trBox.textContent = lastTranslation ? `${lastTranslation}\n\n${limMsg}` : limMsg;
+            trBox.textContent = lastTranslation;
+            appendToFeed(lastTranslation);
           }
-          autoFitHeight();
+          showLimitBanner(`Лимит ИИ исчерпан (${fmtRub(aiSpentRub)} / ${aiLimitRub} ₽). Добавить ещё или перейти на 0 ₽?`);
+          return;
+        }
+        if (res.stabilizing) {
+          nextFastTickMs = 360;
+          statusTxt.textContent = "Печатается...";
           return;
         }
         if (res.unchanged) return;
@@ -446,13 +847,26 @@
           if (!lastTranslation) trBox.textContent = `Ошибка: ${res.error}`;
           return;
         }
+
+        hideLimitBanner();
         lastOrigNorm = normText(res.original || "");
         lastTranslation = String(res.translation || "").trim();
         origBox.textContent = String(res.original || "").trim();
         trBox.textContent = lastTranslation || String(res.original || "");
+        if (lastTranslation) appendToFeed(lastTranslation);
         autoFitHeight();
-        const provName = res.provider === "ai" ? "ИИ" : (res.provider === "yandex" ? "Яндекс" : "Google");
-        statusTxt.textContent = `${provName} · ${new Date().toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`;
+
+        const provLabels = {
+          ai_text: "ИИ-Текст",
+          ai_vision: "ИИ-Зрение",
+          ai: "ИИ-Зрение",
+          yandex: "Яндекс",
+          google: "Google"
+        };
+        const provName = provLabels[res.provider] || "Google";
+        const fbTag = res.fallbackUsed ? " (резерв)" : "";
+        const timeStr = new Date().toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+        statusTxt.textContent = `${provName}${fbTag} · ${timeStr}`;
       } catch (e) {
         statusTxt.textContent = `Ошибка: ${(e && e.message) || "сбой"}`;
       } finally {
@@ -461,14 +875,18 @@
       }
     }
 
-    function startLoop() {
+    function scheduleNextTick() {
       if (timer) clearTimeout(timer);
-      const step = async () => {
+      const baseDelay = selProvider.value === "ai_vision" ? 1850 : (selProvider.value === "ai_text" ? 1150 : 1050);
+      const delay = nextFastTickMs > 0 ? nextFastTickMs : baseDelay;
+      timer = setTimeout(async () => {
         if (!paused) await runTick(false);
-        const delay = selProvider.value === "ai" ? 2100 : 1150;
-        timer = setTimeout(step, delay);
-      };
-      timer = setTimeout(step, selProvider.value === "ai" ? 2100 : 1150);
+        scheduleNextTick();
+      }, delay);
+    }
+
+    function startLoop() {
+      scheduleNextTick();
     }
 
     window.desktopAI.onInitPayload((p) => {
@@ -478,15 +896,31 @@
         if (typeof p.aiSpentRub === "number" && isFinite(p.aiSpentRub)) aiSpentRub = p.aiSpentRub;
         updateAiBalUi();
       }
+      loadInstalledOcrLangs();
       if (p && p.region) {
         region = p.region;
         lastOrigNorm = "";
         lastTranslation = "";
+        feedLines = [];
+        hideLimitBanner();
         trBox.textContent = "Распознаю область...";
-        runTick(true);
-        startLoop();
+        renderFeed();
+        runTick(true).finally(() => startLoop());
       }
     });
+
+    if (window.desktopAI && typeof window.desktopAI.onLiveTranslateState === "function") {
+      window.desktopAI.onLiveTranslateState((st) => {
+        if (!st) return;
+        if (typeof st.locked === "boolean") lockedMode = st.locked;
+        if (typeof st.overlayMode === "boolean") overlayMode = st.overlayMode;
+        if (typeof st.limitRub === "number" && isFinite(st.limitRub)) aiLimitRub = st.limitRub;
+        if (typeof st.spentRub === "number" && isFinite(st.spentRub)) aiSpentRub = st.spentRub;
+        applyLockAndOverlayUi();
+        updateAiBalUi();
+      });
+    }
+
     if (window.desktopAI && typeof window.desktopAI.onBalanceUpdated === "function") {
       window.desktopAI.onBalanceUpdated((d) => {
         if (d && typeof d.balance === "number" && isFinite(d.balance)) {
@@ -504,8 +938,9 @@
       });
     }
 
-    // Плавный и стабильный hover без мерцания (debounce на уход мыши)
+    // Стабильный hover без мерцания
     function showChrome() {
+      if (lockedMode) return;
       if (leaveTm) { clearTimeout(leaveTm); leaveTm = null; }
       shell.classList.add("is-hovered");
     }
@@ -513,9 +948,9 @@
       if (leaveTm) clearTimeout(leaveTm);
       leaveTm = setTimeout(() => {
         leaveTm = null;
-        if (dragging) return;
+        if (dragging || optsOpen) return;
         const ae = document.activeElement;
-        if (ae && ae.tagName === "SELECT") return;
+        if (ae && (ae.tagName === "SELECT" || ae.tagName === "INPUT")) return;
         shell.classList.remove("is-hovered");
       }, delayMs);
     }
@@ -523,19 +958,26 @@
     shell.addEventListener("mouseenter", showChrome);
     shell.addEventListener("mousemove", showChrome);
     shell.addEventListener("mouseleave", () => scheduleHideChrome(240));
-    window.addEventListener("blur", () => scheduleHideChrome(60));
-    [selOcr, selLang, selProvider].forEach((s) => {
-      s.addEventListener("blur", () => {
-        if (!shell.matches(":hover")) scheduleHideChrome(120);
+    window.addEventListener("blur", () => {
+      if (optsOpen) {
+        optsOpen = false;
+        optsDrawer.classList.remove("open");
+        btnOpts.classList.remove("active");
+      }
+      scheduleHideChrome(60);
+    });
+    [selOcr, selLang, selProvider, selStyle, selBgMode, inpContext].forEach((el) => {
+      el.addEventListener("blur", () => {
+        if (!shell.matches(":hover")) scheduleHideChrome(140);
       });
     });
 
-    // Плавное перетаскивание окна за шапку или пустое место (без бага -webkit-app-region)
+    // Плавное перетаскивание окна
     let dragging = false;
     let dragStartX = 0, dragStartY = 0, winStartX = 0, winStartY = 0;
     function startDrag(e) {
-      if (e.button !== 0) return;
-      if (e.target && e.target.closest && e.target.closest("button, select, input, .lt-box, .lt-orig")) return;
+      if (lockedMode || e.button !== 0) return;
+      if (e.target && e.target.closest && e.target.closest("button, select, input, .lt-box, .lt-feed, .lt-orig, .limit-banner")) return;
       e.preventDefault();
       dragging = true;
       dragHead.classList.add("dragging");
@@ -561,54 +1003,148 @@
       }
     });
 
+    // Обработчики кнопок шапки
     btnPause.addEventListener("click", () => {
       paused = !paused;
       updateDot();
       statusTxt.textContent = paused ? "На паузе" : "Автообновление";
-      if (!paused) runTick(true);
+      if (paused) {
+        if (window.desktopAI && window.desktopAI.liveTranslateFlushSpend) {
+          window.desktopAI.liveTranslateFlushSpend("пауза");
+        }
+      } else {
+        hideLimitBanner();
+        runTick(true);
+      }
     });
-    btnNow.addEventListener("click", () => runTick(true));
-    selOcr.addEventListener("change", () => {
-      selOcr.blur();
-      try { localStorage.setItem("vektor_lt_ocr", selOcr.value); } catch (_) {}
+
+    btnNow.addEventListener("click", () => {
+      hideLimitBanner();
       runTick(true);
-      if (!shell.matches(":hover")) scheduleHideChrome(120);
     });
+
+    btnOverlay.addEventListener("click", async () => {
+      if (!window.desktopAI || !window.desktopAI.liveTranslateSetOverlay) return;
+      const res = await window.desktopAI.liveTranslateSetOverlay(!overlayMode).catch(() => null);
+      if (res && typeof res.overlayMode === "boolean") {
+        overlayMode = res.overlayMode;
+        applyLockAndOverlayUi();
+      }
+    });
+
+    btnLock.addEventListener("click", async () => {
+      if (!window.desktopAI || !window.desktopAI.liveTranslateSetLock) return;
+      const res = await window.desktopAI.liveTranslateSetLock(!lockedMode).catch(() => null);
+      if (res && typeof res.locked === "boolean") {
+        lockedMode = res.locked;
+        applyLockAndOverlayUi();
+      }
+    });
+
+    btnDisplayMode.addEventListener("click", () => {
+      applyDisplayMode(displayMode === "feed" ? "subs" : "feed");
+    });
+
+    btnOpts.addEventListener("click", () => {
+      optsOpen = !optsOpen;
+      optsDrawer.classList.toggle("open", optsOpen);
+      btnOpts.classList.toggle("active", optsOpen);
+      if (optsOpen) {
+        showChrome();
+        if (!ocrLangsLoaded) loadInstalledOcrLangs();
+      }
+      autoFitHeight();
+    });
+
+    btnRepick.addEventListener("click", () => {
+      if (window.desktopAI.startLiveTranslateRepick) window.desktopAI.startLiveTranslateRepick();
+    });
+
+    btnCopy.addEventListener("click", () => {
+      const txt = displayMode === "feed" && feedLines.length ? feedLines.join("\n") : lastTranslation;
+      if (!txt) return;
+      window.desktopAI.copyText(txt);
+      btnCopy.innerHTML = vIcon("check", 11);
+      setTimeout(() => { btnCopy.innerHTML = vIcon("copy", 11); }, 1100);
+    });
+
+    btnClose.addEventListener("click", () => window.desktopAI.closeCurrentWindow());
+
+    // Панель настроек и селекторы
     selProvider.addEventListener("change", () => {
       selProvider.blur();
-      if (selProvider.value === "ai" && !aiModeStartedAt) {
+      hideLimitBanner();
+      if (isAiProvider(selProvider.value) && !aiModeStartedAt) {
         aiModeStartedAt = Date.now();
         aiModeStartSpent = aiSpentRub;
       }
       updateAiBalUi();
-      if (paused && selProvider.value !== "ai") {
+      if (paused && !isAiProvider(selProvider.value)) {
         paused = false;
         updateDot();
       }
       runTick(true);
       if (!shell.matches(":hover")) scheduleHideChrome(120);
     });
+
     selLang.addEventListener("change", () => {
       selLang.blur();
       if (selLang.value === "en" && selOcr.value === "en") selOcr.value = "ru";
       else if (selLang.value !== "en" && selOcr.value === "ru") selOcr.value = "en";
+      updateOcrPackHint();
       runTick(true);
       if (!shell.matches(":hover")) scheduleHideChrome(120);
     });
+
+    selStyle.addEventListener("change", () => {
+      selStyle.blur();
+      try { localStorage.setItem("vektor_lt_style", selStyle.value); } catch (_) {}
+      // При выборе пресета «Субтитры» мягко переключаем фон OCR на «Субтитры», если стоял «Авто»
+      if (selStyle.value === "subs" && selBgMode.value === "auto") {
+        selBgMode.value = "subs";
+        try { localStorage.setItem("vektor_lt_bg_mode", "subs"); } catch (_) {}
+      }
+      runTick(true);
+    });
+
+    selBgMode.addEventListener("change", () => {
+      selBgMode.blur();
+      try { localStorage.setItem("vektor_lt_bg_mode", selBgMode.value); } catch (_) {}
+      runTick(true);
+    });
+
+    selOcr.addEventListener("change", () => {
+      selOcr.blur();
+      try { localStorage.setItem("vektor_lt_ocr", selOcr.value); } catch (_) {}
+      updateOcrPackHint();
+      runTick(true);
+    });
+
+    btnSwitchVisionHint.addEventListener("click", () => {
+      selProvider.value = "ai_vision";
+      selProvider.dispatchEvent(new Event("change"));
+    });
+
     btnOrig.addEventListener("click", () => {
       const shown = origBox.classList.toggle("show");
       btnOrig.classList.toggle("active", shown);
       autoFitHeight();
     });
-    btnCopy.addEventListener("click", () => {
-      if (!lastTranslation) return;
-      window.desktopAI.copyText(lastTranslation);
-      btnCopy.innerHTML = vIcon("check", 12);
-      setTimeout(() => { btnCopy.innerHTML = vIcon("copy", 12); }, 1100);
+
+    inpContext.addEventListener("input", () => {
+      try { localStorage.setItem("vektor_lt_ctx_hint", inpContext.value.slice(0, 80)); } catch (_) {}
+      if (contextDebounceTm) clearTimeout(contextDebounceTm);
+      contextDebounceTm = setTimeout(() => {
+        if (isAiProvider(selProvider.value)) runTick(true);
+      }, 650);
     });
+
+    btnFontDec.addEventListener("click", () => applyFontSize(fontSize - 1.5));
+    btnFontInc.addEventListener("click", () => applyFontSize(fontSize + 1.5));
+
     opSlider.addEventListener("input", () => applyBgOpacity(opSlider.value));
     btnOpQuick.addEventListener("click", () => {
-      applyBgOpacity(bgOpacity > 30 ? 12 : 72);
+      applyBgOpacity(bgOpacity > 20 ? 0 : 72);
     });
     window.addEventListener("wheel", (e) => {
       if (e.ctrlKey) {
@@ -618,12 +1154,42 @@
       }
     }, { passive: false });
 
-    btnRepick.addEventListener("click", () => {
-      if (window.desktopAI.startLiveTranslateRepick) window.desktopAI.startLiveTranslateRepick();
+    // Кнопки встроенного баннера лимита ИИ
+    btnExtendLimit.addEventListener("click", async () => {
+      if (!window.desktopAI || !window.desktopAI.liveTranslateExtendLimit) return;
+      const res = await window.desktopAI.liveTranslateExtendLimit(5).catch(() => null);
+      if (res && res.ok) {
+        if (typeof res.limitRub === "number") aiLimitRub = res.limitRub;
+        if (typeof res.spentRub === "number") aiSpentRub = res.spentRub;
+        hideLimitBanner();
+        paused = false;
+        updateDot();
+        updateAiBalUi();
+        statusTxt.textContent = `Лимит расширен до ${aiLimitRub} ₽`;
+        runTick(true);
+      }
     });
-    btnClose.addEventListener("click", () => window.desktopAI.closeCurrentWindow());
+
+    btnSwitchFree.addEventListener("click", () => {
+      hideLimitBanner();
+      selProvider.value = "google";
+      paused = false;
+      updateDot();
+      updateAiBalUi();
+      runTick(true);
+    });
+
     window.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") window.desktopAI.closeCurrentWindow();
+      if (e.key === "Escape") {
+        if (optsOpen) {
+          optsOpen = false;
+          optsDrawer.classList.remove("open");
+          btnOpts.classList.remove("active");
+          autoFitHeight();
+          return;
+        }
+        window.desktopAI.closeCurrentWindow();
+      }
     });
   })();
   </script>

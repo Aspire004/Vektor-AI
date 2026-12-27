@@ -70,6 +70,16 @@ contextBridge.exposeInMainWorld("desktopAI", {
   speakTextTts: (text) => ipcRenderer.invoke("speak-text-tts", { text }),
   stopTextTts: () => ipcRenderer.invoke("stop-text-tts"),
   notifyTtsState: (speaking) => ipcRenderer.send("tts-state-changed", { speaking: Boolean(speaking) }),
+  ttsSynthesize: (payload) => ipcRenderer.invoke("tts-synthesize", payload || {}),
+  ttsSynthesizeStream: (payload) => ipcRenderer.invoke("tts-synthesize-stream", payload || {}),
+  ttsPrewarm: (active = true) => ipcRenderer.invoke("tts-prewarm", { active: Boolean(active) }),
+  ttsCancel: (payload) => ipcRenderer.invoke("tts-cancel", payload || {}),
+  ttsListOptions: (force = false) => ipcRenderer.invoke("tts-list-options", { force: Boolean(force) }),
+  onTtsStreamEvent: (cb) => {
+    const handler = (_ev, data) => cb(data);
+    ipcRenderer.on("tts-stream-event", handler);
+    return () => ipcRenderer.removeListener("tts-stream-event", handler);
+  },
   previewToolbar: (text = "$49") => ipcRenderer.send("preview-toolbar", { text }),
   onToolbarOpacity: (cb) => {
     const handler = (_ev, val) => cb(val);
@@ -126,6 +136,12 @@ contextBridge.exposeInMainWorld("desktopAI", {
   captureRegionForAgent: () => ipcRenderer.invoke("capture-region-for-agent"),
   pickAgentFiles: () => ipcRenderer.invoke("pick-agent-files"),
   readAgentFilePaths: (paths) => ipcRenderer.invoke("read-agent-file-paths", { paths }),
+  quickSearchFiles: (query, workspaceDir = "") => ipcRenderer.invoke("quick-search-files", { query, workspaceDir }),
+  canvasReadFile: (filePath, workspaceDir = "") => ipcRenderer.invoke("canvas-read-file", { filePath, workspaceDir }),
+  canvasOpenTemp: (payload) => ipcRenderer.invoke("canvas-open-temp", payload),
+  canvasSaveFile: (payload) => ipcRenderer.invoke("canvas-save-file", payload),
+  canvasExportPdf: (payload) => ipcRenderer.invoke("canvas-export-pdf", payload),
+  canvasExportPng: (payload) => ipcRenderer.invoke("canvas-export-png", payload),
   readClipboardAttachments: () => ipcRenderer.invoke("read-clipboard-attachments"),
   readClipboardText: () => ipcRenderer.invoke("read-clipboard-text"),
   getPathForFile: (file) => {
@@ -404,6 +420,16 @@ contextBridge.exposeInMainWorld("desktopAI", {
     return () => ipcRenderer.removeListener("clipboard-history-updated", handler);
   },
   liveTranslateTick: (payload) => ipcRenderer.invoke("live-translate-tick", payload),
+  liveTranslateGetOcrLangs: () => ipcRenderer.invoke("live-translate-get-ocr-langs"),
+  liveTranslateExtendLimit: (addRub = 5) => ipcRenderer.invoke("live-translate-extend-limit", { addRub }),
+  liveTranslateSetOverlay: (enabled) => ipcRenderer.invoke("live-translate-set-overlay", { enabled: Boolean(enabled) }),
+  liveTranslateSetLock: (locked) => ipcRenderer.invoke("live-translate-set-lock", { locked: Boolean(locked) }),
+  liveTranslateFlushSpend: (reason = "пауза") => ipcRenderer.send("live-translate-flush-spend", { reason }),
+  onLiveTranslateState: (cb) => {
+    const handler = (_ev, data) => cb(data);
+    ipcRenderer.on("live-translate-state", handler);
+    return () => ipcRenderer.removeListener("live-translate-state", handler);
+  },
   startLiveTranslateRepick: () => ipcRenderer.send("live-translate-repick"),
   fixLayoutText: (payload) => ipcRenderer.invoke("fix-layout-text", payload),
   fetchYoutubeTranscript: (url) => ipcRenderer.invoke("youtube-fetch-transcript", { url }),
@@ -411,5 +437,64 @@ contextBridge.exposeInMainWorld("desktopAI", {
   ragPickSources: (mode = "folder", sessionId = "") => ipcRenderer.invoke("rag-pick-sources", { mode, sessionId }),
   ragIndexPaths: (paths = [], sessionId = "") => ipcRenderer.invoke("rag-index-paths", { paths, sessionId }),
   ragSearch: (sessionId, query, topK = 6) => ipcRenderer.invoke("rag-search", { sessionId, query, topK }),
-  ragClear: (sessionId) => ipcRenderer.invoke("rag-clear", { sessionId })
+  ragClear: (sessionId) => ipcRenderer.invoke("rag-clear", { sessionId }),
+
+  // V5.4 Шаг 3: Игровой ИИ-штурман (Game Copilot без Alt+Tab)
+  gameCopilotAsk: (payload) => ipcRenderer.invoke("game-copilot-ask", payload || {}),
+  gameCopilotAbort: (reqId = "") => ipcRenderer.send("game-copilot-abort", { reqId }),
+  gameCopilotHide: () => ipcRenderer.send("game-copilot-hide"),
+  gameCopilotOpenTextInput: (payload) => ipcRenderer.send("game-copilot-open-text-input", payload || {}),
+  gameCopilotTextSubmit: (payload) => ipcRenderer.send("game-copilot-text-submit", payload || {}),
+  gameCopilotTextCancel: (payload) => ipcRenderer.send("game-copilot-text-cancel", payload || {}),
+  gameCopilotTestCard: () => ipcRenderer.invoke("game-copilot-test-card"),
+  gameCopilotTestMarker: () => ipcRenderer.invoke("game-copilot-test-marker"),
+  gameCopilotTrigger: () => ipcRenderer.invoke("game-copilot-trigger"),
+  onGameCopilotStreamEvent: (cb) => {
+    const handler = (_ev, data) => cb(data);
+    ipcRenderer.on("game-copilot-stream-event", handler);
+    return () => ipcRenderer.removeListener("game-copilot-stream-event", handler);
+  },
+  onGameCopilotCommand: (cb) => {
+    const handler = (_ev, data) => cb(data);
+    ipcRenderer.on("game-copilot-command", handler);
+    return () => ipcRenderer.removeListener("game-copilot-command", handler);
+  },
+  onGameCopilotMarkerCommand: (cb) => {
+    const handler = (_ev, data) => cb(data);
+    ipcRenderer.on("game-copilot-marker-command", handler);
+    return () => ipcRenderer.removeListener("game-copilot-marker-command", handler);
+  },
+  onGameCopilotInputCommand: (cb) => {
+    const handler = (_ev, data) => cb(data);
+    ipcRenderer.on("game-copilot-input-command", handler);
+    return () => ipcRenderer.removeListener("game-copilot-input-command", handler);
+  },
+
+  // V5.4 Шаг 4: Автоматизации и Умные дежурные (напоминания 0 ₽, разбор папок 0 ₽, ИИ-сводки)
+  automationsGetState: () => ipcRenderer.invoke("automations-get-state"),
+  automationsCreate: (rule) => ipcRenderer.invoke("automations-create", rule || {}),
+  automationsUpdate: (id, patch) => ipcRenderer.invoke("automations-update", { id, patch }),
+  automationsToggle: (id, enabled) => ipcRenderer.invoke("automations-toggle", { id, enabled }),
+  automationsDelete: (id) => ipcRenderer.invoke("automations-delete", { id }),
+  automationsRunNow: (id) => ipcRenderer.invoke("automations-run-now", { id }),
+  automationsPreviewSort: (folderPath = "") => ipcRenderer.invoke("automations-preview-sort", { folderPath }),
+  automationsRollbackSort: (runId = "") => ipcRenderer.invoke("automations-rollback-sort", { runId }),
+  automationsPickFolder: () => ipcRenderer.invoke("automations-pick-folder"),
+  onAutomationsUpdated: (cb) => {
+    const handler = (_ev, data) => cb(data);
+    ipcRenderer.on("automations-updated", handler);
+    return () => ipcRenderer.removeListener("automations-updated", handler);
+  },
+  automationToastAction: (payload) => ipcRenderer.send("automation-toast-action", payload || {}),
+  automationToastResize: (height) => ipcRenderer.send("automation-toast-resize", { height }),
+  onAutomationToastShow: (cb) => {
+    const handler = (_ev, data) => cb(data);
+    ipcRenderer.on("automation-toast-show", handler);
+    return () => ipcRenderer.removeListener("automation-toast-show", handler);
+  },
+  onAgentOpenBriefing: (cb) => {
+    const handler = (_ev, data) => cb(data);
+    ipcRenderer.on("agent-open-briefing", handler);
+    return () => ipcRenderer.removeListener("agent-open-briefing", handler);
+  }
 });

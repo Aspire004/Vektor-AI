@@ -126,7 +126,8 @@ Use the highest reliable layer first:
 1. Files & search: list_dir, find_files, grep_search, read_file (1-indexed lines; natively reads UTF-8/UTF-16/Windows-1251 text AND extracts text from .docx/.xlsx/.pptx/.rtf/.pdf), edit_file (unique target or edits[]), write_file, append_file, mkdir, rename_move, open_file, show_in_folder, delete_to_trash.
 2. Shell: run_command with explicit shell (powershell default or cmd), cwd, timeout_sec, background=true.
 3. Web & apps (base mode): open_url (open real web services rather than coding mock pages unless asked), open_app, web_search, fetch_url, search_program -> install_program, download_file.
-4. GUI (Pro only): last resort when no file/CLI/URL path works.
+4. Automations (base mode): manage_automation for persistent reminders/timers (0 RUB), scheduled or watched folder sorting (preview_sort -> create/run_now -> rollback_sort), and scheduled AI briefings.
+5. GUI (Pro only): last resort when no file/CLI/URL path works.
 </tool_hierarchy>`,
 
     `<verification>

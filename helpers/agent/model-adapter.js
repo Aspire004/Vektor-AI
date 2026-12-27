@@ -34,6 +34,33 @@ function parseDataUrl(dataUrl) {
   return { mimeType: m[1], data: m[2] };
 }
 
+function extractMsgAudio(m) {
+  if (!m || !m.inputAudio || typeof m.inputAudio !== "object") return null;
+  const data = String(m.inputAudio.data || "").trim();
+  if (!data || data.length < 64) return null;
+  const fmt = String(m.inputAudio.format || "wav").toLowerCase().replace(/^\./, "");
+  return {
+    data,
+    format: ["wav", "mp3", "ogg", "flac", "webm", "m4a"].includes(fmt) ? fmt : "wav",
+    durationSec: Number(m.inputAudio.durationSec) || 0
+  };
+}
+
+function isVoiceChipPlaceholderText(txt) {
+  const s = String(txt || "").trim();
+  return !s || /^🎙?\s*Голосовая реплика(?:\s*\([^)]*\))?$/i.test(s);
+}
+
+function audioFormatToMime(fmt) {
+  const f = String(fmt || "wav").toLowerCase();
+  if (f === "mp3") return "audio/mpeg";
+  if (f === "ogg") return "audio/ogg";
+  if (f === "flac") return "audio/flac";
+  if (f === "webm") return "audio/webm";
+  if (f === "m4a") return "audio/mp4";
+  return "audio/wav";
+}
+
 function extractMsgImages(m) {
   const out = [];
   if (!m) return out;
@@ -83,10 +110,12 @@ function sanitizeCanonicalMessages(rawMessages = [], { supportsTools = true } = 
         });
       } else {
         const imgs = extractMsgImages(m);
+        const audio = extractMsgAudio(m);
         textOnly.push({
           role: "user",
           text: String(m.text || ""),
-          images: imgs.length ? imgs : undefined
+          images: imgs.length ? imgs : undefined,
+          inputAudio: audio || undefined
         });
       }
     }
@@ -206,10 +235,12 @@ function sanitizeCanonicalMessages(rawMessages = [], { supportsTools = true } = 
 
     // role === "user"
     const imgs = extractMsgImages(m);
+    const audio = extractMsgAudio(m);
     out.push({
       role: "user",
       text: String(m.text || ""),
-      images: imgs
+      images: imgs,
+      inputAudio: audio || undefined
     });
     i++;
   }
@@ -239,7 +270,7 @@ function ensureScreenshotFlagInToolContent(contentStr, imgCount) {
  * КРИТИЧНО: картинки из role:"tool" выносятся в отдельное role:"user" сообщение сразу после блока role:"tool",
  * чтобы ни один провайдер не падал с HTTP 400!
  */
-function toOpenAIChatMessages(canonicalMessages = [], { systemPrompt = "", targetModelId = "", supportsVision = false, supportsTools = true } = {}) {
+function toOpenAIChatMessages(canonicalMessages = [], { systemPrompt = "", targetModelId = "", supportsVision = false, supportsAudioInput = false, supportsTools = true } = {}) {
   const clean = sanitizeCanonicalMessages(canonicalMessages, { supportsTools });
   const out = [];
   if (systemPrompt) {
@@ -313,14 +344,32 @@ function toOpenAIChatMessages(canonicalMessages = [], { systemPrompt = "", targe
 
     // role === "user"
     const imgs = extractMsgImages(m);
-    if (imgs.length > 0 && supportsVision) {
-      out.push({
-        role: "user",
-        content: [
-          { type: "text", text: m.text || "Посмотри на изображение." },
-          ...imgs.map((url) => ({ type: "image_url", image_url: { url } }))
-        ]
-      });
+    const audio = extractMsgAudio(m);
+    if ((imgs.length > 0 && supportsVision) || (audio && supportsAudioInput)) {
+      const parts = [];
+      const userTxt = String(m.text || "").trim();
+      if (userTxt && (!audio || !isVoiceChipPlaceholderText(userTxt))) {
+        parts.push({ type: "text", text: userTxt });
+      } else if (!audio && imgs.length > 0) {
+        parts.push({ type: "text", text: "Посмотри на изображение." });
+      }
+      if (audio && supportsAudioInput) {
+        parts.push({ type: "input_audio", input_audio: { data: audio.data, format: audio.format } });
+      }
+      if (imgs.length > 0 && supportsVision) {
+        for (const url of imgs) parts.push({ type: "image_url", image_url: { url } });
+      } else if (imgs.length > 0) {
+        parts.push({ type: "text", text: "[Изображение скрыто: текущая выбранная модель не поддерживает vision]" });
+      }
+      out.push({ role: "user", content: parts });
+    } else if (audio) {
+      // Безопасная деградация: при смене на текстовую модель посреди чата не отправляем input_audio (избегаем HTTP 400)
+      const durLabel = audio.durationSec > 0 ? ` (${audio.durationSec.toFixed(1)}с)` : "";
+      const fallbackTxt = !isVoiceChipPlaceholderText(m.text)
+        ? String(m.text)
+        : `[Голосовая реплика пользователя${durLabel} из предыдущего аудио-диалога]`;
+      const imgNote = imgs.length > 0 ? "\n[Изображение скрыто: текущая выбранная модель не поддерживает vision]" : "";
+      out.push({ role: "user", content: `${fallbackTxt}${imgNote}`.trim() });
     } else if (imgs.length > 0) {
       out.push({
         role: "user",
@@ -395,8 +444,14 @@ function toOpenAIResponsesInput(canonicalMessages = [], { systemPrompt = "", sup
     }
 
     const imgs = extractMsgImages(m);
+    const audio = extractMsgAudio(m);
     const parts = [];
-    if (m.text) parts.push({ type: "input_text", text: m.text });
+    if (m.text && (!audio || !isVoiceChipPlaceholderText(m.text))) {
+      parts.push({ type: "input_text", text: m.text });
+    } else if (audio) {
+      const durLabel = audio.durationSec > 0 ? ` (${audio.durationSec.toFixed(1)}с)` : "";
+      parts.push({ type: "input_text", text: `[Голосовая реплика пользователя${durLabel}]` });
+    }
     if (imgs.length && supportsVision) {
       for (const url of imgs) parts.push({ type: "input_image", image_url: url });
     } else if (imgs.length && !m.text) {
@@ -419,7 +474,7 @@ function toOpenAIResponsesInput(canonicalMessages = [], { systemPrompt = "", sup
  * - подряд идущие tool -> один user turn с functionResponse parts + inline_data для скриншотов.
  * - Подряд идущие одинаковые роли сливаются, чтобы Gemini никогда не возвращал HTTP 400.
  */
-function toGeminiContents(canonicalMessages = [], { targetModelId = "", supportsVision = true, supportsTools = true } = {}) {
+function toGeminiContents(canonicalMessages = [], { targetModelId = "", supportsVision = true, supportsAudioInput = true, supportsTools = true } = {}) {
   const clean = sanitizeCanonicalMessages(canonicalMessages, { supportsTools });
   const rawContents = [];
 
@@ -484,14 +539,23 @@ function toGeminiContents(canonicalMessages = [], { targetModelId = "", supports
     }
 
     const parts = [];
-    if (m.text) parts.push({ text: m.text });
+    const audio = extractMsgAudio(m);
+    if (m.text && (!audio || !isVoiceChipPlaceholderText(m.text))) {
+      parts.push({ text: m.text });
+    }
+    if (audio && supportsAudioInput) {
+      parts.push({ inline_data: { mime_type: audioFormatToMime(audio.format), data: audio.data } });
+    } else if (audio && !parts.length) {
+      const durLabel = audio.durationSec > 0 ? ` (${audio.durationSec.toFixed(1)}с)` : "";
+      parts.push({ text: `[Голосовая реплика пользователя${durLabel}]` });
+    }
     const imgs = extractMsgImages(m);
     if (imgs.length && supportsVision) {
       for (const url of imgs) {
         const p = parseDataUrl(url);
         if (p) parts.push({ inline_data: { mime_type: p.mimeType, data: p.data } });
       }
-    } else if (imgs.length && !m.text) {
+    } else if (imgs.length && !m.text && !audio) {
       parts.push({ text: "[Изображение скрыто: модель не поддерживает vision]" });
     }
     if (!parts.length) parts.push({ text: " " });
@@ -560,13 +624,108 @@ function finalizeReasoningDetails(accMap) {
   return arr.length ? arr : undefined;
 }
 
+/**
+ * Безопасный параметр минимального рассуждения для живого диалога (чтобы thinking-модели не молчали по 3-4 сек).
+ * Возвращает объект reasoning или null (для моделей без поддержки этого параметра).
+ */
+function buildCompanionReasoningParam({ modelId = "", supportsReasoning = false, supportsReasoningParam = false, isLiveAudio = false } = {}) {
+  if (isLiveAudio || !supportsReasoning) return null;
+  const low = String(modelId || "").toLowerCase();
+  if (/gpt-audio|whisper|transcribe/i.test(low)) return null;
+  if (/deepseek|qwen|\br1\b|thinking|qwq/i.test(low)) {
+    return { enabled: false };
+  }
+  if (supportsReasoningParam) {
+    if (/gemini|claude|openai\/o|openai\/gpt/i.test(low)) {
+      return { effort: "low" };
+    }
+    return { enabled: false };
+  }
+  return null;
+}
+
+/**
+ * Детектор зацикливания в потоке мыслей (reasoning) без ложных срабатываний на длинном осмысленном коде/плане.
+ * Срабатывает только при длине >= 6000 символов, если:
+ *  1) нормализованный по пробелам хвост длиной 60–100 символов повторяется >= 3 раза в последних 4000 символах, ИЛИ
+ *  2) доля повторяющихся предложений/строк (длиной >= 25 символов) в последних 4000 символах >= 55% при числе фрагментов >= 8.
+ */
+function detectReasoningLoop(reasoningText) {
+  if (typeof reasoningText !== "string" || reasoningText.length < 6000) return false;
+  const tailSlice = reasoningText.slice(-4000);
+
+  // Правило 1: повторяющееся окно хвоста (60–100 символов) >= 3 раза в последних 4000 символах
+  const normTail = tailSlice.replace(/\s+/g, " ").trim();
+  const countRepeatedWindow = (haystack, needle) => {
+    if (!needle || needle.length < 60 || needle.length > 100) return 0;
+    // Исключаем пустые/декоративные разделители (=== / --- / пробелы)
+    const alnumCount = (needle.match(/[a-zа-яё0-9]/gi) || []).length;
+    if (alnumCount < 12) return 0;
+    const step = Math.max(30, Math.floor(needle.length * 0.55));
+    let count = 0;
+    let firstIdx = -1;
+    let lastIdx = -1;
+    let pos = 0;
+    while (pos <= haystack.length - needle.length) {
+      const idx = haystack.indexOf(needle, pos);
+      if (idx < 0) break;
+      if (firstIdx < 0) firstIdx = idx;
+      lastIdx = idx;
+      count++;
+      if (count >= 3 && (lastIdx - firstIdx) >= needle.length) return count;
+      pos = idx + step;
+    }
+    return count >= 3 && (lastIdx - firstIdx) >= needle.length ? count : 0;
+  };
+
+  if (normTail.length >= 220) {
+    const winSizes = [80, 64];
+    for (const wLen of winSizes) {
+      const winEnd = normTail.slice(-wLen);
+      if (countRepeatedWindow(normTail, winEnd) >= 3) return true;
+      if (normTail.length >= wLen + 100) {
+        const winPrev = normTail.slice(-(wLen + 60), -60);
+        if (countRepeatedWindow(normTail, winPrev) >= 3) return true;
+      }
+    }
+  }
+
+  // Правило 2: доля повторяющихся предложений/строк (длиной >= 25) >= 55% при числе фрагментов >= 8
+  // Проверяем и полный 4000-символьный хвост (длинные циклы), и свежий хвост 1600/1000 символов (чтобы ловить цикл сразу после старта)
+  const hasHighDuplicateRatio = (slice) => {
+    const rawFrags = slice.split(/\r?\n+|(?<=[.!?…])\s+/);
+    const frags = [];
+    for (const rf of rawFrags) {
+      const clean = rf.replace(/\s+/g, " ").trim().toLowerCase();
+      if (clean.length < 25) continue;
+      if ((clean.match(/[a-zа-яё0-9]/gi) || []).length < 8) continue;
+      frags.push(clean);
+    }
+    if (frags.length < 8) return false;
+    const unique = new Set(frags);
+    return ((frags.length - unique.size) / frags.length) >= 0.55;
+  };
+  if (
+    hasHighDuplicateRatio(tailSlice) ||
+    hasHighDuplicateRatio(tailSlice.slice(-1600)) ||
+    hasHighDuplicateRatio(tailSlice.slice(-1000))
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
 module.exports = {
   normalizeToolArguments,
   extractMsgImages,
+  extractMsgAudio,
   sanitizeCanonicalMessages,
   toOpenAIChatMessages,
   toOpenAIResponsesInput,
   toGeminiContents,
+  buildCompanionReasoningParam,
   mergeReasoningDetailDelta,
-  finalizeReasoningDetails
+  finalizeReasoningDetails,
+  detectReasoningLoop
 };
