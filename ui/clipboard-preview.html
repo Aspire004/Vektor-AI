@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <title>Просмотр изображения — Vektor AI</title>
+  <link rel="stylesheet" href="design-system.css" />
+  <script src="icons.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: transparent;
+      overflow: hidden;
+      font-family: var(--v-font-sans);
+      color: #f8fafc;
+      user-select: none;
+      -webkit-font-smoothing: antialiased;
+    }
+    .pv-backdrop {
+      width: 100%;
+      height: 100%;
+      background: rgba(6, 9, 15, 0.86);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 28px 28px 76px;
+      cursor: zoom-out;
+      position: relative;
+    }
+    .pv-backdrop.is-zoomed {
+      padding: 0;
+    }
+    .pv-img {
+      max-width: 84vw;
+      max-height: 82vh;
+      object-fit: contain;
+      border-radius: var(--v-radius-card);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.65);
+      cursor: zoom-in;
+      background: rgba(15, 20, 30, 0.6);
+      transition: max-width 0.14s ease, max-height 0.14s ease, border-radius 0.14s ease;
+    }
+    .pv-backdrop.is-zoomed .pv-img {
+      width: 100vw;
+      height: 100vh;
+      max-width: 100vw;
+      max-height: 100vh;
+      border-radius: 0;
+      border: none;
+      box-shadow: none;
+      background: transparent;
+      cursor: zoom-out;
+    }
+    .pv-bar {
+      position: fixed;
+      left: 50%;
+      bottom: 18px;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding: 8px 12px;
+      border-radius: var(--v-radius-shell);
+      background: var(--v-bg-shell);
+      border: 1px solid var(--v-border-shell);
+      box-shadow: var(--v-shadow-pop);
+      color: var(--v-text);
+      cursor: default;
+      max-width: 92vw;
+    }
+    .pv-backdrop.is-zoomed .pv-bar {
+      display: none;
+    }
+    .pv-meta {
+      font-size: 11.4px;
+      color: var(--v-muted);
+      padding: 0 6px 0 2px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .pv-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 10px;
+      border-radius: var(--v-radius-btn);
+      border: 1px solid var(--v-border-strong);
+      background: var(--v-surface);
+      color: var(--v-text-strong);
+      font-size: 11.6px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+    }
+    .pv-btn:hover {
+      background: var(--v-accent-soft);
+      border-color: var(--v-accent-border);
+      color: var(--v-accent-text);
+    }
+    .pv-btn.is-close:hover {
+      background: var(--v-danger-bg);
+      border-color: var(--v-danger-border);
+      color: var(--v-danger-text);
+    }
+    .pv-btn.is-ok {
+      background: var(--v-ok-bg);
+      border-color: var(--v-ok-border);
+      color: var(--v-ok-text);
+    }
+  </style>
+</head>
+<body>
+  <div class="pv-backdrop" id="pvBackdrop">
+    <img class="pv-img" id="pvImg" alt="Просмотр изображения" title="Клик по изображению — на весь экран" />
+    <div class="pv-bar" id="pvBar">
+      <span class="pv-meta" id="pvMeta">Загрузка…</span>
+      <button type="button" class="pv-btn" id="pvCopyBtn"></button>
+      <button type="button" class="pv-btn" id="pvPasteBtn"></button>
+      <button type="button" class="pv-btn" id="pvOcrBtn"></button>
+      <button type="button" class="pv-btn" id="pvSaveBtn"></button>
+      <button type="button" class="pv-btn is-close" id="pvCloseBtn" title="Закрыть (Esc)"></button>
+    </div>
+  </div>
+<script>
+(() => {
+  const vIcon = (name, size = 13) => (window.VektorIcons && window.VektorIcons.svg) ? window.VektorIcons.svg(name, size) : "";
+  const backdrop = document.getElementById("pvBackdrop");
+  const pvImg = document.getElementById("pvImg");
+  const pvBar = document.getElementById("pvBar");
+  const pvMeta = document.getElementById("pvMeta");
+  const pvCopyBtn = document.getElementById("pvCopyBtn");
+  const pvPasteBtn = document.getElementById("pvPasteBtn");
+  const pvOcrBtn = document.getElementById("pvOcrBtn");
+  const pvSaveBtn = document.getElementById("pvSaveBtn");
+  const pvCloseBtn = document.getElementById("pvCloseBtn");
+
+  pvCopyBtn.innerHTML = `${vIcon("copy", 13)} В буфер`;
+  pvPasteBtn.innerHTML = `${vIcon("clipboard", 13)} Вставить`;
+  pvOcrBtn.innerHTML = `${vIcon("fileText", 13)} Текст (0 ₽)`;
+  pvSaveBtn.innerHTML = `${vIcon("download", 13)} Сохранить`;
+  pvCloseBtn.innerHTML = `${vIcon("x", 13)} Закрыть`;
+
+  let itemId = "";
+
+  function closeNow() {
+    if (window.desktopAI && window.desktopAI.closeCurrentWindow) {
+      window.desktopAI.closeCurrentWindow();
+    }
+  }
+
+  pvImg.addEventListener("click", (e) => {
+    e.stopPropagation();
+    backdrop.classList.toggle("is-zoomed");
+  });
+
+  pvBar.addEventListener("click", (e) => {
+    e.stopPropagation();
+  });
+
+  backdrop.addEventListener("click", () => {
+    closeNow();
+  });
+
+  pvCloseBtn.addEventListener("click", () => closeNow());
+
+  pvCopyBtn.addEventListener("click", async () => {
+    if (!itemId || !window.desktopAI.copyClipboardItem) return;
+    await window.desktopAI.copyClipboardItem(itemId);
+    pvCopyBtn.classList.add("is-ok");
+    pvCopyBtn.innerHTML = `${vIcon("check", 13)} В буфере`;
+  });
+
+  pvPasteBtn.addEventListener("click", () => {
+    if (!itemId) return;
+    window.desktopAI.pasteClipboardItem(itemId);
+    closeNow();
+  });
+
+  pvOcrBtn.addEventListener("click", () => {
+    if (!itemId || !window.desktopAI.triggerClipboardPreviewOcr) return;
+    window.desktopAI.triggerClipboardPreviewOcr(itemId);
+  });
+
+  pvSaveBtn.addEventListener("click", async () => {
+    if (!itemId) return;
+    const r = await window.desktopAI.saveClipboardImage(itemId);
+    if (r && r.ok) {
+      pvSaveBtn.classList.add("is-ok");
+      pvSaveBtn.innerHTML = `${vIcon("check", 13)} Сохранено`;
+    }
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      closeNow();
+    }
+  });
+
+  if (window.desktopAI && window.desktopAI.onInitPayload) {
+    window.desktopAI.onInitPayload((p) => {
+      if (!p) return;
+      itemId = String(p.id || "");
+      if (p.dataUrl) pvImg.src = p.dataUrl;
+      pvMeta.textContent = `${p.width || "?"}×${p.height || "?"} px · Клик по фото — на весь экран`;
+      if (p.isCurrent) {
+        pvCopyBtn.classList.add("is-ok");
+        pvCopyBtn.innerHTML = `${vIcon("check", 13)} В буфере`;
+      }
+    });
+  }
+})();
+</script>
+<script src="theme-sync.js"></script>
+</body>
+</html>

@@ -89,6 +89,7 @@
     let fileSearchQuery = "";
     let fileSearchLoading = false;
     let cachedAutomations = [];
+    let cachedQuickPrompts = [];
 
     function buildCommands(st) {
       const items = [];
@@ -249,6 +250,12 @@
         kw: "игра штурман гейминг game copilot оверлей подсказка экран голос",
         run: () => deps.onTriggerGameCopilot && deps.onTriggerGameCopilot()
       });
+      add("Инструменты и голос", "game-copilot-to-chat", "Продолжить последний ответ ИИ-штурмана в чате F8", {
+        ico: "messageSquare",
+        kbd: "Alt+Shift+F",
+        kw: "штурман продолжить перенести чат f8 скриншот copilot",
+        run: () => deps.onContinueCopilotChat && deps.onContinueCopilotChat()
+      });
       add("Инструменты и голос", "tgl-scripts", `${st.localScriptsEnabled ? "Выключить" : "Включить"} скрипты (0 ₽)`, {
         ico: "terminal",
         badge: st.localScriptsEnabled ? "Вкл" : "Выкл",
@@ -280,6 +287,25 @@
           kw: `модель избранное star favorite ${fm.id} ${fm.label || ""}`,
           run: () => deps.onSelectModel && deps.onSelectModel(fm.id)
         });
+      });
+
+      // 5.5. Быстрые промпты (шаблоны команд)
+      if (Array.isArray(cachedQuickPrompts) && cachedQuickPrompts.length) {
+        for (const qp of cachedQuickPrompts) {
+          if (!qp || !qp.id || !qp.title) continue;
+          add("Быстрые промпты", `qp-${qp.id}`, qp.title, {
+            ico: qp.icon || "sparkles",
+            sub: String(qp.prompt || "").slice(0, 72),
+            badge: qp.mode === "chat" ? "В чат" : "Шаблон",
+            kw: `быстрый промпт шаблон prompt ${qp.title} ${qp.prompt || ""}`,
+            run: () => deps.onApplyQuickPrompt && deps.onApplyQuickPrompt(qp)
+          });
+        }
+      }
+      add("Быстрые промпты", "qp-manage", "Настроить быстрые промпты…", {
+        ico: "edit",
+        kw: "настроить добавить промпт шаблон меню выделения",
+        run: () => deps.onOpenSettings && deps.onOpenSettings("popup-menu")
       });
 
       // 6. Окна Vektor AI
@@ -598,6 +624,15 @@
       isOpenFlag = true;
       inputEl.value = "";
       activeIdx = 0;
+      if (deps && typeof deps.loadQuickPrompts === "function") {
+        Promise.resolve(deps.loadQuickPrompts())
+          .then((res) => {
+            if (!isOpenFlag) return;
+            cachedQuickPrompts = (res && Array.isArray(res.items)) ? res.items : [];
+            render();
+          })
+          .catch(() => {});
+      }
       if (deps && typeof deps.loadAutomations === "function") {
         Promise.resolve(deps.loadAutomations())
           .then((snap) => {

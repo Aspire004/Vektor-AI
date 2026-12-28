@@ -62,12 +62,38 @@ public class ForegroundHelper {
     [DllImport("user32.dll", SetLastError = true)]
     static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
 
+    [DllImport("user32.dll", SetLastError = true)]
+    static extern bool GetClientRect(IntPtr hWnd, out RECT lpRect);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    static extern bool ClientToScreen(IntPtr hWnd, ref POINT lpPoint);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    static extern bool SetProcessDpiAwarenessContext(IntPtr value);
+
+    [DllImport("user32.dll")]
+    static extern bool SetProcessDPIAware();
+
     [StructLayout(LayoutKind.Sequential)]
     struct RECT {
         public int Left;
         public int Top;
         public int Right;
         public int Bottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct POINT {
+        public int X;
+        public int Y;
+    }
+
+    static void EnablePerMonitorDpiAwareness() {
+        try {
+            // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = (IntPtr)(-4)
+            if (SetProcessDpiAwarenessContext(new IntPtr(-4))) return;
+        } catch {}
+        try { SetProcessDPIAware(); } catch {}
     }
 
     delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
@@ -154,6 +180,7 @@ public class ForegroundHelper {
     }
 
     public static void Main(string[] args) {
+        EnablePerMonitorDpiAwareness();
         if (args.Length == 0 || args[0] == "--get") {
             IntPtr hwnd = GetForegroundWindow();
             uint pid = 0;
@@ -185,14 +212,36 @@ public class ForegroundHelper {
             procName = procName.Replace("|", "/").Replace("\r", " ").Replace("\n", " ").Trim();
             RECT rc;
             rc.Left = 0; rc.Top = 0; rc.Right = 0; rc.Bottom = 0;
+            RECT clientScreen;
+            clientScreen.Left = 0; clientScreen.Top = 0; clientScreen.Right = 0; clientScreen.Bottom = 0;
+            bool visible = false;
             if (hwnd != IntPtr.Zero) {
+                visible = IsWindowVisible(hwnd) && !IsIconic(hwnd);
                 GetWindowRect(hwnd, out rc);
+                RECT cr;
+                if (GetClientRect(hwnd, out cr) && cr.Right > cr.Left && cr.Bottom > cr.Top) {
+                    POINT pt;
+                    pt.X = cr.Left;
+                    pt.Y = cr.Top;
+                    if (ClientToScreen(hwnd, ref pt)) {
+                        clientScreen.Left = pt.X;
+                        clientScreen.Top = pt.Y;
+                        clientScreen.Right = pt.X + (cr.Right - cr.Left);
+                        clientScreen.Bottom = pt.Y + (cr.Bottom - cr.Top);
+                    } else {
+                        clientScreen = rc;
+                    }
+                } else {
+                    clientScreen = rc;
+                }
             }
             Console.WriteLine(
                 hwnd.ToInt64().ToString() + "|" +
                 procName + "|" +
                 title + "|" +
-                rc.Left + "," + rc.Top + "," + rc.Right + "," + rc.Bottom
+                rc.Left + "," + rc.Top + "," + rc.Right + "," + rc.Bottom + "|" +
+                clientScreen.Left + "," + clientScreen.Top + "," + clientScreen.Right + "," + clientScreen.Bottom + "|" +
+                (visible ? "1" : "0")
             );
             return;
         }

@@ -1868,12 +1868,14 @@
   function initExplainOrOcr(p) {
     const mode = p.type;
     const isExplain = mode === "explain";
+    const hasCustomPrompt = isExplain && Boolean(String(p.customPrompt || "").trim());
+    const customTitle = String(p.customTitle || "").trim();
     const supportsImages = isExplain || mode === "ocr_explain";
     const snippet = String(p.text || "").trim().replace(/\s+/g, " ");
     const shortS = snippet.length > 22 ? snippet.slice(0, 21) + "…" : snippet;
 
     const titleMap = {
-      explain: `Vektor AI · ${shortS}`,
+      explain: hasCustomPrompt ? `Vektor AI · ${customTitle || shortS || "Быстрый промпт"}` : `Vektor AI · ${shortS}`,
       ocr_explain: "Vektor AI · Объяснение с экрана",
       ocr_ask: "Vektor AI · Вопрос по области",
       ocr_translate: "Vektor AI · Текст и перевод",
@@ -2108,7 +2110,14 @@
 
     // Первый автозапрос
     if (isExplain) {
-      sendTurn({ text: `Объясни значение или суть: "${p.text}"` }, null, `Объяснить «${shortS}»`);
+      if (hasCustomPrompt) {
+        const promptInstr = String(p.customPrompt || "").trim();
+        const bodyTxt = String(p.text || "").trim();
+        const fullMsg = bodyTxt ? `${promptInstr}\n\nТекст:\n${bodyTxt}` : promptInstr;
+        sendTurn({ text: fullMsg }, null, customTitle || `Промпт «${shortS}»`);
+      } else {
+        sendTurn({ text: `Объясни значение или суть: "${p.text}"` }, null, `Объяснить «${shortS}»`);
+      }
     } else if (mode === "ocr_translate") {
       const runAiOcr = () => {
         sendTurn({ text: "Распознай весь текст на изображении строго в формате [TEXT]...[/TEXT] без перевода.", imageDataUrl: p.croppedDataUrl }, null, "Текст и перевод (ИИ)");
@@ -4984,6 +4993,7 @@
         onVoiceInput: () => { if (micBtn) micBtn.click(); },
         onToggleCompanion: () => { if (companionBtn) companionBtn.click(); },
         onTriggerGameCopilot: () => { if (window.desktopAI && window.desktopAI.gameCopilotTrigger) window.desktopAI.gameCopilotTrigger(); },
+        onContinueCopilotChat: () => { if (window.desktopAI && window.desktopAI.gameCopilotContinueInChat) window.desktopAI.gameCopilotContinueInChat(); },
         onToggleScripts: () => {
           localScriptsEnabled = !localScriptsEnabled;
           syncTogglesUi();
@@ -5004,6 +5014,16 @@
         onRunAutomation: (id) => { if (id && window.desktopAI && window.desktopAI.automationsRunNow) window.desktopAI.automationsRunNow(id); },
         onOpenCatalog: () => window.desktopAI.openModelsCatalog(),
         onOpenBalance: () => { if (window.desktopAI.openBalanceHistory) window.desktopAI.openBalanceHistory(); },
+        loadQuickPrompts: () => (window.desktopAI && window.desktopAI.getQuickPrompts ? window.desktopAI.getQuickPrompts() : Promise.resolve({ items: [] })),
+        onApplyQuickPrompt: (tpl) => {
+          if (!tpl || !agentInput) return;
+          const cur = String(agentInput.value || "").trim();
+          const pTxt = String(tpl.prompt || "").trim();
+          agentInput.value = cur ? `${pTxt}\n\n${cur}` : `${pTxt}\n\n`;
+          agentInput.dispatchEvent(new Event("input"));
+          agentInput.focus();
+          agentInput.setSelectionRange(agentInput.value.length, agentInput.value.length);
+        },
         onOpenFeatures: () => window.desktopAI.openOnboarding("features"),
         onOpenOllama: () => { if (window.desktopAI.openOllamaLibrary) window.desktopAI.openOllamaLibrary(); },
         onSetTheme: (themeId) => {
@@ -11381,7 +11401,74 @@
       });
     }
 
-    agentReadyInsertHandler = (txt, autoSend = false, imageDataUrl = "") => {
+    agentReadyInsertHandler = (txt, autoSend = false, imageDataUrl = "", extra = null) => {
+      const copilotTurn = extra && extra.copilotTurn && extra.copilotTurn.answer ? extra.copilotTurn : null;
+      if (copilotTurn) {
+        const cur = getActiveTab();
+        const canReuseEmpty = cur && !cur.streaming && cur.messages.length === 0
+          && (!cur.displayItems || cur.displayItems.length === 0)
+          && !agentInput.value.trim();
+        let targetTab = cur;
+        if (!canReuseEmpty) {
+          if (tabs.length >= 30) {
+            const oldestIdx = tabs.findIndex((t) => !t.pinned && !t.streaming);
+            if (oldestIdx >= 0) closeTab(tabs[oldestIdx].id);
+          }
+          createTab();
+          targetTab = getActiveTab();
+        }
+        if (!targetTab) return;
+        const cleanQ = String(copilotTurn.question || "Подсказка по экрану").trim();
+        const cleanA = String(copilotTurn.answer || "").trim();
+        const gameLbl = String(copilotTurn.gameTitle || "").trim();
+        targetTab.title = `Штурман: ${cleanQ.slice(0, 32) || "разбор"}`;
+        targetTab.custom = true;
+        ensureTabRendered(targetTab);
+        const heroEl = targetTab.pane && targetTab.pane.querySelector(".hero-empty");
+        if (heroEl) heroEl.remove();
+
+        const nowIso = new Date().toISOString();
+        const userText = gameLbl ? `[Экран: ${gameLbl}]\n${cleanQ}` : cleanQ;
+        const u = document.createElement("div");
+        u.className = "msg-bubble msg-user";
+        if (imageDataUrl) {
+          const imgEl = document.createElement("img");
+          imgEl.src = imageDataUrl;
+          imgEl.alt = "Экран штурмана";
+          imgEl.style.cssText = "max-width:220px;max-height:140px;border-radius:8px;display:block;margin-bottom:6px;cursor:pointer;";
+          imgEl.addEventListener("click", () => openImageLightbox(imageDataUrl, "Экран штурмана"));
+          u.appendChild(imgEl);
+        }
+        const uTxt = document.createElement("div");
+        uTxt.textContent = userText;
+        u.appendChild(uTxt);
+        targetTab.pane.appendChild(u);
+
+        const a = document.createElement("div");
+        a.className = "msg-bubble msg-assistant";
+        a.innerHTML = formatMd(cleanA, false);
+        attachAssistantActionBar(a, cleanA, { modelLabel: "ИИ-штурман" });
+        targetTab.displayItems = targetTab.displayItems || [];
+        a.dataset.displayIdx = String(targetTab.displayItems.length + 1);
+        targetTab.pane.appendChild(a);
+
+        const uMsg = { role: "user", text: userText };
+        if (imageDataUrl) uMsg.imageDataUrl = imageDataUrl;
+        targetTab.messages.push(uMsg);
+        targetTab.messages.push({ role: "assistant", text: cleanA, modelId: activeModel });
+        targetTab.displayItems.push({ kind: "user", at: nowIso, text: userText, hasImage: Boolean(imageDataUrl) });
+        targetTab.displayItems.push({ kind: "assistant", at: nowIso, modelLabel: "ИИ-штурман", text: cleanA, actions: [] });
+        targetTab.logEntries = targetTab.logEntries || [];
+        targetTab.logEntries.push({ role: "user", at: nowIso, text: userText });
+        targetTab.logEntries.push({ role: "assistant", at: nowIso, text: `[ИИ-штурман]\n${cleanA}` });
+        targetTab.updatedAt = nowIso;
+        renderTabs();
+        smartScrollTab(targetTab);
+        persistChats(true);
+        agentInput.focus();
+        return;
+      }
+
       const cur = getActiveTab();
       const canReuseEmpty = cur && !cur.streaming && cur.messages.length === 0
         && (!cur.displayItems || cur.displayItems.length === 0)
@@ -11390,14 +11477,13 @@
         createTab();
       }
       if (imageDataUrl) {
-        pendingAttachments.push({
+        addAttachments([{
           kind: "image",
-          name: "Изображение из буфера",
-          sizeText: `${Math.round(imageDataUrl.length * 0.75 / 1024)} КБ`,
+          name: (extra && extra.imageName) || "Изображение",
+          sizeText: `${Math.max(1, Math.round(imageDataUrl.length * 0.75 / 1024))} КБ`,
           dataUrl: imageDataUrl,
           isScreenshot: true
-        });
-        renderAttachmentTray();
+        }]);
       }
       if (txt) agentInput.value = txt;
       autoSizeInput();
@@ -11472,7 +11558,7 @@
     if (pendingScriptInsertPayload) {
       const queued = pendingScriptInsertPayload;
       pendingScriptInsertPayload = null;
-      agentReadyInsertHandler(queued.text, queued.autoSend, queued.imageDataUrl || "");
+      agentReadyInsertHandler(queued.text, queued.autoSend, queued.imageDataUrl || "", queued.extra || null);
     }
     if (pendingBriefingPayload) {
       const qb = pendingBriefingPayload;
@@ -11490,10 +11576,14 @@
     window.desktopAI.onAgentNewChatInsert((d) => {
       const clean = String((d && d.text) || "").trim();
       const imgUrl = String((d && d.imageDataUrl) || "").trim();
-      if (!clean && !imgUrl) return;
+      const extra = {
+        copilotTurn: (d && d.copilotTurn) || null,
+        imageName: (d && d.imageName) || ""
+      };
+      if (!clean && !imgUrl && !extra.copilotTurn) return;
       const autoSend = Boolean(d && d.autoSend);
-      if (agentReadyInsertHandler) agentReadyInsertHandler(clean, autoSend, imgUrl);
-      else pendingScriptInsertPayload = { text: clean, autoSend, imageDataUrl: imgUrl };
+      if (agentReadyInsertHandler) agentReadyInsertHandler(clean, autoSend, imgUrl, extra);
+      else pendingScriptInsertPayload = { text: clean, autoSend, imageDataUrl: imgUrl, extra };
     });
   }
   if (window.desktopAI && window.desktopAI.onAgentOpenBriefing) {

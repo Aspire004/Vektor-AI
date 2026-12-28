@@ -33,7 +33,12 @@ const liveTrCore = require(path.join(__dirname, "helpers", "live-translate-core.
 const quickFileIndex = require(path.join(__dirname, "helpers", "quick-file-index.js"));
 const canvasExport = require(path.join(__dirname, "helpers", "canvas-export.js"));
 const gameCopilot = require(path.join(__dirname, "helpers", "game-copilot.js"));
+const copilotImage = require(path.join(__dirname, "helpers", "copilot-image.js"));
+const copilotLoggerMod = require(path.join(__dirname, "helpers", "copilot-logger.js"));
 const automationsCore = require(path.join(__dirname, "helpers", "automations.js"));
+const clipboardStore = require(path.join(__dirname, "helpers", "clipboard-store.js"));
+const quickPromptsHelper = require(path.join(__dirname, "helpers", "quick-prompts.js"));
+const usageAnalytics = require(path.join(__dirname, "helpers", "usage-analytics.js"));
 
 function detectRunningAsAdmin() {
   if (process.platform !== "win32") return false;
@@ -1642,7 +1647,9 @@ const DEFAULT_HOTKEYS = {
   clipboardHistory: "Alt+V",
   fixLayout: "Alt+Shift+L",
   fullScreenshot: "CommandOrControl+PrintScreen",
-  gameCopilot: "Alt+Shift+X"
+  gameCopilot: "Alt+Shift+X",
+  gameCopilotRetry: "Alt+Shift+R",
+  gameCopilotToChat: "Alt+Shift+F"
 };
 
 let configPath = "";
@@ -1730,6 +1737,7 @@ let appConfig = {
   gameCopilotOutput: "card_and_voice",
   gameCopilotAutoHideSec: 10,
   gameCopilotModel: gameCopilot.DEFAULT_GAME_COPILOT_MODEL,
+  gameCopilotSniperModel: gameCopilot.DEFAULT_COPILOT_SNIPER_SETTING,
   gameCopilotPosition: gameCopilot.DEFAULT_POSITION,
   gameCopilotFontSize: gameCopilot.DEFAULT_FONT_SIZE,
   gameCopilotVoice: gameCopilot.DEFAULT_VOICE,
@@ -1905,6 +1913,7 @@ function loadConfig() {
         gameCopilotOutput: gameCopilot.normalizeOutputMode(parsed.gameCopilotOutput),
         gameCopilotAutoHideSec: gameCopilot.normalizeAutoHideSec(parsed.gameCopilotAutoHideSec),
         gameCopilotModel: gameCopilot.resolveCopilotModel(parsed.gameCopilotModel),
+        gameCopilotSniperModel: gameCopilot.normalizeSniperModelSetting(parsed.gameCopilotSniperModel),
         gameCopilotPosition: gameCopilot.normalizePosition(parsed.gameCopilotPosition),
         gameCopilotFontSize: gameCopilot.normalizeFontSize(parsed.gameCopilotFontSize),
         gameCopilotVoice: gameCopilot.normalizeVoice(parsed.gameCopilotVoice),
@@ -2474,7 +2483,7 @@ async function uploadLogFileToGitHub(filePath, kind = "error") {
     } catch (_) {}
 
     const body = {
-      message: `${kind === "chat" ? "chat" : "error"} log: ${machineTag}/${baseName} (v${app.getVersion()})`,
+      message: `${kind === "chat" ? "chat" : (kind === "copilot" ? "copilot" : "error")} log: ${machineTag}/${baseName} (v${app.getVersion()})`,
       content: Buffer.from(raw, "utf8").toString("base64")
     };
     if (existingSha) body.sha = existingSha;
@@ -4968,6 +4977,7 @@ function addBalanceHistoryEntry(entry) {
       ? Math.round(entry.balanceAfter * 10000) / 10000
       : routerBalanceCache.value,
     source: entry.source === "browser" ? "browser" : "desktop",
+    feature: entry.type === "topup" ? "topup" : usageAnalytics.classifyUsageFeature(entry),
     action: String(entry.action || (entry.type === "topup" ? "Пополнение баланса" : "Запрос к ИИ")).slice(0, 90),
     model: String(entry.model || "").slice(0, 50),
     detail: String(entry.detail || "").replace(/\s+/g, " ").trim().slice(0, 140)
@@ -10815,6 +10825,7 @@ async function triggerFullVirtualScreenshot() {
       const img = nativeImage.createFromBuffer(fast.buffer);
       if (img && !img.isEmpty()) {
         clipboard.writeImage(img);
+        setImmediate(() => { pollClipboardOnce(); if (clipboardWatcherActive) scheduleNextClipboardPoll(true); });
         showSilentScreenshotToast(activeDisp);
         return;
       }
@@ -10823,6 +10834,7 @@ async function triggerFullVirtualScreenshot() {
     const res = await captureAllDisplaysClean(allDisplays.length ? allDisplays : [activeDisp]);
     if (res && res.image && !res.image.isEmpty()) {
       clipboard.writeImage(res.image);
+      setImmediate(() => { pollClipboardOnce(); if (clipboardWatcherActive) scheduleNextClipboardPoll(true); });
       showSilentScreenshotToast(activeDisp);
     }
   } catch (_) {}
@@ -11296,6 +11308,8 @@ async function captureActiveDisplayForCopilot(fg, preFastShot = null) {
   } catch (_) {}
 
   let cropped = null;
+  let physOriginX = null;
+  let physOriginY = null;
   if (fullImg) {
     const sz = fullImg.getSize();
     if (displays.length <= 1) {
@@ -11318,6 +11332,8 @@ async function captureActiveDisplayForCopilot(fg, preFastShot = null) {
             cy = Math.round(tdP.y - pMinY);
             cw = Math.round(tdP.width);
             ch = Math.round(tdP.height);
+            physOriginX = Math.round(tdP.x);
+            physOriginY = Math.round(tdP.y);
             usedPhys = true;
           }
         } catch (_) {}
@@ -11348,20 +11364,46 @@ async function captureActiveDisplayForCopilot(fg, preFastShot = null) {
   }
 
   if (!cropped || cropped.isEmpty()) {
-    return { display: targetDisplay, imageBase64: "", bytes: 0, pngBuffer: null };
+    return {
+      display: targetDisplay,
+      displayPhysRect: getPhysicalRectForDisplay(targetDisplay, targetDisplay.bounds),
+      windowCropInfo: null,
+      imageBase64: "",
+      bytes: 0,
+      pngBuffer: null,
+      fullPngBuffer: null,
+      imgSize: null
+    };
   }
 
-  // Сохраняем полноразмерный lossless PNG для мгновенного фонового WinRT OCR (до сжатия JPEG)
+  const cSz = cropped.getSize();
+  const basePhys = getPhysicalRectForDisplay(targetDisplay, targetDisplay.bounds);
+  const displayPhysRect = {
+    x: Number.isFinite(physOriginX) ? physOriginX : basePhys.x,
+    y: Number.isFinite(physOriginY) ? physOriginY : basePhys.y,
+    width: cSz.width,
+    height: cSz.height
+  };
+
+  // Сохраняем полноразмерный lossless PNG для мгновенного фонового WinRT OCR и Zoom-In / 2x2 Снайпера
   let pngBuffer = null;
   try {
     const rawPng = cropped.toPNG();
     if (rawPng && rawPng.length) pngBuffer = rawPng;
   } catch (_) {}
 
-  // Vision-скриншот: до 1920px по ширине (без апскейла на меньших мониторах) и качество 86
+  const ownProcs = new Set(["electron", "vektor ai", "vektor-ai", "deepseek desktop assistant"]);
+  const isOwnWindow = ownProcs.has(String((fg && fg.processName) || "").toLowerCase());
+  const windowCropInfo = copilotImage.computeWindowCropRectPhys({
+    clientRectPhys: (fg && (fg.clientRect || fg.rect)) || null,
+    displayPhysRect,
+    isOwnWindow,
+    isVisible: !(fg && fg.visible === false)
+  });
+
+  // Базовый Vision-скриншот (до 1920px по ширине, JPEG 86 — используется для обычных вопросов / фоллбэка)
   let visionImg = cropped;
   try {
-    const cSz = cropped.getSize();
     if (cSz.width > 1920) {
       visionImg = cropped.resize({ width: 1920, quality: "good" });
     }
@@ -11370,9 +11412,13 @@ async function captureActiveDisplayForCopilot(fg, preFastShot = null) {
   const jpgBuf = visionImg.toJPEG(86);
   return {
     display: targetDisplay,
+    displayPhysRect,
+    windowCropInfo,
     imageBase64: jpgBuf && jpgBuf.length ? jpgBuf.toString("base64") : "",
     bytes: jpgBuf ? jpgBuf.length : 0,
-    pngBuffer
+    pngBuffer,
+    fullPngBuffer: pngBuffer,
+    imgSize: visionImg.getSize()
   };
 }
 
@@ -11649,6 +11695,7 @@ let gameCopilotMarkerDisplayBounds = null;
 let gameCopilotTrackerCursorHidden = false;
 
 const GAME_COPILOT_MARKER_STATIC_MS = 5520; // 0.52с прорисовка + 5с показ
+const GAME_COPILOT_MARKER_MULTI_MS = 11000; // 11с показ при одновременной подсветке нескольких предметов
 const GAME_COPILOT_TRACK_POLL_MS = 150;
 const GAME_COPILOT_TRACK_MAX_MS = 20000;
 
@@ -11883,17 +11930,36 @@ async function captureCopilotDisplayForReacquire(display) {
   const targetDisplay = display || gameCopilotLastDisplay || screen.getPrimaryDisplay();
   try {
     const cap = await captureActiveDisplayForCopilot({
-      windowRect: targetDisplay.bounds
+      rect: targetDisplay.bounds,
+      processName: "vektor ai"
     }, null);
-    if (!cap || !cap.imageBase64) return "";
+    if (!cap) return null;
+    if (cap.fullPngBuffer && cap.fullPngBuffer.length) {
+      const prep = copilotImage.prepareCopilotWorkingImage({
+        fullPngBuffer: cap.fullPngBuffer,
+        cropRectPhys: null,
+        displayPhysSize: cap.displayPhysRect,
+        maxWidth: 960,
+        jpegQuality: 80,
+        applyShadowLift: true,
+        nativeImage
+      });
+      if (prep && prep.ok && prep.imageBase64) {
+        return { imageBase64: prep.imageBase64, imgSize: prep.imgSize };
+      }
+    }
+    if (!cap.imageBase64) return null;
     const ni = nativeImage.createFromBuffer(Buffer.from(cap.imageBase64, "base64"));
-    if (!ni || ni.isEmpty()) return cap.imageBase64;
+    if (!ni || ni.isEmpty()) return { imageBase64: cap.imageBase64, imgSize: cap.imgSize || null };
     const sz = ni.getSize();
     const resized = sz.width > 960 ? ni.resize({ width: 960, quality: "good" }) : ni;
-    const jpg = resized.toJPEG(75);
-    return jpg && jpg.length ? jpg.toString("base64") : cap.imageBase64;
+    const jpg = resized.toJPEG(80);
+    return {
+      imageBase64: jpg && jpg.length ? jpg.toString("base64") : cap.imageBase64,
+      imgSize: resized.getSize()
+    };
   } catch (_) {
-    return "";
+    return null;
   }
 }
 
@@ -12087,15 +12153,16 @@ function startGameCopilotObjectTracking({ display, displayBounds, items, sourceH
         reacquireCount += 1;
         (async () => {
           try {
-            const imgB64 = await captureCopilotDisplayForReacquire(display);
-            if (!isAlive() || !imgB64) return;
+            const shot = await captureCopilotDisplayForReacquire(display);
+            if (!isAlive() || !shot || !shot.imageBase64) return;
             const apiKey = (appConfig.deepseekApiKey || "").trim() || DEFAULT_DEEPSEEK_KEY;
-            const model = gameCopilot.resolveCopilotModel(appConfig.gameCopilotModel);
+            const model = gameCopilot.resolveSniperModel(appConfig.gameCopilotSniperModel);
             const ra = await gameCopilot.reacquireCopilotObject({
               apiKey,
               baseUrl: appConfig.deepseekApiUrl || DEFAULT_ROUTER_URL,
               model,
-              imageBase64: imgB64,
+              imageBase64: shot.imageBase64,
+              imgSize: shot.imgSize || null,
               label: curItem.label || "предмет",
               prevBox: curBox,
               signal: ac.signal
@@ -12108,7 +12175,7 @@ function startGameCopilotObjectTracking({ display, displayBounds, items, sourceH
                 kind: "object",
                 label: curItem.label || "",
                 box: { ...ra.box },
-                contour: Array.isArray(ra.contour) ? ra.contour : []
+                contour: []
               };
               curBox = { ...ra.box };
               curItem = anchorBaseItem;
@@ -12294,7 +12361,8 @@ function showGameCopilotMarkers(displayBounds, items, opts = {}) {
   }
 
   const hasObject = items.some((it) => it && it.kind === "object" && it.box);
-  const shouldTrack = !opts.isDemo && !opts.disableTracking && hasObject && process.platform === "win32";
+  const isMultiMarkers = items.length > 1;
+  const shouldTrack = !opts.isDemo && !opts.disableTracking && !isMultiMarkers && hasObject && process.platform === "win32";
   if (shouldTrack) {
     startGameCopilotObjectTracking({
       display: opts.display || gameCopilotLastDisplay,
@@ -12303,7 +12371,9 @@ function showGameCopilotMarkers(displayBounds, items, opts = {}) {
       sourceHwnd: opts.sourceHwnd || gameCopilotLastSourceHwnd
     });
   } else {
-    const lifetimeMs = opts.autoHideMs > 0 ? opts.autoHideMs : GAME_COPILOT_MARKER_STATIC_MS;
+    const lifetimeMs = opts.autoHideMs > 0
+      ? opts.autoHideMs
+      : (isMultiMarkers ? GAME_COPILOT_MARKER_MULTI_MS : GAME_COPILOT_MARKER_STATIC_MS);
     gameCopilotMarkerDemoTimer = setTimeout(() => {
       gameCopilotMarkerDemoTimer = null;
       hideGameCopilotMarkers(false);
@@ -12349,18 +12419,7 @@ function openGameCopilotTestMarker() {
       kind: "object",
       label: "Боевой нож",
       box: { x1: 560, y1: 410, x2: 750, y2: 565 },
-      contour: [
-        { x: 565, y: 540 },
-        { x: 605, y: 500 },
-        { x: 640, y: 472 },
-        { x: 685, y: 432 },
-        { x: 742, y: 414 },
-        { x: 726, y: 458 },
-        { x: 676, y: 500 },
-        { x: 642, y: 525 },
-        { x: 616, y: 548 },
-        { x: 586, y: 562 }
-      ]
+      contour: []
     }
   ];
   showGameCopilotMarkers(disp.bounds, demoItems, { isDemo: true, autoHideMs: GAME_COPILOT_MARKER_STATIC_MS });
@@ -12501,6 +12560,445 @@ function buildGameCopilotUiPrefs() {
   };
 }
 
+let copilotLoggerInstance = null;
+function getCopilotLogger() {
+  if (!copilotLoggerInstance) {
+    copilotLoggerInstance = copilotLoggerMod.createCopilotLogger({
+      logsDir: getLogsDir(),
+      isDev: IS_DEV_LOG_RECEIVER,
+      appVersion: app.getVersion(),
+      redactFn: redactSecrets,
+      onRotateAsync: () => rotateLogsDirAsync(40)
+    });
+  }
+  return copilotLoggerInstance;
+}
+
+let pendingCopilotClarification = null; // { createdAt, gameTitle, processName, timer }
+const GAME_COPILOT_CLARIFY_TTL_MS = 30000;
+
+function clearPendingCopilotClarification() {
+  if (pendingCopilotClarification && pendingCopilotClarification.timer) {
+    clearTimeout(pendingCopilotClarification.timer);
+  }
+  pendingCopilotClarification = null;
+}
+
+function setPendingCopilotClarification({ gameTitle = "", processName = "" } = {}) {
+  clearPendingCopilotClarification();
+  const timer = setTimeout(() => { pendingCopilotClarification = null; }, GAME_COPILOT_CLARIFY_TTL_MS);
+  pendingCopilotClarification = { createdAt: Date.now(), gameTitle, processName, timer };
+}
+
+function getActivePendingCopilotClarification() {
+  if (!pendingCopilotClarification) return null;
+  if (Date.now() - pendingCopilotClarification.createdAt > GAME_COPILOT_CLARIFY_TTL_MS) {
+    clearPendingCopilotClarification();
+    return null;
+  }
+  return {
+    createdAt: pendingCopilotClarification.createdAt,
+    gameTitle: pendingCopilotClarification.gameTitle,
+    processName: pendingCopilotClarification.processName
+  };
+}
+
+let lastCopilotLocateState = null;
+let gameCopilotRetryShortcutRegistered = false;
+let gameCopilotRetryShortcutAccel = "";
+let gameCopilotRetryBusy = false;
+const GAME_COPILOT_RETRY_TTL_MS = 30000;
+
+function isGameCopilotRetryWindowActive() {
+  return Boolean(
+    lastCopilotLocateState &&
+    lastCopilotLocateState.expiresAt > Date.now() &&
+    (Number(lastCopilotLocateState.retryCount) || 0) < 3 &&
+    Array.isArray(lastCopilotLocateState.excludedBoxes) &&
+    lastCopilotLocateState.excludedBoxes.length > 0
+  );
+}
+
+function unregisterGameCopilotRetryShortcut() {
+  if (!gameCopilotRetryShortcutRegistered && !gameCopilotRetryShortcutAccel) return;
+  const acc = gameCopilotRetryShortcutAccel;
+  gameCopilotRetryShortcutRegistered = false;
+  gameCopilotRetryShortcutAccel = "";
+  if (acc) {
+    try { globalShortcut.unregister(acc); } catch (_) {}
+  }
+}
+
+function registerGameCopilotRetryShortcut() {
+  unregisterGameCopilotRetryShortcut();
+  if (hotkeysPausedForCapture || !isGameCopilotRetryWindowActive()) return false;
+  let acc = "";
+  try {
+    const hk = getHotkeys();
+    acc = String(hk.gameCopilotRetry || "").trim();
+    if (!acc) return false;
+    const normAcc = acc.toLowerCase();
+    for (const [k, v] of Object.entries(hk || {})) {
+      if (k === "gameCopilotRetry") continue;
+      if (String(v || "").trim().toLowerCase() === normAcc) return false;
+    }
+    if (liveClickThroughShortcutRegistered && LIVE_CLICKTHROUGH_ACCEL.toLowerCase() === normAcc) return false;
+  } catch (_) {
+    return false;
+  }
+  try {
+    const ok = globalShortcut.register(acc, () => {
+      triggerGameCopilotRetry().catch(() => {});
+    });
+    if (ok) {
+      gameCopilotRetryShortcutRegistered = true;
+      gameCopilotRetryShortcutAccel = acc;
+      return true;
+    }
+  } catch (_) {}
+  return false;
+}
+
+function clearGameCopilotLocateState() {
+  if (lastCopilotLocateState && lastCopilotLocateState.timer) {
+    clearTimeout(lastCopilotLocateState.timer);
+  }
+  lastCopilotLocateState = null;
+  unregisterGameCopilotRetryShortcut();
+}
+
+function saveGameCopilotLocateState(nextState) {
+  if (lastCopilotLocateState && lastCopilotLocateState.timer) {
+    clearTimeout(lastCopilotLocateState.timer);
+  }
+  const retriesUsed = Number(nextState && nextState.retryCount) || 0;
+  const hitLimit = retriesUsed >= 3;
+  if (!nextState || !nextState.fullPngBuffer || !Array.isArray(nextState.excludedBoxes) || !nextState.excludedBoxes.length || hitLimit) {
+    lastCopilotLocateState = null;
+    unregisterGameCopilotRetryShortcut();
+    return;
+  }
+  const expiresAt = Date.now() + GAME_COPILOT_RETRY_TTL_MS;
+  const timer = setTimeout(() => {
+    clearGameCopilotLocateState();
+  }, GAME_COPILOT_RETRY_TTL_MS);
+  lastCopilotLocateState = { ...nextState, retryCount: retriesUsed, expiresAt, timer };
+  registerGameCopilotRetryShortcut();
+}
+
+let lastCopilotChatContext = null;
+let gameCopilotToChatShortcutRegistered = false;
+let gameCopilotToChatShortcutAccel = "";
+const GAME_COPILOT_TO_CHAT_TTL_MS = 60000;
+
+function unregisterGameCopilotToChatShortcut() {
+  if (!gameCopilotToChatShortcutRegistered && !gameCopilotToChatShortcutAccel) return;
+  const acc = gameCopilotToChatShortcutAccel;
+  gameCopilotToChatShortcutRegistered = false;
+  gameCopilotToChatShortcutAccel = "";
+  if (acc) {
+    try { globalShortcut.unregister(acc); } catch (_) {}
+  }
+}
+
+function registerGameCopilotToChatShortcut() {
+  unregisterGameCopilotToChatShortcut();
+  if (hotkeysPausedForCapture || !lastCopilotChatContext || lastCopilotChatContext.expiresAt <= Date.now()) return false;
+  let acc = "";
+  try {
+    const hk = getHotkeys();
+    acc = String(hk.gameCopilotToChat || "").trim();
+    if (!acc) return false;
+    const normAcc = acc.toLowerCase();
+    for (const [k, v] of Object.entries(hk || {})) {
+      if (k === "gameCopilotToChat") continue;
+      if (String(v || "").trim().toLowerCase() === normAcc) return false;
+    }
+    if (liveClickThroughShortcutRegistered && LIVE_CLICKTHROUGH_ACCEL.toLowerCase() === normAcc) return false;
+  } catch (_) {
+    return false;
+  }
+  try {
+    const ok = globalShortcut.register(acc, () => {
+      continueLastCopilotInChat().catch(() => {});
+    });
+    if (ok) {
+      gameCopilotToChatShortcutRegistered = true;
+      gameCopilotToChatShortcutAccel = acc;
+      return true;
+    }
+  } catch (_) {}
+  return false;
+}
+
+function clearGameCopilotChatContext() {
+  if (lastCopilotChatContext && lastCopilotChatContext.timer) {
+    clearTimeout(lastCopilotChatContext.timer);
+  }
+  lastCopilotChatContext = null;
+  unregisterGameCopilotToChatShortcut();
+}
+
+function saveGameCopilotChatContext(ctx) {
+  clearGameCopilotChatContext();
+  if (!ctx) return;
+  const expiresAt = Date.now() + GAME_COPILOT_TO_CHAT_TTL_MS;
+  const timer = setTimeout(() => {
+    clearGameCopilotChatContext();
+  }, GAME_COPILOT_TO_CHAT_TTL_MS);
+  lastCopilotChatContext = { ...ctx, expiresAt, timer };
+  registerGameCopilotToChatShortcut();
+}
+
+async function continueLastCopilotInChat(override = null) {
+  const src = override || (lastCopilotChatContext && lastCopilotChatContext.expiresAt > Date.now() ? lastCopilotChatContext : null);
+  if (!src) return { ok: false, error: "Нет свежего ответа штурмана для переноса" };
+
+  abortActiveGameCopilotRequest();
+  if (gameCopilotWin && !gameCopilotWin.isDestroyed()) {
+    try { gameCopilotWin.webContents.send("game-copilot-command", { action: "abort-hide" }); } catch (_) {}
+    try { gameCopilotWin.hide(); } catch (_) {}
+  }
+  gameCopilotPhase = "idle";
+  hideGameCopilotMarkers(true);
+  if (!override) clearGameCopilotChatContext();
+
+  let imageDataUrl = "";
+  if (Array.isArray(src.markers) && src.markers.length && (src.fullPngBuffer || src.imageBase64) && copilotImage && typeof copilotImage.renderAnnotatedCopilotScreenshot === "function") {
+    imageDataUrl = copilotImage.renderAnnotatedCopilotScreenshot({
+      fullPngBuffer: src.fullPngBuffer || null,
+      imageBase64: src.imageBase64 || "",
+      markers: src.markers,
+      markerColor: appConfig.gameCopilotMarkerColor || "cyan",
+      nativeImage
+    });
+  }
+  if (!imageDataUrl && src.imageBase64) {
+    imageDataUrl = String(src.imageBase64).startsWith("data:")
+      ? String(src.imageBase64)
+      : `data:image/jpeg;base64,${src.imageBase64}`;
+  } else if (!imageDataUrl && src.fullPngBuffer && Buffer.isBuffer(src.fullPngBuffer)) {
+    try {
+      const ni = nativeImage.createFromBuffer(src.fullPngBuffer);
+      const sz = ni && !ni.isEmpty() ? ni.getSize() : null;
+      const resized = (sz && sz.width > 1920) ? ni.resize({ width: 1920, quality: "good" }) : ni;
+      const jpg = resized && !resized.isEmpty() ? resized.toJPEG(88) : null;
+      if (jpg && jpg.length) imageDataUrl = `data:image/jpeg;base64,${jpg.toString("base64")}`;
+    } catch (_) {}
+  }
+
+  const parts = [];
+  if (src.gameTitle || src.processName) {
+    parts.push(`[Экран: ${src.gameTitle || src.processName}]`);
+  }
+  if (src.question) {
+    parts.push(`Вопрос: ${src.question}`);
+  }
+  if (src.answer) {
+    parts.push(`Ответ ИИ-штурмана: ${src.answer}`);
+  }
+  if (!parts.length) {
+    parts.push("Разбери этот экран подробнее.");
+  } else if (src.answer) {
+    parts.push("Продолжи разбор подробнее:");
+  }
+  const promptText = parts.join("\n\n");
+
+  const win = openAgentWindow(false, { keepCurrentTab: true });
+  if (win && !win.isDestroyed()) {
+    const payload = src.answer
+      ? {
+          text: "",
+          imageDataUrl,
+          imageName: "Экран штурмана",
+          autoSend: false,
+          copilotTurn: {
+            question: src.question || "Подсказка по экрану",
+            answer: src.answer,
+            gameTitle: src.gameTitle || src.processName || ""
+          }
+        }
+      : {
+          text: promptText,
+          imageDataUrl,
+          imageName: "Экран штурмана",
+          autoSend: false
+        };
+    const sendPayload = () => {
+      if (!win || win.isDestroyed()) return;
+      bringWindowAboveEverything(win, true);
+      win.webContents.send("agent-new-chat-insert", payload);
+    };
+    const meta = cardMeta.get(win.id);
+    if (meta && meta.loaded) sendPayload();
+    else win.webContents.once("did-finish-load", () => setTimeout(sendPayload, 120));
+  }
+  return { ok: true };
+}
+
+async function triggerGameCopilotRetry() {
+  if (!lastCopilotLocateState || lastCopilotLocateState.expiresAt <= Date.now()) {
+    clearGameCopilotLocateState();
+    return { ok: false, reason: "expired" };
+  }
+  if (gameCopilotRetryBusy) return { ok: false, reason: "busy" };
+  const st = lastCopilotLocateState;
+  const retriesUsed = Number(st.retryCount) || 0;
+  if (retriesUsed >= 3 || !Array.isArray(st.excludedBoxes) || !st.excludedBoxes.length) {
+    const msg = "Уже проверил 3 раза — попробуй сдвинуть камеру или уточнить запрос.";
+    showAndSendGameCopilotCommand(st.display, {
+      action: "external-result",
+      text: msg,
+      isError: false,
+      ...buildGameCopilotUiPrefs()
+    });
+    clearGameCopilotLocateState();
+    return { ok: false, reason: "limit" };
+  }
+
+  gameCopilotRetryBusy = true;
+  abortActiveGameCopilotRequest();
+  hideGameCopilotMarkers(true);
+
+  const rid = `gc_retry_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  const ac = new AbortController();
+  gameCopilotAbortCtrl = ac;
+  gameCopilotActiveReqId = rid;
+  gameCopilotPhase = "busy";
+
+  showAndSendGameCopilotCommand(st.display, {
+    action: "external-status",
+    reset: true,
+    status: "Исключаю прошлую зону и ищу в другом месте…",
+    ...buildGameCopilotUiPrefs()
+  });
+
+  try {
+    const apiKey = (appConfig.deepseekApiKey || "").trim() || DEFAULT_DEEPSEEK_KEY;
+    const baseUrl = appConfig.deepseekApiUrl || DEFAULT_ROUTER_URL;
+    const onStatus = (status) => {
+      if (gameCopilotActiveReqId !== rid || ac.signal.aborted) return;
+      showAndSendGameCopilotCommand(st.display, {
+        action: "external-status",
+        reset: false,
+        status
+      });
+    };
+
+    const res = await gameCopilot.runUniversalCopilotAgent({
+      apiKey,
+      baseUrl,
+      sniperModelSetting: appConfig.gameCopilotSniperModel,
+      question: st.question,
+      gameTitle: st.gameTitle,
+      processName: st.processName,
+      fullPngBuffer: st.fullPngBuffer,
+      displayPhysRect: st.displayPhysRect,
+      workRectPhys: st.workRectPhys,
+      ocrItems: Array.isArray(st.ocrItems) ? st.ocrItems : [],
+      uiTreeData: st.uiTreeData || null,
+      excludedDisplayBoxes: st.excludedBoxes,
+      retryHint: "The user pressed Retry ('wrong place — look elsewhere'). All previous highlight areas are darkened and crossed out with red X marks. Re-examine the rest of the screen carefully using inspect_regions, compare_regions, search_screen_text, or inspect_ui_elements and highlight only the genuine target(s), or honestly report if not found.",
+      signal: ac.signal,
+      imageOps: copilotImage,
+      nativeImage,
+      timeoutMs: 36000,
+      onStatus
+    });
+
+    if (gameCopilotActiveReqId !== rid || ac.signal.aborted || res.aborted) {
+      return { ok: false, aborted: true };
+    }
+    if (res.costRub > 0) {
+      recordGameCopilotSpend(res.costRub, res.modelUsed || gameCopilot.resolveSniperModel(appConfig.gameCopilotSniperModel));
+    }
+
+    try {
+      getCopilotLogger().recordRun({
+        trigger: "retry",
+        inputMode: gameCopilot.normalizeInputMode(appConfig.gameCopilotInputMode),
+        sniperSetting: appConfig.gameCopilotSniperModel,
+        window: {
+          process: st.processName || "",
+          title: st.gameTitle || "",
+          displayBounds: st.displayBounds,
+          displayPhys: st.displayPhysRect,
+          crop: st.cropMeta || { shouldCrop: false },
+          brightness: st.brightnessMeta || {}
+        },
+        stt: { used: false, ok: false, transcript: st.question || "" },
+        route: "retry_excluded",
+        extracted: res.extracted || (st.isMulti ? { targets: st.targets, hudBoxes: st.hudBoxes } : null),
+        stages: res.stages || [],
+        result: {
+          ok: Boolean(res.ok),
+          foundCount: Array.isArray(res.markers) ? res.markers.length : 0,
+          markers: res.markers || [],
+          answer: res.text || "",
+          totalMs: res.totalMs || 0,
+          totalCostRub: res.costRub || 0,
+          error: res.error || ""
+        }
+      });
+    } catch (_) {}
+
+      if (res.ok && res.found && Array.isArray(res.markers) && res.markers.length) {
+        const addedBoxes = res.markers.map((m) => m && m.box).filter(Boolean);
+        st.excludedBoxes = [...st.excludedBoxes, ...addedBoxes].slice(0, 16);
+        st.retryCount = retriesUsed + 1;
+        saveGameCopilotLocateState(st);
+      showGameCopilotMarkers(st.displayBounds, res.markers, {
+        display: st.display,
+        sourceHwnd: st.sourceHwnd
+      });
+      gameCopilotPhase = "visible";
+      saveGameCopilotChatContext({
+        question: st.question || "",
+        answer: res.text || "Нашёл в другом месте — подсветил на экране.",
+        gameTitle: st.gameTitle || "",
+        processName: st.processName || "",
+        imageBase64: "",
+        fullPngBuffer: st.fullPngBuffer || null,
+        markers: Array.isArray(res.markers) ? res.markers : []
+      });
+      showAndSendGameCopilotCommand(st.display, {
+        action: "external-result",
+        text: res.text || "Нашёл в другом месте — подсветил на экране.",
+        isError: false,
+        ...buildGameCopilotUiPrefs()
+      });
+      return { ok: true, found: true, markers: res.markers, costRub: res.costRub };
+    }
+
+    clearGameCopilotLocateState();
+    gameCopilotPhase = "visible";
+    showAndSendGameCopilotCommand(st.display, {
+      action: "external-result",
+      text: res.text || res.error || "В других зонах предмет не найден — попробуй сдвинуть камеру.",
+      isError: !res.ok,
+      ...buildGameCopilotUiPrefs()
+    });
+    return { ok: Boolean(res.ok), found: false, costRub: res.costRub };
+  } catch (err) {
+    if (ac.signal.aborted) return { ok: false, aborted: true };
+    clearGameCopilotLocateState();
+    gameCopilotPhase = "visible";
+    showAndSendGameCopilotCommand(st.display, {
+      action: "external-result",
+      text: (err && err.message) || "Ошибка повторного поиска",
+      isError: true,
+      ...buildGameCopilotUiPrefs()
+    });
+    return { ok: false, error: (err && err.message) || "Ошибка повторного поиска" };
+  } finally {
+    gameCopilotRetryBusy = false;
+    if (gameCopilotActiveReqId === rid) {
+      gameCopilotAbortCtrl = null;
+      gameCopilotActiveReqId = "";
+    }
+  }
+}
+
 async function triggerGameCopilot() {
   // Повторное нажатие хоткея при открытом окне текстового ввода — мгновенно скрывает и возвращает фокус в игру
   if (gameCopilotInputWin && !gameCopilotInputWin.isDestroyed() && gameCopilotInputWin.isVisible() && gameCopilotPhase === "input") {
@@ -12519,6 +13017,7 @@ async function triggerGameCopilot() {
 
   // Повторное нажатие во время стрима/озвучки — мгновенно прерываем старый запрос, убираем AR-маркеры и начинаем новый кадр
   abortActiveGameCopilotRequest();
+  clearGameCopilotLocateState();
   hideGameCopilotMarkers(true);
 
   const [fg, fastShot] = await Promise.all([
@@ -12540,6 +13039,10 @@ async function triggerGameCopilot() {
   const capEntry = {
     imageBase64: cap.imageBase64,
     bytes: cap.bytes,
+    imgSize: cap.imgSize || null,
+    fullPngBuffer: cap.fullPngBuffer || cap.pngBuffer || null,
+    displayPhysRect: cap.displayPhysRect || getPhysicalRectForDisplay(cap.display, displayBounds),
+    windowCropInfo: cap.windowCropInfo || null,
     gameTitle,
     processName,
     sourceHwnd,
@@ -12548,6 +13051,9 @@ async function triggerGameCopilot() {
     ocrWasWarm,
     ocrItems: null,
     ocrPromise: null,
+    uiTreeData: null,
+    uiTreePromise: null,
+    workingCache: {},
     createdAt: Date.now()
   };
 
@@ -12566,6 +13072,28 @@ async function triggerGameCopilot() {
   } else {
     capEntry.ocrItems = [];
     capEntry.ocrPromise = Promise.resolve([]);
+  }
+
+  // Параллельный быстрый UIA-скан для обычных/оконных приложений (жёсткий таймаут 450 мс, 0 ₽, пропуск для полноэкранных игр)
+  const isFullscreenGame = Boolean(cap.windowCropInfo && cap.windowCropInfo.areaRatio >= 0.985);
+  if (!isOwn && sourceHwnd && process.platform === "win32" && !isFullscreenGame) {
+    const hwndB64 = Buffer.from(String(sourceHwnd), "utf8").toString("base64");
+    const activeCrop = (cap.windowCropInfo && cap.windowCropInfo.shouldCrop) ? cap.windowCropInfo.cropRectPhys : null;
+    capEntry.uiTreePromise = runWinGuiAgent(["ui_tree", hwndB64], 450)
+      .then((uiRes) => {
+        if (!uiRes || !uiRes.ok || !Array.isArray(uiRes.elements)) return null;
+        const prepared = gameCopilot.prepareCompactScreenUi(
+          uiRes.elements,
+          capEntry.displayPhysRect,
+          activeCrop,
+          copilotImage
+        );
+        capEntry.uiTreeData = prepared;
+        return prepared;
+      })
+      .catch(() => null);
+  } else {
+    capEntry.uiTreePromise = Promise.resolve(null);
   }
 
   gameCopilotCaptures.set(captureId, capEntry);
@@ -13085,6 +13613,7 @@ function openAgentWindow(prewarmOnly = false, opts = {}) {
           gameCopilotOutput: gameCopilot.normalizeOutputMode(appConfig.gameCopilotOutput),
           gameCopilotAutoHideSec: gameCopilot.normalizeAutoHideSec(appConfig.gameCopilotAutoHideSec),
           gameCopilotModel: gameCopilot.resolveCopilotModel(appConfig.gameCopilotModel),
+          gameCopilotSniperModel: gameCopilot.normalizeSniperModelSetting(appConfig.gameCopilotSniperModel),
           gameCopilotPosition: gameCopilot.normalizePosition(appConfig.gameCopilotPosition),
           gameCopilotFontSize: gameCopilot.normalizeFontSize(appConfig.gameCopilotFontSize),
           gameCopilotVoice: gameCopilot.normalizeVoice(appConfig.gameCopilotVoice),
@@ -14142,12 +14671,17 @@ async function probeApiLimitsFromProvider(modelId) {
 // ==================== IPC: ПЕРЕВОД, КАРТИНКИ, СТРИМИНГ ИИ ====================
 // ==================== V4.2: БУФЕР ОБМЕНА, ЖИВОЙ ПЕРЕВОД ЭКРАНА И РАСКЛАДКА ====================
 let clipboardHistoryWin = null;
+let clipboardPreviewWin = null;
+let clipboardHistoryPaused = false;
 let clipboardWatcherTimer = null;
 let clipboardWatcherActive = false;
 let clipboardHistoryItems = [];
 let clipboardHistoryLoaded = false;
 let clipboardLastTextSig = "";
 let clipboardLastImgSig = "";
+const clipboardSavingSigs = new Set();
+let clipboardLastCleanupAt = 0;
+let clipboardCleanupInFlight = false;
 let clipboardSaveTimer = null;
 let clipboardWriteInFlight = false;
 let clipboardWriteQueued = false;
@@ -14206,9 +14740,44 @@ function serializeClipboardItemsForDisk(list = clipboardHistoryItems) {
   });
 }
 
+function syncCurrentClipboardSigs() {
+  try {
+    const fmts = clipboard.availableFormats();
+    const hasText = Array.isArray(fmts) && fmts.some((f) => /text\/plain/i.test(f));
+    const hasImg = Array.isArray(fmts) && fmts.some((f) => /^image\//i.test(f));
+    if (hasText) {
+      clipboardLastTextSig = clipboard.readText() || "";
+    } else {
+      clipboardLastTextSig = "";
+    }
+    if (hasImg) {
+      const img = clipboard.readImage();
+      clipboardLastImgSig = (img && !img.isEmpty()) ? computeFastImageSig(img) : "";
+    } else {
+      clipboardLastImgSig = "";
+    }
+  } catch (_) {}
+}
+
 function serializeClipboardItemsForUi(list = clipboardHistoryItems) {
+  let matchedCurrent = false;
   return (Array.isArray(list) ? list : []).map((it) => {
-    if (!it || it.kind !== "image") return it;
+    if (!it) return it;
+    if (it.kind === "text") {
+      const isSens = Boolean(it.sensitive);
+      const isCurrent = !matchedCurrent && Boolean(clipboardLastTextSig) && it.text === clipboardLastTextSig;
+      if (isCurrent) matchedCurrent = true;
+      return {
+        ...it,
+        sensitive: isSens,
+        secretKind: it.secretKind || "",
+        maskedText: isSens ? clipboardStore.maskClipboardSecret(it.text) : "",
+        isCurrent
+      };
+    }
+    if (it.kind !== "image") return it;
+    const isCurrent = !matchedCurrent && Boolean(clipboardLastImgSig) && Boolean(it.sig) && it.sig === clipboardLastImgSig;
+    if (isCurrent) matchedCurrent = true;
     const thumbPath = getClipboardImageFullPath(it.thumbFile || it.imageFile);
     let thumbUrl = "";
     if (thumbPath) {
@@ -14224,7 +14793,8 @@ function serializeClipboardItemsForUi(list = clipboardHistoryItems) {
       at: it.at || 0,
       imageFile: it.imageFile || "",
       thumbFile: it.thumbFile || "",
-      thumbUrl: thumbUrl || it.thumb || it.dataUrl || ""
+      thumbUrl: thumbUrl || it.thumb || it.dataUrl || "",
+      isCurrent
     };
   });
 }
@@ -14288,6 +14858,38 @@ async function migrateLegacyClipboardImagesAsync() {
   }
 }
 
+function runClipboardImagesDirCleanupAsync() {
+  if (clipboardCleanupInFlight) return Promise.resolve(null);
+  clipboardCleanupInFlight = true;
+  clipboardLastCleanupAt = Date.now();
+  return clipboardStore.cleanupClipboardImagesDirAsync(getClipboardImagesDir(), clipboardHistoryItems, {
+    nowMs: Date.now()
+  }).then((res) => {
+    if (res && Array.isArray(res.evictedIds) && res.evictedIds.length) {
+      const evSet = new Set(res.evictedIds);
+      const beforeLen = clipboardHistoryItems.length;
+      clipboardHistoryItems = clipboardHistoryItems.filter((it) => !it || !evSet.has(it.id));
+      if (clipboardHistoryItems.length !== beforeLen) {
+        scheduleSaveClipboardHistory();
+        broadcastClipboardHistory();
+      }
+    }
+    return res;
+  }).catch(() => null).finally(() => {
+    clipboardCleanupInFlight = false;
+  });
+}
+
+function applyClipboardHistoryPruning({ broadcast = false } = {}) {
+  const pruned = clipboardStore.pruneClipboardHistoryItems(clipboardHistoryItems, { nowMs: Date.now() });
+  if (!pruned.changed) return false;
+  clipboardHistoryItems = pruned.kept;
+  if (pruned.evicted.length) deleteClipboardImageFilesAsync(pruned.evicted);
+  scheduleSaveClipboardHistory();
+  if (broadcast) broadcastClipboardHistory();
+  return true;
+}
+
 function loadClipboardHistory() {
   if (clipboardHistoryLoaded) return clipboardHistoryItems;
   clipboardHistoryLoaded = true;
@@ -14295,12 +14897,14 @@ function loadClipboardHistory() {
     const p = getClipboardHistoryPath();
     if (fs.existsSync(p)) {
       const arr = JSON.parse(fs.readFileSync(p, "utf8"));
-      if (Array.isArray(arr)) clipboardHistoryItems = arr.slice(0, 80);
+      if (Array.isArray(arr)) clipboardHistoryItems = arr;
     }
   } catch (_) {}
+  applyClipboardHistoryPruning({ broadcast: false });
   if (clipboardHistoryItems.some((it) => it && it.kind === "image" && !it.imageFile && (it.dataUrl || it.thumb))) {
     setImmediate(() => { migrateLegacyClipboardImagesAsync().catch(() => {}); });
   }
+  setTimeout(() => { runClipboardImagesDirCleanupAsync().catch(() => {}); }, 8000);
   return clipboardHistoryItems;
 }
 
@@ -14380,12 +14984,21 @@ function pushClipboardEntry(entry) {
     if (idx >= 0) {
       const existing = clipboardHistoryItems.splice(idx, 1)[0];
       existing.at = Date.now();
+      if (typeof entry.sensitive === "boolean") {
+        existing.sensitive = entry.sensitive;
+        existing.secretKind = entry.secretKind || "";
+      }
       clipboardHistoryItems.unshift(existing);
     } else {
+      const sec = typeof entry.sensitive === "boolean"
+        ? { isSecret: entry.sensitive, kind: entry.secretKind || "" }
+        : clipboardStore.detectClipboardSecret(txt);
       clipboardHistoryItems.unshift({
         id: `cb_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         kind: "text",
         text: txt.slice(0, 12000),
+        sensitive: Boolean(sec.isSecret),
+        secretKind: sec.kind || "",
         pinned: false,
         at: Date.now()
       });
@@ -14418,28 +15031,28 @@ function pushClipboardEntry(entry) {
       }
       clipboardHistoryItems.unshift(item);
     }
-    // Ограничиваем число незакреплённых картинок до 12
-    let imgCount = 0;
-    clipboardHistoryItems = clipboardHistoryItems.filter((it) => {
-      if (it.kind !== "image" || it.pinned) return true;
-      imgCount++;
-      return imgCount <= 12;
-    });
   }
-  // Общий лимит 80 записей (закреплённые сохраняем)
-  const pinned = clipboardHistoryItems.filter((i) => i.pinned);
-  const regular = clipboardHistoryItems.filter((i) => !i.pinned).slice(0, Math.max(20, 80 - pinned.length));
-  clipboardHistoryItems = [...pinned, ...regular].sort((a, b) => (b.at || 0) - (a.at || 0));
+  // Автоочистка по сроку (7 дней для незакреплённых), лимиту картинок (20) и общему лимиту (80)
+  const pruned = clipboardStore.pruneClipboardHistoryItems(clipboardHistoryItems, { nowMs: Date.now() });
+  clipboardHistoryItems = pruned.kept;
 
   const keptIds = new Set(clipboardHistoryItems.map((x) => x.id));
   const evicted = beforeItems.filter((x) => x && x.kind === "image" && !keptIds.has(x.id));
-  if (evicted.length) deleteClipboardImageFilesAsync(evicted);
+  const allEvicted = [...evicted, ...pruned.evicted.filter((x) => x && x.kind === "image" && !keptIds.has(x.id))];
+  if (allEvicted.length) deleteClipboardImageFilesAsync(allEvicted);
 
   scheduleSaveClipboardHistory();
   broadcastClipboardHistory();
+  if (allEvicted.length || (Date.now() - clipboardLastCleanupAt) > 60 * 60 * 1000) {
+    setImmediate(() => { runClipboardImagesDirCleanupAsync().catch(() => {}); });
+  }
 }
 
-async function saveAndPushClipboardImageAsync({ sig, png, thumbJpg, width, height }) {
+async function saveAndPushClipboardImageAsync({ sig, dataBuf, png, ext = "png", thumbJpg, width, height }) {
+  const buf = dataBuf || png;
+  if (!buf || !buf.length) return;
+  if (sig && clipboardSavingSigs.has(sig)) return;
+  if (sig) clipboardSavingSigs.add(sig);
   try {
     loadClipboardHistory();
     const existingIdx = clipboardHistoryItems.findIndex((it) => it && it.kind === "image" && it.sig === sig);
@@ -14447,21 +15060,26 @@ async function saveAndPushClipboardImageAsync({ sig, png, thumbJpg, width, heigh
       const existing = clipboardHistoryItems.splice(existingIdx, 1)[0];
       existing.at = Date.now();
       clipboardHistoryItems.unshift(existing);
+      applyClipboardHistoryPruning({ broadcast: false });
       scheduleSaveClipboardHistory();
       broadcastClipboardHistory();
       return;
     }
+    const safeExt = ext === "jpg" ? "jpg" : "png";
     const id = `cb_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-    const imageFile = `${id}.png`;
+    const imageFile = `${id}.${safeExt}`;
     const thumbFile = `${id}_thumb.jpg`;
     const dir = getClipboardImagesDir();
     await fs.promises.mkdir(dir, { recursive: true });
     await Promise.all([
-      fs.promises.writeFile(path.join(dir, imageFile), png),
-      fs.promises.writeFile(path.join(dir, thumbFile), thumbJpg && thumbJpg.length ? thumbJpg : png)
+      fs.promises.writeFile(path.join(dir, imageFile), buf),
+      fs.promises.writeFile(path.join(dir, thumbFile), thumbJpg && thumbJpg.length ? thumbJpg : buf)
     ]);
     pushClipboardEntry({ kind: "image", id, sig, imageFile, thumbFile, width, height });
   } catch (_) {}
+  finally {
+    if (sig) clipboardSavingSigs.delete(sig);
+  }
 }
 
 function computeFastImageSig(img) {
@@ -14488,39 +15106,85 @@ function computeFastImageSig(img) {
 }
 
 function pollClipboardOnce() {
+  let changed = false;
   try {
+    if (clipboardHistoryLoaded && (Date.now() - clipboardLastCleanupAt) > 60 * 60 * 1000) {
+      applyClipboardHistoryPruning({ broadcast: true });
+      runClipboardImagesDirCleanupAsync().catch(() => {});
+    }
     const fmts = clipboard.availableFormats();
     if (!Array.isArray(fmts) || !fmts.length) return false;
     const hasText = fmts.some((f) => /text\/plain/i.test(f));
+    const hasImg = fmts.some((f) => /^image\//i.test(f));
+    if (clipboardHistoryPaused) {
+      if (hasText) {
+        const txt = clipboard.readText() || "";
+        if (txt.trim() && txt !== clipboardLastTextSig) {
+          clipboardLastTextSig = txt;
+          if (!hasImg) clipboardLastImgSig = "";
+        }
+      }
+      if (hasImg) {
+        const img = clipboard.readImage();
+        if (img && !img.isEmpty()) {
+          const sig = computeFastImageSig(img);
+          if (sig && sig !== clipboardLastImgSig) {
+            clipboardLastImgSig = sig;
+            if (!hasText) clipboardLastTextSig = "";
+          }
+        }
+      }
+      return false;
+    }
     if (hasText) {
       const txt = clipboard.readText() || "";
       if (txt.trim() && txt !== clipboardLastTextSig) {
         clipboardLastTextSig = txt;
+        if (!hasImg) clipboardLastImgSig = "";
         clipboardLastActivityAt = Date.now();
-        pushClipboardEntry({ kind: "text", text: txt });
-        return true;
+        const saveTextEntry = (t) => {
+          const sec = clipboardStore.detectClipboardSecret(t);
+          pushClipboardEntry({ kind: "text", text: t, sensitive: sec.isSecret, secretKind: sec.kind });
+        };
+        if (appConfig.clipboardPrivacyGuard !== false) {
+          Promise.race([
+            getForegroundWindowInfo().catch(() => null),
+            new Promise((r) => setTimeout(() => r(null), 400))
+          ]).then((fg) => {
+            if (fg && clipboardStore.isPasswordManagerProcess(fg.processName || fg.process)) return;
+            saveTextEntry(txt);
+          }).catch(() => saveTextEntry(txt));
+        } else {
+          saveTextEntry(txt);
+        }
+        changed = true;
       }
     }
-    const hasImg = fmts.some((f) => /^image\//i.test(f));
-    if (!hasImg) return false;
-    const img = clipboard.readImage();
-    if (img && !img.isEmpty()) {
-      const sig = computeFastImageSig(img);
-      if (sig && sig !== clipboardLastImgSig) {
-        clipboardLastImgSig = sig;
-        clipboardLastActivityAt = Date.now();
-        const sz = img.getSize();
-        const png = img.toPNG();
-        if (png && png.length > 0 && png.length <= 1600 * 1024) {
-          const thumbImg = sz.width > 360 ? img.resize({ width: 360, quality: "good" }) : img;
-          const thumbJpg = thumbImg.toJPEG(70);
-          saveAndPushClipboardImageAsync({ sig, png, thumbJpg, width: sz.width, height: sz.height }).catch(() => {});
-          return true;
+    if (hasImg) {
+      const img = clipboard.readImage();
+      if (img && !img.isEmpty()) {
+        const sig = computeFastImageSig(img);
+        if (sig && sig !== clipboardLastImgSig && !clipboardSavingSigs.has(sig)) {
+          clipboardLastImgSig = sig;
+          if (!hasText) clipboardLastTextSig = "";
+          clipboardLastActivityAt = Date.now();
+          const encoded = clipboardStore.encodeClipboardImageForDisk(img);
+          if (encoded && encoded.dataBuf && encoded.dataBuf.length) {
+            saveAndPushClipboardImageAsync({
+              sig,
+              dataBuf: encoded.dataBuf,
+              ext: encoded.ext,
+              thumbJpg: encoded.thumbJpg,
+              width: encoded.width,
+              height: encoded.height
+            }).catch(() => {});
+            changed = true;
+          }
         }
       }
     }
   } catch (_) {}
-  return false;
+  return changed;
 }
 
 function scheduleNextClipboardPoll(resetActive = false) {
@@ -15688,6 +16352,7 @@ function setupIpc() {
             gameCopilotOutput: gameCopilot.normalizeOutputMode(importedCfg.gameCopilotOutput !== undefined ? importedCfg.gameCopilotOutput : appConfig.gameCopilotOutput),
             gameCopilotAutoHideSec: gameCopilot.normalizeAutoHideSec(importedCfg.gameCopilotAutoHideSec !== undefined ? importedCfg.gameCopilotAutoHideSec : appConfig.gameCopilotAutoHideSec),
             gameCopilotModel: gameCopilot.resolveCopilotModel(importedCfg.gameCopilotModel !== undefined ? importedCfg.gameCopilotModel : appConfig.gameCopilotModel),
+            gameCopilotSniperModel: gameCopilot.normalizeSniperModelSetting(importedCfg.gameCopilotSniperModel !== undefined ? importedCfg.gameCopilotSniperModel : appConfig.gameCopilotSniperModel),
             gameCopilotPosition: gameCopilot.normalizePosition(importedCfg.gameCopilotPosition !== undefined ? importedCfg.gameCopilotPosition : appConfig.gameCopilotPosition),
             gameCopilotFontSize: gameCopilot.normalizeFontSize(importedCfg.gameCopilotFontSize !== undefined ? importedCfg.gameCopilotFontSize : appConfig.gameCopilotFontSize),
             gameCopilotVoice: gameCopilot.normalizeVoice(importedCfg.gameCopilotVoice !== undefined ? importedCfg.gameCopilotVoice : appConfig.gameCopilotVoice),
@@ -15740,6 +16405,7 @@ function setupIpc() {
           gameCopilotOutput: gameCopilot.normalizeOutputMode(appConfig.gameCopilotOutput),
           gameCopilotAutoHideSec: gameCopilot.normalizeAutoHideSec(appConfig.gameCopilotAutoHideSec),
           gameCopilotModel: gameCopilot.resolveCopilotModel(appConfig.gameCopilotModel),
+          gameCopilotSniperModel: gameCopilot.normalizeSniperModelSetting(appConfig.gameCopilotSniperModel),
           gameCopilotPosition: gameCopilot.normalizePosition(appConfig.gameCopilotPosition),
           gameCopilotFontSize: gameCopilot.normalizeFontSize(appConfig.gameCopilotFontSize),
           gameCopilotVoice: gameCopilot.normalizeVoice(appConfig.gameCopilotVoice),
@@ -15809,6 +16475,7 @@ function setupIpc() {
       gameCopilotOutput: gameCopilot.normalizeOutputMode(appConfig.gameCopilotOutput),
       gameCopilotAutoHideSec: gameCopilot.normalizeAutoHideSec(appConfig.gameCopilotAutoHideSec),
       gameCopilotModel: gameCopilot.resolveCopilotModel(appConfig.gameCopilotModel),
+      gameCopilotSniperModel: gameCopilot.normalizeSniperModelSetting(appConfig.gameCopilotSniperModel),
       gameCopilotPosition: gameCopilot.normalizePosition(appConfig.gameCopilotPosition),
       gameCopilotFontSize: gameCopilot.normalizeFontSize(appConfig.gameCopilotFontSize),
       gameCopilotVoice: gameCopilot.normalizeVoice(appConfig.gameCopilotVoice),
@@ -15917,6 +16584,9 @@ function setupIpc() {
       }
       if (typeof patch.gameCopilotModel === "string") {
         appConfig.gameCopilotModel = gameCopilot.resolveCopilotModel(patch.gameCopilotModel);
+      }
+      if (typeof patch.gameCopilotSniperModel === "string") {
+        appConfig.gameCopilotSniperModel = gameCopilot.normalizeSniperModelSetting(patch.gameCopilotSniperModel);
       }
       if (typeof patch.gameCopilotPosition === "string") {
         appConfig.gameCopilotPosition = gameCopilot.normalizePosition(patch.gameCopilotPosition);
@@ -16078,6 +16748,7 @@ function setupIpc() {
         gameCopilotOutput: gameCopilot.normalizeOutputMode(appConfig.gameCopilotOutput),
         gameCopilotAutoHideSec: gameCopilot.normalizeAutoHideSec(appConfig.gameCopilotAutoHideSec),
         gameCopilotModel: gameCopilot.resolveCopilotModel(appConfig.gameCopilotModel),
+        gameCopilotSniperModel: gameCopilot.normalizeSniperModelSetting(appConfig.gameCopilotSniperModel),
         gameCopilotPosition: gameCopilot.normalizePosition(appConfig.gameCopilotPosition),
         gameCopilotFontSize: gameCopilot.normalizeFontSize(appConfig.gameCopilotFontSize),
         gameCopilotVoice: gameCopilot.normalizeVoice(appConfig.gameCopilotVoice),
@@ -16603,8 +17274,262 @@ function setupIpc() {
   ipcMain.handle("clipboard-history-get", () => {
     loadClipboardHistory();
     pollClipboardOnce();
+    syncCurrentClipboardSigs();
     if (clipboardWatcherActive) scheduleNextClipboardPoll(true);
+    return {
+      ok: true,
+      items: serializeClipboardItemsForUi(),
+      paused: Boolean(clipboardHistoryPaused),
+      hotkey: String((getHotkeys && getHotkeys().clipboardHistory) || "Alt+V")
+    };
+  });
+  ipcMain.handle("clipboard-history-copy", (_ev, { id } = {}) => {
+    const it = clipboardHistoryItems.find((x) => x.id === id);
+    if (!it) return { ok: false, error: "Запись не найдена" };
+    if (it.kind === "text") {
+      clipboardLastTextSig = it.text;
+      clipboardLastImgSig = "";
+      clipboard.writeText(it.text);
+    } else if (it.kind === "image") {
+      try {
+        const imgPath = getClipboardImageFullPath(it.imageFile);
+        let ni = null;
+        if (imgPath && fs.existsSync(imgPath)) {
+          ni = nativeImage.createFromPath(imgPath);
+        } else if (it.dataUrl) {
+          ni = nativeImage.createFromDataURL(it.dataUrl);
+        }
+        if (ni && !ni.isEmpty()) {
+          clipboardLastImgSig = computeFastImageSig(ni) || it.sig || "";
+          clipboardLastTextSig = "";
+          clipboard.writeImage(ni);
+        }
+      } catch (_) {}
+    }
+    broadcastClipboardHistory();
     return { ok: true, items: serializeClipboardItemsForUi() };
+  });
+  ipcMain.handle("clipboard-history-copy-text", (_ev, { text = "" } = {}) => {
+    const clean = String(text || "").trim();
+    if (!clean) return { ok: false, error: "Пустой текст" };
+    clipboardLastTextSig = clean;
+    clipboardLastImgSig = "";
+    clipboard.writeText(clean);
+    pushClipboardEntry({ kind: "text", text: clean });
+    return { ok: true, items: serializeClipboardItemsForUi() };
+  });
+  ipcMain.handle("clipboard-history-toggle-pause", () => {
+    clipboardHistoryPaused = !clipboardHistoryPaused;
+    if (!clipboardHistoryPaused) {
+      try {
+        clipboardLastTextSig = clipboard.readText() || "";
+        const fmts = clipboard.availableFormats();
+        if (Array.isArray(fmts) && fmts.some((f) => /^image\//i.test(f))) {
+          const img = clipboard.readImage();
+          if (img && !img.isEmpty()) clipboardLastImgSig = computeFastImageSig(img);
+        }
+      } catch (_) {}
+    }
+    if (clipboardHistoryWin && !clipboardHistoryWin.isDestroyed()) {
+      try { clipboardHistoryWin.webContents.send("clipboard-history-state", { paused: clipboardHistoryPaused }); } catch (_) {}
+    }
+    return { ok: true, paused: Boolean(clipboardHistoryPaused) };
+  });
+  async function readClipboardItemImageDataUrl(it) {
+    if (!it || it.kind !== "image") return null;
+    if (it.imageFile) {
+      const imgPath = getClipboardImageFullPath(it.imageFile);
+      if (imgPath && fs.existsSync(imgPath)) {
+        const buf = await fs.promises.readFile(imgPath);
+        const mime = clipboardStore.getClipboardImageMimeByPath(imgPath);
+        if (buf && buf.length) {
+          return { dataUrl: `data:${mime};base64,${buf.toString("base64")}`, buf, ext: mime === "image/jpeg" ? "jpg" : "png", width: it.width || 0, height: it.height || 0 };
+        }
+      }
+    }
+    if (it.dataUrl) {
+      return { dataUrl: it.dataUrl, buf: null, ext: "png", width: it.width || 0, height: it.height || 0 };
+    }
+    return null;
+  }
+  ipcMain.handle("clipboard-history-get-full-image", async (_ev, { id } = {}) => {
+    const it = clipboardHistoryItems.find((x) => x.id === id);
+    const imgObj = await readClipboardItemImageDataUrl(it);
+    if (!imgObj) return { ok: false, error: "Изображение не найдено" };
+    return { ok: true, dataUrl: imgObj.dataUrl, width: imgObj.width, height: imgObj.height };
+  });
+  ipcMain.handle("clipboard-history-ocr", async (_ev, { id } = {}) => {
+    const it = clipboardHistoryItems.find((x) => x.id === id);
+    const imgObj = await readClipboardItemImageDataUrl(it);
+    if (!imgObj || !imgObj.dataUrl) return { ok: false, error: "Изображение не найдено" };
+    const ocrRes = await runWindowsOcrOnDataUrl(imgObj.dataUrl);
+    if (!ocrRes || !ocrRes.ok) return { ok: false, error: (ocrRes && ocrRes.error) || "Ошибка распознавания" };
+    const text = String(ocrRes.text || "").trim();
+    if (text) {
+      clipboardLastTextSig = text;
+      clipboardLastImgSig = "";
+      clipboard.writeText(text);
+      pushClipboardEntry({ kind: "text", text });
+    }
+    return { ok: true, text, empty: !text, items: serializeClipboardItemsForUi() };
+  });
+  ipcMain.handle("clipboard-history-ocr-ai", async (_ev, { id, draftText = "" } = {}) => {
+    const it = clipboardHistoryItems.find((x) => x.id === id);
+    const imgObj = await readClipboardItemImageDataUrl(it);
+    if (!imgObj || !imgObj.dataUrl) return { ok: false, error: "Изображение не найдено" };
+    const apiKey = (appConfig.deepseekApiKey || "").trim() || DEFAULT_DEEPSEEK_KEY;
+    const apiUrl = (appConfig.deepseekApiUrl || "").trim() || DEFAULT_ROUTER_URL;
+    if (!apiKey) return { ok: false, error: "Укажите API-ключ в Настройках для улучшения через ИИ" };
+    const cfgModel = String(appConfig.deepseekModel || "").trim().replace(/^routerai:/i, "");
+    const usedModel = /gemini|gpt-4o|gpt-4\.1|gpt-5|claude|qwen.*vl|vision|pixtral/i.test(cfgModel)
+      ? cfgModel
+      : "google/gemini-3-flash-preview";
+    const draft = String(draftText || "").trim();
+    const prompt = draft
+      ? `Распознай ВЕСЬ текст с этого изображения максимально точно, исправив любые ошибки OCR, сохраняя абзацы, списки и структуру. Выведи ТОЛЬКО чистый распознанный текст без комментариев и заголовков.\n\nЧерновик быстрого OCR (только для справки, доверяй изображению):\n${draft.slice(0, 3000)}`
+      : "Распознай ВЕСЬ текст с этого изображения максимально точно, сохраняя абзацы, списки и структуру. Выведи ТОЛЬКО чистый распознанный текст без комментариев и заголовков.";
+    try {
+      const ctrl = new AbortController();
+      const tm = setTimeout(() => ctrl.abort(), 30000);
+      const resp = await fetch(apiUrl, {
+        method: "POST",
+        signal: ctrl.signal,
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${apiKey}`
+        },
+        body: JSON.stringify({
+          model: usedModel,
+          temperature: 0,
+          max_tokens: 4096,
+          messages: [
+            {
+              role: "user",
+              content: [
+                { type: "text", text: prompt },
+                { type: "image_url", image_url: { url: imgObj.dataUrl } }
+              ]
+            }
+          ]
+        })
+      });
+      clearTimeout(tm);
+      if (!resp.ok) {
+        const errTxt = await resp.text().catch(() => "");
+        return { ok: false, error: `Ошибка ИИ (${resp.status}): ${errTxt.slice(0, 120) || "попробуйте ещё раз"}` };
+      }
+      const data = await resp.json().catch(() => null);
+      const cleanText = String(data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content || "").trim();
+      if (!cleanText) return { ok: false, error: "ИИ не нашёл текст на изображении" };
+      const cost = Number(data && data.usage && data.usage.cost);
+      if (isFinite(cost) && cost > 0.00005) {
+        addBalanceHistoryEntry({
+          type: "spend",
+          feature: "tools",
+          amount: cost,
+          action: "Текст со скриншота (ИИ)",
+          model: friendlyModelName(usedModel),
+          detail: cleanText.slice(0, 90)
+        });
+      }
+      clipboardLastTextSig = cleanText;
+      clipboardLastImgSig = "";
+      clipboard.writeText(cleanText);
+      pushClipboardEntry({ kind: "text", text: cleanText });
+      return { ok: true, text: cleanText, model: friendlyModelName(usedModel), items: serializeClipboardItemsForUi() };
+    } catch (e) {
+      return { ok: false, error: (e && e.name === "AbortError") ? "Превышено время ожидания ИИ" : ((e && e.message) || "Ошибка соединения") };
+    }
+  });
+  ipcMain.handle("clipboard-history-open-preview", async (_ev, { id } = {}) => {
+    const it = clipboardHistoryItems.find((x) => x.id === id);
+    const imgObj = await readClipboardItemImageDataUrl(it);
+    if (!imgObj || !imgObj.dataUrl) return { ok: false, error: "Изображение не найдено" };
+    if (clipboardPreviewWin && !clipboardPreviewWin.isDestroyed()) {
+      try { clipboardPreviewWin.close(); } catch (_) {}
+      clipboardPreviewWin = null;
+    }
+    const disp = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+    const b = disp.bounds;
+    const isCurrent = Boolean(clipboardLastImgSig && it.sig && it.sig === clipboardLastImgSig);
+    clipboardPreviewWin = new BrowserWindow({
+      x: b.x,
+      y: b.y,
+      width: b.width,
+      height: b.height,
+      title: "Просмотр изображения — Vektor AI",
+      frame: false,
+      thickFrame: false,
+      transparent: true,
+      backgroundColor: "#00000000",
+      resizable: false,
+      movable: false,
+      minimizable: false,
+      maximizable: false,
+      fullscreenable: false,
+      skipTaskbar: true,
+      alwaysOnTop: true,
+      hasShadow: false,
+      show: false,
+      webPreferences: {
+        preload: path.join(__dirname, "preload.js"),
+        contextIsolation: true,
+        nodeIntegration: false
+      }
+    });
+    clipboardPreviewWin.setAlwaysOnTop(true, "screen-saver", 3);
+    stripNativeWindowFrame(clipboardPreviewWin);
+    clipboardPreviewWin.loadFile(path.join(__dirname, "ui", "clipboard-preview.html"));
+    clipboardPreviewWin.webContents.once("did-finish-load", () => {
+      if (clipboardPreviewWin && !clipboardPreviewWin.isDestroyed()) {
+        clipboardPreviewWin.webContents.send("init-payload", {
+          id: it.id,
+          dataUrl: imgObj.dataUrl,
+          width: imgObj.width,
+          height: imgObj.height,
+          isCurrent
+        });
+        clipboardPreviewWin.show();
+        clipboardPreviewWin.focus();
+      }
+    });
+    clipboardPreviewWin.on("closed", () => { clipboardPreviewWin = null; });
+    return { ok: true };
+  });
+  ipcMain.on("clipboard-preview-trigger-ocr", (_ev, { id } = {}) => {
+    if (clipboardPreviewWin && !clipboardPreviewWin.isDestroyed()) {
+      try { clipboardPreviewWin.close(); } catch (_) {}
+      clipboardPreviewWin = null;
+    }
+    if (clipboardHistoryWin && !clipboardHistoryWin.isDestroyed()) {
+      bringWindowAboveEverything(clipboardHistoryWin, true);
+      try { clipboardHistoryWin.webContents.send("clipboard-history-trigger-ocr", { id }); } catch (_) {}
+    }
+  });
+  ipcMain.handle("clipboard-history-save-image", async (_ev, { id } = {}) => {
+    const it = clipboardHistoryItems.find((x) => x.id === id);
+    const imgObj = await readClipboardItemImageDataUrl(it);
+    if (!imgObj || !imgObj.dataUrl) return { ok: false, error: "Изображение не найдено" };
+    const ext = imgObj.ext === "jpg" ? "jpg" : "png";
+    const defaultName = `vektor-clip-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.${ext}`;
+    const parentWin = (clipboardHistoryWin && !clipboardHistoryWin.isDestroyed()) ? clipboardHistoryWin : undefined;
+    const dlg = await dialog.showSaveDialog(parentWin, {
+      title: "Сохранить изображение из буфера",
+      defaultPath: path.join(app.getPath("pictures") || app.getPath("desktop"), defaultName),
+      filters: [
+        { name: ext === "jpg" ? "JPEG изображение" : "PNG изображение", extensions: [ext] },
+        { name: "Все файлы", extensions: ["*"] }
+      ]
+    });
+    if (!dlg || dlg.canceled || !dlg.filePath) return { ok: false, canceled: true };
+    let outBuf = imgObj.buf;
+    if (!outBuf) {
+      const m = String(imgObj.dataUrl).match(/^data:image\/[^;]+;base64,(.+)$/i);
+      outBuf = m ? Buffer.from(m[1], "base64") : null;
+    }
+    if (!outBuf || !outBuf.length) return { ok: false, error: "Не удалось прочитать данные изображения" };
+    await fs.promises.writeFile(dlg.filePath, outBuf);
+    return { ok: true, filePath: dlg.filePath };
   });
   ipcMain.handle("clipboard-history-pin", (_ev, { id } = {}) => {
     const it = clipboardHistoryItems.find((x) => x.id === id);
@@ -16629,6 +17554,7 @@ function setupIpc() {
     if (removed.length) deleteClipboardImageFilesAsync(removed);
     scheduleSaveClipboardHistory();
     broadcastClipboardHistory();
+    setImmediate(() => { runClipboardImagesDirCleanupAsync().catch(() => {}); });
     return { ok: true, items: serializeClipboardItemsForUi() };
   });
   ipcMain.on("clipboard-history-paste", async (_ev, { id } = {}) => {
@@ -16639,7 +17565,6 @@ function setupIpc() {
       clipboard.writeText(it.text);
     } else if (it.kind === "image") {
       try {
-        clipboardLastImgSig = it.sig || "";
         const imgPath = getClipboardImageFullPath(it.imageFile);
         let ni = null;
         if (imgPath && fs.existsSync(imgPath)) {
@@ -16647,7 +17572,12 @@ function setupIpc() {
         } else if (it.dataUrl) {
           ni = nativeImage.createFromDataURL(it.dataUrl);
         }
-        if (ni && !ni.isEmpty()) clipboard.writeImage(ni);
+        if (ni && !ni.isEmpty()) {
+          clipboardLastImgSig = computeFastImageSig(ni) || it.sig || "";
+          clipboard.writeImage(ni);
+        } else {
+          clipboardLastImgSig = it.sig || "";
+        }
       } catch (_) {}
     }
     await sendCtrlVToHwnd(clipboardSourceHwnd);
@@ -16671,7 +17601,8 @@ function setupIpc() {
                 const imgPath = getClipboardImageFullPath(it.imageFile);
                 if (imgPath && fs.existsSync(imgPath)) {
                   const buf = await fs.promises.readFile(imgPath);
-                  if (buf && buf.length) imgDataUrl = `data:image/png;base64,${buf.toString("base64")}`;
+                  const mime = clipboardStore.getClipboardImageMimeByPath(imgPath);
+                  if (buf && buf.length) imgDataUrl = `data:${mime};base64,${buf.toString("base64")}`;
                 }
               } catch (_) {}
             }
@@ -18041,6 +18972,7 @@ async function withLiveSelfHidden(dipRect, fn) {
       const img = nativeImage.createFromDataURL(String(dataUrl || ""));
       if (!img || img.isEmpty()) return { ok: false, error: "Пустое изображение" };
       clipboard.writeImage(img);
+      setImmediate(() => { pollClipboardOnce(); if (clipboardWatcherActive) scheduleNextClipboardPoll(true); });
       return { ok: true };
     } catch (e) {
       return { ok: false, error: (e && e.message) || "Ошибка копирования" };
@@ -18174,6 +19106,44 @@ async function withLiveSelfHidden(dipRect, fn) {
     const srcWin = BrowserWindow.fromWebContents(ev.sender);
     if (srcWin === toolbarWin) closeToolbarWindow();
     openCardWindow(payload, srcWin !== toolbarWin ? srcWin : null);
+  });
+
+  ipcMain.handle("quick-prompts-get", () => ({
+    ok: true,
+    items: quickPromptsHelper.normalizeQuickPrompts(appConfig.quickPrompts)
+  }));
+  ipcMain.handle("quick-prompts-save", (_ev, { items } = {}) => {
+    const normalized = quickPromptsHelper.normalizeQuickPrompts(Array.isArray(items) ? items : []);
+    appConfig.quickPrompts = normalized;
+    saveConfig();
+    broadcastToAllWindows("quick-prompts-updated", normalized);
+    return { ok: true, items: normalized };
+  });
+  ipcMain.handle("quick-prompts-reset", () => {
+    const def = quickPromptsHelper.cloneDefaultQuickPrompts();
+    appConfig.quickPrompts = def;
+    saveConfig();
+    broadcastToAllWindows("quick-prompts-updated", def);
+    return { ok: true, items: def };
+  });
+  ipcMain.on("open-agent-with-prompt", (ev, { text = "", imageDataUrl = "", autoSend = false } = {}) => {
+    const srcWin = BrowserWindow.fromWebContents(ev.sender);
+    if (srcWin === toolbarWin) closeToolbarWindow();
+    const win = openAgentWindow(false, { keepCurrentTab: true });
+    if (win && !win.isDestroyed()) {
+      const sendPayload = () => {
+        if (!win || win.isDestroyed()) return;
+        bringWindowAboveEverything(win, true);
+        win.webContents.send("agent-new-chat-insert", {
+          text: String(text || ""),
+          imageDataUrl: String(imageDataUrl || ""),
+          autoSend: Boolean(autoSend)
+        });
+      };
+      const meta = cardMeta.get(win.id);
+      if (meta && meta.loaded) sendPayload();
+      else win.webContents.once("did-finish-load", () => setTimeout(sendPayload, 120));
+    }
   });
 
   ipcMain.on("window-minimize-self", (ev) => {
@@ -18872,7 +19842,7 @@ public class WinHDict {
 
   ipcMain.handle("hotkeys-save", (_ev, { hotkeys } = {}) => {
     const prev = getHotkeys();
-    const keysList = ["capture", "agent", "textPrimary", "textSecondary", "ptt", "liveTranslate", "colorPicker", "clipboardHistory", "fixLayout", "fullScreenshot", "gameCopilot"];
+    const keysList = ["capture", "agent", "textPrimary", "textSecondary", "ptt", "liveTranslate", "colorPicker", "clipboardHistory", "fixLayout", "fullScreenshot", "gameCopilot", "gameCopilotRetry", "gameCopilotToChat"];
     const next = {};
     for (const k of keysList) {
       next[k] = typeof (hotkeys && hotkeys[k]) === "string" ? hotkeys[k].trim() : prev[k];
@@ -18891,6 +19861,29 @@ public class WinHDict {
     }
     hotkeysPausedForCapture = false;
     const reg = registerAllGlobalShortcuts(next);
+    // Проверяем динамическую клавишу gameCopilotRetry пробной регистрацией (не держим её занятой постоянно!)
+    if (reg.ok && next.gameCopilotRetry && !isGameCopilotRetryWindowActive()) {
+      let probeOk = false;
+      try {
+        probeOk = Boolean(globalShortcut.register(next.gameCopilotRetry, () => {}));
+        if (probeOk) globalShortcut.unregister(next.gameCopilotRetry);
+      } catch (_) { probeOk = false; }
+      if (!probeOk) {
+        reg.ok = false;
+        reg.failed.push({ key: "gameCopilotRetry", accelerator: next.gameCopilotRetry });
+      }
+    }
+    if (reg.ok && next.gameCopilotToChat && !(lastCopilotChatContext && lastCopilotChatContext.expiresAt > Date.now())) {
+      let probeChatOk = false;
+      try {
+        probeChatOk = Boolean(globalShortcut.register(next.gameCopilotToChat, () => {}));
+        if (probeChatOk) globalShortcut.unregister(next.gameCopilotToChat);
+      } catch (_) { probeChatOk = false; }
+      if (!probeChatOk) {
+        reg.ok = false;
+        reg.failed.push({ key: "gameCopilotToChat", accelerator: next.gameCopilotToChat });
+      }
+    }
     if (!reg.ok) {
       // Откатываем на предыдущие рабочие комбинации
       registerAllGlobalShortcuts(prev);
@@ -18899,6 +19892,8 @@ public class WinHDict {
     }
     appConfig.hotkeys = next;
     saveConfig();
+    if (isGameCopilotRetryWindowActive()) registerGameCopilotRetryShortcut();
+    if (lastCopilotChatContext && lastCopilotChatContext.expiresAt > Date.now()) registerGameCopilotToChatShortcut();
     updateTrayMenu();
     return { ok: true, hotkeys: next };
   });
@@ -20173,6 +21168,7 @@ public class WinHDict {
   ipcMain.handle("game-copilot-ask", async (ev, { reqId = "", captureId = "", audioBase64 = "", audioFormat = "wav", hadSpeech = false, textQuestion = "" } = {}) => {
     const rid = String(reqId || `gc_${Date.now()}`);
     abortActiveGameCopilotRequest();
+    clearGameCopilotLocateState();
     hideGameCopilotMarkers(true);
     const ac = new AbortController();
     gameCopilotAbortCtrl = ac;
@@ -20187,19 +21183,67 @@ public class WinHDict {
 
     try {
       const cap = gameCopilotCaptures.get(String(captureId || "")) || null;
-      const imageBase64 = cap ? cap.imageBase64 : "";
       const gameTitle = cap ? cap.gameTitle : "";
       const processName = cap ? cap.processName : "";
       const apiKey = (appConfig.deepseekApiKey || "").trim() || DEFAULT_DEEPSEEK_KEY;
       const model = gameCopilot.resolveCopilotModel(appConfig.gameCopilotModel);
       const history = gameCopilotSession.getHistory(processName);
+      const cleanAudioB64 = String(audioBase64 || "");
+      const cleanTextQ = String(textQuestion || "");
 
-      // Забираем готовый фоновый OCR (0 мс если уже успел); при холодном старте даём до 1600 мс (на тёплом 900 мс)
+      // Построитель рабочего кадра (DPI-кроп активного окна + авто-осветление теней) с кэшированием
+      let activeWorkRectUsed = cap && cap.displayPhysRect
+        ? { x: 0, y: 0, width: cap.displayPhysRect.width, height: cap.displayPhysRect.height }
+        : null;
+      const resolveWorkingImageForQuestion = (qText) => {
+        if (!cap) return null;
+        const wantCrop = Boolean(
+          cap.windowCropInfo &&
+          cap.windowCropInfo.shouldCrop &&
+          !copilotImage.queryMentionsSystemOrDesktop(qText)
+        );
+        const cacheKey = wantCrop ? "cropped" : "full";
+        if (cap.workingCache && cap.workingCache[cacheKey]) {
+          activeWorkRectUsed = cap.workingCache[cacheKey].workRectPhys;
+          return cap.workingCache[cacheKey];
+        }
+        if (cap.fullPngBuffer && cap.fullPngBuffer.length) {
+          const prep = copilotImage.prepareCopilotWorkingImage({
+            fullPngBuffer: cap.fullPngBuffer,
+            cropRectPhys: wantCrop ? cap.windowCropInfo.cropRectPhys : null,
+            displayPhysSize: cap.displayPhysRect,
+            maxWidth: 1920,
+            jpegQuality: 88,
+            applyShadowLift: true,
+            nativeImage
+          });
+          if (prep && prep.ok && prep.imageBase64) {
+            if (cap.workingCache) cap.workingCache[cacheKey] = prep;
+            activeWorkRectUsed = prep.workRectPhys;
+            return prep;
+          }
+        }
+        const fallbackWork = {
+          ok: Boolean(cap.imageBase64),
+          imageBase64: cap.imageBase64 || "",
+          mime: "image/jpeg",
+          imgSize: cap.imgSize || null,
+          workRectPhys: activeWorkRectUsed,
+          displayPhysSize: cap.displayPhysRect || null
+        };
+        if (cap.workingCache) cap.workingCache[cacheKey] = fallbackWork;
+        return fallbackWork;
+      };
+
+      const initialWorkingImg = resolveWorkingImageForQuestion(cleanTextQ);
+      const imageBase64 = (initialWorkingImg && initialWorkingImg.imageBase64) || (cap ? cap.imageBase64 : "");
+
+      // В текстовом режиме OCR уже шёл в фоне, забираем сразу; в голосовом не блокируем — параллельный STT идёт одновременно с OCR и UIA!
       let ocrItems = [];
       if (cap) {
         if (Array.isArray(cap.ocrItems)) {
           ocrItems = cap.ocrItems;
-        } else if (cap.ocrPromise) {
+        } else if (cap.ocrPromise && !cleanAudioB64) {
           const ocrWaitMs = cap.ocrWasWarm ? 900 : 1600;
           try {
             const raced = await Promise.race([
@@ -20211,21 +21255,39 @@ public class WinHDict {
         }
       }
 
+      const activeClarify = getActivePendingCopilotClarification();
+      if (activeClarify) clearPendingCopilotClarification();
+      if (cleanTextQ) sendEv({ type: "transcript", text: cleanTextQ });
+
       const res = await gameCopilot.streamGameCopilotAnswer({
         apiKey,
         baseUrl: appConfig.deepseekApiUrl || DEFAULT_DEEPSEEK_URL,
         model,
+        sniperModelSetting: appConfig.gameCopilotSniperModel,
+        parallelStt: true,
+        pendingClarification: activeClarify,
         gameTitle,
         processName,
         history,
         imageBase64,
-        audioBase64: String(audioBase64 || ""),
+        fullPngBuffer: cap ? cap.fullPngBuffer : null,
+        workingImage: initialWorkingImg,
+        resolveWorkingImageForQuestion,
+        displayPhysRect: cap ? cap.displayPhysRect : null,
+        workRectPhys: initialWorkingImg ? initialWorkingImg.workRectPhys : null,
+        audioBase64: cleanAudioB64,
         audioFormat: String(audioFormat || "wav"),
-        textQuestion: String(textQuestion || ""),
+        textQuestion: cleanTextQ,
         ocrItems,
         ocrPromise: cap ? cap.ocrPromise : null,
+        uiTreeData: cap ? cap.uiTreeData : null,
+        uiTreePromise: cap ? cap.uiTreePromise : null,
+        imageOps: copilotImage,
+        nativeImage,
+        timeoutMs: 36000,
         signal: ac.signal,
         onStatus: (status) => sendEv({ type: "status", status }),
+        onTranscript: (text) => sendEv({ type: "transcript", text }),
         onDelta: (chunk, fullText) => sendEv({ type: "delta", chunk, fullText }),
         onMarkers: (items) => {
           if (gameCopilotActiveReqId !== rid || ac.signal.aborted) return;
@@ -20242,6 +21304,51 @@ public class WinHDict {
         return { ok: false, aborted: true };
       }
 
+      const cropMeta = cap && cap.windowCropInfo
+        ? {
+            shouldCrop: Boolean(cap.windowCropInfo.shouldCrop),
+            rect: cap.windowCropInfo.cropRectPhys || null,
+            ratio: cap.windowCropInfo.areaRatio,
+            reason: cap.windowCropInfo.reason || ""
+          }
+        : { shouldCrop: false, rect: null, ratio: null, reason: "" };
+      const brightnessMeta = initialWorkingImg && initialWorkingImg.brightness
+        ? {
+            mean: initialWorkingImg.brightness.mean,
+            median: initialWorkingImg.brightness.median,
+            shadowLifted: Boolean(initialWorkingImg.shadowLifted)
+          }
+        : { mean: null, median: null, shadowLifted: false };
+
+      try {
+        getCopilotLogger().recordRun({
+          trigger: cleanAudioB64 ? "voice" : "text",
+          inputMode: gameCopilot.normalizeInputMode(appConfig.gameCopilotInputMode),
+          sniperSetting: appConfig.gameCopilotSniperModel,
+          window: {
+            process: processName,
+            title: gameTitle,
+            displayBounds: cap ? cap.displayBounds : null,
+            displayPhys: cap ? cap.displayPhysRect : null,
+            crop: cropMeta,
+            brightness: brightnessMeta
+          },
+          stt: res.sttInfo || { used: Boolean(cleanAudioB64), ok: Boolean(res.transcript), transcript: res.transcript || cleanTextQ },
+          route: res.route || (res.sniperMode ? "sniper_single" : "normal_1hop"),
+          extracted: res.extracted || null,
+          stages: res.stages || [],
+          result: {
+            ok: Boolean(res.ok),
+            foundCount: Array.isArray(res.markers) ? res.markers.length : 0,
+            markers: res.markers || [],
+            answer: res.text || "",
+            totalMs: res.totalMs || 0,
+            totalCostRub: res.costRub || 0,
+            error: res.error || ""
+          }
+        });
+      } catch (_) {}
+
       if (res.ok && (res.text || (res.markers && res.markers.length))) {
         const cleanText = res.text || "";
         const userHistLabel = res.transcript
@@ -20249,14 +21356,62 @@ public class WinHDict {
           : (hadSpeech ? "(голосовой вопрос по экрану)" : "(подсказка по экрану)");
         if (cleanText) gameCopilotSession.recordTurn(processName, userHistLabel, cleanText);
         recordGameCopilotSpend(res.costRub, res.modelUsed || model);
+
+        // Если Этап 0 не увидел список целей — запоминаем ожидание уточняющего ответа на 30 сек (микрофон сам не включаем!)
+        if (res.needsClarification) {
+          setPendingCopilotClarification({ gameTitle, processName });
+        }
+
+        // Сохраняем 30-секундный контекст поиска для повторного «Не туда — ищи ещё» (Alt+Shift+R)
+        if (cap && cap.fullPngBuffer && Array.isArray(res.markers) && res.markers.length) {
+          const allShownBoxes = res.markers.map((m) => m && m.box ? { ...m.box } : null).filter(Boolean);
+          if (allShownBoxes.length) {
+            const qFinal = String(res.transcript || cleanTextQ || "").trim();
+            const savedOcr = (cap && Array.isArray(cap.ocrItems) && cap.ocrItems.length) ? cap.ocrItems : ocrItems;
+            saveGameCopilotLocateState({
+              isMulti: Boolean(res.isMulti || res.markers.length > 1),
+              retryCount: 0,
+              question: qFinal,
+              gameTitle,
+              processName,
+              sourceHwnd: cap.sourceHwnd || "",
+              display: cap.display,
+              displayBounds: cap.displayBounds,
+              displayPhysRect: cap.displayPhysRect,
+              fullPngBuffer: cap.fullPngBuffer,
+              workRectPhys: activeWorkRectUsed || { x: 0, y: 0, width: cap.displayPhysRect.width, height: cap.displayPhysRect.height },
+              ocrItems: Array.isArray(savedOcr) ? savedOcr : [],
+              uiTreeData: cap ? cap.uiTreeData : null,
+              cropMeta,
+              brightnessMeta,
+              excludedBoxes: allShownBoxes
+            });
+          }
+        }
+
         gameCopilotPhase = "visible";
+        const hkNow = getHotkeys();
+        saveGameCopilotChatContext({
+          question: String(res.transcript || cleanTextQ || "").trim(),
+          answer: cleanText,
+          gameTitle,
+          processName,
+          imageBase64,
+          fullPngBuffer: cap ? cap.fullPngBuffer : null,
+          markers: Array.isArray(res.markers) ? res.markers : []
+        });
         sendEv({
           type: "done",
           text: cleanText,
           markers: res.markers || [],
           ocrRescued: Boolean(res.ocrRescued),
+          sniperMode: Boolean(res.sniperMode),
+          needsClarification: Boolean(res.needsClarification),
+          stage: res.stage || "",
           modelUsed: res.modelUsed || model,
           modelLabel: friendlyModelName(res.modelUsed || model),
+          toChatHotkey: hkNow.gameCopilotToChat || "",
+          retryHotkey: hkNow.gameCopilotRetry || "",
           ttftMs: res.ttftMs || 0,
           totalMs: res.totalMs || 0,
           costRub: res.costRub || 0,
@@ -20283,8 +21438,72 @@ public class WinHDict {
     }
   });
 
+  ipcMain.handle("get-copilot-log-status", () => {
+    try {
+      return { ok: true, ...getCopilotLogger().getStatus() };
+    } catch (err) {
+      return { ok: false, count: 0, isDev: IS_DEV_LOG_RECEIVER, error: (err && err.message) || "Ошибка" };
+    }
+  });
+
+  ipcMain.handle("send-copilot-log", async () => {
+    try {
+      const logger = getCopilotLogger();
+      await logger.flush();
+      const exp = logger.exportSnapshotFile({
+        diagnostics: collectDiagnosticSnapshot(),
+        settingsSnapshot: {
+          output: gameCopilot.normalizeOutputMode(appConfig.gameCopilotOutput),
+          inputMode: gameCopilot.normalizeInputMode(appConfig.gameCopilotInputMode),
+          model: gameCopilot.resolveCopilotModel(appConfig.gameCopilotModel),
+          sniperModel: gameCopilot.normalizeSniperModelSetting(appConfig.gameCopilotSniperModel),
+          position: gameCopilot.normalizePosition(appConfig.gameCopilotPosition),
+          autoHideSec: gameCopilot.normalizeAutoHideSec(appConfig.gameCopilotAutoHideSec),
+          markerColor: gameCopilot.normalizeMarkerColor(appConfig.gameCopilotMarkerColor)
+        }
+      });
+      if (!exp || !exp.ok || !exp.filePath) {
+        return { ok: false, error: (exp && exp.error) || "Не удалось сформировать файл лога" };
+      }
+      rotateLogsDirAsync(40).catch(() => {});
+      if (IS_DEV_LOG_RECEIVER) {
+        return {
+          ok: true,
+          mode: "dev",
+          filePath: exp.filePath,
+          fileName: exp.fileName,
+          count: exp.entryCount,
+          message: "✓ Сохранено в logs (Dev: постоянное логирование активно)"
+        };
+      }
+      const uploaded = await uploadLogFileToGitHub(exp.filePath, "copilot");
+      if (uploaded) {
+        return {
+          ok: true,
+          mode: "uploaded",
+          filePath: exp.filePath,
+          fileName: exp.fileName,
+          count: exp.entryCount,
+          message: "✓ Лог отправлен разработчику"
+        };
+      }
+      return {
+        ok: false,
+        mode: "local_only",
+        filePath: exp.filePath,
+        fileName: exp.fileName,
+        count: exp.entryCount,
+        error: "Не удалось отправить по сети — файл сохранён локально в папке логов."
+      };
+    } catch (err) {
+      return { ok: false, error: (err && err.message) || "Не удалось отправить лог штурмана" };
+    }
+  });
+
   ipcMain.on("game-copilot-abort", (_ev, { reqId = "" } = {}) => {
     abortActiveGameCopilotRequest(reqId);
+    clearPendingCopilotClarification();
+    clearGameCopilotLocateState();
     hideGameCopilotMarkers(true);
   });
 
@@ -20318,6 +21537,22 @@ public class WinHDict {
     closeGameCopilotTextInputWindow(true);
     if (gameCopilotPhase === "input") gameCopilotPhase = "idle";
   });
+
+  ipcMain.on("game-copilot-open-in-chat", (_ev, { captureId = "", text = "" } = {}) => {
+    closeGameCopilotTextInputWindow(true);
+    if (gameCopilotPhase === "input") gameCopilotPhase = "idle";
+    const cap = gameCopilotCaptures.get(String(captureId || "")) || null;
+    continueLastCopilotInChat({
+      question: String(text || "").trim(),
+      answer: "",
+      gameTitle: (cap && cap.gameTitle) || "",
+      processName: (cap && cap.processName) || "",
+      imageBase64: (cap && cap.imageBase64) || "",
+      fullPngBuffer: (cap && cap.fullPngBuffer) || null
+    }).catch(() => {});
+  });
+
+  ipcMain.handle("game-copilot-continue-in-chat", () => continueLastCopilotInChat());
 
   ipcMain.handle("game-copilot-test-card", () => {
     return openGameCopilotTestCard();
@@ -22695,30 +23930,37 @@ function getForegroundWindowFullInfo() {
   return new Promise((resolve) => {
     const exe = getHelperPath("ForegroundHelper.exe");
     if (!fs.existsSync(exe)) {
-      resolve({ hwnd: "", processName: "", title: "", rect: null });
+      resolve({ hwnd: "", processName: "", title: "", rect: null, clientRect: null, visible: true });
       return;
     }
     execFile(exe, ["--get-full"], { windowsHide: true, timeout: 1200, encoding: "utf8" }, async (err, stdout) => {
       const raw = String(stdout || "").trim();
       const parts = raw.split("|");
-      if (!err && parts.length >= 3) {
-        let rect = null;
-        const rcParts = String(parts[3] || "").split(",").map((n) => parseInt(n, 10));
+      const parseRect = (str) => {
+        const rcParts = String(str || "").split(",").map((n) => parseInt(n, 10));
         if (rcParts.length === 4 && rcParts.every((n) => Number.isFinite(n))) {
           const [l, t, r, b] = rcParts;
-          if (r > l && b > t) rect = { x: l, y: t, width: r - l, height: b - t };
+          if (r > l && b > t) return { x: l, y: t, width: r - l, height: b - t };
         }
+        return null;
+      };
+      if (!err && parts.length >= 3) {
+        const rect = parseRect(parts[3]);
+        const clientRect = parts.length >= 5 ? parseRect(parts[4]) : null;
+        const visible = parts.length >= 6 ? (String(parts[5]).trim() !== "0") : true;
         resolve({
           hwnd: (parts[0] || "").trim(),
           processName: (parts[1] || "").trim().toLowerCase(),
           title: (parts[2] || "").trim(),
-          rect
+          rect,
+          clientRect: clientRect || rect,
+          visible
         });
         return;
       }
       // Безопасный fallback на старый --get
       const fb = await getForegroundWindowInfo();
-      resolve({ hwnd: fb.hwnd || "", processName: fb.processName || "", title: "", rect: null });
+      resolve({ hwnd: fb.hwnd || "", processName: fb.processName || "", title: "", rect: null, clientRect: null, visible: true });
     });
   });
 }
@@ -22749,7 +23991,9 @@ function getHotkeys() {
     clipboardHistory: typeof raw.clipboardHistory === "string" ? raw.clipboardHistory.trim() : DEFAULT_HOTKEYS.clipboardHistory,
     fixLayout: typeof raw.fixLayout === "string" ? raw.fixLayout.trim() : DEFAULT_HOTKEYS.fixLayout,
     fullScreenshot: typeof raw.fullScreenshot === "string" ? raw.fullScreenshot.trim() : DEFAULT_HOTKEYS.fullScreenshot,
-    gameCopilot: typeof raw.gameCopilot === "string" ? raw.gameCopilot.trim() : DEFAULT_HOTKEYS.gameCopilot
+    gameCopilot: typeof raw.gameCopilot === "string" ? raw.gameCopilot.trim() : DEFAULT_HOTKEYS.gameCopilot,
+    gameCopilotRetry: typeof raw.gameCopilotRetry === "string" ? raw.gameCopilotRetry.trim() : DEFAULT_HOTKEYS.gameCopilotRetry,
+    gameCopilotToChat: typeof raw.gameCopilotToChat === "string" ? raw.gameCopilotToChat.trim() : DEFAULT_HOTKEYS.gameCopilotToChat
   };
 }
 
@@ -22851,6 +24095,14 @@ function registerAllGlobalShortcuts(overrideMap = null) {
   if (liveTranslatorWin && !liveTranslatorWin.isDestroyed()) {
     liveClickThroughShortcutRegistered = false;
     registerLiveClickThroughShortcut();
+  }
+  if (isGameCopilotRetryWindowActive()) {
+    gameCopilotRetryShortcutRegistered = false;
+    registerGameCopilotRetryShortcut();
+  }
+  if (lastCopilotChatContext && lastCopilotChatContext.expiresAt > Date.now()) {
+    gameCopilotToChatShortcutRegistered = false;
+    registerGameCopilotToChatShortcut();
   }
 
   if (tray && !tray.isDestroyed()) {
@@ -25490,6 +26742,8 @@ app.on("window-all-closed", (ev) => {
 
 app.on("before-quit", () => {
   try { if (automationsEngineInstance) automationsEngineInstance.stop(); } catch (_) {}
+  try { clearPendingCopilotClarification(); } catch (_) {}
+  try { clearGameCopilotLocateState(); } catch (_) {}
   try { stopActiveGameCopilotTracking(); } catch (_) {}
   try { stopMarkerCursorPoll(); } catch (_) {}
   try { stopCopilotOcrWorker(); } catch (_) {}
@@ -25503,6 +26757,7 @@ app.on("will-quit", () => {
   try { flushLiveAiBalanceHistory("выход"); } catch (_) {}
   try { flushGameCopilotBalanceHistory("выход"); } catch (_) {}
   try { abortActiveGameCopilotRequest(); } catch (_) {}
+  try { clearGameCopilotLocateState(); } catch (_) {}
   try { stopActiveGameCopilotTracking(); } catch (_) {}
   try { stopMarkerCursorPoll(); } catch (_) {}
   try { if (gameCopilotWin && !gameCopilotWin.isDestroyed()) gameCopilotWin.destroy(); } catch (_) {}

@@ -5,6 +5,7 @@
   <title>История баланса — Vektor AI</title>
   <link rel="stylesheet" href="design-system.css" />
   <script src="icons.js"></script>
+  <script src="../helpers/usage-analytics.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
@@ -189,6 +190,84 @@
     .split-brow {
       background: var(--v-ok-dot);
       height: 100%;
+      transition: width 0.25s ease;
+    }
+
+    /* Разбивка расходов по функциям */
+    .feat-card {
+      padding: 8px 10px;
+      border-radius: var(--v-radius-card);
+      background: var(--v-surface);
+      border: 1px solid var(--v-border);
+      display: none;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .feat-card.show { display: flex; }
+    .feat-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--v-text-strong);
+    }
+    .feat-forecast {
+      font-size: 10.6px;
+      font-weight: 600;
+      color: var(--v-muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .feat-list {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 5px 10px;
+    }
+    .feat-row {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding: 4px 6px;
+      border-radius: var(--v-radius-btn);
+      border: 1px solid transparent;
+      background: transparent;
+      cursor: pointer;
+      text-align: left;
+      font-family: inherit;
+      transition: background 0.12s, border-color 0.12s;
+    }
+    .feat-row:hover { background: var(--v-surface-hover); border-color: var(--v-border); }
+    .feat-row.active { background: var(--v-accent-soft); border-color: var(--v-accent-border); }
+    .feat-row-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 11px;
+      color: var(--v-text);
+    }
+    .feat-name {
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .feat-val {
+      font-weight: 700;
+      color: var(--v-text-strong);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .feat-bar-bg {
+      height: 4px;
+      border-radius: 99px;
+      background: var(--v-code-bg);
+      overflow: hidden;
+    }
+    .feat-bar-fill {
+      height: 100%;
+      border-radius: 99px;
       transition: width 0.25s ease;
     }
 
@@ -689,6 +768,14 @@
         </div>
       </div>
 
+      <div class="feat-card" id="featureBreakdownCard">
+        <div class="feat-head">
+          <span id="featHeadTitle">Расходы по функциям</span>
+          <span class="feat-forecast" id="featForecast"></span>
+        </div>
+        <div class="feat-list" id="featList"></div>
+      </div>
+
       <div class="controls-row">
         <div class="pills" id="periodPills">
           <button type="button" class="pill" data-p="today">Сегодня</button>
@@ -768,6 +855,7 @@
   let currentBalance = null;
   let period = "30d";
   let typeFilter = "all";
+  let featureFilter = "";
   let sortMode = "newest";
   let clearConfirmTimer = null;
   let clearConfirmArmed = false;
@@ -1006,10 +1094,94 @@
     });
   }
 
+  function getPeriodSpanDays() {
+    if (period === "today") return 1;
+    if (period === "7d") return 7;
+    if (period === "30d") return 30;
+    if (period === "custom" && dateFromVal && dateToVal) {
+      const a = new Date(dateFromVal + "T00:00:00").getTime();
+      const b = new Date(dateToVal + "T23:59:59").getTime();
+      if (isFinite(a) && isFinite(b) && b >= a) return Math.max(1, Math.ceil((b - a) / 86400000));
+    }
+    return 0;
+  }
+
+  const FEAT_COLORS = [
+    "var(--v-accent)",
+    "var(--v-ok-dot)",
+    "var(--v-info-dot)",
+    "var(--v-warn-dot)",
+    "var(--v-danger-dot)",
+    "var(--v-muted)"
+  ];
+
+  function renderFeatureBreakdown(periodFiltered) {
+    const card = document.getElementById("featureBreakdownCard");
+    const list = document.getElementById("featList");
+    const headTitle = document.getElementById("featHeadTitle");
+    const forecastEl = document.getElementById("featForecast");
+    if (!card || !list || !window.VektorUsageAnalytics) return;
+
+    const stats = window.VektorUsageAnalytics.aggregateUsageByFeature(periodFiltered, {
+      periodDays: getPeriodSpanDays()
+    });
+    if (!stats || !stats.items || !stats.items.length || typeFilter === "topup") {
+      card.classList.remove("show");
+      return;
+    }
+    card.classList.add("show");
+    if (headTitle) {
+      headTitle.textContent = featureFilter
+        ? `Расходы по функциям (фильтр: ${window.VektorUsageAnalytics.USAGE_FEATURES[featureFilter] || featureFilter})`
+        : "Расходы по функциям";
+    }
+    if (forecastEl) {
+      forecastEl.textContent = stats.forecast30d > 0 ? `Прогноз за 30 дн.: ~${fmtRub(stats.forecast30d)}` : "";
+    }
+    const topItems = stats.items.slice(0, 6);
+    list.innerHTML = topItems.map((it, idx) => {
+      const color = FEAT_COLORS[idx % FEAT_COLORS.length];
+      const activeCls = featureFilter === it.key ? "active" : "";
+      const pctW = Math.max(4, Math.min(100, Math.round(it.pct)));
+      return `
+        <button type="button" class="feat-row ${activeCls}" data-feat-key="${esc(it.key)}" title="${esc(it.label)}: ${it.count} запр. (${it.pct}%) — клик фильтрует список">
+          <div class="feat-row-top">
+            <span class="feat-name">${esc(it.label)}</span>
+            <span class="feat-val">${fmtRub(it.spend)} · ${Math.round(it.pct)}%</span>
+          </div>
+          <div class="feat-bar-bg">
+            <div class="feat-bar-fill" style="width:${pctW}%;background:${color};"></div>
+          </div>
+        </button>
+      `;
+    }).join("");
+    list.querySelectorAll("[data-feat-key]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const k = btn.dataset.featKey || "";
+        featureFilter = (featureFilter === k) ? "" : k;
+        render();
+      });
+    });
+  }
+
   function render() {
     kpiBal.textContent = typeof currentBalance === "number" ? fmtRub(currentBalance) : "—";
 
-    const filtered = filterEntries();
+    const hasBrowserEntries = allEntries.some((e) => e && e.source === "browser");
+    const deskPill = document.querySelector('#typePills .pill[data-t="desktop"]');
+    const browPill = document.querySelector('#typePills .pill[data-t="browser"]');
+    if (deskPill) deskPill.style.display = hasBrowserEntries ? "" : "none";
+    if (browPill) browPill.style.display = hasBrowserEntries ? "" : "none";
+    if (!hasBrowserEntries && (typeFilter === "desktop" || typeFilter === "browser")) {
+      typeFilter = "all";
+      document.querySelectorAll("#typePills .pill").forEach((b) => b.classList.toggle("active", b.dataset.t === "all"));
+    }
+
+    const filteredBase = filterEntries();
+    renderFeatureBreakdown(filteredBase);
+    const filtered = (featureFilter && window.VektorUsageAnalytics)
+      ? filteredBase.filter((e) => e.type !== "topup" && window.VektorUsageAnalytics.classifyUsageFeature(e) === featureFilter)
+      : filteredBase;
     let totalSpend = 0, spendCount = 0;
     let totalTopup = 0, topupCount = 0;
     let deskSpend = 0, browSpend = 0;
@@ -1036,7 +1208,7 @@
     kpiTopup.textContent = totalTopup > 0 ? fmtRub(totalTopup, true, "+") : "0,00 ₽";
     kpiTopupSub.textContent = topupCount > 0 ? `${topupCount} пополн.` : "нет пополнений";
 
-    if (totalSpend > 0) {
+    if (totalSpend > 0 && hasBrowserEntries) {
       splitWrap.style.display = "flex";
       splitDeskVal.textContent = fmtRub(deskSpend);
       splitBrowVal.textContent = fmtRub(browSpend);

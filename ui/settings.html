@@ -1827,8 +1827,36 @@
             <label class="tb-chip"><input type="checkbox" data-tb-opt="images" checked /><span class="v-ico-slot" data-vico="image" data-vsize="12"></span><span>Показать изображения</span></label>
             <label class="tb-chip"><input type="checkbox" data-tb-opt="copy" checked /><span class="v-ico-slot" data-vico="copy" data-vsize="12"></span><span>Копировать</span></label>
             <label class="tb-chip"><input type="checkbox" data-tb-opt="yandex" checked /><span class="v-ico-slot" data-vico="search" data-vsize="12"></span><span>Поиск в Яндексе</span></label>
+            <label class="tb-chip"><input type="checkbox" data-tb-opt="prompts" checked /><span class="v-ico-slot" data-vico="zap" data-vsize="12"></span><span>Шаблоны (промпты)</span></label>
           </div>
           <small style="font-size:11.2px;color:var(--v-muted);line-height:1.4;">В режиме «Колесо GTA V» все включённые кнопки автоматически делят круг на ровные сектора. Клик по центру круга или в любом пустом месте экрана закрывает меню.</small>
+        </div>
+
+        <div class="section-title" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <span>Быстрые промпты (Alt+Q и Ctrl+K)</span>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="btn is-prim" id="btnQpNew" style="padding:3px 9px;font-size:11px;text-transform:none;letter-spacing:0;"><span class="v-ico-slot" data-vico="plus" data-vsize="11"></span> Добавить промпт</button>
+            <button type="button" class="btn" id="btnQpReset" style="padding:3px 9px;font-size:11px;text-transform:none;letter-spacing:0;"><span class="v-ico-slot" data-vico="refreshCw" data-vsize="11"></span> Сбросить</button>
+          </div>
+        </div>
+        <div class="card">
+          <div id="qpForm" style="display:none;flex-direction:column;gap:8px;padding:10px;border-radius:var(--v-radius-card);border:1px solid var(--v-accent-border);background:var(--v-surface-hover);">
+            <input type="hidden" id="qpEditId" value="" />
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <input type="text" id="qpTitleInp" class="tts-select" style="flex:1;min-width:170px;" maxlength="48" placeholder="Название кнопки (например: Разбери ошибку)" />
+              <select id="qpModeSel" class="tts-select" style="min-width:165px;">
+                <option value="card">Быстрая карточка ответа</option>
+                <option value="chat">Вставить в чат F8</option>
+              </select>
+            </div>
+            <textarea id="qpPromptInp" rows="3" class="tts-select" style="width:100%;resize:vertical;line-height:1.4;font-family:inherit;" maxlength="1200" placeholder="Инструкция для ИИ (выделенный текст подставится автоматически после инструкции)"></textarea>
+            <div style="display:flex;align-items:center;justify-content:flex-end;gap:6px;">
+              <button type="button" class="btn" id="btnQpCancel">Отмена</button>
+              <button type="button" class="btn is-prim" id="btnQpSave">Сохранить промпт</button>
+            </div>
+          </div>
+          <div id="qpListHost" style="display:flex;flex-direction:column;gap:6px;"></div>
+          <small style="font-size:11.2px;color:var(--v-muted);line-height:1.4;">Работают для любого выделенного текста в меню <b>Alt+Q</b> → <b>Шаблоны</b> и быстро вставляются в поле ввода чата через палитру команд <b>Ctrl+K</b>.</small>
         </div>
       </div>
 
@@ -2350,6 +2378,26 @@
               <button type="button" class="btn hk-clr" data-hk-clear="gameCopilot" title="Убрать комбинацию">×</button>
             </div>
           </div>
+          <div class="row">
+            <div class="row-info">
+              <b>Повторный поиск («Не туда — ищи ещё»)</b>
+              <small>Активна 30 сек после показа подсветки: исключает прошлую зону и ищет предмет на остальной части экрана</small>
+            </div>
+            <div class="hk-box">
+              <button type="button" class="hk-btn" data-hk="gameCopilotRetry">Alt+Shift+R</button>
+              <button type="button" class="btn hk-clr" data-hk-clear="gameCopilotRetry" title="Убрать комбинацию">×</button>
+            </div>
+          </div>
+          <div class="row">
+            <div class="row-info">
+              <b>Продолжить ответ в чате F8</b>
+              <small>Активна 60 сек после ответа штурмана: открывает чат F8 со скриншотом экрана, вопросом и ответом</small>
+            </div>
+            <div class="hk-box">
+              <button type="button" class="hk-btn" data-hk="gameCopilotToChat">Alt+Shift+F</button>
+              <button type="button" class="btn hk-clr" data-hk-clear="gameCopilotToChat" title="Убрать комбинацию">×</button>
+            </div>
+          </div>
           <div class="hk-msg" id="gcHkMsg"></div>
 
           <div class="row is-stack">
@@ -2392,6 +2440,36 @@
               <option value="routerai">RouterAI TTS</option>
               <option value="windows">Windows (0 ₽ офлайн)</option>
             </select>
+          </div>
+
+          <div class="row" id="gcSniperModelRow">
+            <div class="row-info">
+              <b>Модель ИИ-штурмана</b>
+              <small>Используется для всех запросов штурмана: ответов по экрану, поиска предметов, приближения и сверки деталей</small>
+            </div>
+            <select id="gcSniperModelSel" class="tts-select">
+              <option value="auto">Авто — лучшая точность и скорость (Gemini 3 Flash)</option>
+              <option value="google/gemini-3-flash-preview">Gemini 3 Flash (точность 0–1 px · ~4 с · ~0,06 ₽)</option>
+              <option value="qwen/qwen3-vl-30b-a3b-instruct">Qwen3-VL-30B (быстрая и экономичная · ~0,05 ₽)</option>
+              <option value="qwen/qwen3-vl-235b-a22b-instruct">Qwen3-VL-235B (крупная модель · ~0,07 ₽)</option>
+            </select>
+          </div>
+
+          <div class="row is-stack" id="gcDiagnosticsRow">
+            <div class="row-info">
+              <b>Диагностика и лог штурмана</b>
+              <small id="gcLogStatus">Записей: 0 · Отправляются только технические шаги поиска без скриншотов и ключей</small>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn" id="btnSendCopilotLog">
+                <span class="v-ico-slot" data-vico="fileText" data-vsize="13"></span>
+                <span>Отправить лог штурмана разработчику</span>
+              </button>
+              <button type="button" class="btn" id="btnOpenCopilotLogsDir">
+                <span class="v-ico-slot" data-vico="folderOpen" data-vsize="13"></span>
+                <span>Открыть папку логов</span>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -2452,7 +2530,7 @@
           <div class="row is-stack">
             <div class="row-info">
               <b>Цвет подсветки на экране</b>
-              <small>Неоновый кружок для слов и сглаженный контур по силуэту для найденных предметов</small>
+              <small>Живая неоновая обводка от руки с искрой для найденных слов, кнопок и предметов</small>
             </div>
             <div class="gc-mcolor-row" id="gcMarkerColors">
               <button type="button" class="gc-mcolor-btn" data-gc-mcolor="cyan"><span class="gc-mcolor-dot is-cyan"></span>Бирюзовый</button>
@@ -3742,6 +3820,139 @@
       window.desktopAI.saveConfig({ toolbarButtons: nextMap });
     });
   });
+
+  // ==================== БЫСТРЫЕ ПРОМПТЫ (Alt+Q и Ctrl+K) ====================
+  const qpListHost = document.getElementById("qpListHost");
+  const qpForm = document.getElementById("qpForm");
+  const qpEditId = document.getElementById("qpEditId");
+  const qpTitleInp = document.getElementById("qpTitleInp");
+  const qpModeSel = document.getElementById("qpModeSel");
+  const qpPromptInp = document.getElementById("qpPromptInp");
+  const btnQpNew = document.getElementById("btnQpNew");
+  const btnQpReset = document.getElementById("btnQpReset");
+  const btnQpCancel = document.getElementById("btnQpCancel");
+  const btnQpSave = document.getElementById("btnQpSave");
+  let quickPromptsState = [];
+  let qpResetArmed = false;
+  let qpResetTimer = null;
+  const qpEsc = (s) => String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]));
+
+  function renderQuickPromptsSettings() {
+    if (!qpListHost) return;
+    if (!quickPromptsState.length) {
+      qpListHost.innerHTML = `<div style="font-size:12px;color:var(--v-muted);padding:8px 0;">Список пуст. Нажмите «Добавить промпт» или «Сбросить».</div>`;
+      return;
+    }
+    qpListHost.innerHTML = quickPromptsState.map((qp) => `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:var(--v-radius-btn);border:1px solid var(--v-border);background:var(--v-surface);">
+        <div style="min-width:0;flex:1;">
+          <div style="font-size:12.4px;font-weight:700;color:var(--v-text-strong);display:flex;align-items:center;gap:6px;">
+            <span>${qpEsc(qp.title)}</span>
+            <span style="font-size:10px;font-weight:600;padding:1px 6px;border-radius:99px;border:1px solid var(--v-border);color:var(--v-muted);">${qp.mode === "chat" ? "Чат F8" : "Карточка"}</span>
+          </div>
+          <div style="font-size:11.2px;color:var(--v-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;">${qpEsc(qp.prompt)}</div>
+        </div>
+        <div style="display:flex;gap:5px;flex-shrink:0;">
+          <button type="button" class="btn" data-qp-edit="${qpEsc(qp.id)}" style="padding:4px 8px;font-size:11px;">Изменить</button>
+          <button type="button" class="btn" data-qp-del="${qpEsc(qp.id)}" style="padding:4px 8px;font-size:11px;color:var(--v-danger-text);">Удалить</button>
+        </div>
+      </div>
+    `).join("");
+
+    qpListHost.querySelectorAll("[data-qp-edit]").forEach((b) => {
+      b.addEventListener("click", () => {
+        const it = quickPromptsState.find((x) => x.id === b.dataset.qpEdit);
+        if (!it || !qpForm) return;
+        qpEditId.value = it.id;
+        qpTitleInp.value = it.title;
+        qpModeSel.value = it.mode === "chat" ? "chat" : "card";
+        qpPromptInp.value = it.prompt;
+        qpForm.style.display = "flex";
+        qpTitleInp.focus();
+      });
+    });
+    qpListHost.querySelectorAll("[data-qp-del]").forEach((b) => {
+      b.addEventListener("click", async () => {
+        const next = quickPromptsState.filter((x) => x.id !== b.dataset.qpDel);
+        const r = await window.desktopAI.saveQuickPrompts(next);
+        if (r && Array.isArray(r.items)) { quickPromptsState = r.items; renderQuickPromptsSettings(); }
+      });
+    });
+  }
+
+  async function loadQuickPromptsSettings() {
+    if (!window.desktopAI || !window.desktopAI.getQuickPrompts) return;
+    const r = await window.desktopAI.getQuickPrompts();
+    if (r && Array.isArray(r.items)) {
+      quickPromptsState = r.items;
+      renderQuickPromptsSettings();
+    }
+  }
+  if (btnQpNew) {
+    btnQpNew.addEventListener("click", () => {
+      if (!qpForm) return;
+      qpEditId.value = "";
+      qpTitleInp.value = "";
+      qpModeSel.value = "card";
+      qpPromptInp.value = "";
+      qpForm.style.display = "flex";
+      qpTitleInp.focus();
+    });
+  }
+  if (btnQpCancel) {
+    btnQpCancel.addEventListener("click", () => {
+      if (qpForm) qpForm.style.display = "none";
+    });
+  }
+  if (btnQpSave) {
+    btnQpSave.addEventListener("click", async () => {
+      const title = String(qpTitleInp.value || "").trim();
+      const prompt = String(qpPromptInp.value || "").trim();
+      if (!title || !prompt) return;
+      const editId = String(qpEditId.value || "").trim();
+      const modeVal = qpModeSel.value === "chat" ? "chat" : "card";
+      const next = quickPromptsState.slice();
+      if (editId) {
+        const idx = next.findIndex((x) => x.id === editId);
+        if (idx >= 0) next[idx] = { ...next[idx], title, prompt, mode: modeVal };
+      } else {
+        next.push({ id: `qp_${Date.now().toString(36)}`, title, prompt, mode: modeVal, icon: "sparkles" });
+      }
+      const r = await window.desktopAI.saveQuickPrompts(next);
+      if (r && Array.isArray(r.items)) {
+        quickPromptsState = r.items;
+        renderQuickPromptsSettings();
+        if (qpForm) qpForm.style.display = "none";
+      }
+    });
+  }
+  if (btnQpReset) {
+    btnQpReset.addEventListener("click", async () => {
+      if (!qpResetArmed) {
+        qpResetArmed = true;
+        btnQpReset.textContent = "Точно сбросить?";
+        qpResetTimer = setTimeout(() => {
+          qpResetArmed = false;
+          btnQpReset.textContent = "Сбросить";
+        }, 3000);
+        return;
+      }
+      qpResetArmed = false;
+      if (qpResetTimer) clearTimeout(qpResetTimer);
+      btnQpReset.textContent = "Сбросить";
+      const r = await window.desktopAI.resetQuickPrompts();
+      if (r && Array.isArray(r.items)) {
+        quickPromptsState = r.items;
+        renderQuickPromptsSettings();
+      }
+    });
+  }
+  loadQuickPromptsSettings();
+  if (window.desktopAI && window.desktopAI.onQuickPromptsUpdated) {
+    window.desktopAI.onQuickPromptsUpdated((items) => {
+      if (Array.isArray(items)) { quickPromptsState = items; renderQuickPromptsSettings(); }
+    });
+  }
   if (optAutoLogs) {
     optAutoLogs.addEventListener("change", () => {
       window.desktopAI.saveConfig({ autoSendErrorLogs: optAutoLogs.checked });
@@ -4327,9 +4538,13 @@
   // ==================== ИГРОВОЙ ИИ-ШТУРМАН (GAME COPILOT) ====================
   const btnTestGameCopilotCard = document.getElementById("btnTestGameCopilotCard");
   const btnTestGameCopilotMarker = document.getElementById("btnTestGameCopilotMarker");
+  const btnSendCopilotLog = document.getElementById("btnSendCopilotLog");
+  const btnOpenCopilotLogsDir = document.getElementById("btnOpenCopilotLogsDir");
+  const gcLogStatus = document.getElementById("gcLogStatus");
   const gcTestHint = document.getElementById("gcTestHint");
   const gcVoiceRow = document.getElementById("gcVoiceRow");
   const gcVoiceSel = document.getElementById("gcVoiceSel");
+  const gcSniperModelSel = document.getElementById("gcSniperModelSel");
   const gcPosVal = document.getElementById("gcPosVal");
   const gcFontSizeRange = document.getElementById("gcFontSizeRange");
   const gcFontSizeVal = document.getElementById("gcFontSizeVal");
@@ -4352,6 +4567,7 @@
   let curGcTypingSpeed = "normal";
   let curGcMarkerColor = "cyan";
   let curGcInputMode = "auto";
+  let curGcSniperModel = "auto";
 
   function syncGameCopilotSettingsUi(cfg = {}) {
     if (typeof cfg.gameCopilotOutput === "string" && ["card_and_voice", "voice_only", "card_only"].includes(cfg.gameCopilotOutput)) {
@@ -4380,6 +4596,9 @@
     if (typeof cfg.gameCopilotInputMode === "string" && ["auto", "voice", "text"].includes(cfg.gameCopilotInputMode)) {
       curGcInputMode = cfg.gameCopilotInputMode;
     }
+    if (typeof cfg.gameCopilotSniperModel === "string" && cfg.gameCopilotSniperModel.trim()) {
+      curGcSniperModel = cfg.gameCopilotSniperModel.trim();
+    }
 
     document.querySelectorAll("[data-gc-out]").forEach((b) => {
       b.classList.toggle("active", b.dataset.gcOut === curGcOutput);
@@ -4406,6 +4625,10 @@
     if (gcVoiceSel) {
       const hasOpt = Array.from(gcVoiceSel.options).some((o) => o.value === curGcVoice);
       gcVoiceSel.value = hasOpt ? curGcVoice : "default";
+    }
+    if (gcSniperModelSel) {
+      const hasSniperOpt = Array.from(gcSniperModelSel.options).some((o) => o.value === curGcSniperModel);
+      gcSniperModelSel.value = hasSniperOpt ? curGcSniperModel : "auto";
     }
   }
 
@@ -4446,7 +4669,7 @@
         await window.desktopAI.gameCopilotTestMarker();
         if (gcTestHint) {
           const orig = gcTestHint.textContent;
-          gcTestHint.textContent = "Неоновый кружок и контур показаны на экране на 4 сек ✓";
+          gcTestHint.textContent = "Неоновая обводка показана на экране на 5 сек ✓";
           setTimeout(() => { gcTestHint.textContent = orig; }, 4200);
         }
       } catch (_) {}
@@ -4467,6 +4690,13 @@
     gcVoiceSel.addEventListener("change", () => {
       curGcVoice = gcVoiceSel.value || "default";
       window.desktopAI.saveConfig({ gameCopilotVoice: curGcVoice });
+    });
+  }
+
+  if (gcSniperModelSel) {
+    gcSniperModelSel.addEventListener("change", () => {
+      curGcSniperModel = gcSniperModelSel.value || "auto";
+      window.desktopAI.saveConfig({ gameCopilotSniperModel: curGcSniperModel });
     });
   }
 
@@ -4503,6 +4733,49 @@
       window.desktopAI.saveConfig({ gameCopilotAutoHideSec: curGcAutoHideSec });
     });
   });
+
+  async function refreshCopilotLogStatusUi() {
+    if (!gcLogStatus || !window.desktopAI || typeof window.desktopAI.getCopilotLogStatus !== "function") return;
+    try {
+      const st = await window.desktopAI.getCopilotLogStatus();
+      const cnt = (st && Number.isFinite(Number(st.count))) ? Number(st.count) : 0;
+      const modeHint = st && st.isDev ? " (Dev: автозапись в logs)" : "";
+      gcLogStatus.textContent = `Записей: ${cnt}${modeHint} · Отправляются только технические шаги поиска без скриншотов и ключей`;
+    } catch (_) {}
+  }
+
+  if (btnSendCopilotLog) {
+    btnSendCopilotLog.addEventListener("click", async () => {
+      if (!window.desktopAI || typeof window.desktopAI.sendCopilotLog !== "function") return;
+      btnSendCopilotLog.disabled = true;
+      try {
+        const res = await window.desktopAI.sendCopilotLog();
+        if (gcLogStatus) {
+          gcLogStatus.textContent = (res && res.ok)
+            ? (res.message || "✓ Лог отправлен разработчику")
+            : ((res && res.error) || "Не удалось отправить лог штурмана");
+        }
+        setTimeout(() => { refreshCopilotLogStatusUi(); }, 5000);
+      } catch (_) {
+        if (gcLogStatus) gcLogStatus.textContent = "Ошибка отправки лога штурмана";
+      } finally {
+        btnSendCopilotLog.disabled = false;
+      }
+    });
+  }
+
+  if (btnOpenCopilotLogsDir) {
+    btnOpenCopilotLogsDir.addEventListener("click", () => {
+      if (window.desktopAI && typeof window.desktopAI.openLogsFolder === "function") {
+        window.desktopAI.openLogsFolder();
+      }
+    });
+  }
+
+  document.querySelectorAll('.tab-btn[data-tab="game-copilot"]').forEach((tb) => {
+    tb.addEventListener("click", () => { refreshCopilotLogStatusUi(); });
+  });
+  refreshCopilotLogStatusUi();
 
   if (btnTestGameCopilotCard) {
     btnTestGameCopilotCard.addEventListener("click", async () => {
@@ -5091,7 +5364,7 @@
       if (typeof applyTtsConfigPatchToUi === "function") {
         applyTtsConfigPatchToUi(d);
       }
-      if (typeof syncGameCopilotSettingsUi === "function" && (d.gameCopilotOutput || d.gameCopilotAutoHideSec !== undefined || d.gameCopilotPosition || d.gameCopilotFontSize !== undefined || d.gameCopilotVoice || d.gameCopilotTypingSpeed || d.gameCopilotMarkerColor || d.gameCopilotInputMode)) {
+      if (typeof syncGameCopilotSettingsUi === "function" && (d.gameCopilotOutput || d.gameCopilotAutoHideSec !== undefined || d.gameCopilotPosition || d.gameCopilotFontSize !== undefined || d.gameCopilotVoice || d.gameCopilotTypingSpeed || d.gameCopilotMarkerColor || d.gameCopilotInputMode || d.gameCopilotSniperModel)) {
         syncGameCopilotSettingsUi(d);
       }
       if (typeof d.automationsRespectFullscreen === "boolean" && optAutoRespectFs) {
@@ -5112,7 +5385,9 @@
     clipboardHistory: "Alt+V",
     fixLayout: "Alt+Shift+L",
     fullScreenshot: "CommandOrControl+PrintScreen",
-    gameCopilot: "Alt+Shift+X"
+    gameCopilot: "Alt+Shift+X",
+    gameCopilotRetry: "Alt+Shift+R",
+    gameCopilotToChat: "Alt+Shift+F"
   };
   let recordingHotkeyKey = null;
   const hkMsgEls = [document.getElementById("hkMsg"), document.getElementById("gcHkMsg")].filter(Boolean);

@@ -5,6 +5,7 @@
   <title>Добро пожаловать — Vektor AI</title>
   <link rel="stylesheet" href="design-system.css" />
   <script src="icons.js"></script>
+  <script src="feature-guides.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
@@ -874,6 +875,163 @@
       transition: background 0.12s, color 0.12s, border-color 0.12s;
     }
     .lm-btn:hover { background: var(--v-surface-hover); color: var(--v-text-strong); }
+
+    /* Интерактивные карточки «Подробнее и примеры» */
+    .feat.has-guide { cursor: pointer; transition: border-color 0.14s, background 0.14s, transform 0.12s; }
+    .feat.has-guide:hover {
+      border-color: var(--v-accent-border);
+      background: var(--v-surface-hover);
+      transform: translateY(-1px);
+    }
+    .feat-more {
+      margin-top: 5px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--v-accent-text);
+    }
+    .guide-link {
+      appearance: none;
+      background: transparent;
+      border: none;
+      border-bottom: 1px dashed var(--v-accent-border);
+      padding: 0;
+      font: inherit;
+      font-weight: 700;
+      color: var(--v-text-strong);
+      cursor: pointer;
+      text-align: left;
+      transition: color 0.12s, border-color 0.12s;
+    }
+    .guide-link:hover {
+      color: var(--v-accent-text);
+      border-bottom-color: var(--v-accent);
+    }
+    .guide-link-tag {
+      display: inline-block;
+      margin-left: 5px;
+      padding: 0 5px;
+      border-radius: var(--v-radius-pill);
+      background: var(--v-accent-soft);
+      border: 1px solid var(--v-accent-border);
+      color: var(--v-accent-text);
+      font-size: 10px;
+      font-weight: 700;
+      vertical-align: 1px;
+    }
+
+    .guide-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 60;
+      background: var(--v-backdrop);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+    }
+    .guide-overlay.open { display: flex; }
+    .guide-modal {
+      width: 100%;
+      max-width: 560px;
+      max-height: 84vh;
+      border-radius: var(--v-radius-shell);
+      background: var(--v-bg-elevated);
+      border: 1px solid var(--v-border-strong);
+      box-shadow: var(--v-shadow-pop);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      animation: popIn 0.13s ease-out;
+    }
+    .gm-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 13px 16px;
+      border-bottom: 1px solid var(--v-divider);
+      flex-shrink: 0;
+    }
+    .gm-head-l { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .gm-ico {
+      width: 32px; height: 32px;
+      border-radius: var(--v-radius-btn);
+      background: var(--v-accent-soft);
+      border: 1px solid var(--v-accent-border);
+      color: var(--v-accent-text);
+      display: inline-flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+    .gm-title { font-family: var(--v-font-display); font-size: 14px; font-weight: 700; color: var(--v-text-strong); line-height: 1.25; }
+    .gm-badge { font-size: 10.6px; font-weight: 600; color: var(--v-accent-text); margin-top: 2px; }
+    .gm-close {
+      width: 28px; height: 28px;
+      border-radius: var(--v-radius-btn);
+      border: 1px solid var(--v-border);
+      background: var(--v-surface);
+      color: var(--v-muted);
+      cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+    .gm-close:hover { background: var(--v-danger-bg); border-color: var(--v-danger-border); color: var(--v-danger-text); }
+    .gm-body {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      user-select: text;
+    }
+    .gm-body::-webkit-scrollbar { width: 6px; }
+    .gm-body::-webkit-scrollbar-track { background: var(--v-scroll-track); }
+    .gm-body::-webkit-scrollbar-thumb { background: var(--v-scroll-thumb); border-radius: 99px; }
+    .gm-summary { font-size: 12.6px; line-height: 1.5; color: var(--v-text-strong); }
+    .gm-sec-title {
+      font-size: 10.8px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--v-muted);
+      margin-bottom: 5px;
+    }
+    .gm-steps { padding-left: 17px; display: flex; flex-direction: column; gap: 6px; font-size: 12.2px; line-height: 1.48; color: var(--v-text); }
+    .gm-ex-list { display: flex; flex-direction: column; gap: 7px; }
+    .gm-ex-card {
+      padding: 8px 11px;
+      border-radius: var(--v-radius-card);
+      background: var(--v-surface);
+      border: 1px solid var(--v-border);
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .gm-ex-scen { font-size: 11px; font-weight: 700; color: var(--v-accent-text); }
+    .gm-ex-txt { font-size: 12px; line-height: 1.42; color: var(--v-text-strong); }
+    .gm-tips {
+      padding: 9px 11px;
+      border-radius: var(--v-radius-card);
+      background: var(--v-info-bg);
+      border: 1px solid var(--v-info-border);
+      font-size: 11.8px;
+      line-height: 1.45;
+      color: var(--v-text);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .gm-foot {
+      padding: 10px 16px;
+      border-top: 1px solid var(--v-divider);
+      display: flex;
+      justify-content: flex-end;
+      flex-shrink: 0;
+    }
     .lm-btn.go {
       background: var(--v-accent);
       border-color: var(--v-accent);
@@ -1368,77 +1526,83 @@
         <!-- ПОДВКЛАДКА 2.1: БЕСПЛАТНО -->
         <div class="subpane active" id="subpane-free">
           <div class="intro-card is-ok">
-            <b>Работает сразу без ключей и регистрации (0 ₽):</b> даже без подключения платных нейросетей в Vektor AI доступно множество полезных инструментов для текста, голоса, скриншотов, автоматизаций и Windows.
+            <b>Работает сразу без ключей и регистрации (0 ₽):</b> даже без подключения платных нейросетей в Vektor AI доступно множество инструментов для текста, голоса, скриншотов, буфера и Windows. <b>Нажмите на любую карточку</b>, чтобы открыть подробную инструкцию и примеры.
           </div>
           <div class="feat-grid">
-            <div class="feat">
+            <div class="feat has-guide" data-guide="tts_voice">
               <div class="feat-ico"><span class="v-ico-slot" data-vico="volume2" data-vsize="15"></span></div>
               <div class="feat-body">
                 <div class="feat-head">
                   <span class="feat-title">Естественный нейро-голос и озвучка текста</span>
                   <span class="kbd">0 ₽ · Меню выделения / F8</span>
                 </div>
-                <div class="feat-desc">Вместо роботизированного голоса Windows теперь по умолчанию звучит живой нейросетевой голос <b>бесплатно (0 ₽)</b>. Нажмите <b>«Озвучить»</b> в меню выделения или под ответом в чате F8 — в углу появится удобная кнопка <b>«Стоп»</b>, а в <b>Настройки → Голос</b> можно выбрать голос и послушать пример.</div>
+                <div class="feat-desc">Вместо роботизированного голоса Windows по умолчанию звучит живой нейросетевой голос <b>бесплатно (0 ₽)</b>. Нажмите <b>«Озвучить»</b> в меню выделения или под ответом в чате F8 — в углу появится удобная кнопка <b>«Стоп»</b>, а в <b>Настройки → Голос</b> можно выбрать голос и послушать пример.</div>
+                <div class="feat-more">Подробнее и примеры →</div>
               </div>
             </div>
 
-            <div class="feat">
+            <div class="feat has-guide" data-guide="automations">
               <div class="feat-ico"><span class="v-ico-slot" data-vico="clock" data-vsize="15"></span></div>
               <div class="feat-body">
                 <div class="feat-head">
                   <span class="feat-title">Напоминания, таймеры и авто-разбор папки «Загрузки»</span>
                   <span class="kbd">0 ₽ · Настройки → Автоматизации / F8</span>
                 </div>
-                <div class="feat-desc">Напишите в чате <b>«Напомни через 40 минут выключить духовку»</b> — появится аккуратное уведомление поверх окон (не сворачивает игры!), с кнопками <b>«+10 мин»</b> и озвучкой. А умный разбор «Загрузок» раскладывает файлы по папкам («Изображения», «Документы», «Архивы» и др.) с предпросмотром до запуска и кнопкой <b>«Откатить»</b> в 1 клик.</div>
+                <div class="feat-desc">Напишите в чате <b>«Напомни через 40 минут выключить духовку»</b> — появится аккуратное уведомление поверх окон (не сворачивает игры!), с кнопками <b>«+10 мин»</b> и озвучкой. А умный разбор «Загрузок» раскладывает файлы по папкам («Изображения», «Документы», «Архивы» и др.) с предпросмотром и кнопкой <b>«Откатить»</b> в 1 клик.</div>
                 <div class="feat-ex">Пример в F8: «напомни в 18:30 позвонить» · «таймер 15 минут» · «активные таймеры»</div>
+                <div class="feat-more">Подробнее и примеры →</div>
               </div>
             </div>
 
-            <div class="feat">
+            <div class="feat has-guide" data-guide="global_search">
               <div class="feat-ico"><span class="v-ico-slot" data-vico="search" data-vsize="15"></span></div>
               <div class="feat-body">
                 <div class="feat-head">
                   <span class="feat-title">Глобальный поиск по чатам и файлам + закрепление чатов</span>
                   <span class="kbd">0 ₽ · Ctrl+K / F11</span>
                 </div>
-                <div class="feat-desc">Нажмите <b>Ctrl+K</b> в чате F8, чтобы мгновенно найти команду программы, нужное сообщение из прошлых диалогов или файл на Рабочем столе, в Документах и Загрузках (файл можно сразу открыть или отправить в чат). Важные чаты закрепляются сверху, а в полноэкранном режиме <b>F11</b> есть удобная боковая панель со списком диалогов.</div>
+                <div class="feat-desc">Нажмите <b>Ctrl+K</b> в чате F8, чтобы мгновенно найти команду программы, быстрый промпт, сообщение из прошлых диалогов или файл на Рабочем столе, в Документах и Загрузках. Важные чаты закрепляются сверху, а в полноэкранном режиме <b>F11</b> есть боковая панель со списком диалогов.</div>
+                <div class="feat-more">Подробнее и примеры →</div>
               </div>
             </div>
 
-            <div class="feat">
+            <div class="feat has-guide" data-guide="live_translate">
               <div class="feat-ico"><span class="v-ico-slot" data-vico="monitor" data-vsize="15"></span></div>
               <div class="feat-body">
                 <div class="feat-head">
                   <span class="feat-title">Живой перевод экрана без мигания (игры, видео, чаты)</span>
                   <span class="kbd">0 ₽ / ИИ · Alt+Shift+T / Alt+Shift+K</span>
                 </div>
-                <div class="feat-desc">Выделите область с субтитрами или игровым чатом — перевод обновляется поверх экрана <b>без мигания</b> и отлично читает даже мелкий текст. Есть режимы субтитров и ленты чата, кнопки размера шрифта <b>A-/A+</b>, прозрачность фона, закрепление поверх окон и режим <b>«сквозных кликов»</b> для игр (<b>Alt+Shift+K</b>).</div>
+                <div class="feat-desc">Выделите область с субтитрами или игровым чатом — перевод обновляется поверх экрана <b>без мигания</b> и отлично читает мелкий текст. Есть режимы субтитров и ленты чата, кнопки размера шрифта <b>A-/A+</b>, прозрачность фона, закрепление поверх окон и режим <b>«сквозных кликов»</b> для игр (<b>Alt+Shift+K</b>).</div>
+                <div class="feat-more">Подробнее и примеры →</div>
               </div>
             </div>
 
-            <div class="feat">
+            <div class="feat has-guide" data-guide="screenshots_f2">
               <div class="feat-ico"><span class="v-ico-slot" data-vico="crop" data-vsize="15"></span></div>
               <div class="feat-body">
                 <div class="feat-head">
                   <span class="feat-title">Мгновенные скриншоты F2, карандаш от руки, замазывание и стикеры</span>
                   <span class="kbd">0 ₽ · F2 / PrtScr / Ctrl+PrtScr / Alt+Shift+C</span>
                 </div>
-                <div class="feat-desc">Быстрый захват области сразу на несколько мониторов, свободный <b>карандаш от руки</b> (правый клик стирает штрих), замазывание паролей и номеров, стрелки, рамки, маркер, распознавание текста с экрана, создание <b>QR-кода из ссылки</b>, прикрепление стикеров поверх окон, пипетка цвета (<b>Alt+Shift+C</b>) и тихий снимок всех экранов по <b>Ctrl+PrtScr</b>.</div>
+                <div class="feat-desc">Быстрый захват области сразу на несколько мониторов, свободный <b>карандаш от руки</b> (правый клик стирает штрих), замазывание паролей, стрелки, рамки, маркер, распознавание текста с экрана, создание <b>QR-кода из ссылки</b>, прикрепление стикеров поверх окон, пипетка цвета (<b>Alt+Shift+C</b>) и снимок всех экранов по <b>Ctrl+PrtScr</b>.</div>
+                <div class="feat-more">Подробнее и примеры →</div>
               </div>
             </div>
 
-            <div class="feat">
+            <div class="feat has-guide" data-guide="toolbar_smart">
               <div class="feat-ico"><span class="v-ico-slot" data-vico="globe" data-vsize="15"></span></div>
               <div class="feat-body">
                 <div class="feat-head">
                   <span class="feat-title">Быстрый перевод текста и умные подсказки в меню выделения</span>
                   <span class="kbd">0 ₽ · Выделение / Alt+Q</span>
                 </div>
-                <div class="feat-desc">Выделите текст в любой программе и нажмите <b>Alt+Q</b> → <b>«Перевести»</b> (Google и переключение на Яндекс в 1 клик). Если выделить цену в валюте, время в другом часовом поясе, дюймы/фунты/°F или код цвета — готовый перевод или расчёт по курсу ЦБ РФ появится прямо в меню.</div>
+                <div class="feat-desc">Выделите текст в любой программе и нажмите <b>Alt+Q</b> → <b>«Перевести»</b> (Google и Яндекс в 1 клик). Если выделить цену в валюте, время в другом часовом поясе, дюймы/фунты/°F или код цвета — готовый перевод или расчёт по курсу ЦБ РФ появится прямо в меню.</div>
+                <div class="feat-more">Подробнее и примеры →</div>
               </div>
             </div>
 
-            <div class="feat">
+            <div class="feat has-guide" data-guide="toolbar_smart">
               <div class="feat-ico"><span class="v-ico-slot" data-vico="keyboard" data-vsize="15"></span></div>
               <div class="feat-body">
                 <div class="feat-head">
@@ -1446,21 +1610,23 @@
                   <span class="kbd">0 ₽ · Alt+Shift+L / Alt+Q</span>
                 </div>
                 <div class="feat-desc">Набрали <code>ghbdtn rfr ltkf</code>? Выделите и нажмите <b>Alt+Shift+L</b> — фраза мгновенно превратится в <code>привет как дела</code>. Кнопка <b>«Исправить ошибки»</b> проверяет опечатки и сразу подставляет правильный текст обратно в окно.</div>
+                <div class="feat-more">Подробнее и примеры →</div>
               </div>
             </div>
 
-            <div class="feat">
+            <div class="feat has-guide" data-guide="clipboard_pro">
               <div class="feat-ico"><span class="v-ico-slot" data-vico="clipboard" data-vsize="15"></span></div>
               <div class="feat-body">
                 <div class="feat-head">
-                  <span class="feat-title">Умная история буфера обмена (текст, скриншоты, ссылки)</span>
+                  <span class="feat-title">Умная история буфера обмена (4K-скриншоты, OCR, приватность)</span>
                   <span class="kbd">0 ₽ · Alt+V</span>
                 </div>
-                <div class="feat-desc">Хранит до <b>80 последних копирований</b>, включая картинки и ссылки, с быстрым поиском, закреплением нужных шаблонов и мгновенной вставкой в активное окно или в чат F8.</div>
+                <div class="feat-desc">Хранит до <b>80 записей</b>, включая крупные 4K-скриншоты и ссылки, отмечает <b>«В буфере»</b>, открывает полноэкранный просмотр по клику, достаёт <b>текст со скриншота (0 ₽)</b> и добавляет его в историю. Защищает менеджеры паролей, маскирует API-ключи и управляется с клавиатуры (<code>↑↓</code>, <code>Enter</code>, <code>Ctrl+1..9</code>).</div>
+                <div class="feat-more">Подробнее и примеры →</div>
               </div>
             </div>
 
-            <div class="feat">
+            <div class="feat has-guide" data-guide="local_commands">
               <div class="feat-ico"><span class="v-ico-slot" data-vico="zap" data-vsize="15"></span></div>
               <div class="feat-body">
                 <div class="feat-head">
@@ -1469,17 +1635,19 @@
                 </div>
                 <div class="feat-desc">Погода, курсы валют ЦБ РФ, калькулятор, генератор паролей, управление громкостью и запуском программ в F8 работают мгновенно и без списания баланса. В мини-виджете есть спокойная фоновая музыка (сама притихает при видео и играх), таймер <b>Помодоро 25/5</b> и быстрые заметки.</div>
                 <div class="feat-ex">Пример в F8: «погода москва» · «курс доллара» · «пароль 16»</div>
+                <div class="feat-more">Подробнее и примеры →</div>
               </div>
             </div>
 
-            <div class="feat">
+            <div class="feat has-guide" data-guide="local_commands">
               <div class="feat-ico"><span class="v-ico-slot" data-vico="palette" data-vsize="15"></span></div>
               <div class="feat-body">
                 <div class="feat-head">
                   <span class="feat-title">8 тем оформления, лёгкая работа и гибкие настройки</span>
                   <span class="kbd">0 ₽ · Настройки / ПКМ по трею</span>
                 </div>
-                <div class="feat-desc">Все окна оформлены в едином лёгком стиле без нагрузки на слабые ПК: <b>8 тем</b> (включая светлые <b>Windows</b> и <b>Бумага</b>), переключение на квадратные рамки, удобные Настройки с боковым меню, переназначение горячих клавиш и сохранение резервной копии настроек.</div>
+                <div class="feat-desc">Все окна оформлены в едином лёгком стиле без нагрузки на слабые ПК: <b>8 тем</b> (включая светлые <b>Windows</b> и <b>Бумага</b>), переключение на квадратные рамки, удобные Настройки с боковым меню, переназначение горячих клавиш и резервное копирование.</div>
+                <div class="feat-more">Подробнее и примеры →</div>
               </div>
             </div>
           </div>
@@ -1500,68 +1668,97 @@
         <!-- ПОДВКЛАДКА 2.2: ПЛАТНО (С ИИ) -->
         <div class="subpane" id="subpane-paid">
           <div class="intro-card is-accent">
-            <b>Функции с нейросетями (RouterAI / Google AI Studio / свой сервис):</b> в среднем <b>0,01–0,03 ₽</b> за запрос через RouterAI (без VPN, оплата картой РФ). Вызываются горячими клавишами прямо поверх игр, фильмов, программ и браузера.
+            <b>Функции с нейросетями (RouterAI / Google AI Studio / свой сервис):</b> в среднем <b>0,01–0,03 ₽</b> за запрос через RouterAI (без VPN, оплата картой РФ). <b>Нажмите на любую карточку</b>, чтобы увидеть подробное описание и готовые примеры.
           </div>
           <div class="feat-grid">
-            <div class="feat is-pro">
+            <div class="feat is-pro has-guide" data-guide="copilot">
               <div class="feat-ico"><span class="v-ico-slot" data-vico="gamepad" data-vsize="15"></span></div>
               <div class="feat-body">
                 <div class="feat-head">
                   <span class="feat-title">Игровой ИИ-штурман прямо поверх экрана (без Alt+Tab)</span>
-                  <span class="kbd">Alt+Shift+X · Голос / Текст</span>
+                  <span class="kbd">Alt+Shift+X · Alt+Shift+R · Alt+Shift+F</span>
                 </div>
-                <div class="feat-desc">Нажмите <b>Alt+Shift+X</b> прямо во время игры или работы и спросите голосом — или текстом, если нет микрофона (по <b>Esc</b> управление мгновенно вернётся обратно). Ответ появится читаемым парящим текстом с живой печатью или прозвучит в наушниках. А на вопрос <b>«где тут…»</b> штурман обведёт нужное слово или предмет неоновой линией «от руки» и подсветит снова при повороте камеры.</div>
-                <div class="feat-ex">Пример: «Где тут кнопка настроек?» · «Как победить этого босса?» · «Переведи квест справа»</div>
+                <div class="feat-desc">Нажмите <b>Alt+Shift+X</b> во время игры или работы и спросите голосом (с живой волной и показом распознанных слов) или с клавиатуры. На вопросы <b>«где тут…»</b> штурман приблизит детали и обведёт до 8 целей неоновым контуром. По <b>Alt+Shift+R</b> поищет в другом месте, а по <b>Alt+Shift+F</b> перенесёт экран с обводкой и ответ прямо в чат F8.</div>
+                <div class="feat-ex">Пример: «Где тут кнопка настроек?» · «Найди отличия» · «Как победить этого босса?»</div>
+                <div class="feat-more">Подробнее и примеры →</div>
               </div>
             </div>
 
-            <div class="feat is-pro">
+            <div class="feat is-pro has-guide" data-guide="quick_prompts">
+              <div class="feat-ico"><span class="v-ico-slot" data-vico="zap" data-vsize="15"></span></div>
+              <div class="feat-body">
+                <div class="feat-head">
+                  <span class="feat-title">Свои быстрые промпты (шаблоны команд в 1 клик)</span>
+                  <span class="kbd">Alt+Q → Шаблоны · Ctrl+K</span>
+                </div>
+                <div class="feat-desc">5 готовых шаблонов («Проверь грамотность», «Деловое письмо», «Разбери ошибку / лог», «Собери в таблицу», «Кратко по сути») и до 20 ваших собственных инструкций. Работают поверх выделенного текста из <b>Alt+Q</b> и быстро подставляются в чат через <b>Ctrl+K</b>.</div>
+                <div class="feat-more">Подробнее и примеры →</div>
+              </div>
+            </div>
+
+            <div class="feat is-pro has-guide" data-guide="tts_voice">
               <div class="feat-ico"><span class="v-ico-slot" data-vico="audioLines" data-vsize="15"></span></div>
               <div class="feat-body">
                 <div class="feat-head">
                   <span class="feat-title">Живой голосовой диалог (~1 сек) и диктовка в игры</span>
                   <span class="kbd">F8 · F9</span>
                 </div>
-                <div class="feat-desc">В режиме <b>«Собеседник»</b> в чате F8 появился <b>Живой диалог</b> — общайтесь без рук, а ИИ отвечает естественным голосом примерно за секунду, как в настоящем разговоре. По клавише <b>F9</b> работает быстрая диктовка в любую программу и игровой чат без потери фокуса, с 3-секундным предпросмотром перед отправкой и отменой по <b>Esc</b>.</div>
+                <div class="feat-desc">В режиме <b>«Собеседник»</b> в чате F8 работает <b>Живой диалог</b> — общайтесь без рук, а ИИ отвечает естественным голосом примерно за секунду. По клавише <b>F9</b> работает быстрая диктовка в любую программу и игровой чат без потери фокуса.</div>
+                <div class="feat-more">Подробнее и примеры →</div>
               </div>
             </div>
 
-            <div class="feat">
+            <div class="feat has-guide" data-guide="usage_analytics">
+              <div class="feat-ico"><span class="v-ico-slot" data-vico="barChart" data-vsize="15"></span></div>
+              <div class="feat-body">
+                <div class="feat-head">
+                  <span class="feat-title">Аналитика расходов по функциям и прогноз бюджета</span>
+                  <span class="kbd">Трей → Траты и пополнения</span>
+                </div>
+                <div class="feat-desc">Показывает наглядную разбивку в рублях и процентах по каждой функции (Чат F8, ИИ-штурман, Голос, Скриншоты и др.) и ориентировочный прогноз на 30 дней. Клик по любой категории сразу фильтрует список операций.</div>
+                <div class="feat-more">Подробнее и примеры →</div>
+              </div>
+            </div>
+
+            <div class="feat has-guide" data-guide="live_canvas">
               <div class="feat-ico"><span class="v-ico-slot" data-vico="appWindow" data-vsize="15"></span></div>
               <div class="feat-body">
                 <div class="feat-head">
                   <span class="feat-title">Живой предпросмотр результатов прямо в чате F8</span>
                   <span class="kbd">F8 · Боковая панель</span>
                 </div>
-                <div class="feat-desc">Когда ИИ делает для вас мини-игру, калькулятор, веб-страницу, таблицу, график или схему, результат сразу открывается в боковой панели прямо внутри чата. Можно потрогать готовую вещь, посмотреть исходный текст, сохранить как веб-страницу, картинку или PDF, либо в 1 клик попросить ИИ исправить ошибку.</div>
+                <div class="feat-desc">Когда ИИ делает для вас мини-игру, калькулятор, веб-страницу, таблицу, график или схему, результат сразу открывается в боковой панели прямо внутри чата — его можно потрогать, сохранить в HTML/PNG/PDF или попросить ИИ исправить в 1 клик.</div>
                 <div class="feat-ex">Пример: «Сделай калькулятор ипотеки в тёмной теме» · «Нарисуй схему этапов ремонта»</div>
+                <div class="feat-more">Подробнее и примеры →</div>
               </div>
             </div>
 
-            <div class="feat">
+            <div class="feat has-guide" data-guide="automations">
               <div class="feat-ico"><span class="v-ico-slot" data-vico="calendar" data-vsize="15"></span></div>
               <div class="feat-body">
                 <div class="feat-head">
                   <span class="feat-title">Утренние и регулярные ИИ-сводки по расписанию</span>
                   <span class="kbd">Настройки → Автоматизации / F8</span>
                 </div>
-                <div class="feat-desc">Настройте утреннюю сводку в удобное время: программа сама соберёт свежую погоду в вашем городе, курсы валют и главные новости, зачитает вслух или откроет целиком в чате F8. Всё настраивается за пару кликов.</div>
+                <div class="feat-desc">Настройте утреннюю сводку в удобное время: программа сама соберёт свежую погоду в вашем городе, курсы валют и главные новости, зачитает вслух или откроет целиком в чате F8.</div>
+                <div class="feat-more">Подробнее и примеры →</div>
               </div>
             </div>
 
-            <div class="feat">
+            <div class="feat has-guide" data-guide="pc_agent_office">
               <div class="feat-ico"><span class="v-ico-slot" data-vico="zap" data-vsize="15"></span></div>
               <div class="feat-body">
                 <div class="feat-head">
                   <span class="feat-title">ИИ-помощник на компьютере («Агент» и «Pro») и документы Office</span>
                   <span class="kbd">F8 → Агент / Pro · Esc — Стоп</span>
                 </div>
-                <div class="feat-desc">Всегда работает строго на выбранной вами модели, читает любые текстовые и офисные документы без «кракозябр», находит файлы, вносит правки с наглядным показом изменений и откатом <b>«Отменить»</b>, создаёт документы <b>Word по ГОСТу</b>, таблицы <b>Excel с формулами</b> и презентации <b>PowerPoint</b>. Системные и личные папки защищены от случайного удаления, а в чате работает защита от зацикливания модели.</div>
+                <div class="feat-desc">Работает строго на выбранной вами модели, читает текстовые и офисные документы без «кракозябр», вносит правки с откатом <b>«Отменить»</b>, создаёт <b>Word по ГОСТу</b>, таблицы <b>Excel с формулами</b> и презентации <b>PowerPoint</b>. Системные и личные папки защищены от случайного удаления.</div>
                 <div class="feat-ex">Пример: «Напиши заявление в Word по ГОСТу» · «Собери семейный бюджет в Excel с формулами»</div>
+                <div class="feat-more">Подробнее и примеры →</div>
               </div>
             </div>
 
-            <div class="feat">
+            <div class="feat has-guide" data-guide="live_translate">
               <div class="feat-ico"><span class="v-ico-slot" data-vico="monitor" data-vsize="15"></span></div>
               <div class="feat-body">
                 <div class="feat-head">
@@ -1569,10 +1766,11 @@
                   <span class="kbd">Alt+Shift+T</span>
                 </div>
                 <div class="feat-desc">Для сложных игровых диалогов, меню и субтитров доступен экономный перевод через нейросеть с понятным контролем расходов прямо в окне — лимит <b>5 ₽</b> за сессию и кнопка <b>«+5 ₽»</b>, если нужно продлить.</div>
+                <div class="feat-more">Подробнее и примеры →</div>
               </div>
             </div>
 
-            <div class="feat">
+            <div class="feat has-guide" data-guide="screenshots_f2">
               <div class="feat-ico"><span class="v-ico-slot" data-vico="eye" data-vsize="15"></span></div>
               <div class="feat-body">
                 <div class="feat-head">
@@ -1580,21 +1778,23 @@
                   <span class="kbd">F2</span>
                 </div>
                 <div class="feat-desc">Обведите любой фрагмент экрана — ИИ объяснит ошибку или график, ответит на ваш вопрос по картинке, переведёт иностранный интерфейс или превратит фото чека / прайс-листа в готовую таблицу для <b>Excel</b>.</div>
+                <div class="feat-more">Подробнее и примеры →</div>
               </div>
             </div>
 
-            <div class="feat">
+            <div class="feat has-guide" data-guide="pc_agent_office">
               <div class="feat-ico"><span class="v-ico-slot" data-vico="edit" data-vsize="15"></span></div>
               <div class="feat-body">
                 <div class="feat-head">
                   <span class="feat-title">Переписывание текста, пересказ YouTube и вопросы по документам</span>
                   <span class="kbd">Alt+Q · F8</span>
                 </div>
-                <div class="feat-desc">Выделите текст и нажмите <b>Alt+Q</b>, чтобы переписать его вежливее, короче или официально прямо в окне. Вставьте ссылку на YouTube в <b>F8</b> для краткого пересказа с таймкодами, или прикрепите папку с документами (PDF, Word, Excel) через кнопку <b>＋</b>, чтобы задавать вопросы по их содержанию.</div>
+                <div class="feat-desc">Выделите текст и нажмите <b>Alt+Q</b>, чтобы переписать его вежливее, короче или официально. Вставьте ссылку на YouTube в <b>F8</b> для краткого пересказа с таймкодами, или прикрепите папку с документами (PDF, Word, Excel) через <b>＋</b>, чтобы задавать вопросы по их содержанию.</div>
+                <div class="feat-more">Подробнее и примеры →</div>
               </div>
             </div>
 
-            <div class="feat">
+            <div class="feat has-guide" data-guide="pc_agent_office">
               <div class="feat-ico"><span class="v-ico-slot" data-vico="layers" data-vsize="15"></span></div>
               <div class="feat-body">
                 <div class="feat-head">
@@ -1602,6 +1802,7 @@
                   <span class="kbd">Ctrl+1..5 · RouterAI / Google API / Ollama</span>
                 </div>
                 <div class="feat-desc">Подключайте <b>RouterAI</b> (100+ моделей без VPN), <b>Google AI Studio</b>, другие сервисы или локальные модели на своём ПК. Переключайте любимые нейросети горячими клавишами <b>Ctrl+1..5</b> прямо посреди диалога без потери контекста.</div>
+                <div class="feat-more">Подробнее и примеры →</div>
               </div>
             </div>
           </div>
@@ -1621,20 +1822,40 @@
 
       <!-- ВКЛАДКА 4: ЧТО НОВОГО -->
       <div class="pane" id="pane-changelog">
+        <div class="intro-card is-accent">
+          <b>Нажмите на любое выделенное название функции ниже</b> — откроется подробное руководство с пошаговым описанием и примерами применения.
+        </div>
+
         <div class="step is-pro">
           <div class="step-text">
             <div class="feat-head">
-              <b>Vektor AI v5.4.0 — Игровой штурман, живой голос, автоматизации и предпросмотр в чате</b>
-              <span class="cl-ver is-pro">v5.4.0 · новый релиз</span>
+              <b>Vektor AI v5.5.0 — Умный ИИ-штурман, прокачанный буфер обмена, быстрые промпты и аналитика расходов</b>
+              <span class="cl-ver is-pro">v5.5.0 · новый релиз</span>
             </div>
             <ul class="cl-list">
-              <li><b>Игровой ИИ-штурман прямо поверх игры (без Alt+Tab):</b> нажмите <code>Alt+Shift+X</code> прямо во время игры или работы и спросите голосом — или текстом, если нет микрофона (окно ввода сразу готово к набору, а по <code>Esc</code> управление мгновенно возвращается в игру). Ответ появится аккуратным читаемым текстом прямо поверх экрана (с живой печатью, настройкой шрифта и позиции в новой вкладке <b>«ИИ-штурман»</b>) или прозвучит в наушниках. А если спросить <b>«где тут…»</b>, штурман сам обведёт нужное слово или предмет на экране красивой неоновой линией «от руки» — и подсветит снова, если вы сдвинете камеру.</li>
-              <li><b>Живой голосовой диалог (~1 сек) и бесплатный нейро-голос (0 ₽):</b> вместо роботизированного голоса Windows теперь по умолчанию звучит естественный нейросетевой голос <b>бесплатно (0 ₽)</b>. А в режиме <b>«Собеседник»</b> в чате <code>F8</code> появился <b>Живой диалог</b> — ИИ отвечает живым голосом примерно за секунду, как в настоящем разговоре. Все настройки голоса и кнопка <b>«Прослушать пример»</b> собраны в одном месте.</li>
-              <li><b>Автоматизации, напоминания и «Умные дежурные»:</b> новая вкладка <b>«Автоматизации»</b> в Настройках и управление прямо из чата <code>F8</code> — <b>напоминания и таймеры (0 ₽)</b> («Напомни через 40 минут выключить духовку» с аккуратным уведомлением поверх окон, кнопкой «+10 мин» и озвучкой, не сворачивающим игры), <b>авто-разбор папки «Загрузки» (0 ₽)</b> по категориям с предпросмотром до запуска и кнопкой <b>«Откатить»</b> в 1 клик, а также <b>утренняя ИИ-сводка</b> с погодой, курсами валют и новостями по расписанию (вслух или целиком в чате).</li>
-              <li><b>Живой предпросмотр прямо в чате F8:</b> когда ИИ создаёт для вас мини-игру, калькулятор, веб-страницу, таблицу, график или схему, результат сразу можно открыть и потрогать в боковой панели прямо внутри чата, посмотреть код, сохранить как веб-страницу, картинку или PDF, либо в 1 клик попросить ИИ исправить ошибку.</li>
-              <li><b>Глобальный поиск <code>Ctrl+K</code>, закрепление чатов и обновлённый <code>F11</code>:</b> окно <code>Ctrl+K</code> теперь мгновенно ищет не только команды программы, но и ваши прошлые чаты и файлы на Рабочем столе, в Документах и Загрузках (файл можно сразу открыть или отправить в чат ИИ). Важные чаты можно закреплять сверху списка, а в полноэкранном режиме <code>F11</code> появилась удобная боковая панель со списком чатов.</li>
-              <li><b>Улучшенный живой перевод экрана (<code>Alt+Shift+T</code>):</b> перевод больше не мигает при обновлении и гораздо лучше читает мелкий текст в играх, чатах и субтитрах. Добавлены сверхэкономный ИИ-перевод текста, лимит расходов за сессию (5 ₽ + кнопка «+5 ₽» прямо в окне), режимы субтитров и ленты чата, кнопки размера шрифта <code>A-/A+</code>, закрепление поверх окон и режим «сквозных кликов» для игр (<code>Alt+Shift+K</code>).</li>
-              <li><b>Карандаш в скриншотах (<code>F2</code>) и умная защита чата:</b> в редакторе скриншотов <code>F2</code> появился свободный карандаш (рисовать от руки и стирать штрихи правым кликом). В чате добавлена защита от зацикливания нейросети: если модель надолго «задумалась», программа сама остановит её, сэкономит баланс и быстро перезапросит короткий ответ.</li>
+              <li><button type="button" class="guide-link" data-guide="copilot">Игровой ИИ-штурман нового поколения (<code>Alt+Shift+X</code>)<span class="guide-link-tag">Подробнее</span></button> — теперь работает по единому прицельному циклу: сам приближает нужные области экрана, сравнивает фрагменты и одинаково уверенно ориентируется как в играх, так и в обычных программах. Во время диктовки бежит живая волна как в <code>F9</code>, сразу показываются распознанные слова, а если модель задумалась дольше 14 секунд — штурман сам переключается на резервную модель.</li>
+              <li><button type="button" class="guide-link" data-guide="copilot">Продолжение ответа штурмана в чате <code>F8</code> (<code>Alt+Shift+F</code>) и повторный поиск (<code>Alt+Shift+R</code>)<span class="guide-link-tag">Подробнее</span></button> — если подсветили не то место, нажмите <code>Alt+Shift+R</code> для поиска в остальной части экрана. А по <code>Alt+Shift+F</code> (или <code>Ctrl+Enter</code> в строке ввода штурмана) откроется чат <code>F8</code> со скриншотом, где все найденные цели уже обведены, вопросом и ответом штурмана.</li>
+              <li><button type="button" class="guide-link" data-guide="clipboard_pro">Прокачанная история буфера обмена (<code>Alt+V</code>, 0 ₽)<span class="guide-link-tag">Подробнее</span></button> — крупные 1080p/2K/4K скриншоты больше не теряются, а при копировании текста с картинкой сохраняются оба. Появились бейдж <b>«В буфере»</b> и кнопка <b>«В буфер»</b>, полноэкранный просмотр фото по клику (клик по фото — на весь экран), распознавание <b>«Текст (0 ₽)»</b> + <b>«Улучшить через ИИ»</b> с добавлением в историю, пауза записи, защита от менеджеров паролей, маскировка ключей и управление с клавиатуры (<code>↑↓</code>, <code>Enter</code>, <code>Ctrl+1..9</code>).</li>
+              <li><button type="button" class="guide-link" data-guide="quick_prompts">Свои быстрые промпты в <code>Alt+Q</code> и <code>Ctrl+K</code><span class="guide-link-tag">Подробнее</span></button> — 5 готовых шаблонов («Проверь грамотность», «Деловое письмо», «Разбери ошибку / лог», «Собери в таблицу», «Кратко по сути») и до 20 собственных команд в <b>Настройки → Меню выделения</b>.</li>
+              <li><button type="button" class="guide-link" data-guide="usage_analytics">Аналитика расходов по функциям в «Тратах и пополнениях»<span class="guide-link-tag">Подробнее</span></button> — наглядная разбивка трат в рублях и процентах по каждой функции, прогноз на 30 дней, фильтрация списка по клику на категорию и автоматическое скрытие пустого фильтра браузера.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="step is-info">
+          <div class="step-text">
+            <div class="feat-head">
+              <b>Vektor AI v5.4.0 — Игровой штурман, живой голос, автоматизации и предпросмотр в чате</b>
+              <span class="cl-ver">v5.4.0</span>
+            </div>
+            <ul class="cl-list">
+              <li><button type="button" class="guide-link" data-guide="copilot">Игровой ИИ-штурман прямо поверх игры (без Alt+Tab)<span class="guide-link-tag">Подробнее</span></button> — нажмите <code>Alt+Shift+X</code> прямо во время игры или работы и спросите голосом — или текстом, если нет микрофона (окно ввода сразу готово к набору, а по <code>Esc</code> управление мгновенно возвращается в игру).</li>
+              <li><button type="button" class="guide-link" data-guide="tts_voice">Живой голосовой диалог (~1 сек) и бесплатный нейро-голос (0 ₽)<span class="guide-link-tag">Подробнее</span></button> — вместо роботизированного голоса Windows теперь по умолчанию звучит естественный нейросетевой голос <b>бесплатно (0 ₽)</b>, а в режиме <b>«Собеседник»</b> в <code>F8</code> появился <b>Живой диалог</b>.</li>
+              <li><button type="button" class="guide-link" data-guide="automations">Автоматизации, напоминания и «Умные дежурные»<span class="guide-link-tag">Подробнее</span></button> — напоминания и таймеры (0 ₽) поверх игр с кнопкой «+10 мин», авто-разбор папки «Загрузки» (0 ₽) с откатом в 1 клик и утренняя ИИ-сводка по расписанию.</li>
+              <li><button type="button" class="guide-link" data-guide="live_canvas">Живой предпросмотр прямо в чате F8<span class="guide-link-tag">Подробнее</span></button> — мини-игры, калькуляторы, веб-страницы, таблицы, графики и схемы сразу открываются в боковой панели прямо внутри чата с сохранением в HTML, PNG или PDF.</li>
+              <li><button type="button" class="guide-link" data-guide="global_search">Глобальный поиск <code>Ctrl+K</code>, закрепление чатов и обновлённый <code>F11</code><span class="guide-link-tag">Подробнее</span></button> — мгновенный поиск команд, прошлых чатов и файлов на ПК, закрепление важных диалогов и боковая панель в <code>F11</code>.</li>
+              <li><button type="button" class="guide-link" data-guide="live_translate">Улучшенный живой перевод экрана (<code>Alt+Shift+T</code>)<span class="guide-link-tag">Подробнее</span></button> — перевод без мигания, экономный ИИ-режим с лимитом 5 ₽, режимы субтитров и ленты чата и сквозные клики по <code>Alt+Shift+K</code>.</li>
+              <li><button type="button" class="guide-link" data-guide="screenshots_f2">Карандаш в скриншотах (<code>F2</code>) и умная защита чата<span class="guide-link-tag">Подробнее</span></button> — свободный карандаш (правый клик стирает штрих) и автоматическая защита от зацикливания нейросети в чате.</li>
             </ul>
           </div>
         </div>
@@ -2455,6 +2676,26 @@
       </div>
     </div>
 
+    <!-- Модальное окно подробного описания функции и примеров -->
+    <div class="guide-overlay" id="guideOverlay">
+      <div class="guide-modal" id="guideModal">
+        <div class="gm-head">
+          <div class="gm-head-l">
+            <span class="gm-ico" id="gmIco"></span>
+            <div>
+              <div class="gm-title" id="gmTitle">Описание функции</div>
+              <div class="gm-badge" id="gmBadge"></div>
+            </div>
+          </div>
+          <button type="button" class="gm-close" id="gmCloseX" title="Закрыть (Esc)"></button>
+        </div>
+        <div class="gm-body" id="gmBody"></div>
+        <div class="gm-foot">
+          <button type="button" class="btn-prim" id="gmCloseBtn">Понятно, закрыть</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Мини-окно выбора действия при клике по ссылке -->
     <div class="link-overlay" id="linkOverlay">
       <div class="link-modal">
@@ -2957,9 +3198,66 @@
   document.getElementById("minBtn").addEventListener("click", () => window.desktopAI.minimizeCurrentWindow());
   document.getElementById("closeBtn").addEventListener("click", finishAndClose);
 
+  const guideOverlay = document.getElementById("guideOverlay");
+  const gmIco = document.getElementById("gmIco");
+  const gmTitle = document.getElementById("gmTitle");
+  const gmBadge = document.getElementById("gmBadge");
+  const gmBody = document.getElementById("gmBody");
+  const gmCloseX = document.getElementById("gmCloseX");
+  const gmCloseBtn = document.getElementById("gmCloseBtn");
+  if (gmCloseX) gmCloseX.innerHTML = vIcon("x", 14);
+
+  const gEsc = (s) => String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]));
+
+  function openFeatureGuide(id) {
+    const guides = window.VektorFeatureGuides || {};
+    const g = guides[id];
+    if (!g || !guideOverlay || !gmBody) return;
+    if (gmIco) gmIco.innerHTML = vIcon(g.icon || "sparkles", 16);
+    if (gmTitle) gmTitle.textContent = g.title || "";
+    if (gmBadge) gmBadge.textContent = g.badge || "";
+
+    const stepsHtml = Array.isArray(g.howItWorks) && g.howItWorks.length
+      ? `<div><div class="gm-sec-title">Как это работает</div><ol class="gm-steps">${g.howItWorks.map((st) => `<li>${gEsc(st)}</li>`).join("")}</ol></div>`
+      : "";
+    const exHtml = Array.isArray(g.examples) && g.examples.length
+      ? `<div><div class="gm-sec-title">Примеры применения</div><div class="gm-ex-list">${g.examples.map((ex) => `<div class="gm-ex-card"><div class="gm-ex-scen">${gEsc(ex.scenario)}</div><div class="gm-ex-txt">${gEsc(ex.text)}</div></div>`).join("")}</div></div>`
+      : "";
+    const tipsHtml = Array.isArray(g.tips) && g.tips.length
+      ? `<div><div class="gm-sec-title">Полезно знать</div><div class="gm-tips">${g.tips.map((tp) => `<div>• ${gEsc(tp)}</div>`).join("")}</div></div>`
+      : "";
+
+    gmBody.innerHTML = `<div class="gm-summary">${gEsc(g.summary || "")}</div>${stepsHtml}${exHtml}${tipsHtml}`;
+    gmBody.scrollTop = 0;
+    guideOverlay.classList.add("open");
+  }
+
+  function closeFeatureGuide() {
+    if (guideOverlay) guideOverlay.classList.remove("open");
+  }
+
+  document.addEventListener("click", (e) => {
+    const trigger = e.target.closest("[data-guide]");
+    if (!trigger) return;
+    if (e.target.closest("a") || e.target.closest("[data-jump-tab]")) return;
+    const gid = trigger.getAttribute("data-guide");
+    if (gid) {
+      e.preventDefault();
+      openFeatureGuide(gid);
+    }
+  });
+  if (gmCloseX) gmCloseX.addEventListener("click", closeFeatureGuide);
+  if (gmCloseBtn) gmCloseBtn.addEventListener("click", closeFeatureGuide);
+  if (guideOverlay) {
+    guideOverlay.addEventListener("click", (e) => {
+      if (e.target === guideOverlay) closeFeatureGuide();
+    });
+  }
+
   window.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
-      if (linkOverlay.classList.contains("open")) closeLinkPrompt();
+      if (guideOverlay && guideOverlay.classList.contains("open")) closeFeatureGuide();
+      else if (linkOverlay.classList.contains("open")) closeLinkPrompt();
       else finishAndClose();
     }
   });

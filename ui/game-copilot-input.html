@@ -101,10 +101,30 @@
     .gc-inp-send:active {
       transform: scale(0.94);
     }
+    .gc-inp-chat {
+      width: 34px;
+      height: 34px;
+      border-radius: var(--v-radius-btn);
+      border: 1px solid var(--v-border-strong);
+      background: var(--v-surface);
+      color: var(--v-text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+    }
+    .gc-inp-chat:hover {
+      background: var(--v-accent-soft);
+      border-color: var(--v-accent-border);
+      color: var(--v-accent-text);
+    }
 
     html[data-corners="square"] .gc-inp-bar,
     html[data-corners="square"] .gc-inp-badge,
     html[data-corners="square"] .gc-inp-kbd,
+    html[data-corners="square"] .gc-inp-chat,
     html[data-corners="square"] .gc-inp-send {
       border-radius: 2px !important;
     }
@@ -122,6 +142,7 @@
       spellcheck="false"
     />
     <kbd class="gc-inp-kbd">Esc</kbd>
+    <button type="button" class="gc-inp-chat" id="gcToChatBtn" title="Открыть экран и вопрос в чате F8 (Ctrl+Enter)"></button>
     <button type="button" class="gc-inp-send" id="gcSendBtn" title="Отправить вопрос (Enter)"></button>
   </div>
 
@@ -133,9 +154,11 @@
   const badgeEl = document.getElementById("gcInpBadge");
   const inputEl = document.getElementById("gcTextInput");
   const sendBtn = document.getElementById("gcSendBtn");
+  const toChatBtn = document.getElementById("gcToChatBtn");
 
   badgeEl.innerHTML = vIcon("gamepad", 16);
   sendBtn.innerHTML = vIcon("arrowUp", 15);
+  if (toChatBtn) toChatBtn.innerHTML = vIcon("messageSquare", 15);
 
   let isOpen = false;
   let openedAt = 0;
@@ -180,13 +203,31 @@
     }
   }
 
+  function openInChatNow() {
+    if (!isOpen || closedOnce) return;
+    closedOnce = true;
+    isOpen = false;
+    const text = String(inputEl.value || "").trim();
+    inputEl.value = "";
+    if (window.desktopAI && window.desktopAI.gameCopilotOpenInChat) {
+      window.desktopAI.gameCopilotOpenInChat({ captureId: activeCaptureId, text });
+    }
+  }
+
   sendBtn.addEventListener("click", () => submitNow());
+  if (toChatBtn) toChatBtn.addEventListener("click", () => openInChatNow());
 
   window.addEventListener("keydown", (ev) => {
     if (ev.key === "Escape") {
       ev.preventDefault();
       ev.stopPropagation();
       cancelNow(false);
+      return;
+    }
+    if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      openInChatNow();
       return;
     }
     if (ev.key === "Enter" && !ev.shiftKey) {

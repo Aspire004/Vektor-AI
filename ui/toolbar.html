@@ -347,6 +347,46 @@
       white-space: nowrap;
     }
     .compact-bal.low { color: var(--v-danger-text); }
+    .prompts-panel {
+      display: none;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .prompts-panel.open { display: flex; }
+    .prompts-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 4px 8px 6px;
+      border-bottom: 1px solid var(--v-divider);
+      margin-bottom: 2px;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--v-text-strong);
+    }
+    .prompts-back {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      border: 1px solid var(--v-border);
+      background: var(--v-surface);
+      color: var(--v-muted);
+      border-radius: var(--v-radius-btn);
+      padding: 2px 7px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .prompts-back:hover { background: var(--v-surface-hover); color: var(--v-text-strong); }
+    .prompts-list {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      max-height: 280px;
+      overflow-y: auto;
+    }
   </style>
 </head>
 <body class="is-toolbar">
@@ -358,6 +398,13 @@
       <span id="balList"></span>
     </div>
     <div id="listButtons"></div>
+    <div class="prompts-panel" id="promptsPanel">
+      <div class="prompts-head">
+        <button type="button" class="prompts-back" id="promptsBackBtn">← Назад</button>
+        <span>Быстрые промпты</span>
+      </div>
+      <div class="prompts-list" id="promptsList"></div>
+    </div>
   </div>
 
   <!-- РЕЖИМ 2: КОЛЕСО GTA V (РАДИАЛЬНОЕ) -->
@@ -449,6 +496,13 @@
       short: "Яндекс",
       sub: "Открыть в браузере",
       icon: "search"
+    },
+    {
+      key: "prompts",
+      label: "Свои шаблоны (промпты)",
+      short: "Шаблоны",
+      sub: "Быстрые команды",
+      icon: "zap"
     }
   ];
 
@@ -458,6 +512,8 @@
   let showSmartHints = true;
   let currentBalVal = null;
   let activeActions = ACTIONS.slice();
+  let quickPrompts = [];
+  let showingPromptsPanel = false;
 
   const listRoot = document.getElementById("listRoot");
   const listButtons = document.getElementById("listButtons");
@@ -500,6 +556,11 @@
           const h = Math.max(66, Math.ceil(Math.max(compactRoot.scrollHeight, compactRoot.getBoundingClientRect().height)) + 6);
           window.desktopAI.resizeCurrentWindow(w, h, false);
         } else {
+          if (showingPromptsPanel) {
+            const h = Math.max(120, Math.min(460, Math.ceil(Math.max(listRoot.scrollHeight, listRoot.getBoundingClientRect().height)) + 8));
+            window.desktopAI.resizeCurrentWindow(292, h, false);
+            return;
+          }
           const h = Math.max(64, Math.min(540, Math.ceil(Math.max(listRoot.scrollHeight, listRoot.getBoundingClientRect().height)) + 6));
           window.desktopAI.resizeCurrentWindow(276, h, false);
         }
@@ -538,8 +599,76 @@
     } else if (key === "yandex") {
       window.desktopAI.openExternal(`https://ya.ru/search/?text=${encodeURIComponent(txt)}`);
       window.desktopAI.closeCurrentWindow();
+    } else if (key === "prompts") {
+      openPromptsPanel();
     }
   }
+
+  function runQuickPrompt(tpl) {
+    if (!tpl) return;
+    const txt = String(payload.text || "").trim();
+    if (tpl.mode === "chat" && window.desktopAI.openAgentWithPrompt) {
+      const msg = txt ? `${tpl.prompt}\n\nТекст:\n${txt}` : `${tpl.prompt}\n\n`;
+      window.desktopAI.openAgentWithPrompt({ text: msg, autoSend: false });
+      return;
+    }
+    window.desktopAI.openCard({
+      type: "explain",
+      text: txt,
+      customPrompt: tpl.prompt,
+      customTitle: tpl.title,
+      cursor: payload.originCursor
+    });
+  }
+
+  async function openPromptsPanel() {
+    showingPromptsPanel = true;
+    const promptsPanel = document.getElementById("promptsPanel");
+    const promptsList = document.getElementById("promptsList");
+    if (!promptsPanel || !promptsList) return;
+    if ((!quickPrompts || !quickPrompts.length) && window.desktopAI && window.desktopAI.getQuickPrompts) {
+      try {
+        const res = await window.desktopAI.getQuickPrompts();
+        if (res && Array.isArray(res.items)) quickPrompts = res.items;
+      } catch (_) {}
+    }
+    listRoot.style.display = "flex";
+    radialRoot.style.display = "none";
+    compactRoot.style.display = "none";
+    listButtons.style.display = "none";
+    promptsPanel.classList.add("open");
+
+    if (!quickPrompts.length) {
+      promptsList.innerHTML = `<div style="padding:10px 8px;font-size:11.6px;color:var(--v-muted);">Нет шаблонов. Добавьте их в Настройках → Меню выделения.</div>`;
+    } else {
+      promptsList.innerHTML = quickPrompts.map((qp, idx) => `
+        <button type="button" class="btn" data-qp-idx="${idx}" title="${esc(qp.prompt)}">
+          <span class="act-ico">${vIcon(qp.icon || "sparkles", 15)}</span>
+          <span class="btn-lbl">${esc(qp.title)}</span>
+        </button>
+      `).join("");
+      promptsList.querySelectorAll("[data-qp-idx]").forEach((b) => {
+        b.addEventListener("click", () => {
+          const item = quickPrompts[Number(b.dataset.qpIdx)];
+          runQuickPrompt(item);
+        });
+      });
+    }
+    fitWindowSize();
+  }
+
+  function closePromptsPanel() {
+    showingPromptsPanel = false;
+    const promptsPanel = document.getElementById("promptsPanel");
+    if (promptsPanel) promptsPanel.classList.remove("open");
+    listButtons.style.display = "";
+    if (curStyle === "radial") renderRadialMode();
+    else if (curStyle === "compact") renderCompactMode();
+    else renderListMode();
+  }
+
+  const promptsBackBtn = document.getElementById("promptsBackBtn");
+  if (promptsBackBtn) promptsBackBtn.addEventListener("click", closePromptsPanel);
 
   function updateBalanceUi() {
     const hasBal = showBalance && typeof currentBalVal === "number" && isFinite(currentBalVal);
@@ -1041,6 +1170,15 @@
     const btnCfg = (p && p.toolbarButtons && typeof p.toolbarButtons === "object") ? p.toolbarButtons : {};
     const filtered = ACTIONS.filter((a) => btnCfg[a.key] !== false);
     activeActions = filtered.length ? filtered : [ACTIONS[0]];
+    showingPromptsPanel = false;
+    const promptsPanel = document.getElementById("promptsPanel");
+    if (promptsPanel) promptsPanel.classList.remove("open");
+    listButtons.style.display = "";
+    if (window.desktopAI && window.desktopAI.getQuickPrompts) {
+      window.desktopAI.getQuickPrompts().then((r) => {
+        if (r && Array.isArray(r.items)) quickPrompts = r.items;
+      }).catch(() => {});
+    }
 
     if (curStyle === "radial") renderRadialMode();
     else if (curStyle === "compact") renderCompactMode();
@@ -1076,7 +1214,10 @@
   });
 
   window.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") window.desktopAI.closeCurrentWindow();
+    if (e.key === "Escape") {
+      if (showingPromptsPanel) { closePromptsPanel(); return; }
+      window.desktopAI.closeCurrentWindow();
+    }
   });
 })();
 </script>

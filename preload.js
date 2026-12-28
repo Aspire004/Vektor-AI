@@ -409,6 +409,15 @@ contextBridge.exposeInMainWorld("desktopAI", {
 
   // V4.2: История буфера обмена, живой перевод экрана, раскладка, YouTube, Excel, RAG
   getClipboardHistory: () => ipcRenderer.invoke("clipboard-history-get"),
+  copyClipboardItem: (id) => ipcRenderer.invoke("clipboard-history-copy", { id }),
+  copyTextToClipboardHistory: (text) => ipcRenderer.invoke("clipboard-history-copy-text", { text }),
+  toggleClipboardPause: () => ipcRenderer.invoke("clipboard-history-toggle-pause"),
+  getClipboardImageFull: (id) => ipcRenderer.invoke("clipboard-history-get-full-image", { id }),
+  openClipboardImagePreview: (id) => ipcRenderer.invoke("clipboard-history-open-preview", { id }),
+  triggerClipboardPreviewOcr: (id) => ipcRenderer.send("clipboard-preview-trigger-ocr", { id }),
+  ocrClipboardImage: (id) => ipcRenderer.invoke("clipboard-history-ocr", { id }),
+  ocrClipboardImageAi: (id, draftText = "") => ipcRenderer.invoke("clipboard-history-ocr-ai", { id, draftText }),
+  saveClipboardImage: (id) => ipcRenderer.invoke("clipboard-history-save-image", { id }),
   pinClipboardItem: (id) => ipcRenderer.invoke("clipboard-history-pin", { id }),
   deleteClipboardItem: (id) => ipcRenderer.invoke("clipboard-history-delete", { id }),
   clearClipboardHistory: () => ipcRenderer.invoke("clipboard-history-clear"),
@@ -419,6 +428,25 @@ contextBridge.exposeInMainWorld("desktopAI", {
     ipcRenderer.on("clipboard-history-updated", handler);
     return () => ipcRenderer.removeListener("clipboard-history-updated", handler);
   },
+  onClipboardHistoryState: (cb) => {
+    const handler = (_ev, data) => cb(data);
+    ipcRenderer.on("clipboard-history-state", handler);
+    return () => ipcRenderer.removeListener("clipboard-history-state", handler);
+  },
+  onClipboardTriggerOcr: (cb) => {
+    const handler = (_ev, data) => cb(data);
+    ipcRenderer.on("clipboard-history-trigger-ocr", handler);
+    return () => ipcRenderer.removeListener("clipboard-history-trigger-ocr", handler);
+  },
+  getQuickPrompts: () => ipcRenderer.invoke("quick-prompts-get"),
+  saveQuickPrompts: (items) => ipcRenderer.invoke("quick-prompts-save", { items }),
+  resetQuickPrompts: () => ipcRenderer.invoke("quick-prompts-reset"),
+  onQuickPromptsUpdated: (cb) => {
+    const handler = (_ev, data) => cb(data);
+    ipcRenderer.on("quick-prompts-updated", handler);
+    return () => ipcRenderer.removeListener("quick-prompts-updated", handler);
+  },
+  openAgentWithPrompt: (payload) => ipcRenderer.send("open-agent-with-prompt", payload),
   liveTranslateTick: (payload) => ipcRenderer.invoke("live-translate-tick", payload),
   liveTranslateGetOcrLangs: () => ipcRenderer.invoke("live-translate-get-ocr-langs"),
   liveTranslateExtendLimit: (addRub = 5) => ipcRenderer.invoke("live-translate-extend-limit", { addRub }),
@@ -446,9 +474,13 @@ contextBridge.exposeInMainWorld("desktopAI", {
   gameCopilotOpenTextInput: (payload) => ipcRenderer.send("game-copilot-open-text-input", payload || {}),
   gameCopilotTextSubmit: (payload) => ipcRenderer.send("game-copilot-text-submit", payload || {}),
   gameCopilotTextCancel: (payload) => ipcRenderer.send("game-copilot-text-cancel", payload || {}),
+  gameCopilotOpenInChat: (payload) => ipcRenderer.send("game-copilot-open-in-chat", payload || {}),
+  gameCopilotContinueInChat: () => ipcRenderer.invoke("game-copilot-continue-in-chat"),
   gameCopilotTestCard: () => ipcRenderer.invoke("game-copilot-test-card"),
   gameCopilotTestMarker: () => ipcRenderer.invoke("game-copilot-test-marker"),
   gameCopilotTrigger: () => ipcRenderer.invoke("game-copilot-trigger"),
+  sendCopilotLog: () => ipcRenderer.invoke("send-copilot-log"),
+  getCopilotLogStatus: () => ipcRenderer.invoke("get-copilot-log-status"),
   onGameCopilotStreamEvent: (cb) => {
     const handler = (_ev, data) => cb(data);
     ipcRenderer.on("game-copilot-stream-event", handler);

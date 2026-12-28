@@ -831,10 +831,10 @@ async function main() {
   // ==================== E. FULL STATIC AUDIT (33 WINDOWS + IPC + ICONS + DESIGN) ====================
   console.log("\n--- E. Static Audit (All 33 Windows, IPC, Icons, Design, Packaging) ---");
 
-  await test("39. Zero JS syntax errors across ALL 33 HTML inline scripts & ALL JS files", async () => {
+  await test("39. Zero JS syntax errors across ALL 34 HTML inline scripts & ALL JS files", async () => {
     const uiDir = path.join(REPO_ROOT, "ui");
     const htmls = fs.readdirSync(uiDir).filter((f) => f.endsWith(".html"));
-    assert(htmls.length === 33, `Expected 33 HTML windows, found ${htmls.length}`);
+    assert(htmls.length === 34, `Expected 34 HTML windows, found ${htmls.length}`);
     for (const f of htmls) {
       const txt = fs.readFileSync(path.join(uiDir, f), "utf8");
       const re = /<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi;
@@ -937,7 +937,7 @@ async function main() {
     assert(bad.length === 0, `Unknown icon refs: ${bad.join("; ")}`);
   });
 
-  await test("42. Design system, light themes (windows+paper), zero blur/themes-extra, packaging version 5.4.0", async () => {
+  await test("42. Design system, light themes (windows+paper), zero blur/themes-extra, packaging version 5.5.0", async () => {
     assert(!fs.existsSync(path.join(REPO_ROOT, "ui", "themes-extra.css")), "Legacy ui/themes-extra.css must stay deleted");
     const uiDir = path.join(REPO_ROOT, "ui");
     for (const f of fs.readdirSync(uiDir).filter((x) => x.endsWith(".html"))) {
@@ -969,9 +969,9 @@ async function main() {
       assert(stylesTxt.includes(`html[data-theme="paper"] ${cls}`), `Missing paper light-theme override for ${cls}`);
     }
 
-    // Check package.json stays 5.4.0 and excludes qa-*.js
+    // Check package.json stays 5.5.0 and excludes qa-*.js
     const pkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "package.json"), "utf8"));
-    assert(pkg.version === "5.4.0", `package.json version must be 5.4.0, got ${pkg.version}`);
+    assert(pkg.version === "5.5.0", `package.json version must be 5.5.0, got ${pkg.version}`);
     assert(Array.isArray(pkg.build && pkg.build.files) && pkg.build.files.includes("!scripts/qa-*.js"), "package.json build.files must exclude !scripts/qa-*.js");
   });
 
@@ -1608,7 +1608,7 @@ async function main() {
     const cmdJs = fs.readFileSync(path.join(REPO_ROOT, "ui", "command-palette.js"), "utf8");
 
     // 1) Normalizers, defaults, voice override parser & 6-position bounds calculator
-    assert(gc.DEFAULT_GAME_COPILOT_MODEL === "google/gemini-3.1-flash-lite-preview", "Unexpected DEFAULT_GAME_COPILOT_MODEL");
+    assert(gc.DEFAULT_GAME_COPILOT_MODEL === "google/gemini-3-flash-preview", "Unexpected DEFAULT_GAME_COPILOT_MODEL");
     assert(gc.normalizeOutputMode("voice_only") === "voice_only" && gc.normalizeOutputMode("bogus") === "card_and_voice", "normalizeOutputMode mismatch");
     assert(gc.normalizeAutoHideSec(5) === 5 && gc.normalizeAutoHideSec(10) === 10 && gc.normalizeAutoHideSec(15) === 15 && gc.normalizeAutoHideSec(8) === 5 && gc.normalizeAutoHideSec(14) === 10 && gc.normalizeAutoHideSec(25) === 15 && gc.normalizeAutoHideSec(99) === 10, "normalizeAutoHideSec mismatch");
     assert(gc.resolveCopilotModel("routerai:google/gemini-3-flash-preview") === "google/gemini-3-flash-preview", "resolveCopilotModel prefix strip failed");
@@ -1623,32 +1623,11 @@ async function main() {
     assert(gc.normalizeMarkerColor("violet") === "violet" && gc.normalizeMarkerColor("amber") === "amber" && gc.normalizeMarkerColor("bad") === "cyan", "normalizeMarkerColor mismatch");
     assert(gc.normalizeInputMode("text") === "text" && gc.normalizeInputMode("voice") === "voice" && gc.normalizeInputMode("bad") === "auto", "normalizeInputMode mismatch");
 
-    // 1b) Streaming [HUD_MARK:...] filter with split tag chunks + zero leak + legitimate [E] preserved
-    const sf = gc.createHudMarkStreamFilter();
-    const splitChunks = [
-      "Нажми [E], чтобы подобрать нож справа внизу.\n[",
-      "HUD_",
-      "MARK:{\"items\":[{\"kind\":\"object\",\"label\":\"Нож\",\"box\":{\"x1\":920,\"y1\":620,\"x2\":700,\"y2\":780},",
-      "\"contour\":[{\"x\":710,\"y\":630},{\"x\":910,\"y\":640},{\"x\":880,\"y\":770},{\"x\":720,\"y\":750}]}]}]"
-    ];
-    let streamedVisible = "";
-    for (const ch of splitChunks) {
-      const step = sf.push(ch);
-      streamedVisible += step.visibleDelta;
-    }
-    const fl = sf.flush();
-    streamedVisible += fl.visibleDelta;
-    assert(streamedVisible.includes("[E]") && !streamedVisible.includes("HUD_MARK") && !streamedVisible.includes("contour"), `Stream filter leaked HUD_MARK or broke [E]: ${streamedVisible}`);
-    assert(fl.markers.ok && fl.markers.items.length === 1 && fl.markers.items[0].kind === "object", "Stream filter failed to parse split HUD_MARK");
-    assert(fl.markers.items[0].box.x1 === 700 && fl.markers.items[0].box.x2 === 920 && fl.markers.items[0].contour.length === 4, `Box inversion fix or contour failed: ${JSON.stringify(fl.markers.items[0])}`);
-
-    // 1c) parseHudMarkPayload clamps coords to 0..1000 & soft fallback for <4 point contour
-    const badPoly = gc.parseHudMarkPayload('[HUD_MARK:{"items":[{"kind":"object","label":"Предмет","box":{"x1":-50,"y1":10,"x2":1200,"y2":500},"contour":[{"x":10,"y":10},{"x":20,"y":20}]}]}]');
-    assert(badPoly.ok && badPoly.items[0].box.x1 === 0 && badPoly.items[0].box.x2 === 1000 && badPoly.items[0].contour.length === 0, "Coord clamp or <4pt contour fallback failed");
+    // 1b) Catmull-Rom closed path & native respond() tool call with markers (no legacy [HUD_MARK] tags!)
     const crPath = gc.buildCatmullRomClosedPath([{ x: 100, y: 100 }, { x: 200, y: 110 }, { x: 190, y: 210 }, { x: 90, y: 190 }], 0.5);
     assert(crPath.startsWith("M ") && crPath.includes(" C ") && crPath.endsWith(" Z"), `Invalid Catmull-Rom SVG path: ${crPath}`);
 
-    // 1d) textQuestion mode (image + text, NO input_audio, clean text + onMarkers callback)
+    // 1c) textQuestion mode (image + text, NO input_audio, respond() marker callback)
     let sawMarkers = null;
     let sawVisibleDelta = "";
     const textMockFetch = async (_url, init) => {
@@ -1656,9 +1635,9 @@ async function main() {
       const uContent = body.messages[body.messages.length - 1].content;
       assert(uContent.some((p) => p.type === "image_url") && !uContent.some((p) => p.type === "input_audio"), "textQuestion must send image without input_audio");
       assert(uContent.some((p) => p.type === "text" && p.text.includes("Где кнопка PLAY?")), "textQuestion text missing");
+      assert(Array.isArray(body.tools) && body.tools.some((t) => t.function && t.function.name === "respond"), "Universal agent must pass native tools schema");
       const sse = [
-        `data: ${JSON.stringify({ choices: [{ delta: { content: "Кнопка PLAY в верхнем левом углу.\n[HUD_" } }] })}\n\n`,
-        `data: ${JSON.stringify({ choices: [{ delta: { content: 'MARK:{"items":[{"kind":"word","label":"PLAY","box":{"x1":120,"y1":140,"x2":240,"y2":220}}]}]' } }] })}\n\n`,
+        `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: 0, id: "call_play_1", type: "function", function: { name: "respond", arguments: '{"answer":"Кнопка PLAY в верхнем левом углу.","markers":[{"label":"PLAY","kind":"word","box_2d":[140,120,220,240]}]}' } }] } }] })}\n\n`,
         `data: ${JSON.stringify({ choices: [{ delta: {} }], usage: { cost: 0.03 } })}\n\n`,
         `data: [DONE]\n\n`
       ].join("");
@@ -1685,7 +1664,7 @@ async function main() {
       onDelta: (d) => { sawVisibleDelta += d; },
       onMarkers: (items) => { sawMarkers = items; }
     });
-    assert(tqRes.ok && !tqRes.text.includes("HUD_MARK") && !sawVisibleDelta.includes("HUD_MARK") && Array.isArray(sawMarkers) && sawMarkers.length === 1 && sawMarkers[0].label === "PLAY", `textQuestion + AR marker test failed: ${JSON.stringify({ tqRes, sawVisibleDelta, sawMarkers })}`);
+    assert(tqRes.ok && tqRes.text.includes("PLAY") && sawVisibleDelta.includes("PLAY") && Array.isArray(sawMarkers) && sawMarkers.length === 1 && sawMarkers[0].label === "PLAY" && sawMarkers[0].box.x1 === 120 && sawMarkers[0].box.y1 === 140, `textQuestion + AR marker test failed: ${JSON.stringify({ tqRes, sawVisibleDelta, sawMarkers })}`);
 
     const area1080 = { x: 0, y: 0, width: 1920, height: 1080 };
     const bTL = gc.computeGameCopilotBounds(area1080, "top-left");
@@ -1724,23 +1703,15 @@ async function main() {
     fakeNow += 16 * 60 * 1000;
     assert(store.getHistory("cs2").length === 0, "Session memory must reset after 15 min idle");
 
-    // 3) buildCopilotMessages: text-only history (no old images), 1-hop image+audio AND silent screen-only mode
-    const msgsVoice = gc.buildCopilotMessages({
-      gameTitle: "Elden Ring",
-      processName: "eldenring",
-      history: [{ role: "user", text: "Прошлый вопрос" }, { role: "assistant", text: "Прошлый ответ" }],
-      imageBase64: "AAAA",
-      audioBase64: "BBBB",
-      audioFormat: "wav"
-    });
-    assert(msgsVoice.length === 4 && msgsVoice[0].role === "system" && msgsVoice[0].content.includes("Elden Ring"), "System prompt game context missing");
-    assert(typeof msgsVoice[1].content === "string" && typeof msgsVoice[2].content === "string", "History turns must stay strictly text-only");
-    const lastParts = msgsVoice[3].content;
-    assert(Array.isArray(lastParts) && lastParts.some((p) => p.type === "image_url") && lastParts.some((p) => p.type === "input_audio"), "1-hop message must contain both image_url and input_audio");
-
-    const msgsSilent = gc.buildCopilotMessages({ gameTitle: "Hollow Knight", processName: "hollow_knight", imageBase64: "AAAA", audioBase64: "" });
-    const silentParts = msgsSilent[msgsSilent.length - 1].content;
-    assert(silentParts.some((p) => p.type === "image_url") && !silentParts.some((p) => p.type === "input_audio"), "Silent mode must send image_url without input_audio");
+    // 3) Universal system prompt & OpenAI message builder (text-only history, image+audio, reasoning_details isolation)
+    const sysP = gc.buildUniversalCopilotSystemPrompt({ modelId: "google/gemini-3-flash-preview", gameTitle: "Elden Ring", processName: "eldenring" });
+    assert(sysP.includes("Elden Ring") && sysP.includes("inspect_regions") && sysP.includes("compare_regions") && sysP.includes("search_screen_text") && sysP.includes("inspect_ui_elements") && sysP.includes("box_2d"), "Universal system prompt missing core tools or context");
+    const builtMsgs = gc.buildOpenAiMessagesForStep([
+      { role: "user", text: "Прошлый вопрос" },
+      { role: "assistant", text: "Прошлый ответ" },
+      { role: "user", text: "User request: Что делать?", images: [{ url: "data:image/jpeg;base64,AAAA" }] }
+    ], { systemPrompt: sysP, stepModel: "google/gemini-3-flash-preview" });
+    assert(builtMsgs.length === 4 && builtMsgs[0].role === "system" && typeof builtMsgs[1].content === "string" && Array.isArray(builtMsgs[3].content) && builtMsgs[3].content.some((p) => p.type === "image_url"), "buildOpenAiMessagesForStep structure mismatch");
 
     // 4) Sentence extraction for 1st-sentence TTS streaming
     const ex1 = gc.extractReadySentences("Бери Клык Ищейки. Он даёт кровотечение", 0);
@@ -1748,21 +1719,17 @@ async function main() {
     const ex2 = gc.extractReadySentences("Бери Клык Ищейки. Он даёт кровотечение и высокий урон!", ex1.nextOffset);
     assert(ex2.sentences.length === 1 && ex2.sentences[0].includes("высокий урон!"), `extractReadySentences step 2 mismatch: ${JSON.stringify(ex2)}`);
 
-    // 5) Automatic 2-hop STT fallback when custom model rejects 1-hop input_audio with HTTP 400
+    // 5) Native FormData /audio/transcriptions STT -> 1-step direct streaming answer (0 tool calls)
     let callIdx = 0;
-    const mockFetch = async (_url, init) => {
+    const mockFetch = async (url, init) => {
       callIdx++;
-      const parsed = JSON.parse(init.body);
       if (callIdx === 1) {
-        return { ok: false, status: 400, text: async () => "input_audio is not supported for this model" };
+        assert(String(url).endsWith("/audio/transcriptions") && init.body instanceof FormData, `Expected FormData to /audio/transcriptions, got url=${url}`);
+        assert(init.body.get("model") === gc.FALLBACK_STT_MODEL && init.body.get("language") === "ru", `Expected STT model=${gc.FALLBACK_STT_MODEL} lang=ru`);
+        return { ok: true, status: 200, json: async () => ({ text: "«Какой меч взять?»", usage: { cost: 0.01 } }) };
       }
-      if (callIdx === 2) {
-        assert(parsed.model === gc.FALLBACK_STT_MODEL, `Expected STT fallback model, got ${parsed.model}`);
-        return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: "Какой меч взять?" } }], usage: { cost: 0.01 } }) };
-      }
-      // Call 3: Vision SSE stream without input_audio
       const sse = [
-        `data: ${JSON.stringify({ choices: [{ delta: { content: "Бери Клык Ищейки." } }] })}\n\n`,
+        `data: ${JSON.stringify({ choices: [{ delta: { content: "Бери Клык Ищейки — он быстро пробивает кровотечением." } }] })}\n\n`,
         `data: ${JSON.stringify({ choices: [{ delta: {} }], usage: { cost: 0.03 } })}\n\n`,
         `data: [DONE]\n\n`
       ].join("");
@@ -1783,14 +1750,13 @@ async function main() {
     };
     const fbRes = await gc.streamGameCopilotAnswer({
       apiKey: "sk-test",
-      model: "custom/vision-only-model",
       gameTitle: "Test Game",
       processName: "testgame",
       imageBase64: "AAAA",
       audioBase64: "BBBB",
       fetchFn: mockFetch
     });
-    assert(fbRes.ok && fbRes.usedFallbackStt === true && fbRes.transcript === "Какой меч взять?" && fbRes.text.includes("Клык Ищейки") && Math.abs(fbRes.costRub - 0.04) < 1e-4, `2-hop STT fallback failed: ${JSON.stringify(fbRes)}`);
+    assert(fbRes.ok && fbRes.usedFallbackStt === true && fbRes.route === "agent_1step" && fbRes.transcript === "Какой меч взять?" && fbRes.text.includes("Клык Ищейки") && Math.abs(fbRes.costRub - 0.04) < 1e-4, `STT -> 1-step direct answer failed: ${JSON.stringify(fbRes)}`);
 
     // 6) ForegroundHelper.exe --get and --get-full live verification
     const fgExe = path.join(REPO_ROOT, "helpers", "ForegroundHelper.exe");
@@ -1798,7 +1764,7 @@ async function main() {
     assert(outGet.split("|").length === 2, `ForegroundHelper --get broken: ${outGet}`);
     const outFull = execFileSync(fgExe, ["--get-full"], { encoding: "utf8", windowsHide: true, timeout: 2500 }).trim();
     const fullParts = outFull.split("|");
-    assert(fullParts.length === 4 && /^\d+$/.test(fullParts[0]) && fullParts[3].split(",").length === 4, `ForegroundHelper --get-full format mismatch: ${outFull}`);
+    assert(fullParts.length >= 6 && /^\d+$/.test(fullParts[0]) && fullParts[3].split(",").length === 4 && fullParts[4].split(",").length === 4 && ["0", "1"].includes(fullParts[5]), `ForegroundHelper --get-full format mismatch: ${outFull}`);
 
     // 7) Static contracts: hotkeys, IPC, tray, Ctrl+K, Settings, HUD design tokens & zero backdrop-filter
     assert(mainSrc.includes('gameCopilot: "Alt+Shift+X"') && settingsHtml.includes('gameCopilot: "Alt+Shift+X"'), "DEFAULT_HOTKEYS.gameCopilot missing");
@@ -1824,13 +1790,7 @@ async function main() {
     const workerSrc = fs.readFileSync(workerPs, "utf8");
     assert(workerSrc.includes("PrepareDarkTile") && workerSrc.includes("MaxImageDimension") && workerSrc.includes("SCAN "), "copilot-ocr-worker.ps1 missing dark-theme pass / MaxImageDimension / SCAN command");
 
-    // 1) Query extraction (quotes, Russian explicit patterns, fallback from negative reply)
-    assert(gc.extractLocateTargetQuery("Где слово автодубляж?") === "автодубляж", "Failed to extract unquoted word");
-    assert(gc.extractLocateTargetQuery("Где тут кнопка «Новая игра» на экране?") === "Новая игра", "Failed to extract quoted phrase");
-    assert(gc.extractLocateTargetQuery("", "Слово «Автодубляж» на экране не найдено.") === "Автодубляж", "Failed to extract target from negative reply");
-    assert(gc.extractLocateTargetQuery("Какую пушку лучше выбрать против босса?") === "", "Non-locate question must not trigger target extraction");
-
-    // 2) OCR search: case-insensitive, ё/е, homoglyphs, 1-typo, multi-word line span, top-4 dedup
+    // 1) OCR search: case-insensitive, ё/е, homoglyphs, 1-typo, multi-word line span, region filter & top-4 dedup
     const sampleOcr = [
       { text: "YouTube", x1: 29, y1: 18, x2: 75, y2: 36 },
       { text: "Новая", x1: 420, y1: 310, x2: 468, y2: 332 },
@@ -1841,6 +1801,8 @@ async function main() {
     ];
     const hExact = gc.searchOcrIndex(sampleOcr, "автодубляж", 4);
     assert(hExact.length === 2 && hExact[0].box.y1 === 482 && hExact[1].box.y1 === 886, `Expected 2 exact Автодубляж hits, got ${JSON.stringify(hExact)}`);
+    const hReg = gc.searchOcrIndex(sampleOcr, "автодубляж", 4, { regionBox: { x1: 800, y1: 800, x2: 1000, y2: 950 } });
+    assert(hReg.length === 1 && hReg[0].box.y1 === 886, `Region-filtered OCR search failed: ${JSON.stringify(hReg)}`);
     const hTypo = gc.searchOcrIndex(sampleOcr, "автодубляк", 4);
     assert(hTypo.length === 2, `1-typo search failed: ${JSON.stringify(hTypo)}`);
     const hHomo = gc.searchOcrIndex(sampleOcr, "Aвт0дубляж", 4);
@@ -1848,18 +1810,7 @@ async function main() {
     const hPhrase = gc.searchOcrIndex(sampleOcr, "новая игра", 4);
     assert(hPhrase.length === 1 && hPhrase[0].box.x1 === 420 && hPhrase[0].box.x2 === 510, `Multi-word span search failed: ${JSON.stringify(hPhrase)}`);
 
-    // 3) Prompt injection: [SCREEN_OCR] + [OCR_DIRECT_HITS]
-    const msgs = gc.buildCopilotMessages({
-      gameTitle: "YouTube",
-      processName: "chrome",
-      imageBase64: "AAAA",
-      textPrompt: "Вопрос игрока: Где слово автодубляж?",
-      ocrItems: sampleOcr
-    });
-    const userTxt = msgs[msgs.length - 1].content.find((p) => p.type === "text").text;
-    assert(userTxt.includes("[SCREEN_OCR") && userTxt.includes("Автодубляж[892,482,926,492]") && userTxt.includes("[OCR_DIRECT_HITS"), `Hybrid OCR prompt missing blocks: ${userTxt.slice(0, 300)}`);
-
-    // 4) Snap-to-OCR picks closest pixel-exact box when multiple occurrences exist
+    // 2) Snap-to-OCR picks closest pixel-exact box when multiple occurrences exist
     const snapped = gc.snapWordMarkersToOcr([
       { kind: "word", label: "Автодубляж", box: { x1: 860, y1: 860, x2: 950, y2: 920 }, contour: [] },
       { kind: "object", label: "Меч", box: { x1: 100, y1: 100, x2: 200, y2: 200 }, contour: [] }
@@ -1867,16 +1818,7 @@ async function main() {
     assert(snapped[0].box.x1 === 892 && snapped[0].box.y1 === 886 && snapped[0].box.x2 === 926 && snapped[0].box.y2 === 896, `Snap-to-OCR failed: ${JSON.stringify(snapped)}`);
     assert(snapped[1].box.x1 === 100 && snapped[1].box.y1 === 100, "Object markers must not be altered by snapWordMarkersToOcr");
 
-    // 5) Anti-miss safeguard rescues false negative / 0-marker reply
-    const rescued = gc.applyOcrAntiMissSafeguard({
-      question: "Где слово автодубляж?",
-      text: "Слово «Автодубляж» на экране не найдено.",
-      markers: [],
-      ocrItems: sampleOcr
-    });
-    assert(rescued.rescued === true && rescued.markers.length === 2 && rescued.markers[0].box.y1 === 482 && rescued.text.includes("справа") && !gc.isNegativeLocateReply(rescued.text), `Anti-miss safeguard failed: ${JSON.stringify(rescued)}`);
-
-    // 6) main.js Vision 1920px / q86 + warm worker + before-quit + adaptive 900/1600ms race + ocrPromise
+    // 3) main.js Vision 1920px / q86 + warm worker + before-quit + adaptive 900/1600ms race + ocrPromise
     assert(mainSrc.includes("cSz.width > 1920") && mainSrc.includes("visionImg.toJPEG(86)"), "main.js must upgrade Copilot Vision screenshot to 1920px / q86");
     assert(mainSrc.includes("copilot-ocr-worker.ps1") && mainSrc.includes("COPILOT_OCR_IDLE_MS") && mainSrc.includes('app.on("before-quit"') && mainSrc.includes("stopCopilotOcrWorker()"), "main.js warm Copilot OCR worker lifecycle missing");
     assert(mainSrc.includes("cap.ocrWasWarm ? 900 : 1600") && mainSrc.includes("ocrPromise: cap ? cap.ocrPromise : null"), "main.js must use adaptive cold/warm OCR timeout and pass ocrPromise");
@@ -1969,9 +1911,10 @@ async function main() {
     // Marker HTML contracts: flying spark, hover 0.40 opacity, edge arrow, target-acquired pulse, 0 backdrop-filter
     assert(!/backdrop-filter\s*:/i.test(markerHtml) && markerHtml.includes("launchNeonSpark") && markerHtml.includes("getPointAtLength") && markerHtml.includes("opacity: 0.40") && markerHtml.includes("gc-edge-arrow") && markerHtml.includes("gc-acquired-ring"), "game-copilot-marker.html missing spark / hover / arrow / pulse features");
 
-    // Economical Vision re-acquire unit test (mocked fetch)
+    // Economical Vision re-acquire unit test (mocked fetch, native bbox_2d/box_2d without LLM contour)
     const raRes = await gc.reacquireCopilotObject({
       apiKey: "sk-test",
+      model: "qwen/qwen3-vl-235b-a22b-instruct",
       imageBase64: "AAAA",
       label: "Боевой нож",
       prevBox: { x1: 300, y1: 400, x2: 420, y2: 560 },
@@ -1979,12 +1922,12 @@ async function main() {
         ok: true,
         status: 200,
         json: async () => ({
-          choices: [{ message: { content: '{"found":true,"box":{"x1":510,"y1":310,"x2":630,"y2":470},"contour":[{"x":515,"y":450},{"x":570,"y":390},{"x":625,"y":318},{"x":580,"y":420}]}' } }],
+          choices: [{ message: { content: '{"found":true,"bbox_2d":[510,310,630,470],"confidence":0.92}' } }],
           usage: { cost: 0.02 }
         })
       })
     });
-    assert(raRes.ok && raRes.found && raRes.box.x1 === 510 && raRes.contour.length === 4 && Math.abs(raRes.costRub - 0.02) < 1e-4, `reacquireCopilotObject failed: ${JSON.stringify(raRes)}`);
+    assert(raRes.ok && raRes.found && raRes.box.x1 === 510 && raRes.box.y1 === 310 && raRes.box.x2 === 630 && raRes.box.y2 === 470 && Array.isArray(raRes.contour) && raRes.contour.length === 0 && Math.abs(raRes.costRub - 0.02) < 1e-4, `reacquireCopilotObject failed: ${JSON.stringify(raRes)}`);
   });
 
   // ==================== TEST 58: REAL C# CAMERA/OBJECT TRACKER (TEST_PAIR) + 5s TIMER & HOVER CONTRACTS ====================
@@ -2095,12 +2038,7 @@ Draw-Scene '${img2.replace(/'/g, "''")}' 260 -90
     assert(gc.ruStemToken("настройках") === "настройк" && gc.ruStemToken("настройки") === "настройк", "ruStemToken failed for настройки/настройках");
     assert(gc.ruStemToken("нож") === "нож" && gc.ruStemToken("play") === "play" && gc.ruStemToken("camera") === "camera" && gc.ruStemToken("update") === "update", "ruStemToken must leave short/English words intact");
 
-    // 2) Conversational Russian queries & negative reply detection
-    assert(gc.extractLocateTargetQuery("Где тут говорится про быструю навигацию?") === "быструю навигацию", "Conversational 'где тут говорится про ...' failed");
-    assert(gc.extractLocateTargetQuery("Где написано о настройках?") === "настройках", "Conversational 'где написано о ...' failed");
-    assert(gc.isNegativeLocateReply("На скриншоте нет упоминания «быстрой навигации»."), "isNegativeLocateReply must detect 'нет упоминания'");
-
-    // 3) Dense 260+ word screen -> line-grouped formatCompactScreenOcr reaches bottom line (y=940) + 6-word phrase search
+    // 2) Dense 260+ word screen -> 6-word phrase search, Russian case-inflected search & cold ocrPromise inside search_screen_text tool
     const denseItems = [];
     for (let row = 0; row < 35; row++) {
       const y = 50 + row * 25;
@@ -2115,35 +2053,16 @@ Draw-Scene '${img2.replace(/'/g, "''")}' 260 -90
       });
     }
     assert(denseItems.length === 280, `Expected 280 dense OCR tokens, got ${denseItems.length}`);
-    const screenOcr = gc.formatCompactScreenOcr(denseItems);
-    assert(screenOcr.includes("Единый лёгкий интерфейс и быстрая навигация") && screenOcr.includes("Системные требования Windows 10"), "Line-grouped SCREEN_OCR must cover full dense screen to the bottom");
 
-    // 6-word phrase search (exceeds legacy len<=5 cap) & Russian case-inflected 2-word search
     const sixHit = gc.searchOcrIndex(denseItems, "Единый лёгкий интерфейс и быстрая навигация", 4);
     assert(sixHit.length >= 1 && sixHit[0].box.y1 === 50 + 22 * 25, `6-word phrase search failed: ${JSON.stringify(sixHit)}`);
     const caseHit = gc.searchOcrIndex(denseItems, "быструю навигацию", 4);
     assert(caseHit.length >= 1 && caseHit[0].box.x1 === 180 + 4 * 62 && caseHit[0].box.x2 === 180 + 5 * 62 + 54, `Case-inflected phrase search failed: ${JSON.stringify(caseHit)}`);
 
-    // 4) Quote rescue on POSITIVE reply (1-hop voice, question === "") AND negative mixed reply (compact quote priority!)
-    const posRescue = gc.applyOcrAntiMissSafeguard({
-      question: "",
-      text: "Про «быструю навигацию» сказано в разделе «Единый лёгкий интерфейс и быстрая навигация».",
-      markers: [],
-      ocrItems: denseItems
-    });
-    assert(posRescue.rescued === true && posRescue.markers.length === 1 && posRescue.markers[0].box.x1 === 180 + 4 * 62 && posRescue.text.includes("разделе"), `Positive quote rescue failed: ${JSON.stringify(posRescue)}`);
-
-    const negRescue = gc.applyOcrAntiMissSafeguard({
-      question: "",
-      text: "На скриншоте нет упоминания «быстрой навигации», но есть раздел «Единый лёгкий интерфейс и быстрая навигация».",
-      markers: [],
-      ocrItems: denseItems
-    });
-    assert(negRescue.rescued === true && !gc.isNegativeLocateReply(negRescue.text) && negRescue.markers[0].box.x1 === 180 + 4 * 62, `Negative mixed quote rescue failed: ${JSON.stringify(negRescue)}`);
-
-    // 5) ocrPromise cold-start recovery inside streamGameCopilotAnswer
+    // 3) Cold-start ocrPromise awaited seamlessly by search_screen_text tool -> exact ocr_id marker!
     let resolvedMarkers = [];
     const delayedOcrPromise = new Promise((resolve) => setTimeout(() => resolve(denseItems), 35));
+    let ocrToolStep = 0;
     const coldRes = await gc.streamGameCopilotAnswer({
       apiKey: "sk-test",
       imageBase64: "AAAA",
@@ -2151,23 +2070,35 @@ Draw-Scene '${img2.replace(/'/g, "''")}' 260 -90
       ocrItems: [],
       ocrPromise: delayedOcrPromise,
       onMarkers: (m) => { resolvedMarkers = m; },
-      fetchFn: async () => {
-        const sse = [
-          `data: ${JSON.stringify({ choices: [{ delta: { content: "На скриншоте нет упоминания «быстрой навигации»." } }] })}\n\n`,
-          `data: ${JSON.stringify({ choices: [{ delta: {} }], usage: { cost: 0.02 } })}\n\n`,
-          `data: [DONE]\n\n`
-        ].join("");
-        let sent = false;
+      fetchFn: async (_url, init) => {
+        ocrToolStep++;
+        const body = JSON.parse(init.body);
+        if (ocrToolStep === 1) {
+          return {
+            ok: true, status: 200,
+            headers: { get: () => "application/json" },
+            json: async () => ({
+              choices: [{ message: { tool_calls: [{ id: "tc_ocr_1", type: "function", function: { name: "search_screen_text", arguments: '{"query":"быструю навигацию"}' } }] } }],
+              usage: { cost: 0.02 }
+            })
+          };
+        }
+        const toolMsg = body.messages.find((m) => m.role === "tool" && m.tool_call_id === "tc_ocr_1");
+        const toolPayload = JSON.parse(toolMsg.content);
+        assert(toolPayload.ok && toolPayload.matches.length >= 1 && toolPayload.matches[0].ocr_id === 1, `search_screen_text tool failed: ${toolMsg.content}`);
         return {
-          ok: true,
-          status: 200,
-          body: { getReader: () => ({ read: async () => sent ? { done: true } : ((sent = true), { done: false, value: new TextEncoder().encode(sse) }) }) }
+          ok: true, status: 200,
+          headers: { get: () => "application/json" },
+          json: async () => ({
+            choices: [{ message: { tool_calls: [{ id: "tc_resp_1", type: "function", function: { name: "respond", arguments: '{"answer":"«быстрая навигация» находится посередине экрана.","markers":[{"label":"быстрая навигация","kind":"word","ocr_id":1}]}' } }] } }],
+            usage: { cost: 0.02 }
+          })
         };
       }
     });
-    assert(coldRes.ok && coldRes.ocrRescued === true && !gc.isNegativeLocateReply(coldRes.text) && resolvedMarkers.length === 1 && resolvedMarkers[0].box.y1 === 50 + 22 * 25, `ocrPromise cold-start recovery failed: ${JSON.stringify({ coldRes, resolvedMarkers })}`);
+    assert(coldRes.ok && coldRes.found && resolvedMarkers.length === 1 && resolvedMarkers[0].box.y1 === 50 + 22 * 25 && resolvedMarkers[0].box.x1 === 180 + 4 * 62, `ocrPromise search_screen_text recovery failed: ${JSON.stringify({ coldRes, resolvedMarkers })}`);
 
-    // 6) main.js + HUD ocrRescued propagation contracts
+    // 4) main.js + HUD ocrRescued propagation contracts
     assert(mainSrc.includes("ocrRescued: Boolean(res.ocrRescued)") && hudHtml.includes("replacedByRescue") && hudHtml.includes("ev.ocrRescued"), "main.js / HUD ocrRescued sync missing");
 
     // 7) Real WinRT OCR verification on dark ClearType bold white text (#E6EDF3 on #0D1117) + 11px grey (#AAAAAA)
@@ -2451,6 +2382,791 @@ $g.Dispose(); $bmp.Save('${darkPng.replace(/'/g, "''")}', [System.Drawing.Imagin
     assert(toastHtml.includes("design-system.css") && toastHtml.includes("icons.js") && toastHtml.includes("tts-player.js") && toastHtml.includes("theme-sync.js"), "automation-toast.html missing shared scripts/css");
     assert(setHtml.includes('data-tab="automations"') && setHtml.includes('id="tab-automations"') && setHtml.includes('id="optAutoRespectFs"'), "settings.html missing top-level Automations tab");
     assert(cardHtml.includes("onAgentOpenBriefing") && cardHtml.includes("manage_automation") && cmdJs.includes("win-settings-automations") && cmdJs.includes("onRunAutomation"), "card.html / command-palette.js missing Automations integration");
+  });
+
+  // ==================== TEST 62: GAME COPILOT 2.0 «СНАЙПЕР» (DPI CROP, IMAGE OPS, NATIVE COORDS, 3-STAGE PIPELINE, UIA, RETRY) ====================
+  await test("62. Game Copilot 2.0 Sniper (DPI crop + negative-X monitor, shadow-lift, native box_2d/bbox_2d, Zoom-In hallucination catch -> 2x2 tiles, UIA snap, Alt+Shift+R)", async () => {
+    const gc = require(path.join(REPO_ROOT, "helpers", "game-copilot.js"));
+    const ci = require(path.join(REPO_ROOT, "helpers", "copilot-image.js"));
+    const mainSrc = fs.readFileSync(path.join(REPO_ROOT, "main.js"), "utf8");
+    const markerHtml = fs.readFileSync(path.join(REPO_ROOT, "ui", "game-copilot-marker.html"), "utf8");
+    const setHtml = fs.readFileSync(path.join(REPO_ROOT, "ui", "settings.html"), "utf8");
+    const hudHtml = fs.readFileSync(path.join(REPO_ROOT, "ui", "game-copilot-hud.html"), "utf8");
+
+    // 1) Native model-family coordinate adapter (Gemini [ymin,xmin,ymax,xmax] vs Qwen [xmin,ymin,xmax,ymax], floats, px, 2-pt UI-TARS, degenerate reject)
+    const specGem = gc.getGroundingCoordSpec("google/gemini-3-flash-preview");
+    const specQwen = gc.getGroundingCoordSpec("qwen/qwen3-vl-235b-a22b-instruct");
+    assert(specGem.field === "box_2d" && specGem.order === "yx" && specGem.yFirst === true, `Gemini coord spec mismatch: ${JSON.stringify(specGem)}`);
+    assert(specQwen.field === "bbox_2d" && specQwen.order === "xy" && specQwen.yFirst === false, `Qwen coord spec mismatch: ${JSON.stringify(specQwen)}`);
+
+    const bGem = gc.parseNativeModelBox({ box_2d: [200, 100, 400, 300] }, "google/gemini-3-flash-preview");
+    assert(bGem && bGem.x1 === 100 && bGem.y1 === 200 && bGem.x2 === 300 && bGem.y2 === 400, `Gemini box_2d parse failed: ${JSON.stringify(bGem)}`);
+    const bQwen = gc.parseNativeModelBox({ bbox_2d: [100, 200, 300, 400] }, "qwen/qwen3-vl-235b-a22b-instruct");
+    assert(bQwen && bQwen.x1 === 100 && bQwen.y1 === 200 && bQwen.x2 === 300 && bQwen.y2 === 400, `Qwen bbox_2d parse failed: ${JSON.stringify(bQwen)}`);
+    const bFloat = gc.parseNativeModelBox({ bbox_2d: [0.1, 0.2, 0.3, 0.4] }, "qwen/qwen3-vl-235b-a22b-instruct");
+    assert(bFloat && bFloat.x1 === 100 && bFloat.y1 === 200 && bFloat.x2 === 300 && bFloat.y2 === 400, `Float 0..1 parse failed: ${JSON.stringify(bFloat)}`);
+    const bPx = gc.parseNativeModelBox({ bbox_2d: [960, 540, 1152, 648] }, "qwen/qwen3-vl-235b-a22b-instruct", { width: 1920, height: 1080 });
+    assert(bPx && bPx.x1 === 500 && bPx.y1 === 500 && bPx.x2 === 600 && bPx.y2 === 600, `Pixel fallback parse failed: ${JSON.stringify(bPx)}`);
+    const bPt = gc.parseNativeModelBox({ bbox_2d: [960, 540] }, "bytedance/ui-tars-1.5-7b", { width: 1920, height: 1080 });
+    assert(bPt && bPt.x1 < 500 && bPt.x2 > 500 && bPt.y1 < 500 && bPt.y2 > 500, `2-element UI-TARS point parse failed: ${JSON.stringify(bPt)}`);
+    assert(gc.parseNativeModelBox({ bbox_2d: [0, 0, 1000, 1000] }, "qwen/qwen3-vl-235b-a22b-instruct", null, { rejectFullScreen: true }) === null, "Full-screen degenerate box must be rejected");
+    assert(gc.parseNativeModelBox({ bbox_2d: [500, 500, 501, 501] }, "qwen/qwen3-vl-235b-a22b-instruct") === null, "Tiny degenerate box must be rejected");
+
+    // 2) DPI crop + coordinate transforms across 125%/150% DPI & left monitor with negative X (-1920..0)
+    const leftMon150 = { x: -2880, y: 0, width: 2880, height: 1620 }; // 1920x1080 @ 150% DPI left monitor
+    const winClientPhys = { x: -2380, y: 180, width: 1800, height: 1100 }; // inside left monitor (~42% area)
+    const cropInfo = ci.computeWindowCropRectPhys({
+      clientRectPhys: winClientPhys,
+      displayPhysRect: leftMon150,
+      isOwnWindow: false,
+      isVisible: true
+    });
+    assert(cropInfo.shouldCrop && cropInfo.cropRectPhys.x === 500 && cropInfo.cropRectPhys.y === 180 && cropInfo.cropRectPhys.width === 1800 && cropInfo.cropRectPhys.height === 1100, `Left-monitor 150% DPI crop failed: ${JSON.stringify(cropInfo)}`);
+
+    // Chain: crop -> zoom -> display 0..1000 exact round-trip
+    const boxInCrop = { x1: 500, y1: 500, x2: 600, y2: 600 }; // center of window
+    const zoomRect = ci.computeZoomRectPhys(boxInCrop, cropInfo.cropRectPhys, leftMon150);
+    assert(zoomRect && zoomRect.width >= 360 && zoomRect.width <= 768 && zoomRect.height >= 360 && zoomRect.height <= 768, `Zoom rect clamp failed: ${JSON.stringify(zoomRect)}`);
+    const mappedFromCrop = ci.mapSubRectBoxToDisplay1000(boxInCrop, cropInfo.cropRectPhys, leftMon150);
+    // Expected physical center: x = 500 + 0.55*1800 = 1490 => 1490/2880*1000 ≈ 517; y = 180 + 0.55*1100 = 785 => 785/1620*1000 ≈ 485
+    const cxExp = Math.round(((500 + 0.55 * 1800) / 2880) * 1000);
+    const cyExp = Math.round(((180 + 0.55 * 1100) / 1620) * 1000);
+    assert(Math.abs(((mappedFromCrop.x1 + mappedFromCrop.x2) / 2) - cxExp) <= 2 && Math.abs(((mappedFromCrop.y1 + mappedFromCrop.y2) / 2) - cyExp) <= 2, `Crop->Display transform inaccurate: ${JSON.stringify(mappedFromCrop)} vs (${cxExp},${cyExp})`);
+
+    // Fullscreen (>=92%) or tiny (<15%) or own window must NOT crop; system/taskbar query disables crop
+    assert(!ci.computeWindowCropRectPhys({ clientRectPhys: leftMon150, displayPhysRect: leftMon150 }).shouldCrop, "100% fullscreen window must not crop");
+    assert(!ci.computeWindowCropRectPhys({ clientRectPhys: { x: -2500, y: 200, width: 200, height: 150 }, displayPhysRect: leftMon150 }).shouldCrop, "Tiny <15% window must not crop");
+    assert(!ci.computeWindowCropRectPhys({ clientRectPhys: winClientPhys, displayPhysRect: leftMon150, isOwnWindow: true }).shouldCrop, "Own Vektor window must not crop");
+    assert(ci.queryMentionsSystemOrDesktop("Где на панели задач иконка Telegram?") && ci.queryMentionsSystemOrDesktop("Где на рабочем столе корзина?") && !ci.queryMentionsSystemOrDesktop("Где лежит синяя изолента?"), "queryMentionsSystemOrDesktop mismatch");
+
+    // 3) In-memory BGRA Smart Shadow Lift + 2x2 overlapping tiles + exclusion mask (0 npm deps)
+    const mkBgra = (w, h, r, g, b) => {
+      const buf = Buffer.alloc(w * h * 4);
+      for (let i = 0; i < buf.length; i += 4) { buf[i] = b; buf[i + 1] = g; buf[i + 2] = r; buf[i + 3] = 255; }
+      return buf;
+    };
+    const darkBuf = mkBgra(64, 64, 24, 26, 30);
+    const darkStats = ci.analyzeBgraBrightness(darkBuf, 64, 64);
+    assert(darkStats.isDark && darkStats.mean < 68, `Dark frame not detected: ${JSON.stringify(darkStats)}`);
+    const lifted = ci.applyShadowLiftAndUnsharpBgra(darkBuf, 64, 64);
+    assert(lifted && lifted.applied === true && Buffer.isBuffer(lifted.buffer), `Shadow lift object invalid: ${JSON.stringify(lifted && { applied: lifted.applied })}`);
+    const liftedStats = ci.analyzeBgraBrightness(lifted.buffer, 64, 64);
+    assert(liftedStats.mean > darkStats.mean + 18, `Shadow lift did not brighten dark frame: before=${darkStats.mean} after=${liftedStats.mean}`);
+
+    const brightBuf = mkBgra(64, 64, 180, 185, 190);
+    assert(!ci.analyzeBgraBrightness(brightBuf, 64, 64).isDark, "Bright frame falsely marked dark");
+    assert(ci.applyShadowLiftAndUnsharpBgra(brightBuf, 64, 64).applied === false, "Bright frame must skip shadow lift");
+
+    // Exclusion mask paints dark patch + red X without mutating input buffer
+    const maskBuf = mkBgra(100, 100, 200, 200, 200);
+    const maskedOut = ci.drawExclusionMasksBgra(maskBuf, 100, 100, [{ x1: 200, y1: 200, x2: 600, y2: 600 }]);
+    const centerIdx = (40 * 100 + 40) * 4; // center of box [20..60, 20..60] lies directly on the red X!
+    assert(maskedOut[centerIdx + 2] >= 200 && maskedOut[centerIdx] < 80, `Exclusion mask red X missing at center: B=${maskedOut[centerIdx]} G=${maskedOut[centerIdx + 1]} R=${maskedOut[centerIdx + 2]}`);
+    assert(maskBuf[centerIdx + 2] === 200, "drawExclusionMasksBgra must not mutate input buffer");
+    const outsideIdx = (5 * 100 + 5) * 4;
+    assert(maskedOut[outsideIdx + 2] === 200, "Exclusion mask modified pixels outside excluded box");
+
+    // 2x2 tiles with 15% overlap cover 100% of frame
+    const tiles = ci.computeTiles2x2RectsPhys({ x: 0, y: 0, width: 1600, height: 900 }, 0.15);
+    assert(tiles.length === 4 && tiles[0].rectPhys.x === 0 && tiles[0].rectPhys.y === 0 && tiles[0].rectPhys.width > 800 && tiles[1].rectPhys.x < 800 && tiles[3].rectPhys.x + tiles[3].rectPhys.width === 1600 && tiles[3].rectPhys.y + tiles[3].rectPhys.height === 900, `2x2 overlap tiles geometry wrong: ${JSON.stringify(tiles)}`);
+
+    // 4) Ordinary voice question via parallel FormData /audio/transcriptions STT -> 1-step direct answer (0 tool calls)
+    const calledUrlsAndModels = [];
+    const ordinaryStreamRes = await gc.streamGameCopilotAnswer({
+      apiKey: "sk-test",
+      parallelStt: true,
+      imageBase64: "AAAA",
+      audioBase64: "BBBB",
+      fetchFn: async (url, init) => {
+        if (init.body instanceof FormData) {
+          assert(String(url).endsWith("/audio/transcriptions"), `Expected /audio/transcriptions, got ${url}`);
+          calledUrlsAndModels.push(init.body.get("model"));
+          return { ok: true, status: 200, json: async () => ({ text: "Какой билд взять против босса?", usage: { cost: 0.005 } }) };
+        }
+        const body = JSON.parse(init.body);
+        calledUrlsAndModels.push(body.model);
+        const sse = 'data: {"choices":[{"delta":{"content":"Бери кровотечение — босс к нему особенно уязвим."}}]}\n\ndata: {"usage":{"cost":0.02},"choices":[]}\n\ndata: [DONE]\n\n';
+        return {
+          ok: true, status: 200,
+          body: { getReader() { let d = false; return { read: async () => d ? { done: true } : (d = true, { done: false, value: Buffer.from(sse) }) }; } }
+        };
+      }
+    });
+    assert(ordinaryStreamRes.ok && ordinaryStreamRes.route === "agent_1step" && calledUrlsAndModels[0] === "openai/gpt-4o-mini-transcribe" && calledUrlsAndModels[1] === "google/gemini-3-flash-preview" && ordinaryStreamRes.text.includes("кровотечение"), `Ordinary parallel STT routing failed: ${JSON.stringify({ ordinaryStreamRes, calledUrlsAndModels })}`);
+
+    // 5) inspect_ui_elements -> respond(ui_id) pixel-exact highlight (0 ₽ tool!)
+    const uiaElements = Array.from({ length: 6 }, (_, i) => ({ id: i + 1, type: "Button", name: i === 2 ? "Настройки" : `Btn${i}`, cx: 200 + i * 150, cy: 100, w: 80, h: 32 }));
+    const uiaPrepared = gc.prepareCompactScreenUi(uiaElements, { x: 0, y: 0, width: 1920, height: 1080 }, null, ci);
+    assert(uiaPrepared.items.length === 6 && uiaPrepared.byId.has(3), `prepareCompactScreenUi failed: ${JSON.stringify(uiaPrepared)}`);
+    let uiaTurn = 0;
+    const uiaRes = await gc.runUniversalCopilotAgent({
+      apiKey: "sk-test",
+      question: "Где кнопка Настройки?",
+      workingImage: { imageBase64: "AAAA", mime: "image/jpeg", imgSize: { width: 1920, height: 1080 }, workRectPhys: { x: 0, y: 0, width: 1920, height: 1080 } },
+      displayPhysRect: { x: 0, y: 0, width: 1920, height: 1080 },
+      uiTreeData: uiaPrepared,
+      imageOps: ci,
+      fetchFn: async (_url, init) => {
+        uiaTurn++;
+        const body = JSON.parse(init.body);
+        if (uiaTurn === 1) {
+          return {
+            ok: true, status: 200, headers: { get: () => "application/json" },
+            json: async () => ({ choices: [{ message: { tool_calls: [{ id: "tc_ui", type: "function", function: { name: "inspect_ui_elements", arguments: '{"query":"Настройки"}' } }] } }], usage: { cost: 0.02 } })
+          };
+        }
+        const tm = body.messages.find((m) => m.role === "tool" && m.tool_call_id === "tc_ui");
+        const parsedTm = JSON.parse(tm.content);
+        assert(parsedTm.ok && parsedTm.elements.length === 1 && parsedTm.elements[0].ui_id === 3, `inspect_ui_elements returned wrong list: ${tm.content}`);
+        return {
+          ok: true, status: 200, headers: { get: () => "application/json" },
+          json: async () => ({ choices: [{ message: { tool_calls: [{ id: "tc_r", type: "function", function: { name: "respond", arguments: '{"answer":"Кнопка «Настройки» вверху слева.","markers":[{"label":"Настройки","kind":"word","ui_id":3}]}' } }] } }], usage: { cost: 0.02 } })
+        };
+      }
+    });
+    assert(uiaRes.ok && uiaRes.found && uiaTurn === 2 && uiaRes.markers[0].box.x1 > 200 && uiaRes.markers[0].box.x2 < 320, `UIA tool flow failed: ${JSON.stringify({ uiaRes, uiaTurn })}`);
+
+    // 6) inspect_regions (lossless crop + crop_id sub-pixel mapping!) + reasoning_details preservation on Turn 2 + NO image inside role:"tool"!
+    const fakeCropImgOps = {
+      ...ci,
+      inspectRegionsLosslessPngs: ({ regions }) => ({
+        ok: true,
+        crops: regions.map((r, idx) => ({
+          cropId: `region_${idx + 1}`,
+          index: idx + 1,
+          label: r.label || `Участок ${idx + 1}`,
+          cropRectPhys: { x: 960, y: 0, width: 960, height: 540 }, // top-right quarter of 1920x1080
+          cropBoxInFrame1000: { x1: 500, y1: 0, x2: 1000, y2: 500 },
+          cropBoxInDisplay1000: { x1: 500, y1: 0, x2: 1000, y2: 500 },
+          imgSize: { width: 640, height: 360 },
+          shadowLifted: true,
+          imageBase64: "LOSSLESS_CROP_PNG",
+          mime: "image/png"
+        }))
+      })
+    };
+    let cropTurn = 0;
+    const cropAgentRes = await gc.runUniversalCopilotAgent({
+      apiKey: "sk-test",
+      question: "Где лежит красная кепка?",
+      fullPngBuffer: Buffer.from("FAKE_PNG"),
+      workingImage: { imageBase64: "FULL_WORK", mime: "image/jpeg", imgSize: { width: 1920, height: 1080 }, workRectPhys: { x: 0, y: 0, width: 1920, height: 1080 } },
+      displayPhysRect: { x: 0, y: 0, width: 1920, height: 1080 },
+      imageOps: fakeCropImgOps,
+      fetchFn: async (_url, init) => {
+        cropTurn++;
+        const body = JSON.parse(init.body);
+        if (cropTurn === 1) {
+          return {
+            ok: true, status: 200, headers: { get: () => "application/json" },
+            json: async () => ({
+              choices: [{ message: {
+                reasoning_details: [{ type: "reasoning.text", text: "Need closer look at top-right shelf", signature: "sig_abc" }],
+                tool_calls: [{ id: "tc_zoom_1", type: "function", extra_content: { google: { thought_signature: "tsig_1" } }, function: { name: "inspect_regions", arguments: '{"regions":[{"label":"рога справа сверху","box_2d":[0,500,500,1000]}]}' } }]
+              } }],
+              usage: { cost: 0.03 }
+            })
+          };
+        }
+        // Verify: reasoning_details & extra_content preserved on same model, role:"tool" is strictly string JSON, image attached in follow-up role:"user"!
+        const asstMsg = body.messages.find((m) => m.role === "assistant");
+        const toolMsg = body.messages.find((m) => m.role === "tool");
+        const followUser = body.messages[body.messages.length - 1];
+        assert(asstMsg && Array.isArray(asstMsg.reasoning_details) && asstMsg.reasoning_details[0].signature === "sig_abc", "reasoning_details lost between turns!");
+        assert(asstMsg.tool_calls[0].extra_content && asstMsg.tool_calls[0].extra_content.google.thought_signature === "tsig_1", "thought_signature lost on tool_call!");
+        assert(toolMsg && typeof toolMsg.content === "string" && !toolMsg.content.includes("LOSSLESS_CROP_PNG"), "role:tool MUST be text-only JSON without raw image!");
+        assert(followUser && followUser.role === "user" && Array.isArray(followUser.content) && followUser.content.some((p) => p.type === "image_url" && p.image_url.url.includes("LOSSLESS_CROP_PNG")), "Tool crop PNG must be attached in follow-up role:user message!");
+        return {
+          ok: true, status: 200, headers: { get: () => "application/json" },
+          json: async () => ({
+            choices: [{ message: { tool_calls: [{ id: "tc_done", type: "function", function: { name: "respond", arguments: '{"answer":"Красная кепка висит на оленьих рогах в правом верхнем углу.","markers":[{"label":"Красная кепка","kind":"object","crop_id":"region_1","box_2d":[400,400,600,600]}]}' } }] } }],
+            usage: { cost: 0.03 }
+          })
+        };
+      }
+    });
+    // Center of [400..600, 400..600] inside top-right quarter [500..1000, 0..500] -> display x=700..800, y=200..300!
+    assert(cropAgentRes.ok && cropAgentRes.found && cropAgentRes.markers[0].box.x1 === 700 && cropAgentRes.markers[0].box.x2 === 800 && cropAgentRes.markers[0].box.y1 === 200 && cropAgentRes.markers[0].box.y2 === 300, `inspect_regions crop_id sub-pixel mapping failed: ${JSON.stringify(cropAgentRes)}`);
+
+    // 7) Exclusion mask & Alt+Shift+R retry: excluded zone is filtered out cleanly
+    const excludedBox = { x1: 600, y1: 200, x2: 750, y2: 340 };
+    assert(gc.isBoxInsideExcluded({ x1: 620, y1: 210, x2: 730, y2: 320 }, [excludedBox]), "isBoxInsideExcluded must match overlapping box");
+    assert(!gc.isBoxInsideExcluded({ x1: 100, y1: 700, x2: 200, y2: 800 }, [excludedBox]), "isBoxInsideExcluded falsely matched distant box");
+    const retryNeg = await gc.runUniversalCopilotAgent({
+      apiKey: "sk-test",
+      question: "Где кепка?",
+      fullPngBuffer: Buffer.from("FAKE_PNG"),
+      workingImage: { imageBase64: "ORIG", mime: "image/jpeg", imgSize: { width: 1920, height: 1080 }, workRectPhys: { x: 0, y: 0, width: 1920, height: 1080 } },
+      displayPhysRect: { x: 0, y: 0, width: 1920, height: 1080 },
+      excludedDisplayBoxes: [excludedBox],
+      retryHint: "Previous highlight was wrong.",
+      imageOps: { ...ci, prepareCopilotWorkingImage: () => ({ ok: true, imageBase64: "MASKED_X", mime: "image/jpeg", imgSize: { width: 1920, height: 1080 }, workRectPhys: { x: 0, y: 0, width: 1920, height: 1080 } }) },
+      fetchFn: async (_url, init) => {
+        const body = JSON.parse(init.body);
+        assert(body.messages[0].content.includes("red X"), "System prompt must inform model about excluded red X zones");
+        return {
+          ok: true, status: 200, headers: { get: () => "application/json" },
+          json: async () => ({ choices: [{ message: { tool_calls: [{ id: "tc_ex", type: "function", function: { name: "respond", arguments: '{"answer":"В других местах кепки не видно.","markers":[{"label":"Ложная","kind":"object","box_2d":[210,620,320,730]}]}' } }] } }], usage: { cost: 0.02 } })
+        };
+      }
+    });
+    assert(retryNeg.ok && !retryNeg.found && retryNeg.route === "retry_excluded" && retryNeg.markers.length === 0, `Excluded marker filter on retry failed: ${JSON.stringify(retryNeg)}`);
+
+    // 8) Static contracts: 0 LLM contour in prompts, dynamic gameCopilotRetry, Settings Sniper model & retry hotkey
+    const sysPrompt = gc.buildUniversalCopilotSystemPrompt({ gameTitle: "Test" });
+    assert(!/\bcontour\b/i.test(sysPrompt), "buildUniversalCopilotSystemPrompt must NOT ask LLM for contour polygon");
+    assert(mainSrc.includes('gameCopilotRetry: "Alt+Shift+R"') && mainSrc.includes("registerGameCopilotRetryShortcut") && mainSrc.includes("unregisterGameCopilotRetryShortcut") && mainSrc.includes("triggerGameCopilotRetry") && mainSrc.includes("gameCopilotSniperModel"), "main.js missing retry hotkey / model wiring");
+    assert(setHtml.includes('id="gcSniperModelSel"') && setHtml.includes('data-hk="gameCopilotRetry"') && setHtml.includes('gameCopilotRetry: "Alt+Shift+R"'), "settings.html missing model selector or retry hotkey");
+    assert(hudHtml.includes("external-status") && hudHtml.includes("external-result"), "game-copilot-hud.html missing external retry status/result handlers");
+    assert(!markerHtml.includes("hasPoly") && markerHtml.includes("buildHandDrawnCirclePath"), "game-copilot-marker.html must draw procedural hand-drawn circle from refined box");
+  });
+
+  // ==================== TEST 63: VOICE STT /audio/transcriptions, CROPPED COORDS, ZOOM-IN FRAME CLAMP & GEMINI REASONING RETRY ====================
+  await test("63. Copilot Voice STT FormData chain, cropped window -> display mapping, Zoom-In frame clamp & Gemini low-reasoning 400 retry + cross-model fallback", async () => {
+    const gc = require(path.join(REPO_ROOT, "helpers", "game-copilot.js"));
+    const ci = require(path.join(REPO_ROOT, "helpers", "copilot-image.js"));
+
+    // 1) Cropped window 448,118,1024x768 inside 1920x1080:
+    //    marker at window center (270, 907) -> MUST map to display (377, 754)!
+    const cropWin = { x: 448, y: 118, width: 1024, height: 768 };
+    const dispFull = { x: 0, y: 0, width: 1920, height: 1080 };
+    let emittedOnMarkers = null;
+    const cropStreamRes = await gc.streamGameCopilotAnswer({
+      apiKey: "sk-test",
+      imageBase64: "AAAA",
+      textQuestion: "Объясни что за иконка слева снизу",
+      displayPhysRect: dispFull,
+      workRectPhys: cropWin,
+      imageOps: ci,
+      onMarkers: (m) => { emittedOnMarkers = m; },
+      fetchFn: async () => ({
+        ok: true, status: 200, headers: { get: () => "application/json" },
+        json: async () => ({
+          choices: [{ message: { tool_calls: [{ id: "tc_crop", type: "function", function: { name: "respond", arguments: '{"answer":"Иконка рюкзака слева внизу.","markers":[{"label":"Рюкзак","kind":"object","box_2d":[887,250,927,290]}]}' } }] } }],
+          usage: { cost: 0.02 }
+        })
+      })
+    });
+    assert(cropStreamRes.ok && cropStreamRes.markers.length === 1 && emittedOnMarkers && emittedOnMarkers.length === 1, `Cropped window agent test failed: ${JSON.stringify(cropStreamRes)}`);
+    const mb = emittedOnMarkers[0].box;
+    const mcx = Math.round((mb.x1 + mb.x2) / 2);
+    const mcy = Math.round((mb.y1 + mb.y2) / 2);
+    assert(Math.abs(mcx - 377) <= 1 && Math.abs(mcy - 754) <= 1, `Cropped marker NOT converted to display coords! Got center (${mcx},${mcy}), expected (377,754), box=${JSON.stringify(mb)}`);
+
+    // 2) computeZoomRectPhys strictly clamped inside windowed game frameRectPhys (never captures Windows wallpaper!)
+    const zBotRight = ci.computeZoomRectPhys({ x1: 910, y1: 910, x2: 985, y2: 985 }, cropWin, dispFull);
+    assert(
+      zBotRight.x >= cropWin.x && zBotRight.y >= cropWin.y &&
+      zBotRight.x + zBotRight.width <= cropWin.x + cropWin.width &&
+      zBotRight.y + zBotRight.height <= cropWin.y + cropWin.height,
+      `Zoom-In leaked outside bottom-right of windowed game! z=${JSON.stringify(zBotRight)} frame=${JSON.stringify(cropWin)}`
+    );
+    const zTopLeft = ci.computeZoomRectPhys({ x1: 5, y1: 5, x2: 50, y2: 50 }, cropWin, dispFull);
+    assert(
+      zTopLeft.x >= cropWin.x && zTopLeft.y >= cropWin.y &&
+      zTopLeft.x + zTopLeft.width <= cropWin.x + cropWin.width &&
+      zTopLeft.y + zTopLeft.height <= cropWin.y + cropWin.height,
+      `Zoom-In leaked outside top-left of windowed game! z=${JSON.stringify(zTopLeft)} frame=${JSON.stringify(cropWin)}`
+    );
+    const smallWin = { x: 200, y: 150, width: 280, height: 240 };
+    const zSmall = ci.computeZoomRectPhys({ x1: 800, y1: 800, x2: 950, y2: 950 }, smallWin, dispFull);
+    assert(zSmall.x >= smallWin.x && zSmall.y >= smallWin.y && zSmall.x + zSmall.width <= smallWin.x + smallWin.width && zSmall.y + zSmall.height <= smallWin.y + smallWin.height, `Small-window Zoom-In clamp failed: ${JSON.stringify(zSmall)}`);
+
+    // 3) Gemini 3 Flash uses reasoning:{effort:"low"} -> auto-retries with reasoning:{enabled:false} on HTTP 400 -> succeeds!
+    const req400Bodies = [];
+    const res400Retry = await gc.runUniversalCopilotAgent({
+      apiKey: "sk-test",
+      sniperModelSetting: "google/gemini-3-flash-preview",
+      imageBase64: "AAAA",
+      question: "Где изолента?",
+      fetchFn: async (_url, init) => {
+        const b = JSON.parse(init.body);
+        req400Bodies.push(b);
+        if (req400Bodies.length === 1) {
+          return { ok: false, status: 400, text: async () => "reasoning effort unsupported" };
+        }
+        return {
+          ok: true, status: 200, headers: { get: () => "application/json" },
+          json: async () => ({ choices: [{ message: { tool_calls: [{ id: "tc_ok", type: "function", function: { name: "respond", arguments: '{"answer":"Изолента на полке.","markers":[{"label":"Изолента","kind":"object","box_2d":[600,650,700,730]}]}' } }] } }], usage: { cost: 0.03 } })
+        };
+      }
+    });
+    assert(
+      res400Retry.ok && res400Retry.found &&
+      req400Bodies.length === 2 &&
+      req400Bodies[0].reasoning && req400Bodies[0].reasoning.effort === "low" &&
+      req400Bodies[1].reasoning && req400Bodies[1].reasoning.enabled === false,
+      `Gemini low-reasoning HTTP 400 retry failed: ${JSON.stringify({ res400Retry, count: req400Bodies.length })}`
+    );
+
+    // 4) Cross-model fallback mid-loop strips Gemini reasoning_details & switches tool schema to bbox_2d (0 HTTP 400!)
+    const fbTurnBodies = [];
+    const crossFbRes = await gc.runUniversalCopilotAgent({
+      apiKey: "sk-test",
+      sniperModelSetting: "google/gemini-3-flash-preview",
+      imageBase64: "AAAA",
+      question: "Где кнопка Экспорт?",
+      ocrItems: [{ text: "Экспорт", x1: 700, y1: 120, x2: 780, y2: 145 }],
+      fetchFn: async (_url, init) => {
+        const b = JSON.parse(init.body);
+        fbTurnBodies.push(b);
+        if (fbTurnBodies.length === 1) {
+          return {
+            ok: true, status: 200, headers: { get: () => "application/json" },
+            json: async () => ({ choices: [{ message: { reasoning_details: [{ type: "reasoning.text", text: "Check OCR", signature: "gem_sig" }], tool_calls: [{ id: "tc_s1", type: "function", function: { name: "search_screen_text", arguments: '{"query":"Экспорт"}' } }] } }], usage: { cost: 0.02 } })
+          };
+        }
+        // Gemini fails on Turn 2 (both low-reasoning and no-reasoning) -> falls back to Qwen3 VL 235B!
+        if (b.model === "google/gemini-3-flash-preview") {
+          return { ok: false, status: 503, text: async () => "gemini busy" };
+        }
+        const asstMsg = b.messages.find((m) => m.role === "assistant");
+        assert(!asstMsg.reasoning_details, "Cross-model fallback MUST strip Gemini reasoning_details!");
+        return {
+          ok: true, status: 200, headers: { get: () => "application/json" },
+          json: async () => ({ choices: [{ message: { tool_calls: [{ id: "tc_qwen_done", type: "function", function: { name: "respond", arguments: '{"answer":"Кнопка «Экспорт» вверху справа.","markers":[{"label":"Экспорт","kind":"word","ocr_id":1}]}' } }] } }], usage: { cost: 0.02 } })
+        };
+      }
+    });
+    assert(crossFbRes.ok && crossFbRes.found && crossFbRes.modelUsed === "qwen/qwen3-vl-235b-a22b-instruct" && crossFbRes.markers[0].box.x1 === 700, `Cross-model mid-loop fallback failed: ${JSON.stringify(crossFbRes)}`);
+
+    // 5) transcribeAudioFallback FormData chain: gpt-4o-mini-transcribe fails -> voxtral succeeds; if both fail -> chat fallback gemini-3.1-flash-lite-preview
+    const sttChainLog = [];
+    const sttVoxRes = await gc.transcribeAudioFallback({
+      apiKey: "sk-test",
+      baseUrl: "https://routerai.ru/api/v1/chat/completions",
+      audioBase64: Buffer.alloc(64000).toString("base64"),
+      audioFormat: "wav",
+      fetchFn: async (url, init) => {
+        const isForm = init.body instanceof FormData;
+        const m = isForm ? init.body.get("model") : JSON.parse(init.body).model;
+        sttChainLog.push({ url, isForm, model: m });
+        if (m === "openai/gpt-4o-mini-transcribe") return { ok: false, status: 503, text: async () => "busy" };
+        return { ok: true, status: 200, json: async () => ({ text: '«Где моток изоленты?»' }) };
+      }
+    });
+    assert(
+      sttVoxRes.ok && sttVoxRes.text === "Где моток изоленты?" && sttVoxRes.costRub >= 0.005 &&
+      sttChainLog.length === 2 && sttChainLog[0].url.endsWith("/audio/transcriptions") && sttChainLog[1].model === "mistralai/voxtral-mini-transcribe-3-1",
+      `STT voxtral fallback failed: ${JSON.stringify({ sttVoxRes, sttChainLog })}`
+    );
+
+    const sttChatLog = [];
+    const sttChatRes = await gc.transcribeAudioFallback({
+      apiKey: "sk-test",
+      baseUrl: "https://routerai.ru/api/v1/chat/completions",
+      audioBase64: Buffer.alloc(32000).toString("base64"),
+      audioFormat: "wav",
+      fetchFn: async (url, init) => {
+        const isForm = init.body instanceof FormData;
+        const m = isForm ? init.body.get("model") : JSON.parse(init.body).model;
+        sttChatLog.push({ url, isForm, model: m });
+        if (isForm) return { ok: false, status: 404, text: async () => "no transcriptions endpoint" };
+        return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: "Моток изоленты." } }], usage: { cost: 0.008 } }) };
+      }
+    });
+    assert(
+      sttChatRes.ok && sttChatRes.text === "Моток изоленты." &&
+      sttChatLog.length === 3 && sttChatLog[2].model === "google/gemini-3.1-flash-lite-preview" && !sttChatLog[2].isForm,
+      `STT chat fallback must use gemini-3.1-flash-lite-preview: ${JSON.stringify({ sttChatRes, sttChatLog })}`
+    );
+  });
+
+  // ==================== TEST 64: UNIVERSAL MULTI-TARGET VISUAL AGENT (COMPARE_REGIONS + PARALLEL TOOLS + CLARIFY + COPILOT LOGGER) ====================
+  await test("64. Universal Visual Mini-Agent (compare_regions diff_id multi-markers, IoU>=0.60 dedup, clarify, copilot-logger & IPC contracts)", async () => {
+    const gc = require(path.join(REPO_ROOT, "helpers", "game-copilot.js"));
+    const ci = require(path.join(REPO_ROOT, "helpers", "copilot-image.js"));
+    const cLog = require(path.join(REPO_ROOT, "helpers", "copilot-logger.js"));
+    const mainSrc = fs.readFileSync(path.join(REPO_ROOT, "main.js"), "utf8");
+    const preloadSrc = fs.readFileSync(path.join(REPO_ROOT, "preload.js"), "utf8");
+    const setHtml = fs.readFileSync(path.join(REPO_ROOT, "ui", "settings.html"), "utf8");
+
+    // 1) Local aligned compareTwoRegionsBgra on synthetic 1280x720 dual-panel artwork shifted by (+5, -3) px:
+    //    - 1 already-found difference covered by ignoreBoxes1000 (white circle!)
+    //    - 2 real unfound differences (missing red hat + recolored green lantern)
+    const W = 1280, H = 720;
+    const bgra = Buffer.alloc(W * H * 4);
+    const fillRect = (x1, y1, x2, y2, r, g, b) => {
+      for (let y = Math.max(0, y1); y < Math.min(H, y2); y++) {
+        for (let x = Math.max(0, x1); x < Math.min(W, x2); x++) {
+          const i = (y * W + x) * 4;
+          bgra[i] = b; bgra[i + 1] = g; bgra[i + 2] = r; bgra[i + 3] = 255;
+        }
+      }
+    };
+    fillRect(0, 0, W, H, 22, 24, 30); // dark frame
+    // Draw identical textured scene on Panel A (x=60..600, y=100..660) and Panel B shifted by dx=+5, dy=-3 (x=665..1205, y=97..657)
+    const drawScene = (ox, oy, isRight) => {
+      fillRect(ox, oy, ox + 540, oy + 560, 195, 182, 155); // canvas paper
+      // Rich grid/buildings/trees for crisp alignment texture
+      for (let k = 0; k < 6; k++) {
+        fillRect(ox + 30 + k * 82, oy + 60 + (k % 2) * 30, ox + 88 + k * 82, oy + 220, 75 + k * 14, 95 + k * 8, 120);
+        fillRect(ox + 40 + k * 82, oy + 260, ox + 96 + k * 82, oy + 460, 110, 88 + k * 12, 70);
+      }
+      // Already-found difference #0 at local (140, 180) — marked with bright white box on both/right
+      if (!isRight) fillRect(ox + 130, oy + 170, ox + 170, oy + 210, 30, 50, 210);
+      else fillRect(ox + 126, oy + 166, ox + 174, oy + 214, 250, 250, 250);
+      // Real unfound difference #1 at local (310, 160): red hat present only on left
+      if (!isRight) fillRect(ox + 295, oy + 145, ox + 335, oy + 180, 220, 30, 35);
+      // Real unfound difference #2 at local (420, 390): emerald lantern vs bright yellow
+      fillRect(ox + 405, oy + 375, ox + 445, oy + 415, isRight ? 240 : 25, isRight ? 215 : 185, isRight ? 20 : 60);
+    };
+    drawScene(60, 100, false);
+    drawScene(665, 97, true);
+
+    const regA1000 = { x1: Math.round((56 / W) * 1000), y1: Math.round((96 / H) * 1000), x2: Math.round((604 / W) * 1000), y2: Math.round((664 / H) * 1000) };
+    const regB1000 = { x1: Math.round((656 / W) * 1000), y1: Math.round((96 / H) * 1000), x2: Math.round((1204 / W) * 1000), y2: Math.round((664 / H) * 1000) };
+    // Ignore box around already-found #0 on left panel (local 120..180, 160..220 -> abs 180..240, 260..320)
+    const ignoreFound0 = { x1: Math.round((176 / W) * 1000), y1: Math.round((256 / H) * 1000), x2: Math.round((244 / W) * 1000), y2: Math.round((324 / H) * 1000) };
+
+    const cmpRes = ci.compareTwoRegionsBgra({
+      bgra, width: W, height: H,
+      regionA1000: regA1000,
+      regionB1000: regB1000,
+      ignoreBoxes1000: [ignoreFound0],
+      maxCandidates: 6
+    });
+    assert(cmpRes.ok && Math.abs(cmpRes.alignment.dxPx - 5) <= 2 && Math.abs(cmpRes.alignment.dyPx - (-3)) <= 2, `compareTwoRegionsBgra alignment wrong: ${JSON.stringify(cmpRes.alignment)}`);
+    assert(cmpRes.candidates.length === 2, `Expected exactly 2 unfound diffs after ignoring #0, got ${cmpRes.candidates.length}: ${JSON.stringify(cmpRes.candidates)}`);
+    // Verify centers match real unfound diffs on right panel: (665+315=980, 97+162=259) and (665+425=1090, 97+395=492)
+    const cCentersB = cmpRes.candidates.map((c) => ({
+      x: ((c.boxB_frame1000.x1 + c.boxB_frame1000.x2) / 2000) * W,
+      y: ((c.boxB_frame1000.y1 + c.boxB_frame1000.y2) / 2000) * H
+    }));
+    const hit1 = cCentersB.some((p) => Math.hypot(p.x - 980, p.y - 259) < 15);
+    const hit2 = cCentersB.some((p) => Math.hypot(p.x - 1090, p.y - 492) < 15);
+    assert(hit1 && hit2, `compareTwoRegionsBgra centers missed real diffs: ${JSON.stringify(cCentersB)}`);
+
+    // 2) Full compare_regions tool loop -> responds with BOTH diff_id markers simultaneously + IoU>=0.60 dedup!
+    const fakeCmpOps = {
+      ...ci,
+      compareRegionsWithContactSheet: () => ({
+        ok: true,
+        alignment: { dxPx: 5, dyPx: -3, matchedScore: 0.96 },
+        candidates: [
+          { diffId: 1, boxA_frame1000: { x1: 270, y1: 340, x2: 310, y2: 390 }, boxB_frame1000: { x1: 750, y1: 340, x2: 790, y2: 390 }, boxA_display1000: { x1: 270, y1: 340, x2: 310, y2: 390 }, boxB_display1000: { x1: 750, y1: 340, x2: 790, y2: 390 }, peakDiff: 185 },
+          { diffId: 2, boxA_frame1000: { x1: 360, y1: 650, x2: 400, y2: 710 }, boxB_frame1000: { x1: 840, y1: 650, x2: 880, y2: 710 }, boxA_display1000: { x1: 360, y1: 650, x2: 400, y2: 710 }, boxB_display1000: { x1: 840, y1: 650, x2: 880, y2: 710 }, peakDiff: 170 }
+        ],
+        contactSheetBase64: "CONTACT_SHEET_PNG",
+        mime: "image/png"
+      })
+    };
+    let cmpTurn = 0;
+    const cmpAgentRes = await gc.runUniversalCopilotAgent({
+      apiKey: "sk-test",
+      question: "Помоги найти оставшиеся два отличия.",
+      fullPngBuffer: Buffer.from("FAKE_PNG"),
+      workingImage: { imageBase64: "ORIG_WORK", mime: "image/jpeg", imgSize: { width: 1920, height: 1080 }, workRectPhys: { x: 0, y: 0, width: 1920, height: 1080 } },
+      displayPhysRect: { x: 0, y: 0, width: 1920, height: 1080 },
+      imageOps: fakeCmpOps,
+      fetchFn: async (_url, init) => {
+        cmpTurn++;
+        const body = JSON.parse(init.body);
+        if (cmpTurn === 1) {
+          return {
+            ok: true, status: 200, headers: { get: () => "application/json" },
+            json: async () => ({ choices: [{ message: { tool_calls: [{ id: "tc_cmp", type: "function", function: { name: "compare_regions", arguments: '{"region_a":[100,50,900,480],"region_b":[100,520,900,950],"ignore_regions":[[450,440,590,515]]}' } }] } }], usage: { cost: 0.04 } })
+          };
+        }
+        const followUser = body.messages[body.messages.length - 1];
+        assert(followUser.role === "user" && followUser.content.some((p) => p.type === "image_url" && p.image_url.url.includes("CONTACT_SHEET_PNG")), "Contact sheet PNG missing in follow-up user turn");
+        return {
+          ok: true, status: 200, headers: { get: () => "application/json" },
+          json: async () => ({
+            choices: [{ message: { tool_calls: [{ id: "tc_cmp_done", type: "function", function: { name: "respond", arguments: '{"answer":"Нашёл оба отличия справа: нет красной шляпы и другой цвет фонаря.","markers":[{"label":"Нет шляпы","kind":"object","diff_id":1,"side":"b"},{"label":"Другой фонарь","kind":"object","diff_id":2,"side":"b"},{"label":"Дубль шляпы","kind":"object","diff_id":1,"side":"b"}]}' } }] } }],
+            usage: { cost: 0.04 }
+          })
+        };
+      }
+    });
+    assert(cmpAgentRes.ok && cmpAgentRes.found && cmpAgentRes.isMulti && cmpAgentRes.markers.length === 2 && cmpAgentRes.markers[0].box.x1 === 750 && cmpAgentRes.markers[1].box.x1 === 840, `compare_regions agent loop failed: ${JSON.stringify(cmpAgentRes)}`);
+
+    // 3) Clarification flow: respond({ needs_clarification: true, markers: [] }) -> route === "clarify"
+    const clarRes = await gc.runUniversalCopilotAgent({
+      apiKey: "sk-test",
+      question: "найди необходимые предметы",
+      workingImage: { imageBase64: "EMPTY_ROOM", mime: "image/jpeg", imgSize: { width: 1920, height: 1080 }, workRectPhys: { x: 0, y: 0, width: 1920, height: 1080 } },
+      displayPhysRect: { x: 0, y: 0, width: 1920, height: 1080 },
+      fetchFn: async () => ({
+        ok: true, status: 200, headers: { get: () => "application/json" },
+        json: async () => ({
+          choices: [{ message: { tool_calls: [{ id: "tc_cl", type: "function", function: { name: "respond", arguments: '{"answer":"Не вижу списка целей на экране — подскажи, какие предметы найти.","markers":[],"needs_clarification":true}' } }] } }],
+          usage: { cost: 0.02 }
+        })
+      })
+    });
+    assert(clarRes.ok && !clarRes.found && clarRes.needsClarification === true && clarRes.route === "clarify" && clarRes.markers.length === 0 && clarRes.clarifyQuestion.includes("списка целей"), `Clarification fallback failed: ${JSON.stringify(clarRes)}`);
+
+    // 4) helpers/copilot-logger.js: ring buffer <=20 entries & <=55KB, secret redaction, base64 stripping, dev append & snapshot export
+    const logDirUser = fs.mkdtempSync(path.join(TMP_ROOT, "clog_user_"));
+    const userLogger = cLog.createCopilotLogger({ logsDir: logDirUser, isDev: false, appVersion: "5.4.99" });
+    for (let i = 0; i < 26; i++) {
+      userLogger.recordRun({
+        trigger: "voice",
+        inputMode: "auto",
+        sniperSetting: "auto",
+        imageBase64: "A".repeat(400),
+        apiKey: "sk-secret1234567890abcdef",
+        window: { process: "game", title: `Scene ${i} Bearer sk-leak9876543210`, displayBounds: { x: 0, y: 0, width: 1920, height: 1080 } },
+        stt: { used: true, model: "openai/gpt-4o-mini-transcribe", ms: 420, ok: true, transcript: `Найди ключ ${i} data:image/png;base64,${"B".repeat(300)}` },
+        route: "agent_tools",
+        stages: [{ stage: "tool:inspect_regions", model: "google/gemini-3-flash-preview", ms: 45, costRub: 0, found: true, target: "region_1:полка" }],
+        result: { ok: true, foundCount: 1, markers: [{ label: "Ключ", box: { x1: 100, y1: 200, x2: 200, y2: 300 } }], answer: "Ключ на столе AIzaSyTestSecretKey123456789", totalMs: 2600, totalCostRub: 0.06 }
+      });
+    }
+    await userLogger.flush();
+    assert(userLogger.getStatus().count === 20, `User ring buffer must cap at 20, got ${userLogger.getStatus().count}`);
+    const recentPath = path.join(logDirUser, "copilot-recent.log");
+    assert(fs.existsSync(recentPath), "copilot-recent.log not written");
+    const recentRaw = fs.readFileSync(recentPath, "utf8");
+    assert(Buffer.byteLength(recentRaw, "utf8") <= cLog.MAX_RING_BYTES, `copilot-recent.log exceeds 55KB: ${Buffer.byteLength(recentRaw, "utf8")}`);
+    assert(!recentRaw.includes("sk-secret1234") && !recentRaw.includes("sk-leak9876") && !recentRaw.includes("AIzaSyTestSecret") && !recentRaw.includes("AAAA".repeat(60)) && !recentRaw.includes("BBBB".repeat(60)), "Secret or base64 leaked into copilot log!");
+
+    const snapExp = userLogger.exportSnapshotFile({ diagnostics: { os: "win32", ramMb: 180 }, settingsSnapshot: { sniperModel: "auto" } });
+    assert(snapExp.ok && snapExp.fileName.endsWith("_copilot.log") && fs.existsSync(snapExp.filePath) && snapExp.bytes <= cLog.MAX_EXPORT_BYTES, `exportSnapshotFile failed: ${JSON.stringify(snapExp)}`);
+
+    // 5) Static contracts: main.js, preload.js, settings.html (legacy regex branches removed!)
+    assert(typeof gc.classifyLocateQuery === "undefined" && typeof gc.runMultiTargetSniperPipeline === "undefined" && typeof gc.runSniperLocatePipeline === "undefined", "Legacy rigid pipelines should be replaced by runUniversalCopilotAgent");
+    assert(mainSrc.includes("GAME_COPILOT_MARKER_MULTI_MS = 11000") && mainSrc.includes("pendingCopilotClarification") && mainSrc.includes('"send-copilot-log"') && mainSrc.includes('"get-copilot-log-status"') && mainSrc.includes("runUniversalCopilotAgent"), "main.js missing universal agent / multi-marker / clarify / copilot-log contracts");
+    assert(preloadSrc.includes("sendCopilotLog:") && preloadSrc.includes("getCopilotLogStatus:"), "preload.js missing copilot log IPC methods");
+    assert(setHtml.includes('id="gcDiagnosticsRow"') && setHtml.includes('id="btnSendCopilotLog"') && setHtml.includes('id="btnOpenCopilotLogsDir"') && setHtml.includes('id="gcLogStatus"'), "settings.html missing Copilot diagnostics log block");
+  });
+
+  // ==================== TEST 65: CLIPBOARD HISTORY LARGE SCREENSHOTS (1080p/4K), TEXT+IMAGE COEXISTENCE, 7-DAY TTL & ORPHAN CLEANUP ====================
+  await test("65. Clipboard History (helpers/clipboard-store.js + main.js): large 1080p/4K JPEG compression, simultaneous text+image, 7-day auto-prune & orphan/disk-budget cleanup", async () => {
+    const cs = require(path.join(REPO_ROOT, "helpers", "clipboard-store.js"));
+    const mainSrc = fs.readFileSync(path.join(REPO_ROOT, "main.js"), "utf8");
+
+    // 1) Small UI screenshot (< 1.8 MB PNG) stays lossless .png
+    const smallMockImg = {
+      isEmpty: () => false,
+      getSize: () => ({ width: 600, height: 300 }),
+      toPNG: () => Buffer.alloc(120 * 1024, 1),
+      toJPEG: () => Buffer.alloc(40 * 1024, 2),
+      resize: ({ width, height }) => ({
+        isEmpty: () => false,
+        getSize: () => ({ width: width || 360, height: height || 180 }),
+        toJPEG: () => Buffer.alloc(18 * 1024, 3)
+      })
+    };
+    const encSmall = cs.encodeClipboardImageForDisk(smallMockImg);
+    assert(encSmall && encSmall.ext === "png" && encSmall.mime === "image/png" && encSmall.bytes === 120 * 1024 && encSmall.thumbJpg.length === 18 * 1024, `Small PNG encode failed: ${JSON.stringify(encSmall && { ext: encSmall.ext, bytes: encSmall.bytes })}`);
+
+    // 2) Fullscreen 1080p game screenshot (PNG = 4.2 MB > 1.8 MB!) -> NEVER dropped, cleanly saved as sharp .jpg at full 1920x1080!
+    const hdGameImg = {
+      isEmpty: () => false,
+      getSize: () => ({ width: 1920, height: 1080 }),
+      toPNG: () => Buffer.alloc(4200 * 1024, 5),
+      toJPEG: (q) => Buffer.alloc(q >= 90 ? 480 * 1024 : 320 * 1024, 6),
+      resize: ({ width, height }) => ({
+        isEmpty: () => false,
+        getSize: () => ({ width: width || 360, height: height || 202 }),
+        toJPEG: () => Buffer.alloc(24 * 1024, 7)
+      })
+    };
+    const encHd = cs.encodeClipboardImageForDisk(hdGameImg);
+    assert(encHd && encHd.ext === "jpg" && encHd.mime === "image/jpeg" && encHd.width === 1920 && encHd.height === 1080 && encHd.bytes === 480 * 1024, `1080p screenshot must compress to .jpg instead of dropping: ${JSON.stringify(encHd)}`);
+
+    // 3) Huge 4K screenshot (even JPEG 90 > 2.8 MB) -> gracefully downscales to maxSide 2560 + JPEG 86!
+    const uhdImg = {
+      isEmpty: () => false,
+      getSize: () => ({ width: 3840, height: 2160 }),
+      toPNG: () => Buffer.alloc(12000 * 1024, 8),
+      toJPEG: () => Buffer.alloc(3600 * 1024, 9),
+      resize: ({ width, height }) => ({
+        isEmpty: () => false,
+        getSize: () => ({ width: width || 2560, height: height || 1440 }),
+        toJPEG: () => Buffer.alloc(650 * 1024, 10)
+      })
+    };
+    const enc4k = cs.encodeClipboardImageForDisk(uhdImg);
+    assert(enc4k && enc4k.ext === "jpg" && enc4k.width === 2560 && enc4k.height === 1440 && enc4k.bytes === 650 * 1024, `4K screenshot resize+JPEG fallback failed: ${JSON.stringify(enc4k)}`);
+
+    // 4) pruneClipboardHistoryItems: evicts unpinned > 7 days, keeps pinned > 7 days, caps unpinned images at 20 & total at 80
+    const now = 2_000_000_000_000;
+    const dayMs = 24 * 60 * 60 * 1000;
+    const mixItems = [
+      { id: "pin_old_img", kind: "image", imageFile: "pin_old.jpg", pinned: true, at: now - 30 * dayMs },
+      { id: "old_unpinned_txt", kind: "text", text: "stale", pinned: false, at: now - 8 * dayMs },
+      { id: "old_unpinned_img", kind: "image", imageFile: "stale.png", pinned: false, at: now - 10 * dayMs }
+    ];
+    for (let i = 0; i < 24; i++) {
+      mixItems.push({ id: `fresh_img_${i}`, kind: "image", imageFile: `img_${i}.jpg`, pinned: false, at: now - (i + 1) * 1000 });
+    }
+    const pruned = cs.pruneClipboardHistoryItems(mixItems, { nowMs: now });
+    assert(pruned.changed, "pruneClipboardHistoryItems should report changed=true");
+    assert(pruned.kept.some((x) => x.id === "pin_old_img"), "Pinned image >7d must be preserved");
+    assert(!pruned.kept.some((x) => x.id === "old_unpinned_txt" || x.id === "old_unpinned_img"), "Unpinned items >7d must be evicted");
+    const unpinnedImgsKept = pruned.kept.filter((x) => x.kind === "image" && !x.pinned);
+    assert(unpinnedImgsKept.length === cs.CLIPBOARD_MAX_UNPINNED_IMAGES && unpinnedImgsKept[0].id === "fresh_img_0", `Unpinned images cap mismatch: ${unpinnedImgsKept.length}`);
+    assert(pruned.evicted.some((x) => x.id === "old_unpinned_img") && pruned.evicted.some((x) => x.id === "fresh_img_23"), "Evicted list must include stale and overflow images");
+
+    // 5) cleanupClipboardImagesDirAsync: deletes old orphans, preserves fresh (<15s) files & referenced files, enforces disk cap
+    const cbDir = fs.mkdtempSync(path.join(TMP_ROOT, "cb_imgs_"));
+    const activeEntries = [];
+    for (let i = 0; i < 7; i++) {
+      const fn = `keep_${i}.jpg`;
+      const tf = `keep_${i}_thumb.jpg`;
+      fs.writeFileSync(path.join(cbDir, fn), Buffer.alloc(10000, i));
+      fs.writeFileSync(path.join(cbDir, tf), Buffer.alloc(1000, i));
+      activeEntries.push({ id: `k_${i}`, kind: "image", imageFile: fn, thumbFile: tf, pinned: false, at: now - i * 1000 });
+    }
+    const oldOrphan = path.join(cbDir, "orphan_old.png");
+    const freshOrphan = path.join(cbDir, "orphan_fresh.png");
+    fs.writeFileSync(oldOrphan, Buffer.alloc(4096, 1));
+    fs.writeFileSync(freshOrphan, Buffer.alloc(4096, 2));
+    const oldDate = new Date(now - 60000);
+    const freshDate = new Date(now - 2000);
+    fs.utimesSync(oldOrphan, oldDate, oldDate);
+    fs.utimesSync(freshOrphan, freshDate, freshDate);
+
+    const clRes = await cs.cleanupClipboardImagesDirAsync(cbDir, activeEntries, {
+      nowMs: now,
+      orphanGraceMs: 15000,
+      maxImagesTotalBytes: 60000, // 7 * 11000 = 77000 > 60000 -> must evict 2 oldest (k_6, k_5), leaving 5!
+      minRetainedUnpinnedImages: 5
+    });
+    assert(clRes.deletedOrphans.includes("orphan_old.png") && !clRes.deletedOrphans.includes("orphan_fresh.png"), `Orphan cleanup mismatch: ${JSON.stringify(clRes)}`);
+    assert(!fs.existsSync(oldOrphan) && fs.existsSync(freshOrphan), "Orphan file state on disk mismatch");
+    assert(clRes.evictedIds.length === 2 && clRes.evictedIds.includes("k_6") && clRes.evictedIds.includes("k_5"), `Disk budget eviction mismatch: ${JSON.stringify(clRes)}`);
+    assert(!fs.existsSync(path.join(cbDir, "keep_6.jpg")) && fs.existsSync(path.join(cbDir, "keep_0.jpg")), "Evicted oldest file must be unlinked while newest stays");
+
+    // 6) main.js static contracts: NO 1600*1024 silent PNG drop, uses clipboardStore, supports .jpg MIME in F8, no early return before image check
+    assert(!mainSrc.includes("1600 * 1024"), "Legacy 1600*1024 silent PNG cutoff MUST be removed from main.js");
+    assert(mainSrc.includes("clipboardStore.encodeClipboardImageForDisk") && mainSrc.includes("clipboardStore.pruneClipboardHistoryItems") && mainSrc.includes("clipboardStore.cleanupClipboardImagesDirAsync") && mainSrc.includes("clipboardStore.getClipboardImageMimeByPath"), "main.js missing clipboard-store integration");
+    const pollFnStart = mainSrc.indexOf("function pollClipboardOnce()");
+    const pollFnEnd = mainSrc.indexOf("function scheduleNextClipboardPoll", pollFnStart);
+    const pollBody = mainSrc.slice(pollFnStart, pollFnEnd);
+    assert(pollBody.includes("let changed = false") && !pollBody.includes("pushClipboardEntry({ kind: \"text\", text: txt });\n        return true;"), "pollClipboardOnce must not early-return before checking images when clipboard has both text and image");
+  });
+
+  await test("clipboard-store: password managers, secret detection, masking & datetime", async () => {
+    const cs = require(path.join(REPO_ROOT, "helpers", "clipboard-store.js"));
+    assert(cs.isPasswordManagerProcess("KeePassXC.exe") === true, "KeePassXC must be detected");
+    assert(cs.isPasswordManagerProcess("bitwarden") === true, "Bitwarden must be detected");
+    assert(cs.isPasswordManagerProcess("chrome.exe") === false, "Chrome must not be flagged as password manager");
+
+    const sk = cs.detectClipboardSecret("sk-proj-" + "abc12345678901234567890");
+    assert(sk.isSecret && sk.kind === "api_key", `sk- key detection failed: ${JSON.stringify(sk)}`);
+    const gh = cs.detectClipboardSecret("github_pat_" + "11ABCDEF0123456789_xyz987654321");
+    assert(gh.isSecret && gh.kind === "token", `GitHub PAT detection failed: ${JSON.stringify(gh)}`);
+    const jwt = cs.detectClipboardSecret("eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U");
+    assert(jwt.isSecret && jwt.kind === "jwt", `JWT detection failed: ${JSON.stringify(jwt)}`);
+    const normal = cs.detectClipboardSecret("Привет, давай созвонимся завтра в 15:00 по проекту Vektor AI!");
+    assert(normal.isSecret === false, "Normal Russian text must not be flagged as secret");
+
+    const masked = cs.maskClipboardSecret("sk-proj-" + "abc12345678901234567890");
+    assert(masked.startsWith("sk-pr") && masked.includes("••••") && masked.endsWith("7890"), `Unexpected mask: ${masked}`);
+
+    const now = new Date(2026, 11, 28, 18, 0, 0).getTime();
+    assert(cs.formatClipboardDateTime(now - 3600 * 1000, now).startsWith("Сегодня, "), "Today formatting mismatch");
+    assert(cs.formatClipboardDateTime(now - 24 * 3600 * 1000, now).startsWith("Вчера, "), "Yesterday formatting mismatch");
+  });
+
+  await test("quick-prompts: defaults, normalize, upsert/delete, max limit & message builder", async () => {
+    const qp = require(path.join(REPO_ROOT, "helpers", "quick-prompts.js"));
+    const defs = qp.normalizeQuickPrompts(null);
+    assert(Array.isArray(defs) && defs.length === 5, `Expected 5 default prompts, got ${defs && defs.length}`);
+
+    const added = qp.upsertQuickPrompt(defs, { id: "qp_custom1", title: "Мой шаблон", prompt: "Сделай красиво", mode: "chat" });
+    assert(added.length === 6 && added[5].mode === "chat", "Upsert new prompt failed");
+    const updated = qp.upsertQuickPrompt(added, { id: "qp_custom1", title: "Обновлённый", prompt: "Новый текст", mode: "card" });
+    assert(updated.length === 6 && updated[5].title === "Обновлённый" && updated[5].mode === "card", "Upsert existing prompt failed");
+
+    const afterDel = qp.deleteQuickPrompt(updated, "qp_custom1");
+    assert(afterDel.length === 5, "Delete prompt failed");
+
+    const many = Array.from({ length: 25 }, (_, i) => ({ id: `id_${i}`, title: `T${i}`, prompt: `P${i}` }));
+    const capped = qp.normalizeQuickPrompts(many);
+    assert(capped.length === qp.MAX_QUICK_PROMPTS, `Expected cap ${qp.MAX_QUICK_PROMPTS}, got ${capped.length}`);
+
+    const msg = qp.buildQuickPromptMessage({ prompt: "Переведи" }, "Hello world");
+    assert(msg === "Переведи\n\nТекст:\nHello world", `Unexpected built message: ${msg}`);
+  });
+
+  await test("usage-analytics: classification (new & legacy) and feature breakdown + forecast", async () => {
+    const ua = require(path.join(REPO_ROOT, "helpers", "usage-analytics.js"));
+    assert(ua.classifyUsageFeature({ action: "🎮 Игровой ИИ-штурман", source: "desktop" }) === "copilot", "Legacy copilot classify failed");
+    assert(ua.classifyUsageFeature({ action: "🎙 Быстрый голосовой диалог (STT)", source: "desktop" }) === "voice", "Legacy voice classify failed");
+    assert(ua.classifyUsageFeature({ action: "Запрос", source: "browser" }) === "browser", "Browser classify failed");
+    assert(ua.classifyUsageFeature({ feature: "automation", action: "Любое", source: "desktop" }) === "automation", "Explicit feature must win");
+
+    const entries = [
+      { type: "spend", amount: 1.5, action: "Чат-агент (F8)", timestamp: "2026-12-28T10:00:00Z" },
+      { type: "spend", amount: 0.5, action: "🎮 Игровой ИИ-штурман", timestamp: "2026-12-28T11:00:00Z" },
+      { type: "topup", amount: 500, action: "Пополнение баланса", timestamp: "2026-12-28T12:00:00Z" }
+    ];
+    const agg = ua.aggregateUsageByFeature(entries, { periodDays: 10 });
+    assert(Math.abs(agg.totalSpend - 2.0) < 1e-6, `Expected totalSpend 2.0, got ${agg.totalSpend}`);
+    assert(agg.totalCount === 2, "Topup must be excluded from spend count");
+    assert(agg.items[0].key === "chat" && agg.items[0].pct === 75, `Top feature mismatch: ${JSON.stringify(agg.items[0])}`);
+    assert(Math.abs(agg.forecast30d - 6.0) < 1e-6, `Expected 30d forecast 6.0, got ${agg.forecast30d}`);
+  });
+
+  await test("game-copilot: honest sniper model list (no UI-TARS) & to-chat hotkey contract", async () => {
+    const gc = require(path.join(REPO_ROOT, "helpers", "game-copilot.js"));
+    const settingsHtml = fs.readFileSync(path.join(REPO_ROOT, "ui", "settings.html"), "utf8");
+    const mainSrc = fs.readFileSync(path.join(REPO_ROOT, "main.js"), "utf8");
+    const preloadSrc = fs.readFileSync(path.join(REPO_ROOT, "preload.js"), "utf8");
+    assert(!settingsHtml.includes('value="bytedance/ui-tars-1.5-7b"'), "UI-TARS option must be removed from settings.html");
+    assert(gc.normalizeSniperModelSetting("bytedance/ui-tars-1.5-7b") === "auto", "Legacy UI-TARS config must normalize to auto");
+    assert(mainSrc.includes("gameCopilotToChat") && mainSrc.includes("continueLastCopilotInChat"), "main.js missing gameCopilotToChat flow");
+    assert(!mainSrc.includes("hideGameCopilotHud("), "main.js must not call undefined hideGameCopilotHud()");
+    assert(mainSrc.includes("clipboard-history-copy") && preloadSrc.includes("copyClipboardItem"), "clipboard-history-copy IPC missing");
+    assert(mainSrc.includes("clipboard-history-ocr-ai") && preloadSrc.includes("ocrClipboardImageAi"), "clipboard-history-ocr-ai IPC missing");
+    assert(mainSrc.includes("clipboard-history-open-preview") && fs.existsSync(path.join(REPO_ROOT, "ui", "clipboard-preview.html")), "clipboard-preview.html or IPC missing");
+    const cardHtml = fs.readFileSync(path.join(REPO_ROOT, "ui", "card.html"), "utf8");
+    const gcSrc = fs.readFileSync(path.join(REPO_ROOT, "helpers", "game-copilot.js"), "utf8");
+    const hudHtml = fs.readFileSync(path.join(REPO_ROOT, "ui", "game-copilot-hud.html"), "utf8");
+    assert(!cardHtml.includes("renderAttachmentTray(") && cardHtml.includes("addAttachments(") && cardHtml.includes("copilotTurn"), "card.html attachment/copilotTurn contract failed");
+    assert(gcSrc.includes("onTranscript") && gcSrc.includes("step_timeout_fallback"), "game-copilot.js missing onTranscript or step_timeout_fallback");
+    assert(hudHtml.includes("gcWaveCanvas") && hudHtml.includes("gcTranscript"), "game-copilot-hud.html missing gcWaveCanvas or gcTranscript");
+    assert(mainSrc.includes("renderAnnotatedCopilotScreenshot"), "main.js missing renderAnnotatedCopilotScreenshot");
+
+    const ci = require(path.join(REPO_ROOT, "helpers", "copilot-image.js"));
+    const w = 200, h = 150;
+    const raw = Buffer.alloc(w * h * 4, 20);
+    const out = ci.drawHighlightMarkersBgra(raw, w, h, [
+      { box: { x1: 200, y1: 200, x2: 350, y2: 350 } },
+      { box: { x1: 600, y1: 500, x2: 750, y2: 650 } }
+    ], "cyan");
+    assert(Buffer.isBuffer(out) && out !== raw && out.length === raw.length, "drawHighlightMarkersBgra must return new buffer");
+    let cyanPixels = 0;
+    for (let i = 0; i < out.length; i += 4) {
+      if (out[i] > 180 && out[i + 1] > 160 && out[i + 2] < 80) cyanPixels++;
+    }
+    assert(cyanPixels > 40, `Expected cyan highlight pixels, got ${cyanPixels}`);
+    assert(raw[0] === 20, "Source buffer must remain immutable");
+  });
+
+  await test("feature-guides: all data-guide links exist, complete & free of internal jargon", async () => {
+    const guidesSrc = fs.readFileSync(path.join(REPO_ROOT, "ui", "feature-guides.js"), "utf8");
+    const onbHtml = fs.readFileSync(path.join(REPO_ROOT, "ui", "onboarding.html"), "utf8");
+    const sandbox = { window: {} };
+    vm.runInNewContext(guidesSrc, sandbox);
+    const guides = sandbox.window.VektorFeatureGuides;
+    assert(guides && typeof guides === "object", "VektorFeatureGuides must be defined");
+
+    const ids = new Set();
+    let m;
+    const re = /data-guide="([^"]+)"/g;
+    while ((m = re.exec(onbHtml)) !== null) ids.add(m[1]);
+    assert(ids.size >= 10, `Expected >= 10 unique data-guide ids, got ${ids.size}`);
+
+    for (const id of ids) {
+      const g = guides[id];
+      assert(g && g.title && g.summary, `Missing guide entry or title/summary for ${id}`);
+      assert(Array.isArray(g.howItWorks) && g.howItWorks.length >= 2, `Guide ${id} needs >= 2 howItWorks steps`);
+      assert(Array.isArray(g.examples) && g.examples.length >= 2, `Guide ${id} needs >= 2 examples`);
+    }
+
+    const v55Start = onbHtml.indexOf("Vektor AI v5.5.0");
+    const v55End = onbHtml.indexOf("Vektor AI v5.4.0", v55Start);
+    const v55Block = onbHtml.slice(v55Start, v55End);
+    for (const bad of ["main.js", "preload.js", "userProfile.", "ui/", "IPC"]) {
+      assert(!guidesSrc.includes(bad), `Forbidden technical term "${bad}" in feature-guides.js`);
+      assert(!v55Block.includes(bad), `Forbidden technical term "${bad}" in v5.5.0 changelog`);
+    }
   });
 
   // ==================== SUMMARY ====================

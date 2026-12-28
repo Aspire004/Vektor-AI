@@ -275,10 +275,14 @@
     const y2 = Math.max(boxPx.y1, boxPx.y2);
     const rng = mulberry32(seed);
 
-    const rx = Math.max(20, (x2 - x1) / 2 + 14);
-    const ry = Math.max(15, (y2 - y1) / 2 + 10);
-    const cx = (x1 + x2) / 2 + (rng() * 2 - 1) * 3;
-    const cy = (y1 + y2) / 2 + (rng() * 2 - 1) * 3;
+    const bw = Math.max(4, x2 - x1);
+    const bh = Math.max(4, y2 - y1);
+    const padX = Math.max(12, Math.min(22, Math.round(bw * 0.14)));
+    const padY = Math.max(10, Math.min(20, Math.round(bh * 0.14)));
+    const rx = Math.max(20, bw / 2 + padX);
+    const ry = Math.max(15, bh / 2 + padY);
+    const cx = (x1 + x2) / 2 + (rng() * 2 - 1) * 2.5;
+    const cy = (y1 + y2) / 2 + (rng() * 2 - 1) * 2.5;
 
     const tilt = ((rng() * 2 - 1) * 5) * (Math.PI / 180);
     const cosT = Math.cos(tilt);
@@ -396,7 +400,7 @@
     return el;
   }
 
-  function animateBeamDraw(el) {
+  function animateBeamDraw(el, delayMs = 0) {
     try {
       const len = typeof el.getTotalLength === "function" ? el.getTotalLength() : 0;
       if (!len || !Number.isFinite(len)) return 0;
@@ -404,7 +408,8 @@
       el.style.strokeDashoffset = `${len.toFixed(1)}`;
       el.style.transition = "none";
       void el.getBoundingClientRect();
-      el.style.transition = `stroke-dashoffset ${DRAW_DURATION_MS}ms cubic-bezier(0.32, 0.04, 0.22, 1)`;
+      const d = Math.max(0, Math.round(Number(delayMs) || 0));
+      el.style.transition = `stroke-dashoffset ${DRAW_DURATION_MS}ms cubic-bezier(0.32, 0.04, 0.22, 1) ${d}ms`;
       el.style.strokeDashoffset = "0";
       return len;
     } catch (_) {
@@ -412,9 +417,11 @@
     }
   }
 
-  function launchNeonSpark(parentGroup, mainPathEl, totalLen) {
+  function launchNeonSpark(parentGroup, mainPathEl, totalLen, delayMs = 0) {
     if (!mainPathEl || !totalLen || typeof mainPathEl.getPointAtLength !== "function") return;
+    const dMs = Math.max(0, Math.round(Number(delayMs) || 0));
     const sparkG = createShapeEl("g", { class: "gc-neon-spark" });
+    if (dMs > 0) sparkG.style.opacity = "0";
     sparkG.appendChild(createShapeEl("circle", {
       r: "10", fill: "url(#gcNeonGrad)", opacity: "0.62", filter: "url(#gcNeonBlur)"
     }));
@@ -436,7 +443,13 @@
     const tick = (now) => {
       activeRafIds.delete(rafId);
       if (!sparkG.isConnected) return;
-      const elapsed = now - t0;
+      const elapsed = now - t0 - dMs;
+      if (elapsed < 0) {
+        sparkG.style.opacity = "0";
+        rafId = requestAnimationFrame(tick);
+        activeRafIds.add(rafId);
+        return;
+      }
       if (elapsed <= DRAW_DURATION_MS) {
         const p = easeStrokeCubic(elapsed / DRAW_DURATION_MS);
         const pt = mainPathEl.getPointAtLength(Math.min(totalLen, Math.max(0, p * totalLen)));
@@ -516,32 +529,21 @@
     const mapX = (nx) => Math.max(8, Math.min(fullW - 8, (Number(nx) / 1000) * fullW));
     const mapY = (ny) => Math.max(8, Math.min(viewH - 8, (Number(ny) / 1000) * fullH));
 
+    const isMulti = list.length > 1;
+    const placedLabelRects = [];
+    const rectsOverlap = (a, b) => !(a.right + 4 <= b.left || a.left >= b.right + 4 || a.bottom + 3 <= b.top || a.top >= b.bottom + 3);
+
     list.forEach((item, idx) => {
       if (!item || typeof item !== "object") return;
       const kind = item.kind === "object" ? "object" : "word";
-      const contour = Array.isArray(item.contour) ? item.contour : [];
-      const hasPoly = kind === "object" && contour.length >= 4;
       const seed = Number.isFinite(Number(item.seed)) ? Number(item.seed) : generateMarkerSeed(idx);
+      const cascadeDelayMs = isMulti ? idx * 130 : 0;
 
       let pathD = "";
       let bboxPx = null;
 
-      if (hasPoly) {
-        const pxPts = contour.map((pt) => ({ x: mapX(pt.x), y: mapY(pt.y) }));
-        pathD = buildHandDrawnContourPath(pxPts, seed, boundsPx);
-        if (pathD) {
-          const xs = pxPts.map((p) => p.x);
-          const ys = pxPts.map((p) => p.y);
-          bboxPx = {
-            x1: Math.min(...xs),
-            y1: Math.min(...ys),
-            x2: Math.max(...xs),
-            y2: Math.max(...ys)
-          };
-        }
-      }
-
-      if (!pathD && item.box && typeof item.box === "object") {
+      // Всегда рисуем процедурную живую неоновую обводку от руки вокруг точного box (без грубых LLM-полигонов contour)
+      if (item.box && typeof item.box === "object") {
         const bx1 = mapX(item.box.x1);
         const by1 = mapY(item.box.y1);
         const bx2 = mapX(item.box.x2);
@@ -586,19 +588,22 @@
       g.appendChild(coreEl);
       layerEl.appendChild(g);
 
-      animateBeamDraw(glowEl);
-      const totalLen = animateBeamDraw(mainEl);
-      animateBeamDraw(coreEl);
-      launchNeonSpark(g, mainEl, totalLen);
+      animateBeamDraw(glowEl, cascadeDelayMs);
+      const totalLen = animateBeamDraw(mainEl, cascadeDelayMs);
+      animateBeamDraw(coreEl, cascadeDelayMs);
+      launchNeonSpark(g, mainEl, totalLen, cascadeDelayMs);
 
       let lblEl = null;
       let baseLblLeft = 0;
       let baseLblTop = 0;
-      const labelTxt = String(item.label || "").trim().slice(0, 48);
-      if (labelTxt) {
+      const rawLabelTxt = String(item.label || "").trim().slice(0, 48);
+      if (rawLabelTxt) {
+        const displayLabel = isMulti && !/^\d+\.\s/.test(rawLabelTxt)
+          ? `${idx + 1}. ${rawLabelTxt}`
+          : rawLabelTxt;
         lblEl = document.createElement("div");
         lblEl.className = "gc-marker-lbl";
-        lblEl.textContent = labelTxt;
+        lblEl.textContent = displayLabel;
         const anchorCx = (bboxPx.x1 + bboxPx.x2) / 2;
         baseLblLeft = Math.max(90, Math.min(fullW - 90, Math.round(anchorCx)));
         const placeAbove = bboxPx.y1 >= 44;
@@ -608,6 +613,34 @@
         lblEl.style.left = `${baseLblLeft}px`;
         lblEl.style.top = `${baseLblTop}px`;
         labelsEl.appendChild(lblEl);
+
+        // Разводка пересекающихся подписей при мульти-поиске (сначала под круг, затем вертикальный шаг)
+        const estW = Math.max(68, Math.min(260, lblEl.offsetWidth || (displayLabel.length * 8.5 + 16)));
+        const estH = Math.max(22, lblEl.offsetHeight || 24);
+        const makeRect = (cx, top) => ({ left: cx - estW / 2, right: cx + estW / 2, top, bottom: top + estH });
+        let candTop = baseLblTop;
+        if (placedLabelRects.some((r) => rectsOverlap(makeRect(baseLblLeft, candTop), r))) {
+          const altBelow = Math.min(viewH - estH - 6, Math.round(bboxPx.y2 + 14));
+          const altAbove = Math.max(8, Math.round(bboxPx.y1 - 36));
+          const candidates = [
+            placeAbove ? altBelow : altAbove,
+            candTop - (estH + 6),
+            candTop + (estH + 6),
+            altBelow + (estH + 6),
+            altAbove - (estH + 6),
+            candTop + (estH + 6) * 2,
+            candTop - (estH + 6) * 2
+          ].map((y) => Math.max(8, Math.min(viewH - estH - 6, Math.round(y))));
+          for (const cy of candidates) {
+            if (!placedLabelRects.some((r) => rectsOverlap(makeRect(baseLblLeft, cy), r))) {
+              candTop = cy;
+              break;
+            }
+          }
+          baseLblTop = candTop;
+          lblEl.style.top = `${baseLblTop}px`;
+        }
+        placedLabelRects.push(makeRect(baseLblLeft, baseLblTop));
       }
 
       renderedItems.push({
