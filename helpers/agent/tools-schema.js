@@ -896,12 +896,80 @@ function validateToolCallArgs(name, rawArgs) {
   return { ok: true, def, args };
 }
 
+const OLLAMA_LITE_TOOL_NAMES = [
+  "list_dir",
+  "find_files",
+  "grep_search",
+  "read_file",
+  "write_file",
+  "edit_file",
+  "mkdir",
+  "rename_move",
+  "delete_to_trash",
+  "run_command",
+  "open_file",
+  "open_url",
+  "open_app",
+  "web_search"
+];
+
+const OLLAMA_LITE_SHORT_DESC = {
+  list_dir: "List files and folders inside a directory.",
+  find_files: "Find files by glob pattern (e.g. *.js, *report*).",
+  grep_search: "Search text or regex inside files.",
+  read_file: "Read file text (supports .txt, code, .docx, .xlsx, .pptx, .pdf).",
+  write_file: "Create or overwrite a file (auto-compiles .docx/.xlsx/.pptx/.rtf from Markdown).",
+  edit_file: "Replace an exact substring in an existing file.",
+  mkdir: "Create a new directory.",
+  rename_move: "Rename or move a file or directory.",
+  delete_to_trash: "Move a file or subfolder to Windows Recycle Bin.",
+  run_command: "Run a PowerShell or cmd command on Windows.",
+  open_file: "Open a file with its default Windows application.",
+  open_url: "Open a URL in the user's browser.",
+  open_app: "Launch an installed Windows application.",
+  web_search: "Search the web and return top results."
+};
+
+function compactSchemaForLocal(schema) {
+  if (!schema || typeof schema !== "object") return { type: "object", properties: {} };
+  const out = {};
+  if (schema.type) out.type = schema.type;
+  if (Array.isArray(schema.enum)) out.enum = schema.enum;
+  if (Array.isArray(schema.required)) out.required = schema.required;
+  if (schema.items && typeof schema.items === "object") {
+    out.items = compactSchemaForLocal(schema.items);
+  }
+  if (schema.properties && typeof schema.properties === "object") {
+    out.properties = {};
+    for (const [k, v] of Object.entries(schema.properties)) {
+      out.properties[k] = compactSchemaForLocal(v);
+    }
+  }
+  return out;
+}
+
+function getToolsForOllamaLite() {
+  return OLLAMA_LITE_TOOL_NAMES
+    .map((name) => TOOL_MAP.get(name))
+    .filter(Boolean)
+    .map((t) => ({
+      type: "function",
+      function: {
+        name: t.name,
+        description: OLLAMA_LITE_SHORT_DESC[t.name] || String(t.description || "").split(/\.\s+/)[0].slice(0, 85),
+        parameters: compactSchemaForLocal(t.parameters)
+      }
+    }));
+}
+
 module.exports = {
   TOOL_DEFINITIONS,
   TOOL_MAP,
+  OLLAMA_LITE_TOOL_NAMES,
   getActiveToolDefs,
   getToolsForOpenAI,
   getToolsForResponsesApi,
   getToolsForGemini,
+  getToolsForOllamaLite,
   validateToolCallArgs
 };

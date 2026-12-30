@@ -133,9 +133,14 @@ function compressOldToolContent(contentStr, maxChars = 1500) {
         }
         const remainBudget = Math.max(300, maxChars - JSON.stringify(compact).length - 80);
         if (typeof obj.content === "string" && obj.content.length > 0) {
-          compact.content = obj.content.length > remainBudget
-            ? obj.content.slice(0, remainBudget) + `\n... [сжато: исходно ${obj.content.length} симв.; вызови read_file при необходимости]`
-            : obj.content;
+          if (obj.content.length > remainBudget) {
+            const headLen = Math.floor(remainBudget * 0.55);
+            const tailLen = Math.max(180, Math.floor(remainBudget * 0.35));
+            const omitted = Math.max(0, obj.content.length - headLen - tailLen);
+            compact.content = `${obj.content.slice(0, headLen)}\n... [сжато ${omitted} симв. из середины (всего ${obj.content.length}); используй read_file с start_line/end_line для середины] ...\n${obj.content.slice(-tailLen)}`;
+          } else {
+            compact.content = obj.content;
+          }
         } else if (typeof obj.stdout === "string" && obj.stdout.length > 0) {
           compact.stdout = obj.stdout.length > remainBudget
             ? obj.stdout.slice(0, Math.floor(remainBudget * 0.45)) + "\n... [сжато] ...\n" + obj.stdout.slice(-Math.floor(remainBudget * 0.45))
@@ -302,19 +307,46 @@ function compactCanonicalContext(rawMessages = [], opts = {}) {
     contextLength = 128000,
     systemPromptChars = 0,
     useTools = true,
-    keepRecentSteps = 7
+    toolsOverheadTokens = null,
+    keepRecentSteps = 7,
+    maxRecentToolChars = null
   } = opts || {};
 
   let groups = pruneOldAudio(pruneOldImages(groupAtomicTurns(rawMessages)), 3);
   if (!groups.length) return [];
 
   // Вычисляем бюджет на историю сообщений (~68% от contextLength за вычетом системного промпта, схемы tools и резерва на ответ)
-  const effectiveCtx = Math.max(8192, Number(contextLength) || 128000);
+  const effectiveCtx = Math.max(2048, Number(contextLength) || 128000);
   const sysOverhead = estimateTextTokens("x".repeat(Math.max(0, Number(systemPromptChars) || 0)));
-  const toolsOverhead = useTools ? 2800 : 0;
-  const outputReserve = Math.min(12000, Math.max(2048, Math.floor(effectiveCtx * 0.14)));
+  const toolsOverhead = useTools
+    ? (toolsOverheadTokens !== null && Number.isFinite(Number(toolsOverheadTokens)) && Number(toolsOverheadTokens) >= 0
+        ? Number(toolsOverheadTokens)
+        : 2800)
+    : 0;
+  const outputReserve = Math.min(12000, Math.max(768, Math.floor(effectiveCtx * 0.16)));
   const rawBudget = Math.floor(effectiveCtx * 0.68) - sysOverhead - toolsOverhead - outputReserve;
-  const targetBudget = Math.max(4000, Math.min(rawBudget, 180000));
+  const minBudget = effectiveCtx <= 4096 ? 1200 : (effectiveCtx <= 8192 ? 2400 : 4000);
+  const targetBudget = Math.max(minBudget, Math.min(rawBudget, 180000));
+
+  // Для малых окон (<= 16K, например локальные 4B-8B модели) сразу поджимаем слишком длинные ответы инструментов,
+  // чтобы один длинный run_command / read_file не вытеснил системный промпт и задачу пользователя.
+  const recentToolLimit = (maxRecentToolChars !== null && Number.isFinite(Number(maxRecentToolChars)) && Number(maxRecentToolChars) >= 0)
+    ? Number(maxRecentToolChars)
+    : (effectiveCtx <= 4096 ? 2400 : (effectiveCtx <= 8192 ? 4200 : (effectiveCtx <= 16384 ? 7000 : 0)));
+  if (recentToolLimit > 0) {
+    groups = groups.map((g) => {
+      if (!g || (g.kind !== "tool_step" && g.kind !== "orphan_tool")) return g;
+      let changed = false;
+      const nextMsgs = g.messages.map((m) => {
+        if (!m || m.role !== "tool") return m;
+        const raw = String(m.content !== undefined ? m.content : (m.text || ""));
+        if (raw.length <= recentToolLimit) return m;
+        changed = true;
+        return { ...m, content: compressOldToolContent(raw, recentToolLimit) };
+      });
+      return changed ? { ...g, messages: nextMsgs } : g;
+    });
+  }
 
   const totalTokens = (arr) => arr.reduce((sum, g) => sum + estimateGroupTokens(g), 0);
 
@@ -328,8 +360,9 @@ function compactCanonicalContext(rawMessages = [], opts = {}) {
   }
   const anchorUserGroup = lastRealUserIdx >= 0 ? groups[lastRealUserIdx] : null;
 
-  // Защищаем последние 6-8 полных шагов (keepRecentSteps)
-  const protectedFromIdx = Math.max(0, groups.length - Math.max(4, keepRecentSteps));
+  // Защищаем последние 6-8 полных шагов (для малых окон 4K-8K — до 4 шагов)
+  const effectiveKeepRecent = effectiveCtx <= 8192 ? Math.min(keepRecentSteps, 4) : keepRecentSteps;
+  const protectedFromIdx = Math.max(0, groups.length - Math.max(3, effectiveKeepRecent));
 
   // ФАЗА 1: Если превысили бюджет — мягко сжимаем старые tool_step (до ~1500 симв.) и длинные старые ответы ассистента
   if (totalTokens(groups) > targetBudget) {
@@ -398,6 +431,18 @@ function compactCanonicalContext(rawMessages = [], opts = {}) {
           ]
         };
       }
+    }
+  }
+
+  if (effectiveCtx <= 16384 && totalTokens(groups) > targetBudget) {
+    for (let i = 0; i < groups.length - 1; i++) {
+      if (groups[i].kind === "tool_step") {
+        groups[i] = compressOldToolStepGroup(groups[i], 700);
+      }
+      if (totalTokens(groups) <= targetBudget) break;
+    }
+    if (totalTokens(groups) > targetBudget && groups.length > 0 && groups[groups.length - 1].kind === "tool_step") {
+      groups[groups.length - 1] = compressOldToolStepGroup(groups[groups.length - 1], Math.max(1000, Math.floor(targetBudget * 1.3)));
     }
   }
 

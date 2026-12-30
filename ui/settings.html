@@ -163,8 +163,24 @@
       border-color: var(--v-pro-border);
       color: var(--v-pro-text);
     }
-    .sidebar-foot {
+    .sidebar-models {
       margin-top: auto;
+      padding-top: 8px;
+      border-top: 1px solid var(--v-divider);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .tab-btn.is-local-link {
+      color: var(--v-ok-text);
+    }
+    .tab-btn.is-local-link:hover {
+      background: var(--v-ok-bg);
+      border-color: var(--v-ok-border);
+      color: var(--v-ok-text);
+    }
+    .sidebar-foot {
+      margin-top: 6px;
       padding: 9px 10px 4px;
       border-top: 1px solid var(--v-divider);
       font-size: 10.6px;
@@ -173,6 +189,103 @@
       display: flex;
       align-items: center;
       gap: 6px;
+    }
+
+    .sidebar-search-wrap {
+      position: relative;
+      margin-bottom: 6px;
+    }
+    .sidebar-search-inp {
+      width: 100%;
+      padding: 6px 24px 6px 26px;
+      border-radius: var(--v-radius-input);
+      background: var(--v-code-bg);
+      border: 1px solid var(--v-border-strong);
+      color: var(--v-text-strong);
+      font-family: inherit;
+      font-size: 11.4px;
+      outline: none;
+      transition: border-color 0.12s ease;
+    }
+    .sidebar-search-inp::placeholder { color: var(--v-text-dim); }
+    .sidebar-search-inp:focus { border-color: var(--v-accent-border); }
+    .sidebar-search-ico {
+      position: absolute;
+      left: 8px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--v-muted);
+      pointer-events: none;
+      display: inline-flex;
+    }
+    .sidebar-search-clr {
+      position: absolute;
+      right: 5px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 18px;
+      height: 18px;
+      border-radius: 4px;
+      border: none;
+      background: transparent;
+      color: var(--v-muted);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .sidebar-search-clr:hover { background: var(--v-surface-hover); color: var(--v-text-strong); }
+    .sidebar-search-results {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      max-height: 280px;
+      overflow-y: auto;
+      margin-bottom: 8px;
+      padding: 4px;
+      border-radius: var(--v-radius-btn);
+      background: var(--v-code-bg);
+      border: 1px solid var(--v-border);
+    }
+    .ssr-item {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      width: 100%;
+      padding: 5px 7px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      background: transparent;
+      text-align: left;
+      font-family: inherit;
+      cursor: pointer;
+    }
+    .ssr-item:hover {
+      background: var(--v-accent-soft);
+      border-color: var(--v-accent-border);
+    }
+    .ssr-title {
+      font-size: 11.2px;
+      font-weight: 600;
+      color: var(--v-text-strong);
+      line-height: 1.28;
+    }
+    .ssr-path {
+      font-size: 9.8px;
+      color: var(--v-muted);
+      line-height: 1.2;
+    }
+    .ssr-empty {
+      font-size: 11px;
+      color: var(--v-muted);
+      padding: 6px 8px;
+      text-align: center;
+    }
+    .row-search-flash {
+      background: var(--v-accent-soft) !important;
+      box-shadow: inset 0 0 0 1px var(--v-accent-border);
+      border-radius: var(--v-radius-btn);
+      transition: background 0.35s ease, box-shadow 0.35s ease;
     }
 
     select {
@@ -893,6 +1006,23 @@
     .hk-msg.show { display: block; }
     .hk-msg.err { background: var(--v-danger-bg); border: 1px solid var(--v-danger-border); color: var(--v-danger-text); }
     .hk-msg.ok { background: var(--v-ok-bg); border: 1px solid var(--v-ok-border); color: var(--v-ok-text); }
+    .hk-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding: 8px 11px;
+      border-radius: var(--v-radius-card);
+      background: var(--v-surface);
+      border: 1px solid var(--v-border);
+    }
+    .hk-cat-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 6px;
+    }
 
     input[type="range"] { accent-color: var(--v-accent); cursor: pointer; }
     .f2-num-inp {
@@ -1251,6 +1381,12 @@
 
     <div class="settings-layout">
       <aside class="settings-sidebar" aria-label="Разделы настроек">
+        <div class="sidebar-search-wrap" id="settingsSearchWrap">
+          <span class="sidebar-search-ico"><span class="v-ico-slot" data-vico="search" data-vsize="12"></span></span>
+          <input type="text" class="sidebar-search-inp" id="settingsSearchInp" placeholder="Поиск настройки..." autocomplete="off" spellcheck="false" />
+          <button type="button" class="sidebar-search-clr" id="settingsSearchClr" title="Очистить поиск" style="display:none;"><span class="v-ico-slot" data-vico="x" data-vsize="11"></span></button>
+        </div>
+        <div class="sidebar-search-results" id="settingsSearchResults" style="display:none;"></div>
         <div class="sidebar-section-lbl">Разделы</div>
         <button type="button" class="tab-btn active" data-tab="general"><span class="v-ico-slot" data-vico="settings" data-vsize="14"></span><span>Основные</span></button>
         <button type="button" class="tab-btn" data-tab="agent-pro"><span class="v-ico-slot" data-vico="zap" data-vsize="14"></span><span>Агент Pro</span></button>
@@ -1261,6 +1397,17 @@
         <button type="button" class="tab-btn" data-tab="scripts"><span class="v-ico-slot" data-vico="terminal" data-vsize="14"></span><span>Скрипты (0 ₽)</span></button>
         <button type="button" class="tab-btn" data-tab="themes"><span class="v-ico-slot" data-vico="palette" data-vsize="14"></span><span>Темы</span></button>
         <button type="button" class="tab-btn" data-tab="data"><span class="v-ico-slot" data-vico="database" data-vsize="14"></span><span>Данные</span></button>
+        <div class="sidebar-models">
+          <div class="sidebar-section-lbl">Модели</div>
+          <button type="button" class="tab-btn" id="sidebarOpenRouterCatalog" title="Открыть каталог облачных и API-моделей (RouterAI, Google, Свои API)">
+            <span class="v-ico-slot" data-vico="layers" data-vsize="14"></span>
+            <span>Каталог RouterAI</span>
+          </button>
+          <button type="button" class="tab-btn is-local-link" id="sidebarOpenOllamaCatalog" title="Открыть каталог локальных моделей Ollama (0 ₽ на вашем ПК)">
+            <span class="v-ico-slot" data-vico="cpu" data-vsize="14"></span>
+            <span>Локальные (Ollama)</span>
+          </button>
+        </div>
         <div class="sidebar-foot">
           <span class="v-ico-slot" data-vico="lock" data-vsize="12"></span>
           <span>Локально на ПК</span>
@@ -1330,7 +1477,7 @@
           <div class="row row-highlight-ok">
             <div class="row-info">
               <b>Ультра-оптимизация (только чат F8 + Агент ПК + безопасный GPU-режим)</b>
-              <small>Выгружает лишние модули и фоновые процессы (выделение в браузере, F2, Alt+Q, F9, музыку, виджет, скрипты, анимации) и включает безопасный графический режим без GPU-ускорения — остаётся быстрый чат на <b>F8</b> с Агентом ПК и настройки. <button type="button" id="btnGpuRestartNow" class="mini-btn" style="display:none;margin-left:6px;">Перезапустить сейчас</button></small>
+              <small>Выгружает фоновые модули (браузер, F2, Alt+Q, F9, музыку, скрипты, анимации) и отключает GPU-ускорение — остаётся быстрый чат F8 и Агент ПК. <button type="button" id="btnGpuRestartNow" class="mini-btn" style="display:none;margin-left:6px;">Перезапустить сейчас</button></small>
             </div>
             <label class="sw"><input type="checkbox" id="optUltraChatOnly" /><span class="sw-track"></span></label>
           </div>
@@ -1353,12 +1500,15 @@
               <b>Показывать приветственное окно при запуске</b>
               <small>Удобно включить, если хотите снова увидеть инструкцию при старте</small>
             </div>
-            <label class="sw"><input type="checkbox" id="optShowOnb" /><span class="sw-track"></span></label>
+            <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+              <button type="button" class="btn" id="btnTutorialInline" style="padding:5px 10px;font-size:11.5px;white-space:nowrap;">Проверить туториал</button>
+              <label class="sw"><input type="checkbox" id="optShowOnb" /><span class="sw-track"></span></label>
+            </div>
           </div>
           <div class="row">
             <div class="row-info">
               <b>Отправлять обезличенную диагностику и логи ошибок разработчику</b>
-              <small>Передаётся только: анонимный ID установки (без имени Windows/ПК), версия Vektor AI и Windows, тема, режим GPU и стек ошибок (все API-ключи вырезаются). Если выключить — ничего не отправляется.</small>
+              <small>Только анонимный ID, версии Vektor AI/Windows, тема, режим GPU и стек ошибок (без ключей и переписок).</small>
             </div>
             <label class="sw"><input type="checkbox" id="optAutoLogs" /><span class="sw-track"></span></label>
           </div>
@@ -1415,7 +1565,7 @@
           <div class="row">
             <div class="row-info">
               <b>Способ распознавания речи</b>
-              <small><b>RouterAI</b> работает сразу без настройки (~2 коп. за 10с через Gemini 3.1 Flash Lite, 0% нагрузки на ПК). <b>Windows (Win+H)</b> — бесплатно, но требует включения в параметрах Windows.</small>
+              <small><b>RouterAI</b> (~2 коп. за 10с) — работает сразу; <b>Windows (Win+H)</b> — бесплатно (0 ₽), требует настройки в параметрах Windows.</small>
             </div>
             <div class="seg-row" id="voiceModes">
               <button type="button" class="seg-btn" data-vmode="routerai"><span class="v-ico-slot" data-vico="mic" data-vsize="12"></span> RouterAI (~2 коп.)</button>
@@ -1515,7 +1665,13 @@
         </div>
 
         <div class="sub-pane" id="sub-gen-hk">
-        <div class="section-title">Горячие клавиши</div>
+        <div class="hk-toolbar">
+          <span style="font-size:11.4px;color:var(--v-muted);">Нажмите на клавишу, затем любую комбинацию · <b>Esc</b> — отменить</span>
+          <button type="button" class="btn" id="btnResetHotkeys" style="padding:4px 10px;font-size:11.4px;"><span class="v-ico-slot" data-vico="refreshCw" data-vsize="12"></span> Сбросить по умолчанию</button>
+        </div>
+        <div class="hk-msg" id="hkMsg"></div>
+
+        <div class="section-title hk-cat-title"><span class="v-ico-slot" data-vico="crop" data-vsize="12"></span> Захват F2 и экран</div>
         <div class="card">
           <div class="row">
             <div class="row-info">
@@ -1528,6 +1684,30 @@
           </div>
           <div class="row">
             <div class="row-info">
+              <b>Скриншот всех мониторов в буфер (0 ₽)</b>
+              <small>Молча делает снимок всех подключённых мониторов сразу и копирует его в буфер обмена</small>
+            </div>
+            <div class="hk-box">
+              <button type="button" class="hk-btn" data-hk="fullScreenshot">Ctrl+PrintScreen</button>
+              <button type="button" class="btn hk-clr" data-hk-clear="fullScreenshot" title="Убрать комбинацию">×</button>
+            </div>
+          </div>
+          <div class="row">
+            <div class="row-info">
+              <b>Пипетка цвета с экрана (0 ₽)</b>
+              <small>Лупа пикселей под курсором — клик мгновенно копирует цвет #HEX в буфер обмена</small>
+            </div>
+            <div class="hk-box">
+              <button type="button" class="hk-btn" data-hk="colorPicker">Alt+Shift+C</button>
+              <button type="button" class="btn hk-clr" data-hk-clear="colorPicker" title="Убрать комбинацию">×</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-title hk-cat-title"><span class="v-ico-slot" data-vico="messageSquare" data-vsize="12"></span> ИИ-чат F8 и голос</div>
+        <div class="card">
+          <div class="row">
+            <div class="row-info">
               <b>Открыть ИИ-чат и Агент ПК</b>
               <small>Быстрый вызов окна чата поверх всех программ</small>
             </div>
@@ -1535,6 +1715,20 @@
               <button type="button" class="hk-btn" data-hk="agent">F8</button>
             </div>
           </div>
+          <div class="row">
+            <div class="row-info">
+              <b>Быстрая голосовая диктовка (Push-to-Talk)</b>
+              <small>Нажмите из любой программы → продиктуйте → текст вставится прямо в активное окно или сразу в Vektor AI</small>
+            </div>
+            <div class="hk-box">
+              <button type="button" class="hk-btn" data-hk="ptt">F9</button>
+              <button type="button" class="btn hk-clr" data-hk-clear="ptt" title="Убрать комбинацию">×</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-title hk-cat-title"><span class="v-ico-slot" data-vico="mousePointer" data-vsize="12"></span> Выделение текста и перевод</div>
+        <div class="card">
           <div class="row">
             <div class="row-info">
               <b>Меню для выделенного текста (основная)</b>
@@ -1556,52 +1750,12 @@
           </div>
           <div class="row">
             <div class="row-info">
-              <b>Быстрая голосовая диктовка (Push-to-Talk)</b>
-              <small>Нажмите из любой программы → продиктуйте → текст вставится прямо в активное окно или сразу в Vektor AI</small>
-            </div>
-            <div class="hk-box">
-              <button type="button" class="hk-btn" data-hk="ptt">F9</button>
-              <button type="button" class="btn hk-clr" data-hk-clear="ptt" title="Убрать комбинацию">×</button>
-            </div>
-          </div>
-          <div class="row">
-            <div class="row-info">
               <b>Живой переводчик области экрана (0 ₽)</b>
               <small>Выделите субтитры/диалог в игре или программе — окно само обновляет перевод в реальном времени</small>
             </div>
             <div class="hk-box">
               <button type="button" class="hk-btn" data-hk="liveTranslate">Alt+Shift+T</button>
               <button type="button" class="btn hk-clr" data-hk-clear="liveTranslate" title="Убрать комбинацию">×</button>
-            </div>
-          </div>
-          <div class="row">
-            <div class="row-info">
-              <b>Игровой ИИ-штурман (без Alt+Tab)</b>
-              <small>Мгновенная голосовая и экранная подсказка по игре без сворачивания и потери фокуса</small>
-            </div>
-            <div class="hk-box">
-              <button type="button" class="hk-btn" data-hk="gameCopilot">Alt+Shift+X</button>
-              <button type="button" class="btn hk-clr" data-hk-clear="gameCopilot" title="Убрать комбинацию">×</button>
-            </div>
-          </div>
-          <div class="row">
-            <div class="row-info">
-              <b>Пипетка цвета с экрана (0 ₽)</b>
-              <small>Лупа пикселей под курсором — клик мгновенно копирует цвет #HEX в буфер обмена</small>
-            </div>
-            <div class="hk-box">
-              <button type="button" class="hk-btn" data-hk="colorPicker">Alt+Shift+C</button>
-              <button type="button" class="btn hk-clr" data-hk-clear="colorPicker" title="Убрать комбинацию">×</button>
-            </div>
-          </div>
-          <div class="row">
-            <div class="row-info">
-              <b>Умная история буфера обмена (0 ₽)</b>
-              <small>Последние 80 копирований (текст, скриншоты, ссылки) с поиском, закреплением и быстрой вставкой</small>
-            </div>
-            <div class="hk-box">
-              <button type="button" class="hk-btn" data-hk="clipboardHistory">Alt+V</button>
-              <button type="button" class="btn hk-clr" data-hk-clear="clipboardHistory" title="Убрать комбинацию">×</button>
             </div>
           </div>
           <div class="row">
@@ -1614,20 +1768,53 @@
               <button type="button" class="btn hk-clr" data-hk-clear="fixLayout" title="Убрать комбинацию">×</button>
             </div>
           </div>
+        </div>
+
+        <div class="section-title hk-cat-title"><span class="v-ico-slot" data-vico="gamepad" data-vsize="12"></span> Игровой ИИ-штурман</div>
+        <div class="card">
           <div class="row">
             <div class="row-info">
-              <b>Скриншот всех мониторов в буфер (0 ₽)</b>
-              <small>Молча делает снимок всех подключённых мониторов сразу и копирует его в буфер обмена</small>
+              <b>Игровой ИИ-штурман (без Alt+Tab)</b>
+              <small>Мгновенная голосовая и экранная подсказка по игре без сворачивания и потери фокуса</small>
             </div>
             <div class="hk-box">
-              <button type="button" class="hk-btn" data-hk="fullScreenshot">Ctrl+PrintScreen</button>
-              <button type="button" class="btn hk-clr" data-hk-clear="fullScreenshot" title="Убрать комбинацию">×</button>
+              <button type="button" class="hk-btn" data-hk="gameCopilot">Alt+Shift+X</button>
+              <button type="button" class="btn hk-clr" data-hk-clear="gameCopilot" title="Убрать комбинацию">×</button>
             </div>
           </div>
-          <div class="hk-msg" id="hkMsg"></div>
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:6px;border-top:1px solid var(--v-divider);">
-            <span style="font-size:11.2px;color:var(--v-muted);">Нажмите на клавишу, затем любую комбинацию · <b>Esc</b> — отменить</span>
-            <button type="button" class="btn" id="btnResetHotkeys" style="padding:4px 10px;font-size:11.4px;"><span class="v-ico-slot" data-vico="refreshCw" data-vsize="12"></span> Сбросить по умолчанию</button>
+          <div class="row">
+            <div class="row-info">
+              <b>Повторный поиск («Не туда — ищи ещё»)</b>
+              <small>Активна 30 сек после показа подсветки: исключает прошлую зону и ищет предмет на остальной части экрана</small>
+            </div>
+            <div class="hk-box">
+              <button type="button" class="hk-btn" data-hk="gameCopilotRetry">Alt+Shift+R</button>
+              <button type="button" class="btn hk-clr" data-hk-clear="gameCopilotRetry" title="Убрать комбинацию">×</button>
+            </div>
+          </div>
+          <div class="row">
+            <div class="row-info">
+              <b>Продолжить ответ в чате F8</b>
+              <small>Активна 60 сек после ответа штурмана: открывает чат F8 со скриншотом экрана, вопросом и ответом</small>
+            </div>
+            <div class="hk-box">
+              <button type="button" class="hk-btn" data-hk="gameCopilotToChat">Alt+Shift+F</button>
+              <button type="button" class="btn hk-clr" data-hk-clear="gameCopilotToChat" title="Убрать комбинацию">×</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-title hk-cat-title"><span class="v-ico-slot" data-vico="clipboard" data-vsize="12"></span> Буфер обмена (0 ₽)</div>
+        <div class="card">
+          <div class="row">
+            <div class="row-info">
+              <b>Умная история буфера обмена (0 ₽)</b>
+              <small>Последние 80 копирований (текст, скриншоты, ссылки) с поиском, закреплением и быстрой вставкой</small>
+            </div>
+            <div class="hk-box">
+              <button type="button" class="hk-btn" data-hk="clipboardHistory">Alt+V</button>
+              <button type="button" class="btn hk-clr" data-hk-clear="clipboardHistory" title="Убрать комбинацию">×</button>
+            </div>
           </div>
         </div>
         </div>
@@ -1716,6 +1903,7 @@
             <button type="button" class="btn" id="btnModels"><span class="v-ico-slot" data-vico="layers" data-vsize="13"></span> Все модели и API-ключи</button>
             <button type="button" class="btn" id="btnBalance"><span class="v-ico-slot" data-vico="wallet" data-vsize="13"></span> Траты и пополнения</button>
             <button type="button" class="btn" id="btnPriceMonitor"><span class="v-ico-slot" data-vico="barChart" data-vsize="13"></span> Мониторинг цен RouterAI</button>
+            <button type="button" class="btn" id="btnTutorial"><span class="v-ico-slot" data-vico="zap" data-vsize="13"></span> Проверить туториал</button>
             <button type="button" class="btn" id="btnGuide"><span class="v-ico-slot" data-vico="bookOpen" data-vsize="13"></span> Инструкция и гайд</button>
             <button type="button" class="btn" id="btnNews"><span class="v-ico-slot" data-vico="sparkles" data-vsize="13"></span> Что нового</button>
             <button type="button" class="btn" id="btnLogs"><span class="v-ico-slot" data-vico="folderOpen" data-vsize="13"></span> Папка с логами</button>
@@ -1947,7 +2135,7 @@
       <!-- ВКЛАДКА 3: СПРАВОЧНИК БЕСПЛАТНЫХ СКРИПТОВ (0 ₽) -->
       <div class="pane" id="pane-scripts">
         <div class="privacy-banner">
-          <b>Как это работает:</b> когда в F8 включены <b>«Скрипты (0 ₽)»</b>, простые запросы выполняются локально — <b>мгновенно и бесплатно</b>. <b>1 клик</b> по фразе — скопировать · <b>2 клика</b> по фразе или карточке — сразу вставить в новый чат F8.
+          <b>Как это работает:</b> простые запросы с «Скрипты (0 ₽)» выполняются локально и бесплатно. <b>1 клик</b> — копировать · <b>2 клика</b> — вставить в F8.
         </div>
         <div class="subtabs" id="scriptsCatTabs">
           <button type="button" class="subtab-btn active" data-scat="all"><span class="v-ico-slot" data-vico="zap" data-vsize="12"></span> Все</button>
@@ -1969,12 +2157,19 @@
         </div>
 
         <div class="sub-pane active" id="sub-data-backup">
-        <div class="privacy-banner">
-          <b>Полная прозрачность данных:</b><br>
-          <b>• Никогда не собирается разработчиком:</b> ваши чаты с ИИ, выделенный текст, скриншоты, буфер обмена, локальные файлы, API-ключи, имя пользователя Windows и имя компьютера (всё хранится локально на вашем ПК и уходит напрямую в выбранную вами нейросеть).<br>
-          <b>• Передаётся разработчику (отключается в 1 клик в «Основные → Система»):</b> анонимный ID установки (<code>user_xxxxxxxx</code>), версия Vektor AI, версия Windows, тема оформления, флаг GPU и обезличенные логи ошибок (без ключей и переписок).<br>
-          <b>• Только по вашему желанию:</b> сообщения в «Чате с разработчиком» и анонимная проверка обновлений на GitHub Releases.
-        </div>
+        <details class="v-spoiler" style="margin-bottom:2px;">
+          <summary>
+            <span style="display:inline-flex;align-items:center;gap:7px;"><span class="v-ico-slot" data-vico="lock" data-vsize="13"></span> Полная прозрачность данных — всё хранится только на вашем ПК</span>
+            <span class="v-spoiler-chev"><span class="v-ico-slot" data-vico="chevronRight" data-vsize="14"></span></span>
+          </summary>
+          <div class="v-spoiler-body">
+            <div class="privacy-banner" style="margin:0;">
+              <b>• Никогда не собирается разработчиком:</b> ваши чаты с ИИ, выделенный текст, скриншоты, буфер обмена, локальные файлы, API-ключи, имя пользователя Windows и имя компьютера (всё хранится локально на вашем ПК и уходит напрямую в выбранную вами нейросеть).<br>
+              <b>• Передаётся разработчику (отключается в 1 клик в «Основные → Система»):</b> анонимный ID установки (<code>user_xxxxxxxx</code>), версия Vektor AI, версия Windows, тема оформления, флаг GPU и обезличенные логи ошибок (без ключей и переписок).<br>
+              <b>• Только по вашему желанию:</b> сообщения в «Чате с разработчиком» и анонимная проверка обновлений на GitHub Releases.
+            </div>
+          </div>
+        </details>
 
         <div class="section-title">Резервная копия (Экспорт / Импорт ZIP)</div>
         <div class="card">
@@ -2448,10 +2643,12 @@
               <small>Используется для всех запросов штурмана: ответов по экрану, поиска предметов, приближения и сверки деталей</small>
             </div>
             <select id="gcSniperModelSel" class="tts-select">
-              <option value="auto">Авто — лучшая точность и скорость (Gemini 3 Flash)</option>
-              <option value="google/gemini-3-flash-preview">Gemini 3 Flash (точность 0–1 px · ~4 с · ~0,06 ₽)</option>
-              <option value="qwen/qwen3-vl-30b-a3b-instruct">Qwen3-VL-30B (быстрая и экономичная · ~0,05 ₽)</option>
-              <option value="qwen/qwen3-vl-235b-a22b-instruct">Qwen3-VL-235B (крупная модель · ~0,07 ₽)</option>
+              <option value="auto">Авто — лучшая точность и скорость (Gemini 3.8 Flash)</option>
+              <option value="google/gemini-3.8-flash">Gemini 3.8 Flash (точность 0–1 px · ~4,5 с · ~0,4–0,5 ₽)</option>
+              <option value="google/gemini-3-flash-preview">Gemini 3 Flash (точность 0–1 px · экономичная · ~0,2 ₽)</option>
+              <option value="google/gemini-3.1-pro-preview">Gemini 3.1 Pro (максимальный интеллект · ~9 с · ~1,7 ₽)</option>
+              <option value="qwen/qwen3-vl-235b-a22b-instruct">Qwen3-VL-235B (альтернатива · ~0,25 ₽)</option>
+              <option value="qwen/qwen3-vl-30b-a3b-instruct">Qwen3-VL-30B (экономичная · ~0,05 ₽)</option>
             </select>
           </div>
 
@@ -2880,6 +3077,148 @@
   document.querySelectorAll(".tab-btn").forEach((b) => {
     b.addEventListener("click", () => switchTab(b.dataset.tab));
   });
+
+  // Поиск по всем настройкам в боковой панели
+  const settingsSearchInp = document.getElementById("settingsSearchInp");
+  const settingsSearchClr = document.getElementById("settingsSearchClr");
+  const settingsSearchResults = document.getElementById("settingsSearchResults");
+  let settingsSearchIndex = [];
+  let currentSearchMatches = [];
+
+  function buildSettingsSearchIndex() {
+    const items = [];
+    const tabLabels = new Map();
+    document.querySelectorAll(".settings-sidebar .tab-btn[data-tab]").forEach((b) => {
+      tabLabels.set(b.dataset.tab, (b.textContent || "").trim());
+    });
+    document.querySelectorAll(".body > .pane").forEach((pane) => {
+      const tabId = pane.dataset.pane || (pane.id || "").replace(/^(pane|tab)-/, "");
+      if (!tabId) return;
+      const tabLabel = tabLabels.get(tabId) || tabId;
+      const subLabels = new Map();
+      pane.querySelectorAll(".subtab-btn[data-sub]").forEach((sb) => {
+        subLabels.set(sb.dataset.sub, (sb.textContent || "").trim());
+      });
+
+      const candidates = pane.querySelectorAll(".row, .auto-preset-card, .theme-card");
+      candidates.forEach((el) => {
+        const bEl = el.classList.contains("row") ? el.querySelector(".row-info b") : el.querySelector("b");
+        if (!bEl) return;
+        const title = (bEl.textContent || "").replace(/\s+/g, " ").trim();
+        if (!title) return;
+        const smallEl = el.classList.contains("row") ? el.querySelector(".row-info small") : el.querySelector("small");
+        const desc = smallEl ? (smallEl.textContent || "").replace(/\s+/g, " ").trim() : "";
+        const subPane = el.closest(".sub-pane");
+        const subId = subPane ? (subPane.id || "").replace(/^sub-/, "") : "";
+        const subLabel = subId ? (subLabels.get(subId) || "") : "";
+        items.push({
+          title,
+          desc,
+          tabId,
+          tabLabel,
+          subId,
+          subLabel,
+          el,
+          hay: `${title} ${desc} ${tabLabel} ${subLabel}`.toLowerCase()
+        });
+      });
+    });
+    settingsSearchIndex = items;
+  }
+
+  function clearSettingsSearch() {
+    if (settingsSearchInp) settingsSearchInp.value = "";
+    if (settingsSearchClr) settingsSearchClr.style.display = "none";
+    if (settingsSearchResults) {
+      settingsSearchResults.style.display = "none";
+      settingsSearchResults.innerHTML = "";
+    }
+    currentSearchMatches = [];
+  }
+
+  function jumpToSearchResult(item) {
+    if (!item) return;
+    clearSettingsSearch();
+    switchTab(item.tabId);
+    if (item.subId) {
+      const subBtn = document.querySelector(`.subtab-btn[data-sub="${item.subId}"]`);
+      if (subBtn) subBtn.click();
+    }
+    const det = item.el && item.el.closest ? item.el.closest("details") : null;
+    if (det) det.open = true;
+    requestAnimationFrame(() => {
+      if (!item.el) return;
+      item.el.scrollIntoView({ behavior: "smooth", block: "center" });
+      item.el.classList.remove("row-search-flash");
+      void item.el.offsetWidth;
+      item.el.classList.add("row-search-flash");
+      setTimeout(() => { item.el.classList.remove("row-search-flash"); }, 1800);
+    });
+  }
+
+  function renderSettingsSearch(rawQ) {
+    if (!settingsSearchResults) return;
+    const q = String(rawQ || "").trim().toLowerCase();
+    if (settingsSearchClr) settingsSearchClr.style.display = q ? "inline-flex" : "none";
+    if (!q) {
+      settingsSearchResults.style.display = "none";
+      settingsSearchResults.innerHTML = "";
+      currentSearchMatches = [];
+      return;
+    }
+    if (!settingsSearchIndex.length) buildSettingsSearchIndex();
+    const words = q.split(/\s+/).filter(Boolean);
+    const matches = settingsSearchIndex
+      .filter((it) => words.every((w) => it.hay.includes(w)))
+      .sort((a, b) => {
+        const aInTitle = words.every((w) => a.title.toLowerCase().includes(w)) ? 0 : 1;
+        const bInTitle = words.every((w) => b.title.toLowerCase().includes(w)) ? 0 : 1;
+        return aInTitle - bInTitle;
+      })
+      .slice(0, 12);
+    currentSearchMatches = matches;
+    settingsSearchResults.innerHTML = "";
+    if (!matches.length) {
+      const emp = document.createElement("div");
+      emp.className = "ssr-empty";
+      emp.textContent = "Ничего не найдено";
+      settingsSearchResults.appendChild(emp);
+    } else {
+      matches.forEach((it) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "ssr-item";
+        const tDiv = document.createElement("div");
+        tDiv.className = "ssr-title";
+        tDiv.textContent = it.title;
+        const pDiv = document.createElement("div");
+        pDiv.className = "ssr-path";
+        pDiv.textContent = it.subLabel ? `${it.tabLabel} → ${it.subLabel}` : it.tabLabel;
+        btn.appendChild(tDiv);
+        btn.appendChild(pDiv);
+        btn.addEventListener("click", () => jumpToSearchResult(it));
+        settingsSearchResults.appendChild(btn);
+      });
+    }
+    settingsSearchResults.style.display = "flex";
+  }
+
+  if (settingsSearchInp) {
+    buildSettingsSearchIndex();
+    settingsSearchInp.addEventListener("input", () => renderSettingsSearch(settingsSearchInp.value));
+    settingsSearchInp.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && currentSearchMatches.length) {
+        e.preventDefault();
+        jumpToSearchResult(currentSearchMatches[0]);
+      }
+    });
+  }
+  if (settingsSearchClr) {
+    settingsSearchClr.addEventListener("click", () => {
+      clearSettingsSearch();
+      if (settingsSearchInp) settingsSearchInp.focus();
+    });
+  }
 
   // Подвкладки внутри основных вкладок
   document.querySelectorAll("[data-subtabs-group]").forEach((bar) => {
@@ -5332,8 +5671,14 @@
   });
 
   document.getElementById("btnModels").addEventListener("click", () => window.desktopAI.openModelsCatalog());
+  const sbRouterBtn = document.getElementById("sidebarOpenRouterCatalog");
+  if (sbRouterBtn) sbRouterBtn.addEventListener("click", () => window.desktopAI.openModelsCatalog && window.desktopAI.openModelsCatalog());
+  const sbOllamaBtn = document.getElementById("sidebarOpenOllamaCatalog");
+  if (sbOllamaBtn) sbOllamaBtn.addEventListener("click", () => window.desktopAI.openOllamaLibrary && window.desktopAI.openOllamaLibrary());
   document.getElementById("btnBalance").addEventListener("click", () => window.desktopAI.openBalanceHistory());
   document.getElementById("btnPriceMonitor").addEventListener("click", () => window.desktopAI.openPriceMonitor());
+  document.getElementById("btnTutorial").addEventListener("click", () => window.desktopAI.openOnboarding("tour"));
+  document.getElementById("btnTutorialInline").addEventListener("click", () => window.desktopAI.openOnboarding("tour"));
   document.getElementById("btnGuide").addEventListener("click", () => window.desktopAI.openOnboarding("features"));
   document.getElementById("btnNews").addEventListener("click", () => window.desktopAI.openOnboarding("changelog"));
   document.getElementById("btnLogs").addEventListener("click", () => window.desktopAI.openLogsFolder());
@@ -5540,7 +5885,21 @@
       return;
     }
 
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === "f" || e.key === "F" || e.code === "KeyF")) {
+      if (settingsSearchInp) {
+        e.preventDefault();
+        settingsSearchInp.focus();
+        settingsSearchInp.select();
+        return;
+      }
+    }
+
     if (e.key === "Escape") {
+      if (settingsSearchInp && settingsSearchInp.value) {
+        e.preventDefault();
+        clearSettingsSearch();
+        return;
+      }
       if (uninstModal.style.display !== "none") uninstModal.style.display = "none";
       else window.desktopAI.closeCurrentWindow();
     }

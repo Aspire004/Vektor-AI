@@ -183,6 +183,33 @@ const ROUTERAI_TTS_PRESETS = [
   }
 ];
 
+function resolveRouterVoiceForModel(model, voice) {
+  const cleanModel = String(model || DEFAULT_ROUTER_MODEL).replace(/^routerai:/i, "").trim() || DEFAULT_ROUTER_MODEL;
+  const cleanVoice = typeof voice === "string" ? voice.trim() : "";
+  const preset = ROUTERAI_TTS_PRESETS.find((p) => p && String(p.id).toLowerCase() === cleanModel.toLowerCase());
+  const ownVoices = new Set(
+    (preset && Array.isArray(preset.voices) ? preset.voices : [])
+      .map((v) => String(v && v.id || "").trim())
+      .filter(Boolean)
+  );
+  if (preset && preset.defaultVoice) ownVoices.add(String(preset.defaultVoice).trim());
+  const foreignVoices = new Set();
+  for (const p of ROUTERAI_TTS_PRESETS) {
+    if (!p || p === preset) continue;
+    if (p.defaultVoice && !ownVoices.has(String(p.defaultVoice).trim())) {
+      foreignVoices.add(String(p.defaultVoice).trim());
+    }
+    for (const v of (Array.isArray(p.voices) ? p.voices : [])) {
+      const vid = String(v && v.id || "").trim();
+      if (vid && !ownVoices.has(vid)) foreignVoices.add(vid);
+    }
+  }
+  if (!cleanVoice || foreignVoices.has(cleanVoice)) {
+    return preset ? (preset.defaultVoice || "") : "";
+  }
+  return cleanVoice;
+}
+
 let edgeClockSkewSec = 0; // авто-коррекция рассинхрона часов по заголовку Date при 403
 const EDGE_DEGRADED_TTL_MS = 30 * 60 * 1000; // 30 мин cooldown, чтобы перегруженный голос не тормозил диалог
 const edgeDegradedVoices = new Map(); // voiceId -> degradedUntilMs (защита от #512 burst overload)
@@ -1193,7 +1220,7 @@ async function synthesizeRouterAi({
   text,
   apiKey = "",
   model = DEFAULT_ROUTER_MODEL,
-  voice = DEFAULT_ROUTER_VOICE,
+  voice = "",
   rate = DEFAULT_TTS_RATE,
   timeoutMs = 12000,
   signal = null,
@@ -1205,7 +1232,7 @@ async function synthesizeRouterAi({
   if (!key) return { ok: false, fallbackToWindows: true, error: "API-ключ RouterAI не задан" };
 
   const cleanModel = String(model || DEFAULT_ROUTER_MODEL).replace(/^routerai:/i, "").trim() || DEFAULT_ROUTER_MODEL;
-  const cleanVoice = typeof voice === "string" ? voice.trim() : "";
+  const cleanVoice = resolveRouterVoiceForModel(cleanModel, voice);
   const speed = clampRate(rate);
   const t0 = Date.now();
 
@@ -1517,7 +1544,7 @@ async function synthesizeSpeech({
   engine = DEFAULT_TTS_ENGINE,
   voice = DEFAULT_EDGE_VOICE,
   routerModel = DEFAULT_ROUTER_MODEL,
-  routerVoice = DEFAULT_ROUTER_VOICE,
+  routerVoice = "",
   apiKey = "",
   rate = DEFAULT_TTS_RATE,
   timeoutMs,
@@ -1561,7 +1588,7 @@ async function synthesizeSpeechStream({
   engine = DEFAULT_TTS_ENGINE,
   voice = DEFAULT_EDGE_VOICE,
   routerModel = DEFAULT_ROUTER_MODEL,
-  routerVoice = DEFAULT_ROUTER_VOICE,
+  routerVoice = "",
   apiKey = "",
   rate = DEFAULT_TTS_RATE,
   timeoutMs,
@@ -1616,6 +1643,7 @@ module.exports = {
   DEFAULT_ROUTER_MODEL,
   DEFAULT_ROUTER_VOICE,
   DEFAULT_TTS_RATE,
+  resolveRouterVoiceForModel,
   EDGE_DEGRADED_TTL_MS,
   EDGE_VOICES,
   ROUTERAI_TTS_PRESETS,

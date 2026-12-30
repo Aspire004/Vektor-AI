@@ -11,10 +11,10 @@
 //  - Единый честный выход respond() с одновременной подсветкой всех запрошенных целей (0..8) или уточняющим вопросом.
 
 const DEFAULT_ROUTER_URL = "https://routerai.ru/api/v1/chat/completions";
-const DEFAULT_GAME_COPILOT_MODEL = "google/gemini-3-flash-preview";
+const DEFAULT_GAME_COPILOT_MODEL = "google/gemini-3.8-flash";
 const FALLBACK_GAME_COPILOT_MODELS = [
-  "qwen/qwen3-vl-235b-a22b-instruct",
-  "google/gemini-3.1-flash-lite-preview"
+  "google/gemini-3-flash-preview",
+  "google/gemini-3.1-pro-preview"
 ];
 const FALLBACK_STT_MODEL = "openai/gpt-4o-mini-transcribe";
 const STT_TRANSCRIPTION_MODELS = [
@@ -23,14 +23,16 @@ const STT_TRANSCRIPTION_MODELS = [
 ];
 const STT_CHAT_FALLBACK_MODEL = "google/gemini-3.1-flash-lite-preview";
 
-const DEFAULT_COPILOT_SNIPER_MODEL = "google/gemini-3-flash-preview";
-const FALLBACK_COPILOT_SNIPER_MODEL = "qwen/qwen3-vl-235b-a22b-instruct";
+const DEFAULT_COPILOT_SNIPER_MODEL = "google/gemini-3.8-flash";
+const FALLBACK_COPILOT_SNIPER_MODEL = "google/gemini-3-flash-preview";
 const DEFAULT_COPILOT_SNIPER_SETTING = "auto";
 const VALID_SNIPER_MODELS = [
   "auto",
+  "google/gemini-3.8-flash",
   "google/gemini-3-flash-preview",
-  "qwen/qwen3-vl-30b-a3b-instruct",
-  "qwen/qwen3-vl-235b-a22b-instruct"
+  "google/gemini-3.1-pro-preview",
+  "qwen/qwen3-vl-235b-a22b-instruct",
+  "qwen/qwen3-vl-30b-a3b-instruct"
 ];
 
 const VALID_OUTPUT_MODES = ["card_and_voice", "voice_only", "card_only"];
@@ -172,7 +174,10 @@ function computeGameCopilotBounds(displayBounds, position = DEFAULT_POSITION) {
 
 function resolveCopilotModel(val) {
   const s = String(val || "").trim().replace(/^routerai:/i, "");
-  return s || DEFAULT_GAME_COPILOT_MODEL;
+  if (!s || /^google\/gemini-3\.1-flash-lite(?:-preview)?$/i.test(s)) {
+    return DEFAULT_GAME_COPILOT_MODEL;
+  }
+  return s;
 }
 
 function normalizeSniperModelSetting(val) {
@@ -1130,6 +1135,8 @@ function estimateCostRubFromUsage(usage, modelId = "") {
   let inPerM = 27, outPerM = 160;
   if (m.includes("qwen3-vl-235b")) { inPerM = 21.3; outPerM = 93.7; }
   else if (m.includes("qwen3-vl-30b")) { inPerM = 15.97; outPerM = 63.89; }
+  else if (m.includes("gemini-3.8-flash")) { inPerM = 95; outPerM = 570; }
+  else if (m.includes("gemini-3.1-pro")) { inPerM = 240; outPerM = 1440; }
   else if (m.includes("gemini-3-flash")) { inPerM = 53.24; outPerM = 319.43; }
   else if (m.includes("gpt-4o-mini-transcribe")) { inPerM = 133.1; outPerM = 532.4; }
   else if (m.includes("gemini-3.1-flash-lite")) { inPerM = 22; outPerM = 130; }
@@ -1433,7 +1440,7 @@ function buildUniversalCopilotSystemPrompt({
     "3. Visual tools (max 4 steps, parallel tool calls encouraged — check the [Local tools] hint in the user message to avoid calling unavailable/empty tools):",
     "   - inspect_regions: zoom into 1..4 small, dark, dense, or uncertain areas in lossless PNG (auto-brightens shadows). Use ONLY when details are genuinely too small/dark to read or to confirm a hidden/small object before highlighting.",
     "   - compare_regions: whenever the user wants differences/changes between two visual areas (two halves, images, versions, columns, before/after), call compare_regions on those two regions and pass ignore_regions for any already-marked circles, counters, or UI. Then visually inspect the attached #1..#6 side-by-side contact sheet PNG and keep ONLY real unfound differences (reject already-marked rings/borders/UI).",
-    "   - search_screen_text: use for exact pixel-accurate lookup of words, phrases, code symbols, numbers, or dense text lines (0 cost).",
+    "   - search_screen_text: use for exact pixel-accurate lookup of words, phrases, code symbols, numbers, buttons, or menu labels (0 cost). Whenever the user asks to find/point to any named text button or label on screen and OCR is available, ALWAYS call search_screen_text before guessing coordinates.",
     "   - inspect_ui_elements: use for exact pixel-accurate lookup of buttons, tabs, menus, or inputs in standard Windows apps (0 cost).",
     "4. Honesty & completeness:",
     "   - Whenever highlighting on screen, finish with respond() including ALL requested/remaining targets simultaneously in markers (never stop at 1 if multiple were requested and found).",

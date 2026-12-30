@@ -11,6 +11,8 @@
   <script src="command-palette.js"></script>
   <script src="live-canvas.js"></script>
   <script src="tts-player.js"></script>
+  <script src="card-formatters.js"></script>
+  <script src="card-modes.js"></script>
 </head>
 <body>
   <div class="card-shell" id="shell">
@@ -692,1790 +694,26 @@
     headerActions.appendChild(xBtn);
   }
 
-  function formatInline(s) {
-    const codeSlots = [];
-    const linkSlots = [];
-    const unescAmp = (u) => String(u || "").replace(/&amp;/g, "&");
-    const makeLink = (rawUrl, labelHtml) => {
-      const cleanUrl = unescAmp(rawUrl).trim();
-      if (!/^https?:\/\//i.test(cleanUrl)) return labelHtml;
-      const safeAttr = esc(cleanUrl);
-      const idx = linkSlots.length;
-      linkSlots.push(`<a class="md-link" href="#" data-md-url="${safeAttr}" title="Открыть в браузере: ${safeAttr}">${labelHtml}</a>`);
-      return `\u0000LNK${idx}\u0000`;
-    };
-
-    // 1. Прячем инлайн-код, чтобы ссылки и звёздочки внутри `...` не парсились
-    let out = String(s || "").replace(/`([^`]+)`/g, (_m, code) => {
-      const idx = codeSlots.length;
-      codeSlots.push(`<code>${code}</code>`);
-      return `\u0000COD${idx}\u0000`;
-    });
-
-    // 2. Markdown-ссылки [текст](https://...) (включая круглые скобки в URL, как в Википедии)
-    out = out.replace(/\[([^\]]+)\]\((https?:\/\/[^\s<()>]+(?:\([^\s<()>]*\)[^\s<()>]*)*)\)/g, (_m, label, url) => {
-      let lbl = label.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>").replace(/\*([^*]+)\*/g, "<em>$1</em>");
-      return makeLink(url, lbl);
-    });
-
-    // 3. Обычные (голые) URL https://... / http://... с отсечением финальной пунктуации
-    out = out.replace(/(^|[\s(>«„"'])((?:https?:\/\/)[^\s<>"]+)/g, (_m, lead, rawUrl) => {
-      let url = rawUrl;
-      let trail = "";
-      while (url.length > 0) {
-        const last = url[url.length - 1];
-        if (/[.,;:!?»"'’]/.test(last)) {
-          trail = last + trail;
-          url = url.slice(0, -1);
-          continue;
-        }
-        if (last === ")" || last === "]") {
-          const open = last === ")" ? "(" : "[";
-          const opens = (url.match(new RegExp("\\" + open, "g")) || []).length;
-          const closes = (url.match(new RegExp("\\" + last, "g")) || []).length;
-          if (closes > opens) {
-            trail = last + trail;
-            url = url.slice(0, -1);
-            continue;
-          }
-        }
-        break;
-      }
-      if (!/^https?:\/\/\S+/.test(url)) return lead + rawUrl;
-      return lead + makeLink(url, url) + trail;
-    });
-
-    // 4. Жирный и курсив
-    out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-    out = out.replace(/\*([^*]+)\*/g, "<em>$1</em>");
-
-    // 5. Возвращаем ссылки и инлайн-код на место
-    if (linkSlots.length) out = out.replace(/\u0000LNK(\d+)\u0000/g, (_m, i) => linkSlots[Number(i)] || "");
-    if (codeSlots.length) out = out.replace(/\u0000COD(\d+)\u0000/g, (_m, i) => codeSlots[Number(i)] || "");
-    return out;
-  }
-
-  function langFromPath(filePath) {
-    const ext = String(filePath || "").split(".").pop().toLowerCase();
-    const map = {
-      py: "python", js: "javascript", mjs: "javascript", cjs: "javascript",
-      ts: "typescript", tsx: "tsx", jsx: "jsx", html: "html", htm: "html",
-      css: "css", scss: "scss", json: "json", yaml: "yaml", yml: "yaml",
-      ino: "cpp", cpp: "cpp", cc: "cpp", h: "cpp", hpp: "cpp", c: "c",
-      cs: "csharp", java: "java", go: "go", rs: "rust", php: "php",
-      rb: "ruby", sql: "sql", sh: "bash", bat: "bat", cmd: "cmd",
-      ps1: "powershell", xml: "xml", md: "markdown", lua: "lua", txt: "text"
-    };
-    return map[ext] || ext || "code";
-  }
-
-  function highlightCodeSafe(rawCode, lang) {
-    // Простая безопасная подсветка: сначала экранируем HTML, затем подсвечиваем токены в один проход (без порчи HTML-сущностей)
-    const src = String(rawCode || "");
-    const l = String(lang || "").toLowerCase();
-    if (l === "text" || l === "txt" || src.length > 50000) return esc(src);
-    const tokenRe = /(\/\/[^\n]*|\/\*[\s\S]*?\*\/|#[^\n]*)|(&quot;(?:\\.|[^&]|&(?!quot;))*?&quot;|&#39;(?:\\.|[^&]|&(?!#39;))*?&#39;|`[^`]*`)|(\b(?:def|class|import|from|return|if|elif|else|for|while|try|except|finally|with|as|pass|break|continue|lambda|async|await|yield|True|False|None|function|const|let|var|new|switch|case|default|public|private|protected|static|void|int|float|double|bool|char|string|String|struct|enum|unsigned|long|const|auto|include|define|namespace|using|true|false|null|nullptr|undefined|SELECT|FROM|WHERE|INSERT|UPDATE|DELETE|CREATE|TABLE)\b)|(\b\d+(?:\.\d+)?\b)|(\b[A-Za-z_][A-Za-z0-9_]*(?=\s*\())/g;
-    const escaped = esc(src).replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-    return escaped.replace(tokenRe, (m, com, str, kw, num, fn) => {
-      if (com) return `<span class="tok-com">${com}</span>`;
-      if (str) return `<span class="tok-str">${str}</span>`;
-      if (kw) return `<span class="tok-kw">${kw}</span>`;
-      if (num) return `<span class="tok-num">${num}</span>`;
-      if (fn) return `<span class="tok-fn">${fn}</span>`;
-      return m;
-    });
-  }
-
-  function buildCodeBlockHtml(rawCode, lang, opts = {}) {
-    const codeStr = String(rawCode || "");
-    const linesCount = codeStr ? codeStr.split(/\r?\n/).length : 0;
-    const langLbl = String(lang || "code").trim() || "code";
-    const fileLabel = opts.fileName ? ` · ${opts.fileName}` : "";
-    const linesWord = (n) => (n % 10 === 1 && n % 100 !== 11 ? "строка" : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)) ? "строки" : "строк");
-    const metaLbl = linesCount > 1 ? `<span class="code-block-meta">${linesCount} ${linesWord(linesCount)}</span>` : "";
-    const collapsible = !opts.streaming && linesCount > 12;
-    const startCollapsed = collapsible && opts.startCollapsed !== false;
-    const cls = `code-block-wrap${opts.streaming ? " is-streaming" : ""}${collapsible ? " is-collapsible" : ""}${startCollapsed ? " is-collapsed" : ""}`;
-    const expandBtn = collapsible
-      ? `<button type="button" class="code-expand-btn" data-lines="${linesCount}">${startCollapsed ? "⤢ Развернуть" : "⤡ Свернуть"}</button>`
-      : "";
-    const dlBtn = opts.showDownload
-      ? `<button type="button" class="code-dl-btn" data-lang="${esc(langLbl)}" data-fname="${esc(opts.fileName || "")}">⬇ Скачать</button>`
-      : "";
-    const canPreview = !opts.streaming && Boolean(codeStr.trim()) && /^(?:html?|svg|mermaid|mmd)$/i.test(langLbl);
-    const previewBtn = canPreview
-      ? `<button type="button" class="code-preview-btn" data-lang="${esc(langLbl)}" data-fname="${esc(opts.fileName || "")}" title="Открыть живой предпросмотр в Live Canvas">${vIcon("play", 11)} Предпросмотр</button>`
-      : "";
-    const expandBar = collapsible
-      ? `<button type="button" class="code-expand-bar" data-lines="${linesCount}">${startCollapsed ? `⤢ Развернуть весь код (${linesCount} строк)` : "⤡ Свернуть код"}</button>`
-      : "";
-    const highlighted = opts.streaming ? esc(codeStr) : highlightCodeSafe(codeStr, langLbl);
-    return `<div class="${cls}"><div class="code-block-head"><span class="code-block-lang" title="${esc(langLbl + fileLabel)}">${esc(langLbl)}${esc(fileLabel)}${metaLbl}</span><div class="code-head-actions">${previewBtn}${expandBtn}<button type="button" class="code-copy-btn">📋 Копировать</button>${dlBtn}</div></div><div class="code-body"><pre><code>${highlighted}</code></pre></div>${expandBar}</div>`;
-  }
-
-  function formatMd(raw, streaming) {
-    // Если модель выплюнула сырой многострочный <svg>...</svg> без ``` — оборачиваем в сворачиваемый код-блок
-    let prepared = String(raw || "").trim();
-    if (prepared.includes("<svg")) {
-      const parts = prepared.split(/(```[\s\S]*?```)/g);
-      prepared = parts.map((seg, idx) => {
-        if (idx % 2 === 1) return seg;
-        return seg.replace(/<svg\b[^>]*>[\s\S]*?(?:<\/svg>|$)/gi, (svgBlock) => {
-          if (svgBlock.split(/\r?\n/).length <= 4 && svgBlock.length < 300) return svgBlock;
-          return `\n\`\`\`svg\n${svgBlock.trim()}\n\`\`\`\n`;
-        });
-      }).join("");
-    }
-    const rawLines = prepared.split(/\r?\n/);
-    let html = "", inCode = false, codeLang = "", codeBuf = [], list = null;
-    const closeList = () => { if (list) { html += `</${list}>`; list = null; } };
-    const flushCode = (isOpenAtEnd = false) => {
-      html += buildCodeBlockHtml(codeBuf.join("\n"), codeLang || "code", {
-        streaming: Boolean(streaming && isOpenAtEnd),
-        showDownload: true,
-        startCollapsed: true
-      });
-    };
-    const splitTableRow = (lineStr) => {
-      let s = String(lineStr || "").trim();
-      if (s.startsWith("|")) s = s.slice(1);
-      if (s.endsWith("|")) s = s.slice(0, -1);
-      return s.split("|").map((c) => c.trim());
-    };
-    const isTableSep = (lineStr) => {
-      const s = String(lineStr || "").trim();
-      if (!s.includes("|") || !s.includes("-")) return false;
-      const cells = splitTableRow(s);
-      return cells.length >= 2 && cells.every((c) => /^:?-{2,}:?$/.test(c));
-    };
-
-    for (let i = 0; i < rawLines.length; i++) {
-      const rawLine = rawLines[i];
-      const tRaw = rawLine.trim();
-      if (tRaw.startsWith("```")) {
-        closeList();
-        if (!inCode) {
-          inCode = true;
-          codeLang = tRaw.slice(3).trim().replace(/[^a-zA-Z0-9_+#.-]/g, "").slice(0, 20);
-          codeBuf = [];
-        } else {
-          flushCode(false);
-          inCode = false;
-          codeLang = "";
-        }
-        continue;
-      }
-      if (inCode) { codeBuf.push(rawLine); continue; }
-
-      // Распознаём Markdown-таблицы: строка заголовка + разделитель |---|---| (+ 0..N строк данных)
-      if (tRaw.includes("|") && i + 1 < rawLines.length && isTableSep(rawLines[i + 1])) {
-        closeList();
-        const headCells = splitTableRow(tRaw);
-        const sepCells = splitTableRow(rawLines[i + 1]);
-        const aligns = sepCells.map((c) => {
-          if (c.startsWith(":") && c.endsWith(":")) return "center";
-          if (c.endsWith(":")) return "right";
-          return "left";
-        });
-        const colCount = Math.max(headCells.length, sepCells.length);
-        let tHtml = `<div class="md-table-wrap"><table class="md-table"><thead><tr>`;
-        for (let c = 0; c < colCount; c++) {
-          const al = aligns[c] || "left";
-          tHtml += `<th style="text-align:${al};">${formatInline(esc(headCells[c] || ""))}</th>`;
-        }
-        tHtml += `</tr></thead><tbody>`;
-        i += 2;
-        while (i < rawLines.length) {
-          const rowRaw = rawLines[i].trim();
-          if (!rowRaw || !rowRaw.includes("|") || rowRaw.startsWith("```")) {
-            i--;
-            break;
-          }
-          const rCells = splitTableRow(rowRaw);
-          tHtml += `<tr>`;
-          for (let c = 0; c < colCount; c++) {
-            const al = aligns[c] || "left";
-            tHtml += `<td style="text-align:${al};">${formatInline(esc(rCells[c] || ""))}</td>`;
-          }
-          tHtml += `</tr>`;
-          i++;
-        }
-        tHtml += `</tbody></table></div>`;
-        html += tHtml;
-        continue;
-      }
-
-      const t = esc(tRaw);
-      if (/^[-*•]\s+/.test(t)) {
-        if (list !== "ul") { closeList(); html += "<ul>"; list = "ul"; }
-        html += `<li>${formatInline(t.replace(/^[-*•]\s+/, ""))}</li>`;
-        continue;
-      }
-      if (/^\d+\.\s+/.test(t)) {
-        if (list !== "ol") { closeList(); html += "<ol>"; list = "ol"; }
-        html += `<li>${formatInline(t.replace(/^\d+\.\s+/, ""))}</li>`;
-        continue;
-      }
-      closeList();
-      if (/^#{1,3}\s+/.test(t)) {
-        html += `<h4 class="md-h">${formatInline(t.replace(/^#{1,3}\s+/, ""))}</h4>`;
-      } else if (t) {
-        html += `<p>${formatInline(t.replace(/^#{1,4}\s+/, ""))}</p>`;
-      }
-    }
-    if (inCode) flushCode(true);
-    closeList();
-    if (streaming) html += `<span class="stream-cursor"></span>`;
-    return html || (streaming ? `<span class="stream-cursor"></span>` : "");
-  }
-
-  bodyArea.addEventListener("click", async (ev) => {
-    const mdLink = ev.target && ev.target.closest && ev.target.closest("a.md-link[data-md-url]");
-    if (mdLink) {
-      ev.preventDefault();
-      const href = mdLink.getAttribute("data-md-url") || "";
-      if (/^https?:\/\//i.test(href)) {
-        window.desktopAI.openExternal(href);
-      }
-      return;
-    }
-    const copyBtn = ev.target && ev.target.closest && ev.target.closest(".code-copy-btn");
-    if (copyBtn) {
-      const wrap = copyBtn.closest(".code-block-wrap");
-      const codeEl = wrap && wrap.querySelector("pre code");
-      if (!codeEl) return;
-      window.desktopAI.copyText(codeEl.textContent || "");
-      copyBtn.classList.add("is-copied");
-      copyBtn.textContent = "✓ Скопировано";
-      setTimeout(() => {
-        copyBtn.classList.remove("is-copied");
-        copyBtn.textContent = "📋 Копировать";
-      }, 1300);
-      return;
-    }
-
-    const expTrigger = ev.target && ev.target.closest && ev.target.closest(".code-expand-btn, .code-expand-bar");
-    if (expTrigger) {
-      const wrap = expTrigger.closest(".code-block-wrap");
-      if (!wrap) return;
-      const collapsedNow = wrap.classList.toggle("is-collapsed");
-      const lines = expTrigger.dataset.lines || "";
-      const headBtn = wrap.querySelector(".code-expand-btn");
-      const barBtn = wrap.querySelector(".code-expand-bar");
-      if (headBtn) headBtn.textContent = collapsedNow ? "⤢ Развернуть" : "⤡ Свернуть";
-      if (barBtn) barBtn.textContent = collapsedNow ? `⤢ Развернуть весь код (${lines} строк)` : "⤡ Свернуть код";
-      return;
-    }
-
-    const prevBtn = ev.target && ev.target.closest && ev.target.closest(".code-preview-btn");
-    if (prevBtn && typeof window.__vektorOpenCodeInCanvas === "function") {
-      const wrap = prevBtn.closest(".code-block-wrap");
-      const codeEl = wrap && wrap.querySelector("pre code");
-      if (!codeEl) return;
-      const lang = prevBtn.dataset.lang || "html";
-      const fname = prevBtn.dataset.fname || "";
-      window.__vektorOpenCodeInCanvas({
-        content: codeEl.textContent || "",
-        lang,
-        title: fname || (lang.toLowerCase() === "mermaid" || lang.toLowerCase() === "mmd" ? "Диаграмма Mermaid" : (lang.toLowerCase() === "svg" ? "SVG-графика" : "HTML-предпросмотр"))
-      });
-      return;
-    }
-
-    const dlBtn = ev.target && ev.target.closest && ev.target.closest(".code-dl-btn");
-    if (dlBtn && window.desktopAI.saveCodeSnippet) {
-      const wrap = dlBtn.closest(".code-block-wrap");
-      const codeEl = wrap && wrap.querySelector("pre code");
-      if (!codeEl) return;
-      const res = await window.desktopAI.saveCodeSnippet({
-        code: codeEl.textContent || "",
-        lang: dlBtn.dataset.lang || "",
-        suggestedName: dlBtn.dataset.fname || ""
-      });
-      if (res && res.ok) {
-        dlBtn.classList.add("is-copied");
-        dlBtn.textContent = "✓ Сохранено";
-        setTimeout(() => {
-          dlBtn.classList.remove("is-copied");
-          dlBtn.textContent = "⬇ Скачать";
-        }, 1600);
-      }
-    }
+  const cardFormatters = window.createVektorCardFormatters({ vIcon, COPY_SVG, bodyArea, esc });
+  const {
+    langFromPath,
+    highlightCodeSafe,
+    buildCodeBlockHtml,
+    formatMd,
+    renderFriendlyErrorHtml
+  } = cardFormatters;
+  const {
+    initMakeQr,
+    initTranslate,
+    initImages,
+    initExplainOrOcr
+  } = window.createVektorCardModes({
+    vIcon, VEKTOR_SVG, IMAGE_SVG, COPY_SVG, SEND_SVG, STOP_SVG,
+    headerEl, badgeEl, headerActions, restoreBar, restoreExplainBtn,
+    bodyArea, footer, lightbox, esc,
+    recordSpendStart, recordSpendCost, createBalancePill, addStandardWindowButtons,
+    formatters: cardFormatters
   });
-
-  function parseOcrBlocks(raw) {
-    if (!/\[TEXT\]|\[TRANSLATION\]/i.test(raw)) return null;
-    const tFull = raw.match(/\[TEXT\]\s*([\s\S]*?)\s*\[\/TEXT\]/i) || raw.match(/\[TEXT\]\s*([\s\S]*?)(?=\[TRANSLATION\]|$)/i);
-    const trFull = raw.match(/\[TRANSLATION\]\s*([\s\S]*?)\s*\[\/TRANSLATION\]/i) || raw.match(/\[TRANSLATION\]\s*([\s\S]*)$/i);
-    let tr = trFull ? trFull[1].trim() : "";
-    if (/^(пусто|нет|-|—)$/i.test(tr)) tr = "";
-    return { text: tFull ? tFull[1].trim() : "", tr };
-  }
-
-  function renderFriendlyErrorHtml(errMsg, errorCode = "") {
-    const raw = String(errMsg || "Ошибка ИИ").trim();
-    const code = String(errorCode || "").toUpperCase();
-    const looksAuth =
-      code === "ROUTERAI_KEY_MISSING" ||
-      code === "ROUTERAI_KEY_INVALID" ||
-      /(^|\b)401(\b|$)|unauthori[zs]ed|api-?ключ\s+routerai/i.test(raw);
-    const looksBalance = code === "ROUTERAI_LOW_BALANCE";
-
-    if (code === "OLLAMA_NOT_RUNNING") {
-      return `
-        <div class="router-auth-box" style="border-color:rgba(52,211,153,0.45);background:rgba(16,185,129,0.10);">
-          <div class="router-auth-title">🦙 Ollama не запущена</div>
-          <div class="router-auth-desc">${esc(raw)}</div>
-          <div class="router-auth-actions">
-            <button type="button" class="router-auth-btn" data-start-ollama-inline="1" style="background:var(--v-ok-dot);color:#ffffff;">▶ Запустить Ollama</button>
-            <button type="button" class="router-auth-btn is-sec" data-open-ollama-lib-inline="1">📚 Модели Ollama</button>
-          </div>
-        </div>
-      `;
-    }
-
-    if (looksAuth || looksBalance) {
-      const title = looksBalance
-        ? "💰 Недостаточно средств на балансе RouterAI"
-        : code === "ROUTERAI_KEY_INVALID"
-          ? "🔑 API-ключ RouterAI недействителен"
-          : "🔑 Подключите API-ключ RouterAI";
-      const desc = looksBalance
-        ? (raw || "Пополните баланс в личном кабинете RouterAI (от 50 ₽ хватит на тысячи запросов).")
-        : (code === "ROUTERAI_KEY_INVALID"
-            ? "Текущий ключ не подошёл (401). Проверьте его или создайте новый по пошаговой инструкции."
-            : "Для работы ИИ-функций (объяснение, чат F8, ИИ-перевод, F2-анализ) нужно один раз привязать ключ RouterAI — работает в РФ без VPN, ~0,01–0,03 ₽ за запрос.");
-      return `
-        <div class="router-auth-box">
-          <div class="router-auth-title">${title}</div>
-          <div class="router-auth-desc">${esc(desc)}</div>
-          <div class="router-auth-actions">
-            <button type="button" class="router-auth-btn" data-open-onboarding="router">🔑 RouterAI (инструкция)</button>
-            <button type="button" class="router-auth-btn is-sec" data-open-onboarding="free">🆓 Что работает бесплатно</button>
-          </div>
-        </div>
-      `;
-    }
-    return `<div class="error-text">${esc(raw)}</div>`;
-  }
-
-  document.addEventListener("click", async (ev) => {
-    const startOl = ev.target && ev.target.closest ? ev.target.closest("[data-start-ollama-inline]") : null;
-    if (startOl) {
-      ev.preventDefault();
-      ev.stopPropagation();
-      if (!window.desktopAI || !window.desktopAI.startOllama || startOl.disabled) return;
-      startOl.disabled = true;
-      startOl.textContent = "⏳ Запускаю Ollama...";
-      try {
-        const res = await window.desktopAI.startOllama();
-        if (res && res.ok) {
-          startOl.textContent = "✓ Ollama запущена — повторите запрос";
-        } else {
-          startOl.disabled = false;
-          startOl.textContent = "▶ Запустить Ollama";
-          const box = startOl.closest(".router-auth-box");
-          const desc = box && box.querySelector(".router-auth-desc");
-          if (desc && res && res.error) desc.textContent = res.error;
-        }
-      } catch (e) {
-        startOl.disabled = false;
-        startOl.textContent = "▶ Запустить Ollama";
-      }
-      return;
-    }
-    const openOlLib = ev.target && ev.target.closest ? ev.target.closest("[data-open-ollama-lib-inline]") : null;
-    if (openOlLib) {
-      ev.preventDefault();
-      ev.stopPropagation();
-      if (window.desktopAI && window.desktopAI.openOllamaLibrary) window.desktopAI.openOllamaLibrary();
-      return;
-    }
-    const btn = ev.target && ev.target.closest ? ev.target.closest("[data-open-onboarding]") : null;
-    if (!btn) return;
-    ev.preventDefault();
-    ev.stopPropagation();
-    const tab = btn.getAttribute("data-open-onboarding") || "router";
-    if (window.desktopAI && window.desktopAI.openOnboarding) {
-      window.desktopAI.openOnboarding(tab);
-    }
-  });
-
-  const TR_ENGINE_META = {
-    google: { btn: "Google", badge: "Google" },
-    yandex: { btn: "Яндекс", badge: "Яндекс" },
-    ai: { btn: "ИИ-перевод", badge: "ИИ-перевод" }
-  };
-  const TR_ENGINE_ORDER = ["google", "yandex", "ai"];
-
-  function mountTranslationVariantsWidget({ containerEl, sourceText, initialAi = "", onUpdate = null }) {
-    const cache = { google: null, yandex: null, ai: initialAi ? String(initialAi).trim() : null };
-    const langs = { google: "auto", yandex: "auto", ai: "ai" };
-    let activeEngine = "google";
-    let loadingEngine = "";
-
-    containerEl.innerHTML = `
-      <div class="tr-variants-bar">
-        <span class="tr-variants-lbl">Варианты перевода:</span>
-        <div class="tr-variants-btns" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
-      </div>
-      <div class="tr-variants-body"></div>
-    `;
-    const btnsWrap = containerEl.querySelector(".tr-variants-btns");
-    const bodyOut = containerEl.querySelector(".tr-variants-body");
-
-    function renderBar() {
-      const others = TR_ENGINE_ORDER.filter((k) => k !== activeEngine);
-      btnsWrap.innerHTML = others.map((k) => {
-        const cached = Boolean(cache[k]);
-        const busy = loadingEngine === k;
-        return `<button type="button" class="tr-var-btn${cached ? " is-cached" : ""}" data-eng="${k}" ${loadingEngine ? "disabled" : ""} title="${cached ? "Уже загружено (переключение мгновенно, 0 ₽)" : (k === "ai" ? "Перевести с помощью ИИ" : "Перевести бесплатно (0 ₽)")}">${busy ? "⏳ " : (cached ? "✓ " : "")}${TR_ENGINE_META[k].btn}</button>`;
-      }).join("");
-      btnsWrap.querySelectorAll("[data-eng]").forEach((btn) => {
-        btn.addEventListener("click", () => selectEngine(btn.dataset.eng));
-      });
-    }
-
-    async function selectEngine(eng) {
-      if (!TR_ENGINE_META[eng] || loadingEngine) return;
-      if (cache[eng]) {
-        activeEngine = eng;
-        bodyOut.innerHTML = esc(cache[eng]).replace(/\n/g, "<br>");
-        renderBar();
-        if (onUpdate) onUpdate({ engine: eng, text: cache[eng], detectedLang: langs[eng] || "auto" });
-        return;
-      }
-      loadingEngine = eng;
-      renderBar();
-      bodyOut.innerHTML = `<div class="loading-row"><div class="spinner"></div><span>Перевожу (${TR_ENGINE_META[eng].badge})...</span></div>`;
-      try {
-        const res = await window.desktopAI.translate(sourceText, eng);
-        if (res && res.success && res.translation) {
-          cache[eng] = res.translation;
-          langs[eng] = res.detectedLang || "auto";
-          activeEngine = eng;
-          bodyOut.innerHTML = esc(res.translation).replace(/\n/g, "<br>");
-          if (onUpdate) onUpdate({ engine: eng, text: res.translation, detectedLang: langs[eng] });
-        } else {
-          const errMsg = (res && res.error) || "Ошибка перевода";
-          const errCode = (res && res.errorCode) || "";
-          const errHtml = renderFriendlyErrorHtml(errMsg, errCode);
-          if (cache[activeEngine]) {
-            bodyOut.innerHTML = `${esc(cache[activeEngine]).replace(/\n/g, "<br>")}<div style="margin-top:8px;">${errHtml}</div>`;
-          } else {
-            bodyOut.innerHTML = errHtml;
-          }
-        }
-      } catch (e) {
-        bodyOut.innerHTML = `<div class="error-text">${esc((e && e.message) || "Ошибка перевода")}</div>`;
-      } finally {
-        loadingEngine = "";
-        renderBar();
-      }
-    }
-
-    renderBar();
-    selectEngine("google");
-    return {
-      getCurrentText: () => cache[activeEngine] || "",
-      getActiveEngine: () => activeEngine
-    };
-  }
-
-  function parseTableRowsFromAi(raw) {
-    const cleaned = String(raw || "")
-      .replace(/^```[a-z]*\s*/i, "")
-      .replace(/```\s*$/i, "")
-      .trim();
-    const lines = cleaned.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-    const rows = [];
-    for (const line of lines) {
-      if (/^\|?[\s:-]+\|[\s|:-]*$/.test(line)) continue; // markdown divider row
-      if (line.includes("\t")) {
-        rows.push(line.split("\t").map((c) => c.trim()));
-      } else if (line.includes("|")) {
-        const parts = line.replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
-        if (parts.some(Boolean)) rows.push(parts);
-      } else if (line.includes(";")) {
-        rows.push(line.split(";").map((c) => c.trim()));
-      } else {
-        rows.push([line]);
-      }
-    }
-    return rows;
-  }
-
-  function renderOcrExcel(el, raw, streaming) {
-    if (!el) return;
-    if (streaming) {
-      el.innerHTML = `<div class="loading-row"><div class="spinner"></div><span>📊 Распознаю структуру таблицы / чека...</span></div>`;
-      return;
-    }
-    const rows = parseTableRowsFromAi(raw);
-    if (!rows.length) {
-      el.innerHTML = `<div class="error-text">⚠️ Не удалось найти таблицу или чек на изображении.</div>`;
-      return;
-    }
-    const tsv = rows.map((r) => r.map((c) => String(c || "").replace(/\t|\r|\n/g, " ")).join("\t")).join("\n");
-    const maxCols = Math.max(...rows.map((r) => r.length));
-    const headRow = rows[0] || [];
-    const bodyRows = rows.slice(1);
-    const thHtml = Array.from({ length: maxCols }, (_, i) => `<th>${esc(headRow[i] || "")}</th>`).join("");
-    const trHtml = bodyRows.map((r) => `<tr>${Array.from({ length: maxCols }, (_, i) => `<td>${esc(r[i] || "")}</td>`).join("")}</tr>`).join("");
-
-    el.innerHTML = `
-      <div class="ocr-excel-wrap">
-        <div style="font-size:11.5px;color:var(--v-muted);">📊 Распознано строк: <b>${rows.length}</b> · столбцов: <b>${maxCols}</b></div>
-        <div class="ocr-excel-scroll">
-          <table class="ocr-excel-table">
-            <thead><tr>${thHtml}</tr></thead>
-            <tbody>${trHtml}</tbody>
-          </table>
-        </div>
-        <div class="ocr-excel-acts">
-          <button type="button" class="tr-var-btn is-active" data-excel-copy="1">📋 Копировать для Excel (Ctrl+V)</button>
-          <button type="button" class="tr-var-btn" data-excel-save="1">📥 Сохранить .xlsx</button>
-        </div>
-      </div>
-    `;
-    const copyBtn = el.querySelector("[data-excel-copy]");
-    if (copyBtn) {
-      copyBtn.addEventListener("click", () => {
-        window.desktopAI.copyText(tsv);
-        copyBtn.textContent = "✓ Скопировано — жмите Ctrl+V в Excel!";
-        setTimeout(() => { copyBtn.textContent = "📋 Копировать для Excel (Ctrl+V)"; }, 2200);
-      });
-    }
-    const saveBtn = el.querySelector("[data-excel-save]");
-    if (saveBtn && window.desktopAI.saveTableXlsx) {
-      saveBtn.addEventListener("click", async () => {
-        saveBtn.disabled = true;
-        saveBtn.textContent = "⏳ Сохраняю...";
-        try {
-          const r = await window.desktopAI.saveTableXlsx({ tsvText: tsv });
-          if (r && r.ok) saveBtn.textContent = "✓ Файл .xlsx сохранён";
-          else if (r && r.canceled) saveBtn.textContent = "📥 Сохранить .xlsx";
-          else saveBtn.textContent = "⚠️ Ошибка сохранения";
-        } catch (_) {
-          saveBtn.textContent = "⚠️ Ошибка";
-        } finally {
-          setTimeout(() => { saveBtn.disabled = false; saveBtn.textContent = "📥 Сохранить .xlsx"; }, 2200);
-        }
-      });
-    }
-  }
-
-  function renderOcrTranslate(el, raw, streaming, opts = {}) {
-    const p = parseOcrBlocks(raw);
-    const srcText = p ? p.text : (!streaming && !/не найден/i.test(String(raw || "")) ? String(raw || "").trim() : "");
-    if (!srcText) {
-      if (streaming) {
-        el.innerHTML = `<div class="loading-row"><div class="spinner"></div><span>Распознаю текст со скриншота...</span></div>`;
-      } else if (opts.isFreeWinOcr && typeof opts.onUseAi === "function") {
-        el.innerHTML = `
-          <div class="ocr-block">
-            <div class="ocr-head">
-              <span class="ocr-label">🆓 Windows OCR · 0 ₽</span>
-              <button type="button" class="ocr-chip-btn" id="ocrUseAiBtn" style="border-color:var(--v-accent-border);color:var(--v-accent-text);">✨ Задействовать ИИ</button>
-            </div>
-            <div style="opacity:.85;">Встроенный Windows OCR не смог распознать текст на этом фрагменте. Нажмите <b>«✨ Задействовать ИИ»</b>, чтобы распознать через нейросеть.</div>
-          </div>`;
-        const aiBtn = el.querySelector("#ocrUseAiBtn");
-        if (aiBtn) aiBtn.addEventListener("click", () => opts.onUseAi());
-      } else {
-        el.innerHTML = formatMd(raw, false);
-      }
-      return;
-    }
-
-    if (streaming) {
-      el.innerHTML = `
-        <div class="ocr-block">
-          <div class="ocr-head"><span class="ocr-label">Текст</span></div>
-          <div>${esc(srcText).replace(/\n/g, "<br>")}<span class="stream-cursor"></span></div>
-        </div>
-      `;
-      return;
-    }
-
-    let currentTranslation = "";
-    const ocrHeadLabel = opts.isFreeWinOcr ? "Текст · Windows OCR (0 ₽)" : "Текст · ИИ";
-    const aiFallbackBtnHtml = (opts.isFreeWinOcr && typeof opts.onUseAi === "function")
-      ? `<button type="button" class="ocr-chip-btn" id="ocrUseAiBtn" title="Неточно распозналось? Перераспознать этот фрагмент через ИИ" style="border-color:var(--v-accent-border);color:var(--v-accent-text);">✨ Задействовать ИИ</button>`
-      : "";
-    el.innerHTML = `
-      <div class="ocr-block">
-        <div class="ocr-head">
-          <span class="ocr-label">${ocrHeadLabel}</span>
-          <div style="display:flex;align-items:center;gap:5px;">
-            ${aiFallbackBtnHtml}
-            <button class="ocr-chip-btn" id="ocrCopySrcBtn">${COPY_SVG}<span>Копировать</span></button>
-          </div>
-        </div>
-        <div>${esc(srcText).replace(/\n/g, "<br>")}</div>
-      </div>
-      <div class="ocr-block is-translation">
-        <div class="ocr-head">
-          <span class="ocr-label" id="ocrTrLabel">Перевод · Google</span>
-          <button class="ocr-chip-btn" id="ocrCopyTrBtn">${COPY_SVG}<span>Копировать</span></button>
-        </div>
-        <div id="ocrTrMount"></div>
-      </div>
-    `;
-
-    const aiFallbackBtn = el.querySelector("#ocrUseAiBtn");
-    if (aiFallbackBtn && typeof opts.onUseAi === "function") {
-      aiFallbackBtn.addEventListener("click", () => opts.onUseAi());
-    }
-
-    const bindCp = (btn, getter) => {
-      if (!btn) return;
-      btn.addEventListener("click", () => {
-        const v = getter();
-        if (!v) return;
-        window.desktopAI.copyText(v);
-        btn.classList.add("is-copied");
-        btn.textContent = "✓ Скопировано";
-        setTimeout(() => { btn.classList.remove("is-copied"); btn.innerHTML = `${COPY_SVG}<span>Копировать</span>`; }, 1100);
-      });
-    };
-    bindCp(el.querySelector("#ocrCopySrcBtn"), () => srcText);
-    bindCp(el.querySelector("#ocrCopyTrBtn"), () => currentTranslation);
-
-    const trLabelEl = el.querySelector("#ocrTrLabel");
-    const trMount = el.querySelector("#ocrTrMount");
-    mountTranslationVariantsWidget({
-      containerEl: trMount,
-      sourceText: srcText,
-      initialAi: (p && p.tr && p.tr.toLowerCase() !== srcText.toLowerCase()) ? p.tr : "",
-      onUpdate: ({ engine, text }) => {
-        currentTranslation = text || "";
-        if (trLabelEl) trLabelEl.textContent = `Перевод · ${TR_ENGINE_META[engine].badge}`;
-      }
-    });
-  }
-
-  function extractUrlsFromOcrText(raw) {
-    const src = String(raw || "");
-    if (!src.trim()) return [];
-    // Склеиваем случайные переносы строк внутри длинной ссылки (например, в чате/адресной строке)
-    const rawLines = src.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-    const joinedLines = [];
-    for (let i = 0; i < rawLines.length; i++) {
-      const ln = rawLines[i];
-      if (
-        joinedLines.length &&
-        (/(?:https?:\/\/|www\.|[a-z0-9-]+\.[a-z]{2,}\/)/i.test(joinedLines[joinedLines.length - 1])) &&
-        (/[\/\-_?&=.:]$/.test(joinedLines[joinedLines.length - 1]) || /^[\/\-_?&=]/.test(ln))
-      ) {
-        joinedLines[joinedLines.length - 1] += ln;
-      } else {
-        joinedLines.push(ln);
-      }
-    }
-    const candidates = [];
-    const seen = new Set();
-    const addUrl = (val) => {
-      let clean = String(val || "")
-        .replace(/^[\s`"'«<(\[]+|[\s`"'»>)\],.;!?]+$/g, "")
-        .trim();
-      if (!clean || clean.length < 4) return;
-      const isFull = /^(https?:\/\/|tg:\/\/|mailto:)/i.test(clean);
-      const href = isFull ? clean : ("https://" + clean);
-      const key = href.toLowerCase();
-      if (seen.has(key)) return;
-      seen.add(key);
-      candidates.push({ display: clean, href, isUrl: true });
-    };
-
-    for (const line of joinedLines) {
-      // Чиним частые пробелы OCR вокруг :// и . и / внутри URL
-      const norm = line
-        .replace(/\b(https?)\s*:\s*\/\s*\/\s*/gi, "$1://")
-        .replace(/\b(www)\s*\.\s*/gi, "www.")
-        .replace(/([a-zA-Z0-9-])\s*\.\s*(ru|com|org|net|io|me|tv|gg|su|by|kz|ua|uk|de|fr|ai|dev|app|info|site|store|shop|online|pro|xyz|rf|рф)\b/gi, "$1.$2")
-        .replace(/(\.(?:ru|com|org|net|io|me|tv|gg|su|by|kz|ua|uk|de|fr|ai|dev|app|info|site|store|shop|online|pro|xyz|rf|рф))\s*\/\s*/gi, "$1/");
-
-      const urlRe = /(?:https?:\/\/|tg:\/\/|mailto:)[^\s<>"'«»]+|\b(?:www\.)?[a-zA-Zа-яА-ЯёЁ0-9](?:[a-zA-Zа-яА-ЯёЁ0-9-]*[a-zA-Zа-яА-ЯёЁ0-9])?(?:\.[a-zA-Zа-яА-ЯёЁ0-9-]+)+(?:\/[^\s<>"'«»]*)?/gi;
-      let m;
-      while ((m = urlRe.exec(norm)) !== null) {
-        const hit = m[0];
-        // Отсеиваем обычные десятичные числа вроде 3.14 или версии v5.0.1
-        if (!/^(https?:\/\/|tg:\/\/|mailto:|www\.)/i.test(hit)) {
-          if (/^\d+(?:\.\d+)+$/.test(hit)) continue;
-          if (/^v?\d+\.\d+/i.test(hit)) continue;
-          const parts = hit.split("/")[0].split(".");
-          const tld = (parts[parts.length - 1] || "").toLowerCase();
-          if (tld.length < 2 || /^\d+$/.test(tld)) continue;
-        }
-        addUrl(hit);
-      }
-    }
-    return candidates;
-  }
-
-  function toggleInlineQrBox(hostBlock, textToEncode) {
-    if (!hostBlock || !textToEncode || !window.VektorQR) return;
-    const existing = hostBlock.querySelector(".qr-inline-box");
-    if (existing) {
-      existing.remove();
-      return;
-    }
-    const box = document.createElement("div");
-    box.className = "qr-inline-box";
-    box.innerHTML = `
-      <div class="qr-canvas-frame"><canvas></canvas></div>
-      <div class="qr-actions">
-        <button type="button" class="ocr-chip-btn" data-iqr-cp="1">📋 Копировать QR</button>
-        <button type="button" class="ocr-chip-btn" data-iqr-sv="1">💾 Сохранить PNG</button>
-      </div>
-    `;
-    const cv = box.querySelector("canvas");
-    try {
-      window.VektorQR.drawToCanvas(cv, textToEncode, { size: 220, quiet: 4 });
-    } catch (err) {
-      box.innerHTML = `<div class="muted-text" style="font-size:11.5px;">${esc((err && err.message) || "Не удалось создать QR-код")}</div>`;
-      hostBlock.appendChild(box);
-      return;
-    }
-    const cpBtn = box.querySelector("[data-iqr-cp]");
-    const svBtn = box.querySelector("[data-iqr-sv]");
-    if (cpBtn) {
-      cpBtn.addEventListener("click", async () => {
-        const png = window.VektorQR.toDataUrl(textToEncode, { size: 520, quiet: 4 });
-        if (png && window.desktopAI.copyImageDataUrl) {
-          await window.desktopAI.copyImageDataUrl(png);
-          cpBtn.classList.add("is-copied");
-          cpBtn.textContent = "✓ QR скопирован";
-          setTimeout(() => { cpBtn.classList.remove("is-copied"); cpBtn.textContent = "📋 Копировать QR"; }, 1200);
-        }
-      });
-    }
-    if (svBtn) {
-      svBtn.addEventListener("click", async () => {
-        const png = window.VektorQR.toDataUrl(textToEncode, { size: 520, quiet: 4 });
-        if (png && window.desktopAI.saveScreenshotFile) {
-          const r = await window.desktopAI.saveScreenshotFile(png);
-          svBtn.classList.add("is-copied");
-          svBtn.textContent = (r && r.ok) ? "✓ Сохранено" : "⚠️ Ошибка";
-          setTimeout(() => { svBtn.classList.remove("is-copied"); svBtn.textContent = "💾 Сохранить PNG"; }, 1400);
-        }
-      });
-    }
-    hostBlock.appendChild(box);
-  }
-
-  function renderOcrLinks(el, linesOrText, isQr = false) {
-    const lines = Array.isArray(linesOrText) ? linesOrText : String(linesOrText || "").split(/\r?\n/);
-    const items = [];
-    for (const ln of lines) {
-      const c = String(ln || "").replace(/^[-*•\d.)\s`"'«<(\[]+|[`"'»>)\],.;\s]+$/g, "").trim();
-      if (!c || /не найден/i.test(c)) continue;
-      const isFull = /^(https?:\/\/|tg:\/\/|mailto:)/i.test(c);
-      const isDom = /^(?:www\.)?[a-zA-Zа-яА-Я0-9-]+(?:\.[a-zA-Zа-яА-Я0-9-]+)+(?:\/[^\s]*)?$/.test(c);
-      items.push({ display: c, href: isFull ? c : (isDom ? "https://" + c : ""), isUrl: isFull || isDom });
-    }
-    if (!items.length) {
-      el.innerHTML = `<div class="muted-text">Ссылка или QR-код не найдены.</div>`;
-      return;
-    }
-    el.innerHTML = items.map((it, i) => `
-      <div class="ocr-block is-link" data-ocr-link-card="${i}">
-        <div class="ocr-head">
-          <span class="ocr-label">${isQr ? "QR-код" : (it.isUrl ? "Ссылка" : "Текст")}</span>
-          <div style="display:flex;gap:5px;flex-wrap:wrap;">
-            <button class="ocr-chip-btn" data-lqr="${i}" title="Создать QR-код из этой ссылки">📱 QR</button>
-            <button class="ocr-chip-btn" data-lc="${i}">${COPY_SVG}<span>Копировать</span></button>
-            ${it.isUrl ? `<button class="ocr-chip-btn ocr-open-btn" data-lo="${i}">↗ Перейти</button>` : ""}
-          </div>
-        </div>
-        ${it.isUrl
-          ? `<a class="ocr-link-a" data-lo="${i}">${esc(it.display)}</a>`
-          : `<div>${esc(it.display)}</div>`}
-      </div>
-    `).join("");
-    el.querySelectorAll("[data-lqr]").forEach((b) => b.addEventListener("click", () => {
-      const idx = Number(b.dataset.lqr);
-      const it = items[idx];
-      const card = el.querySelector(`[data-ocr-link-card="${idx}"]`);
-      if (it && card) toggleInlineQrBox(card, it.href || it.display);
-    }));
-    el.querySelectorAll("[data-lc]").forEach((b) => b.addEventListener("click", () => {
-      const it = items[Number(b.dataset.lc)];
-      window.desktopAI.copyText(it.href || it.display);
-      b.classList.add("is-copied"); b.textContent = "✓ Скопировано";
-      setTimeout(() => { b.classList.remove("is-copied"); b.innerHTML = `${COPY_SVG}<span>Копировать</span>`; }, 1100);
-    }));
-    el.querySelectorAll("[data-lo]").forEach((b) => b.addEventListener("click", () => {
-      const it = items[Number(b.dataset.lo)];
-      if (it && it.href) window.desktopAI.openExternal(it.href);
-    }));
-  }
-
-  // ==================== РЕЖИМ: СОЗДАТЬ QR-КОД ИЗ ССЫЛКИ (F2, 0 ₽) ====================
-  async function initMakeQr(p) {
-    badgeEl.innerHTML = `<span style="font-size:13px;">📱</span><span class="badge-label">QR-код из ссылки · 0 ₽</span>`;
-    let activeUrl = "";
-    addStandardWindowButtons(() => {
-      if (activeUrl) window.desktopAI.copyText(activeUrl);
-    });
-
-    if (p.croppedDataUrl) {
-      const pw = document.createElement("div");
-      pw.className = "ocr-preview-wrap";
-      pw.innerHTML = `<img class="ocr-preview-img" src="${p.croppedDataUrl}" />`;
-      pw.addEventListener("click", () => pw.classList.toggle("expanded"));
-      bodyArea.appendChild(pw);
-    }
-
-    const b = document.createElement("div");
-    b.className = "msg-bubble msg-assistant";
-    b.innerHTML = `<div class="muted-text" style="padding:14px 4px;text-align:center;">🔎 Распознаю ссылку (0 ₽)...</div>`;
-    bodyArea.appendChild(b);
-
-    // 1. Собираем ссылки из DOM браузера (если выделено на открытой странице с расширением)
-    const found = [];
-    const seen = new Set();
-    const pushLink = (url, label = "") => {
-      const clean = String(url || "").trim();
-      if (!clean) return;
-      const isFull = /^(https?:\/\/|tg:\/\/|mailto:)/i.test(clean);
-      const href = isFull ? clean : ("https://" + clean);
-      const key = href.toLowerCase();
-      if (seen.has(key)) return;
-      seen.add(key);
-      found.push({ url: href, label: String(label || clean).trim() });
-    };
-
-    const fb = p.preFoundButton && p.preFoundButton.found ? p.preFoundButton : null;
-    if (fb) {
-      if (Array.isArray(fb.textUrls)) fb.textUrls.forEach((u) => pushLink(u.url, u.display || u.url));
-      if (Array.isArray(fb.links)) fb.links.forEach((l) => pushLink(l.url, l.label || l.url));
-      if (fb.url) pushLink(fb.url, fb.label || fb.url);
-    }
-
-    // 2. Бесплатный локальный Windows OCR по выделенному скриншоту (0 ₽)
-    let rawOcrText = "";
-    if (p.croppedDataUrl && window.desktopAI.runWindowsOcr) {
-      try {
-        const ocrRes = await window.desktopAI.runWindowsOcr(p.croppedDataUrl);
-        if (ocrRes && ocrRes.ok && ocrRes.text) {
-          rawOcrText = String(ocrRes.text || "").trim();
-          const ocrLinks = extractUrlsFromOcrText(rawOcrText);
-          ocrLinks.forEach((it) => pushLink(it.href, it.display));
-        }
-      } catch (_) {}
-    }
-
-    const fallbackRaw = (!found.length && rawOcrText && rawOcrText.length <= 280) ? rawOcrText.replace(/\r?\n+/g, " ").trim() : "";
-    activeUrl = found.length ? found[0].url : fallbackRaw;
-
-    const renderQrWorkspace = () => {
-      b.innerHTML = `
-        <div class="qr-card-wrap">
-          ${found.length > 1 ? `<div class="qr-chips-row" id="qrChipsRow"></div>` : ""}
-          <div class="qr-canvas-frame" id="qrFrame"><canvas id="qrMainCanvas"></canvas></div>
-          <div class="qr-hint" id="qrHint">${found.length ? "Наведите камеру телефона на экран или скопируйте QR-код" : (fallbackRaw ? "Ссылка не определена — закодирован распознанный текст. Можно поправить ниже:" : "Ссылка не распозналась автоматически — введите вручную или нажмите ИИ-поиск:")}</div>
-          <div class="qr-url-row">
-            <input type="text" class="qr-url-inp" id="qrUrlInp" value="${esc(activeUrl)}" placeholder="https://example.com..." />
-          </div>
-          <div class="qr-actions">
-            <button type="button" class="ocr-chip-btn ocr-open-btn" id="qrCopyImgBtn">📋 Копировать QR</button>
-            <button type="button" class="ocr-chip-btn" id="qrSaveImgBtn">💾 Сохранить PNG</button>
-            <button type="button" class="ocr-chip-btn" id="qrCopyUrlBtn">${COPY_SVG}<span>Ссылка</span></button>
-            <button type="button" class="ocr-chip-btn" id="qrOpenUrlBtn">↗ Открыть</button>
-          </div>
-          ${p.croppedDataUrl ? `<div class="qr-actions"><button type="button" class="ocr-chip-btn" id="qrAiFallbackBtn" title="Если на скрине сложный шрифт или ссылка не считалась локально">🔍 Распознать ссылку через ИИ</button></div>` : ""}
-        </div>
-      `;
-
-      const cv = b.querySelector("#qrMainCanvas");
-      const frame = b.querySelector("#qrFrame");
-      const hintEl = b.querySelector("#qrHint");
-      const inp = b.querySelector("#qrUrlInp");
-      const chipsRow = b.querySelector("#qrChipsRow");
-      const copyImgBtn = b.querySelector("#qrCopyImgBtn");
-      const saveImgBtn = b.querySelector("#qrSaveImgBtn");
-      const copyUrlBtn = b.querySelector("#qrCopyUrlBtn");
-      const openUrlBtn = b.querySelector("#qrOpenUrlBtn");
-      const aiBtn = b.querySelector("#qrAiFallbackBtn");
-
-      const redrawQr = (val) => {
-        activeUrl = String(val || "").trim();
-        const isUrlLike = /^(https?:\/\/|tg:\/\/|mailto:)/i.test(activeUrl);
-        if (openUrlBtn) openUrlBtn.style.display = isUrlLike ? "" : "none";
-        if (!activeUrl) {
-          frame.style.display = "none";
-          copyImgBtn.disabled = true;
-          saveImgBtn.disabled = true;
-          return;
-        }
-        try {
-          frame.style.display = "inline-flex";
-          window.VektorQR.drawToCanvas(cv, activeUrl, { size: 240, quiet: 4 });
-          copyImgBtn.disabled = false;
-          saveImgBtn.disabled = false;
-        } catch (err) {
-          frame.style.display = "none";
-          copyImgBtn.disabled = true;
-          saveImgBtn.disabled = true;
-          if (hintEl) hintEl.textContent = "⚠️ " + ((err && err.message) || "Слишком длинный текст для QR-кода");
-        }
-      };
-
-      if (chipsRow && found.length > 1) {
-        found.slice(0, 8).forEach((item, idx) => {
-          const chip = document.createElement("button");
-          chip.type = "button";
-          chip.className = "qr-link-chip" + (idx === 0 ? " active" : "");
-          chip.textContent = item.label.length > 36 ? item.label.slice(0, 35) + "…" : item.label;
-          chip.title = item.url;
-          chip.addEventListener("click", () => {
-            chipsRow.querySelectorAll(".qr-link-chip").forEach((x) => x.classList.remove("active"));
-            chip.classList.add("active");
-            inp.value = item.url;
-            redrawQr(item.url);
-          });
-          chipsRow.appendChild(chip);
-        });
-      }
-
-      inp.addEventListener("input", () => redrawQr(inp.value));
-
-      copyImgBtn.addEventListener("click", async () => {
-        if (!activeUrl || !window.VektorQR) return;
-        const png = window.VektorQR.toDataUrl(activeUrl, { size: 520, quiet: 4 });
-        if (png && window.desktopAI.copyImageDataUrl) {
-          await window.desktopAI.copyImageDataUrl(png);
-          const prev = copyImgBtn.textContent;
-          copyImgBtn.classList.add("is-copied");
-          copyImgBtn.textContent = "✓ QR скопирован!";
-          setTimeout(() => { copyImgBtn.classList.remove("is-copied"); copyImgBtn.textContent = prev; }, 1300);
-        }
-      });
-
-      saveImgBtn.addEventListener("click", async () => {
-        if (!activeUrl || !window.VektorQR) return;
-        const png = window.VektorQR.toDataUrl(activeUrl, { size: 520, quiet: 4 });
-        if (png && window.desktopAI.saveScreenshotFile) {
-          const r = await window.desktopAI.saveScreenshotFile(png);
-          const prev = saveImgBtn.textContent;
-          saveImgBtn.classList.add("is-copied");
-          saveImgBtn.textContent = (r && r.ok) ? "✓ Сохранено!" : "⚠️ Ошибка";
-          setTimeout(() => { saveImgBtn.classList.remove("is-copied"); saveImgBtn.textContent = prev; }, 1500);
-        }
-      });
-
-      copyUrlBtn.addEventListener("click", () => {
-        if (!activeUrl) return;
-        window.desktopAI.copyText(activeUrl);
-        copyUrlBtn.classList.add("is-copied");
-        copyUrlBtn.textContent = "✓ Скопировано";
-        setTimeout(() => { copyUrlBtn.classList.remove("is-copied"); copyUrlBtn.innerHTML = `${COPY_SVG}<span>Ссылка</span>`; }, 1100);
-      });
-
-      openUrlBtn.addEventListener("click", () => {
-        if (!activeUrl) return;
-        const href = /^(https?:\/\/|tg:\/\/|mailto:)/i.test(activeUrl) ? activeUrl : ("https://" + activeUrl);
-        window.desktopAI.openExternal(href);
-      });
-
-      if (aiBtn) {
-        aiBtn.addEventListener("click", async () => {
-          if (!window.desktopAI || !window.desktopAI.startStream || !window.desktopAI.onStreamEvent) return;
-          aiBtn.disabled = true;
-          aiBtn.textContent = "⏳ Распознаю через ИИ...";
-          let aiBuf = "";
-          let settled = false;
-          const rid = `qr_ai_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-          const finish = (offFn, ev) => {
-            if (settled) return;
-            settled = true;
-            try { if (typeof offFn === "function") offFn(); } catch (_) {}
-            const raw = String((ev && (ev.fullText || ev.text)) || aiBuf || "").trim();
-            const extracted = extractUrlsFromOcrText(raw);
-            if (extracted.length) {
-              extracted.forEach((it) => pushLink(it.href, it.display));
-              activeUrl = extracted[0].href;
-              renderQrWorkspace();
-            } else {
-              aiBtn.disabled = false;
-              aiBtn.textContent = (ev && ev.type === "error") ? "⚠️ Ошибка ИИ — повторить" : "🔍 Ссылка на фото не найдена";
-            }
-          };
-          const off = window.desktopAI.onStreamEvent((ev) => {
-            if (!ev || ev.streamId !== rid) return;
-            if (ev.type === "chunk" && ev.delta) aiBuf += ev.delta;
-            else if (ev.type === "done" || ev.type === "error" || ev.type === "aborted") {
-              finish(off, ev);
-            }
-          });
-          window.addEventListener("beforeunload", () => {
-            if (!settled) {
-              settled = true;
-              try { off(); } catch (_) {}
-              try { if (window.desktopAI.abortStream) window.desktopAI.abortStream(rid); } catch (_) {}
-            }
-          }, { once: true });
-          window.desktopAI.startStream({
-            streamId: rid,
-            mode: "ocr_link",
-            messages: [{ role: "user", text: "Извлеки все URL-ссылки или домены с этого изображения.", imageDataUrl: p.croppedDataUrl }]
-          });
-        });
-      }
-
-      redrawQr(activeUrl);
-    };
-
-    renderQrWorkspace();
-  }
-
-  // ==================== РЕЖИМ 1: ПЕРЕВОД ====================
-  async function initTranslate(p) {
-    badgeEl.innerHTML = `<span class="badge-label">Перевод · Google</span>`;
-    let translated = "";
-    addStandardWindowButtons(() => window.desktopAI.copyText(translated));
-    bodyArea.innerHTML = `<div class="msg-bubble" id="trCardMount"></div>`;
-    const mount = document.getElementById("trCardMount");
-    mountTranslationVariantsWidget({
-      containerEl: mount,
-      sourceText: p.text || "",
-      onUpdate: ({ engine, text, detectedLang }) => {
-        translated = text || "";
-        const langPart = engine === "ai" ? "ИИ-перевод" : `${TR_ENGINE_META[engine].badge} · ${(detectedLang || "auto").toUpperCase()} → RU`;
-        badgeEl.innerHTML = `<span class="badge-label">Перевод (${esc(langPart)})</span>`;
-        requestAnimationFrame(() => {
-          try {
-            const curW = Math.max(415, window.outerWidth || 440);
-            const neededH = (headerEl ? headerEl.offsetHeight : 44) + (bodyArea ? bodyArea.scrollHeight : 180) + 22;
-            const targetH = Math.max(210, Math.min(580, Math.ceil(neededH)));
-            if (Math.abs(targetH - (window.outerHeight || 0)) > 14) {
-              window.desktopAI.resizeCurrentWindow(curW, targetH, false);
-            }
-          } catch (_) {}
-        });
-      }
-    });
-  }
-
-  // ==================== РЕЖИМ 2: ГАЛЕРЕЯ КАРТИНОК ====================
-  function initImages(p) {
-    const query = String(p.text || "").trim();
-    const shortQ = query.length > 26 ? query.slice(0, 25) + "…" : query;
-    badgeEl.className = "card-badge theme-images";
-    badgeEl.innerHTML = `${IMAGE_SVG}<span class="badge-label">Картинки · ${esc(shortQ)}</span>`;
-    addStandardWindowButtons(null);
-
-    restoreExplainBtn.innerHTML = `${VEKTOR_SVG}<span>Вернуть окно «Объяснить»</span>`;
-    restoreExplainBtn.addEventListener("click", () => window.desktopAI.linkNotify({ action: "restore-explain" }));
-    window.desktopAI.onLinkEvent((ev) => {
-      if (ev && ev.kind === "explain-state") {
-        restoreBar.style.display = ev.canRestore ? "block" : "none";
-      }
-    });
-
-    bodyArea.innerHTML = `<div class="loading-row" id="imgLoad"><div class="spinner"></div><span>Ищу картинки...</span></div><div class="images-grid" id="grid" style="display:none;"></div>`;
-    const imgLoad = document.getElementById("imgLoad");
-    const grid = document.getElementById("grid");
-
-    let nextFirst = 1, loading = false, hasMore = true;
-    const seen = new Set();
-
-    function openLb(item) {
-      lightbox.innerHTML = `
-        <div class="lightbox-bar">
-          <button class="ocr-chip-btn" id="lbBack">← Назад</button>
-          <button class="ocr-chip-btn" id="lbOpen">↗ Оригинал</button>
-        </div>
-        <div class="lightbox-stage" id="lbStage"><img src="${esc(item.full || item.thumb)}" referrerpolicy="no-referrer" /></div>
-      `;
-      lightbox.style.display = "flex";
-      const close = () => { lightbox.style.display = "none"; lightbox.innerHTML = ""; };
-      document.getElementById("lbBack").addEventListener("click", close);
-      document.getElementById("lbStage").addEventListener("click", close);
-      document.getElementById("lbOpen").addEventListener("click", () => window.desktopAI.openExternal(item.full || item.thumb));
-    }
-
-    async function loadMore() {
-      if (loading || !hasMore) return;
-      loading = true;
-      const res = await window.desktopAI.searchImages(query, nextFirst, 24);
-      loading = false;
-      const batch = (res && res.images) || [];
-      let added = 0;
-      for (const it of batch) {
-        const k = it.full || it.thumb;
-        if (!k || seen.has(k)) continue;
-        seen.add(k);
-        const tile = document.createElement("button");
-        tile.className = "img-tile";
-        tile.title = it.title || query;
-        const img = document.createElement("img");
-        img.src = it.thumb || it.full;
-        img.referrerPolicy = "no-referrer";
-        img.loading = "lazy";
-        img.onerror = () => tile.remove();
-        tile.appendChild(img);
-        tile.addEventListener("click", () => openLb(it));
-        grid.appendChild(tile);
-        added += 1;
-      }
-      if (grid.children.length > 0) {
-        imgLoad.style.display = "none";
-        grid.style.display = "grid";
-      } else {
-        imgLoad.innerHTML = `<span class="muted-text">Картинки не найдены.</span>`;
-      }
-      nextFirst += Math.max(batch.length, 24);
-      hasMore = Boolean(res && res.hasMore) && added > 0;
-    }
-
-    bodyArea.addEventListener("scroll", () => {
-      if (bodyArea.scrollHeight - bodyArea.scrollTop - bodyArea.clientHeight < 120) loadMore();
-    });
-    loadMore();
-  }
-
-  function splitImgQueryTag(raw) {
-    const src = String(raw || "");
-    const full = src.match(/\[IMG_QUERY:\s*([^\]]+)\]/i);
-    if (full) {
-      return {
-        clean: src.replace(/\[IMG_QUERY:\s*[^\]]+\]/gi, "").trim(),
-        query: full[1].trim()
-      };
-    }
-    // Прячем незакрытый тег в конце стрима
-    const partialIdx = src.search(/\[IMG_QUERY:?/i);
-    if (partialIdx !== -1) {
-      return { clean: src.slice(0, partialIdx).trim(), query: "" };
-    }
-    return { clean: src, query: "" };
-  }
-
-  function inferFallbackImageQuery(cleanText) {
-    const txt = String(cleanText || "");
-    const bold = txt.match(/\*\*([^*]{2,48})\*\*/);
-    if (bold) return bold[1].trim();
-    const quoted = txt.match(/[«"]([^»"]{2,48})[»"]/);
-    if (quoted) return quoted[1].trim();
-    const words = txt.replace(/[#*_`().,:;!?]/g, " ").trim().split(/\s+/).slice(0, 4).join(" ");
-    return words.trim();
-  }
-
-  // ==================== РЕЖИМ 3: ОБЪЯСНИТЬ + F2 (OCR) ====================
-  function initExplainOrOcr(p) {
-    const mode = p.type;
-    const isExplain = mode === "explain";
-    const hasCustomPrompt = isExplain && Boolean(String(p.customPrompt || "").trim());
-    const customTitle = String(p.customTitle || "").trim();
-    const supportsImages = isExplain || mode === "ocr_explain";
-    const snippet = String(p.text || "").trim().replace(/\s+/g, " ");
-    const shortS = snippet.length > 22 ? snippet.slice(0, 21) + "…" : snippet;
-
-    const titleMap = {
-      explain: hasCustomPrompt ? `Vektor AI · ${customTitle || shortS || "Быстрый промпт"}` : `Vektor AI · ${shortS}`,
-      ocr_explain: "Vektor AI · Объяснение с экрана",
-      ocr_ask: "Vektor AI · Вопрос по области",
-      ocr_translate: "Vektor AI · Текст и перевод",
-      ocr_excel: "Vektor AI · Таблица / чек в Excel",
-      ocr_link: "Ссылка / QR-код",
-      ocr_elements: "Детали кнопок на сайте"
-    };
-    badgeEl.innerHTML = mode === "ocr_elements"
-      ? `${vIcon("crosshair", 14)}<span class="badge-label">${esc(titleMap[mode])}</span>`
-      : `${VEKTOR_SVG}<span class="badge-label">${esc(titleMap[mode] || "Vektor AI")}</span>`;
-    headerActions.appendChild(createBalancePill());
-
-    let lastReply = "";
-    let derivedImageQuery = isExplain ? String(p.text || "").trim() : "";
-    addStandardWindowButtons(() => window.desktopAI.copyText(lastReply));
-
-    if (p.croppedDataUrl) {
-      const pw = document.createElement("div");
-      pw.className = "ocr-preview-wrap";
-      pw.innerHTML = `<img class="ocr-preview-img" src="${p.croppedDataUrl}" />`;
-      pw.addEventListener("click", () => pw.classList.toggle("expanded"));
-      bodyArea.appendChild(pw);
-    }
-
-    // Если локальный QR-декодер уже расшифровал код — показываем мгновенно
-    if (mode === "ocr_link" && Array.isArray(p.preDecodedLinks) && p.preDecodedLinks.length) {
-      const b = document.createElement("div");
-      b.className = "msg-bubble msg-assistant";
-      renderOcrLinks(b, p.preDecodedLinks, true);
-      bodyArea.appendChild(b);
-      lastReply = p.preDecodedLinks.join("\n");
-      return;
-    }
-
-    const showFooter = mode !== "ocr_link" && mode !== "ocr_elements";
-    let chatInput = null, sendBtn = null, chipsRow = null, imgChip = null, imgLabel = null;
-    let galleryState = { open: false, canRestore: false };
-
-    if (showFooter) {
-      footer.style.display = "flex";
-      const chipsHtml = isExplain
-        ? `
-          <button class="chip-btn chip-images" id="imgChip">${IMAGE_SVG}<span id="imgChipLbl">Показать изображения</span></button>
-          <button class="chip-btn" data-p="Приведи простой и наглядный пример">Приведи пример</button>
-          <button class="chip-btn" data-p="Объясни ещё проще">Объясни проще</button>
-        `
-        : mode === "ocr_explain"
-          ? `
-            <button class="chip-btn chip-images" id="imgChip" disabled title="Появится сразу после распознавания">${IMAGE_SVG}<span id="imgChipLbl">Показать изображения</span></button>
-            <button class="chip-btn" data-p="Объясни ещё проще">Объясни проще</button>
-            <button class="chip-btn" data-p="Выпиши только текст с картинки">Только текст</button>
-          `
-          : mode === "ocr_ask"
-            ? `
-              <button class="chip-btn" data-p="Объясни подробнее по шагам">Подробнее</button>
-              <button class="chip-btn" data-p="Приведи короткий пример">Приведи пример</button>
-            `
-            : `<button class="chip-btn" data-p="Объясни смысл этого текста подробнее">Объясни смысл</button>`;
-
-      footer.innerHTML = `
-        <div class="chips-row" id="chipsRow">${chipsHtml}</div>
-        <div class="composer-row">
-          <input class="chat-input" id="chatInput" placeholder="Уточнить вопрос..." />
-          <button class="send-btn" id="sendBtn">${SEND_SVG}</button>
-        </div>
-      `;
-      chipsRow = document.getElementById("chipsRow");
-      chatInput = document.getElementById("chatInput");
-      sendBtn = document.getElementById("sendBtn");
-      imgChip = document.getElementById("imgChip");
-      imgLabel = document.getElementById("imgChipLbl");
-
-      if (imgChip && supportsImages) {
-        imgChip.addEventListener("click", () => {
-          if (galleryState.canRestore) {
-            window.desktopAI.linkNotify({ action: "restore-gallery" });
-            return;
-          }
-          const q = (derivedImageQuery || inferFallbackImageQuery(lastReply)).trim();
-          if (!q) return;
-          window.desktopAI.openCard({ type: "images", text: q });
-        });
-        window.desktopAI.onLinkEvent((ev) => {
-          if (ev && ev.kind === "gallery-state") {
-            galleryState = ev;
-            imgChip.classList.remove("is-open", "is-restore");
-            if (ev.open) { imgLabel.textContent = "Изображения открыты"; imgChip.classList.add("is-open"); }
-            else if (ev.canRestore) { imgLabel.textContent = "Вернуть картинки"; imgChip.classList.add("is-restore"); }
-            else { imgLabel.textContent = "Показать изображения"; }
-          }
-        });
-      }
-    }
-
-    const messages = [];
-    let streaming = false, activeStreamId = null, activeBubble = null, activeRaw = "";
-
-    function setStreaming(on) {
-      streaming = on;
-      if (sendBtn) {
-        sendBtn.innerHTML = on ? STOP_SVG : SEND_SVG;
-        sendBtn.classList.toggle("is-stop", on);
-      }
-      if (chatInput) chatInput.disabled = on;
-    }
-
-    let activeTurnMode = mode;
-
-    function sendTurn(userPayload, visibleText, actionLabel = null, overrideMode = null) {
-      if (streaming) return;
-      activeTurnMode = overrideMode || mode;
-      if (visibleText) {
-        const u = document.createElement("div");
-        u.className = "msg-bubble msg-user";
-        u.textContent = visibleText;
-        bodyArea.appendChild(u);
-      }
-      const a = document.createElement("div");
-      a.className = "msg-bubble msg-assistant";
-      a.innerHTML = `<div class="loading-row"><div class="spinner"></div><span>Vektor AI отвечает...</span></div>`;
-      bodyArea.appendChild(a);
-      bodyArea.scrollTop = bodyArea.scrollHeight;
-
-      messages.push({ role: "user", ...userPayload });
-      activeBubble = a;
-      activeRaw = "";
-      activeStreamId = "s_" + Date.now() + "_" + Math.random().toString(36).slice(2);
-      const label = actionLabel || (visibleText ? `«${visibleText}»` : "Запрос к Vektor AI");
-      recordSpendStart(activeStreamId, label);
-      setStreaming(true);
-
-      window.desktopAI.startStream({
-        streamId: activeStreamId,
-        mode: activeTurnMode,
-        messages
-      });
-    }
-
-    window.desktopAI.onStreamEvent((ev) => {
-      if (!ev) return;
-      if (ev.type === "cost") {
-        recordSpendCost(ev.streamId, ev.cost, ev.provider || "");
-        return;
-      }
-      if (ev.streamId !== activeStreamId) return;
-      if (ev.type === "thinking") {
-        if (activeBubble && !activeRaw) {
-          const sp = activeBubble.querySelector(".loading-row span");
-          if (sp) sp.textContent = `💭 Модель рассуждает (~${ev.estTokens || 1} ток.)...`;
-        }
-        return;
-      }
-      if (ev.type === "chunk" && ev.delta) {
-        activeRaw += ev.delta;
-        if (activeBubble) {
-          if (activeTurnMode === "ocr_translate") {
-            renderOcrTranslate(activeBubble, activeRaw, true);
-          } else if (activeTurnMode === "ocr_excel") {
-            renderOcrExcel(activeBubble, activeRaw, true);
-          } else if (activeTurnMode === "ocr_explain") {
-            const sp = splitImgQueryTag(activeRaw);
-            activeBubble.innerHTML = formatMd(sp.clean, true);
-            if (!derivedImageQuery && (sp.query || sp.clean.length > 18)) {
-              const cand = sp.query || inferFallbackImageQuery(sp.clean);
-              if (cand && imgChip) {
-                derivedImageQuery = cand;
-                imgChip.disabled = false;
-                imgChip.title = `Показать изображения: ${cand}`;
-              }
-            }
-          } else {
-            activeBubble.innerHTML = formatMd(activeRaw, true);
-          }
-        }
-        bodyArea.scrollTop = bodyArea.scrollHeight;
-      } else if (ev.type === "done" || ev.type === "aborted") {
-        let finalTxt = (ev.fullText || activeRaw || "").trim();
-        if (activeTurnMode === "ocr_explain") {
-          const sp = splitImgQueryTag(finalTxt);
-          finalTxt = sp.clean;
-          if (sp.query) derivedImageQuery = sp.query;
-          else if (!derivedImageQuery) derivedImageQuery = inferFallbackImageQuery(finalTxt);
-          if (imgChip && derivedImageQuery) {
-            imgChip.disabled = false;
-            imgChip.title = `Показать изображения: ${derivedImageQuery}`;
-          }
-        }
-        if (activeBubble) {
-          if (activeTurnMode === "ocr_translate") renderOcrTranslate(activeBubble, finalTxt, false);
-          else if (activeTurnMode === "ocr_excel") renderOcrExcel(activeBubble, finalTxt, false);
-          else if (activeTurnMode === "ocr_link") renderOcrLinks(activeBubble, finalTxt, false);
-          else activeBubble.innerHTML = formatMd(finalTxt || "Готово.", false);
-        }
-        if (finalTxt) {
-          messages.push({ role: "assistant", text: finalTxt });
-          lastReply = finalTxt;
-        }
-        activeBubble = null;
-        setStreaming(false);
-        bodyArea.scrollTop = bodyArea.scrollHeight;
-        if (chatInput) chatInput.focus();
-      } else if (ev.type === "error") {
-        if (activeBubble) activeBubble.innerHTML = renderFriendlyErrorHtml(ev.error || "Ошибка ИИ", ev.errorCode || "");
-        recordSpendCost(ev.streamId, 0, "ошибка");
-        messages.pop();
-        activeBubble = null;
-        setStreaming(false);
-      }
-    });
-
-    if (chipsRow) {
-      chipsRow.querySelectorAll("[data-p]").forEach((c) => {
-        c.addEventListener("click", () => {
-          const pr = c.dataset.p;
-          const lbl = c.textContent;
-          c.remove();
-          sendTurn({ text: pr }, lbl);
-        });
-      });
-    }
-    if (sendBtn && chatInput) {
-      const submit = () => {
-        if (streaming) { window.desktopAI.abortStream(activeStreamId); return; }
-        const q = chatInput.value.trim();
-        if (!q) return;
-        chatInput.value = "";
-        sendTurn({ text: q }, q);
-      };
-      sendBtn.addEventListener("click", submit);
-      chatInput.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); submit(); } });
-    }
-
-    // Первый автозапрос
-    if (isExplain) {
-      if (hasCustomPrompt) {
-        const promptInstr = String(p.customPrompt || "").trim();
-        const bodyTxt = String(p.text || "").trim();
-        const fullMsg = bodyTxt ? `${promptInstr}\n\nТекст:\n${bodyTxt}` : promptInstr;
-        sendTurn({ text: fullMsg }, null, customTitle || `Промпт «${shortS}»`);
-      } else {
-        sendTurn({ text: `Объясни значение или суть: "${p.text}"` }, null, `Объяснить «${shortS}»`);
-      }
-    } else if (mode === "ocr_translate") {
-      const runAiOcr = () => {
-        sendTurn({ text: "Распознай весь текст на изображении строго в формате [TEXT]...[/TEXT] без перевода.", imageDataUrl: p.croppedDataUrl }, null, "Текст и перевод (ИИ)");
-      };
-      if (window.desktopAI.runWindowsOcr && p.croppedDataUrl) {
-        const freeBubble = document.createElement("div");
-        freeBubble.className = "msg-bubble msg-assistant";
-        freeBubble.innerHTML = `<div class="loading-row"><div class="spinner"></div><span>🆓 Распознаю текст через Windows OCR (0 ₽)...</span></div>`;
-        bodyArea.appendChild(freeBubble);
-        window.desktopAI.runWindowsOcr(p.croppedDataUrl).then((res) => {
-          const ocrTxt = (res && res.ok && res.text) ? String(res.text).trim() : "";
-          renderOcrTranslate(
-            freeBubble,
-            ocrTxt ? `[TEXT]\n${ocrTxt}\n[/TEXT]` : "",
-            false,
-            {
-              isFreeWinOcr: true,
-              onUseAi: () => {
-                try { freeBubble.remove(); } catch (_) {}
-                runAiOcr();
-              }
-            }
-          );
-        }).catch(() => {
-          renderOcrTranslate(freeBubble, "", false, {
-            isFreeWinOcr: true,
-            onUseAi: () => {
-              try { freeBubble.remove(); } catch (_) {}
-              runAiOcr();
-            }
-          });
-        });
-      } else {
-        runAiOcr();
-      }
-    } else if (mode === "ocr_excel") {
-      sendTurn({
-        text: "Извлеки ВСЕ строки и столбцы таблицы или чека с изображения. Верни ТОЛЬКО чистую таблицу в формате TSV (разделитель столбцов — символ табуляции \\t, каждая строка с новой строки, первая строка — заголовки столбцов). Без markdown-рамок, без пояснений и без лишнего текста до или после таблицы.",
-        imageDataUrl: p.croppedDataUrl
-      }, null, "Таблица / чек в Excel (F2)");
-    } else if (mode === "ocr_explain") {
-      sendTurn({ text: "Объясни простыми словами, что показано или написано на этом фрагменте экрана.", imageDataUrl: p.croppedDataUrl }, null, "Объяснение с экрана (F2)");
-    } else if (mode === "ocr_ask") {
-      const userQ = String(p.question || "").trim() || "Ответь, что показано на этом фрагменте экрана.";
-      sendTurn({ text: userQ, imageDataUrl: p.croppedDataUrl }, userQ, `Вопрос по области: ${userQ.slice(0, 42)}`, "ocr_ask");
-    } else if (mode === "ocr_link" || mode === "ocr_elements") {
-      const fb = p.preFoundButton && p.preFoundButton.found ? p.preFoundButton : null;
-      const links = fb && Array.isArray(fb.links) ? fb.links : (fb && fb.url ? [{ label: fb.label || "", url: fb.url, selector: fb.selector || "", outerHtml: fb.outerHtml || "", clickId: fb.clickId || "" }] : []);
-      const buttons = fb && Array.isArray(fb.buttons) ? fb.buttons : (fb && !fb.url && fb.found ? [{ label: fb.label || "", url: "", selector: fb.selector || "", outerHtml: fb.outerHtml || "", clickId: fb.clickId || "" }] : []);
-      const textUrls = fb && Array.isArray(fb.textUrls) ? fb.textUrls : [];
-      const total = links.length + buttons.length + textUrls.length;
-      const browserId = (fb && fb.browserId) || "";
-
-      const runOcrLinkAi = () => {
-        sendTurn({ text: "Извлеки все URL-ссылки, домены или содержимое QR-кода с этого изображения.", imageDataUrl: p.croppedDataUrl }, null, "Поиск ссылки / QR (F2)", "ocr_link");
-      };
-      const runOcrExplainAi = () => {
-        sendTurn({ text: "Объясни простыми словами, что показано или написано на этом фрагменте экрана.", imageDataUrl: p.croppedDataUrl }, null, "Объяснение с экрана (F2)", "ocr_explain");
-      };
-
-      if (total > 0) {
-        const b = document.createElement("div");
-        b.className = "msg-bubble msg-assistant";
-        lastReply = [...textUrls.map((u) => u.url), ...links.map((l) => l.url)].filter(Boolean).join("\n") || buttons.map((x) => x.label).join("\n");
-
-        const isAskBeforeAi = mode === "ocr_link";
-        const autoExpandCode = mode === "ocr_elements" && total === 1;
-
-        const bannerHtml = isAskBeforeAi
-          ? `<div class="dom-ask-banner">
-              <b>До запуска ИИ-поиска:</b> под рамкой найдено элементов сайта: <b>${total}</b>${links.length && buttons.length ? ` (ссылок: ${links.length}, кнопок: ${buttons.length})` : ""}.<br>
-              Выберите нужный вариант ниже или нажмите поиск по картинке.
-            </div>`
-          : (total > 1
-            ? `<div class="dom-ask-banner">В выделенной области найдено <b>${total}</b> эл. — выберите, на какую кнопку перейти или нажать:</div>`
-            : "");
-
-        b.innerHTML = `
-          ${bannerHtml}
-          ${total > 6 ? `<input type="text" class="dom-filter-inp" id="domFilterInp" placeholder="🔎 Фильтр по названию или ссылке..." />` : ""}
-          <div id="domListHost"></div>
-          <div style="margin-top:9px;display:flex;gap:6px;flex-wrap:wrap;">
-            <button class="ocr-chip-btn" id="fbOcrFallback">🔍 Искать ссылку / QR на фото (ИИ)</button>
-            ${mode === "ocr_elements" ? `<button class="ocr-chip-btn" id="fbExplainFallback">✨ Объяснить через ИИ</button>` : ""}
-          </div>
-        `;
-        bodyArea.appendChild(b);
-
-        const listHost = b.querySelector("#domListHost");
-        const wireCopy = (btn, text) => {
-          btn.addEventListener("click", (ev) => {
-            ev.stopPropagation();
-            window.desktopAI.copyText(text);
-            const prevHtml = btn.innerHTML;
-            btn.classList.add("is-copied");
-            btn.textContent = "✓";
-            setTimeout(() => { btn.classList.remove("is-copied"); btn.innerHTML = prevHtml; }, 1000);
-          });
-        };
-
-        const renderDomGroups = (filter = "") => {
-          const q = filter.trim().toLowerCase();
-          const ok = (s) => !q || String(s || "").toLowerCase().includes(q);
-          const fTextUrls = textUrls.filter((x) => ok(x.url) || ok(x.display));
-          const fLinks = links.filter((x) => ok(x.label) || ok(x.url) || ok(x.selector));
-          const fBtns = buttons.filter((x) => ok(x.label) || ok(x.selector));
-          let html = "";
-
-          // 1. Отдельный блок: явные текстовые ссылки, если нашлись рядом с кнопками
-          if (fTextUrls.length) {
-            html += `<div class="dom-sec">
-              <div class="dom-sec-head is-link"><span>🌐 Ссылки в тексте (${fTextUrls.length})</span></div>
-              ${fTextUrls.map((u, i) => `
-                <div class="dom-item is-link" id="tuCard_${i}">
-                  <div class="dom-item-top">
-                    <a class="dom-item-url" data-tu-go="${i}" style="flex:1;min-width:0;">${esc(u.display)}</a>
-                    <div class="dom-item-actions">
-                      <button class="ocr-chip-btn" data-tu-qr="${i}" title="Создать QR-код из ссылки">📱 QR</button>
-                      <button class="ocr-chip-btn" data-tu-cp="${i}" title="Копировать ссылку">${COPY_SVG}<span>Копировать</span></button>
-                      <button class="ocr-chip-btn ocr-open-btn" data-tu-go="${i}">↗ Перейти</button>
-                    </div>
-                  </div>
-                </div>
-              `).join("")}
-            </div>`;
-          }
-
-          const renderEditorBox = (prefix, idx, it, isLinkItem) => {
-            if (!it.outerHtml && !it.clickId) return "";
-            const linkInit = it.rawLinkVal || it.url || "";
-            return `<div class="dom-item-code ${autoExpandCode ? "open" : ""}" id="${prefix}Code_${idx}" data-edit-dirty="fields">
-              <div class="dom-edit-lbl">Текст кнопки / элемента</div>
-              <input type="text" class="dom-edit-inp" id="${prefix}Txt_${idx}" value="${esc(it.label || "")}" placeholder="Новый текст (например: Яблоко)" />
-              ${isLinkItem || linkInit ? `
-                <div class="dom-edit-lbl">Ссылка / файл (${esc(it.linkAttr || "href")})</div>
-                <input type="text" class="dom-edit-inp is-mono" id="${prefix}Lnk_${idx}" value="${esc(linkInit)}" placeholder="Например: /file.zip" />
-              ` : ""}
-              <div class="dom-edit-lbl">HTML-код элемента (можно править напрямую)</div>
-              <textarea class="dom-edit-ta" id="${prefix}Html_${idx}" spellcheck="false">${esc(it.outerHtml || "")}</textarea>
-              <div class="dom-edit-row">
-                <button class="ocr-chip-btn ocr-click-btn" data-ed-apply="${prefix}:${idx}">✓ Применить на сайте</button>
-                <button class="ocr-chip-btn" data-ed-reset="${prefix}:${idx}" title="Вернуть исходный элемент">↩ Сбросить</button>
-                <span class="dom-edit-status" id="${prefix}St_${idx}"></span>
-              </div>
-            </div>`;
-          };
-
-          // 2. Отдельный блок: ссылки / кнопки с переходом на URL
-          if (fLinks.length) {
-            html += `<div class="dom-sec">
-              <div class="dom-sec-head is-link"><span>🔗 Ссылки на сайте (${fLinks.length})</span></div>
-              ${fLinks.map((it, i) => `
-                <div class="dom-item is-link" id="lkCard_${i}">
-                  <div class="dom-item-top">
-                    <span class="dom-item-title" id="lkTitle_${i}" title="${esc(it.label || it.selector)}">${esc(it.label || it.selector || "Ссылка")}</span>
-                    <div class="dom-item-actions">
-                      ${it.outerHtml || it.clickId ? `<button class="ocr-chip-btn" data-lk-code="${i}" title="Показать и редактировать код элемента">&lt;/&gt;</button>` : ""}
-                      <button class="ocr-chip-btn" data-lk-qr="${i}" title="Создать QR-код из этой ссылки">📱 QR</button>
-                      <button class="ocr-chip-btn" data-lk-cp="${i}" title="Копировать ссылку">${COPY_SVG}<span>Копировать</span></button>
-                      <button class="ocr-chip-btn ocr-open-btn" data-lk-go="${i}">↗ Перейти</button>
-                    </div>
-                  </div>
-                  <a class="dom-item-url" id="lkUrl_${i}" data-lk-go="${i}">${esc(it.url)}</a>
-                  ${renderEditorBox("lk", i, it, true)}
-                </div>
-              `).join("")}
-            </div>`;
-          }
-
-          // 3. Отдельный блок: обычные кнопки без ссылки (работают через JS сайта)
-          if (fBtns.length) {
-            html += `<div class="dom-sec">
-              <div class="dom-sec-head is-btn"><span>🖱 Кнопки без ссылки (${fBtns.length})</span></div>
-              ${fBtns.map((it, i) => `
-                <div class="dom-item" id="btCard_${i}">
-                  <div class="dom-item-top">
-                    <span class="dom-item-title" id="btTitle_${i}" title="${esc(it.label || it.selector)}">${esc(it.label || it.selector || "Кнопка")}</span>
-                    <div class="dom-item-actions">
-                      ${it.outerHtml || it.clickId ? `<button class="ocr-chip-btn" data-bt-code="${i}" title="Показать и редактировать код элемента">&lt;/&gt;</button>` : ""}
-                      <button class="ocr-chip-btn" data-bt-cp="${i}" title="Копировать название">${COPY_SVG}</button>
-                      ${it.clickId ? `<button class="ocr-chip-btn ocr-click-btn" data-bt-go="${i}">🖱 Нажать</button>` : ""}
-                    </div>
-                  </div>
-                  ${it.selector ? `<div style="font-size:10.5px;color:var(--v-muted);font-family:Consolas,monospace;">${esc(it.selector)}</div>` : ""}
-                  ${renderEditorBox("bt", i, it, false)}
-                </div>
-              `).join("")}
-            </div>`;
-          }
-
-          if (!html) {
-            html = `<div class="muted-text">По фильтру ничего не найдено.</div>`;
-          }
-          listHost.innerHTML = html;
-
-          listHost.querySelectorAll("[data-tu-qr]").forEach((btn) => btn.addEventListener("click", (ev) => {
-            ev.stopPropagation();
-            const idx = Number(btn.dataset.tuQr);
-            const it = fTextUrls[idx];
-            const card = listHost.querySelector(`#tuCard_${idx}`);
-            if (it && it.url && card) toggleInlineQrBox(card, it.url);
-          }));
-          listHost.querySelectorAll("[data-tu-cp]").forEach((btn) => wireCopy(btn, fTextUrls[Number(btn.dataset.tuCp)].url));
-          listHost.querySelectorAll("[data-tu-go]").forEach((el) => el.addEventListener("click", () => {
-            const it = fTextUrls[Number(el.dataset.tuGo)];
-            if (it && it.url) { window.desktopAI.openExternal(it.url); window.desktopAI.closeCurrentWindow(); }
-          }));
-
-          listHost.querySelectorAll("[data-lk-qr]").forEach((btn) => btn.addEventListener("click", (ev) => {
-            ev.stopPropagation();
-            const idx = Number(btn.dataset.lkQr);
-            const it = fLinks[idx];
-            const card = listHost.querySelector(`#lkCard_${idx}`);
-            if (it && it.url && card) toggleInlineQrBox(card, it.url);
-          }));
-          listHost.querySelectorAll("[data-lk-cp]").forEach((btn) => {
-            btn.addEventListener("click", (ev) => {
-              ev.stopPropagation();
-              const it = fLinks[Number(btn.dataset.lkCp)];
-              window.desktopAI.copyText((it && it.url) || "");
-              const prevHtml = btn.innerHTML;
-              btn.classList.add("is-copied");
-              btn.textContent = "✓";
-              setTimeout(() => { btn.classList.remove("is-copied"); btn.innerHTML = prevHtml; }, 1000);
-            });
-          });
-          listHost.querySelectorAll("[data-lk-go]").forEach((el) => el.addEventListener("click", () => {
-            const it = fLinks[Number(el.dataset.lkGo)];
-            if (it && it.url) { window.desktopAI.openExternal(it.url); window.desktopAI.closeCurrentWindow(); }
-          }));
-          listHost.querySelectorAll("[data-lk-code]").forEach((btn) => btn.addEventListener("click", () => {
-            const box = listHost.querySelector(`#lkCode_${btn.dataset.lkCode}`);
-            if (box) box.classList.toggle("open");
-          }));
-
-          listHost.querySelectorAll("[data-bt-cp]").forEach((btn) => {
-            btn.addEventListener("click", (ev) => {
-              ev.stopPropagation();
-              const it = fBtns[Number(btn.dataset.btCp)];
-              window.desktopAI.copyText((it && (it.label || it.selector)) || "");
-              const prevHtml = btn.innerHTML;
-              btn.classList.add("is-copied");
-              btn.textContent = "✓";
-              setTimeout(() => { btn.classList.remove("is-copied"); btn.innerHTML = prevHtml; }, 1000);
-            });
-          });
-          listHost.querySelectorAll("[data-bt-go]").forEach((btn) => btn.addEventListener("click", () => {
-            const it = fBtns[Number(btn.dataset.btGo)];
-            if (it && it.clickId) {
-              window.desktopAI.clickBrowserElement({ browserId, clickId: it.clickId });
-              window.desktopAI.closeCurrentWindow();
-            }
-          }));
-          listHost.querySelectorAll("[data-bt-code]").forEach((btn) => btn.addEventListener("click", () => {
-            const box = listHost.querySelector(`#btCode_${btn.dataset.btCode}`);
-            if (box) box.classList.toggle("open");
-          }));
-
-          // Живое редактирование текста, ссылки и HTML-кода прямо из карточки на открытый сайт
-          const bindEditor = (prefix, idx, it) => {
-            const box = listHost.querySelector(`#${prefix}Code_${idx}`);
-            if (!box || !it) return;
-            const txtInp = listHost.querySelector(`#${prefix}Txt_${idx}`);
-            const lnkInp = listHost.querySelector(`#${prefix}Lnk_${idx}`);
-            const htmlTa = listHost.querySelector(`#${prefix}Html_${idx}`);
-            const stEl = listHost.querySelector(`#${prefix}St_${idx}`);
-            const titleEl = listHost.querySelector(`#${prefix}Title_${idx}`);
-            const urlEl = listHost.querySelector(`#${prefix}Url_${idx}`);
-
-            if (txtInp) txtInp.addEventListener("input", () => { box.dataset.editDirty = "fields"; });
-            if (lnkInp) lnkInp.addEventListener("input", () => { box.dataset.editDirty = "fields"; });
-            if (htmlTa) htmlTa.addEventListener("input", () => { box.dataset.editDirty = "html"; });
-
-            const showSt = (msg, isErr = false) => {
-              if (!stEl) return;
-              stEl.textContent = msg;
-              stEl.classList.toggle("is-err", isErr);
-              if (!isErr) setTimeout(() => { if (stEl.textContent === msg) stEl.textContent = ""; }, 2400);
-            };
-
-            const applyEdit = async (editMode) => {
-              if (!it.clickId) { showSt("Нет связи с элементом", true); return; }
-              const modeToUse = editMode || box.dataset.editDirty || "fields";
-              const payload = { browserId, clickId: it.clickId, mode: modeToUse };
-              if (modeToUse === "html") {
-                payload.html = htmlTa ? htmlTa.value : "";
-              } else if (modeToUse === "fields") {
-                if (txtInp) payload.text = txtInp.value;
-                if (lnkInp) payload.linkVal = lnkInp.value;
-              }
-              showSt("Применяю...");
-              const res = await window.desktopAI.editBrowserElement(payload);
-              if (!res || !res.ok) {
-                showSt((res && res.error) || "Не удалось применить", true);
-                return;
-              }
-              if (typeof res.label === "string") it.label = res.label;
-              if (typeof res.url === "string") it.url = res.url;
-              if (typeof res.rawLinkVal === "string") it.rawLinkVal = res.rawLinkVal;
-              if (typeof res.outerHtml === "string") it.outerHtml = res.outerHtml;
-              if (titleEl) titleEl.textContent = it.label || it.selector || "Элемент";
-              if (urlEl && it.url) urlEl.textContent = it.url;
-              if (txtInp) txtInp.value = it.label || "";
-              if (lnkInp) lnkInp.value = it.rawLinkVal || it.url || "";
-              if (htmlTa) htmlTa.value = it.outerHtml || "";
-              box.dataset.editDirty = "fields";
-              showSt(modeToUse === "reset" ? "↩ Сброшено" : "✓ Применено на сайте!");
-            };
-
-            const applyBtn = listHost.querySelector(`[data-ed-apply="${prefix}:${idx}"]`);
-            const resetBtn = listHost.querySelector(`[data-ed-reset="${prefix}:${idx}"]`);
-            if (applyBtn) applyBtn.addEventListener("click", () => applyEdit(null));
-            if (resetBtn) resetBtn.addEventListener("click", () => applyEdit("reset"));
-            [txtInp, lnkInp].forEach((inp) => {
-              if (inp) inp.addEventListener("keydown", (ev) => {
-                if (ev.key === "Enter") { ev.preventDefault(); applyEdit("fields"); }
-              });
-            });
-            if (htmlTa) htmlTa.addEventListener("keydown", (ev) => {
-              if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); applyEdit("html"); }
-            });
-          };
-
-          fLinks.forEach((it, i) => bindEditor("lk", i, it));
-          fBtns.forEach((it, i) => bindEditor("bt", i, it));
-        };
-
-        renderDomGroups("");
-        const fltInp = b.querySelector("#domFilterInp");
-        if (fltInp) fltInp.addEventListener("input", () => renderDomGroups(fltInp.value));
-
-        const ocrBtn = b.querySelector("#fbOcrFallback");
-        if (ocrBtn) ocrBtn.addEventListener("click", () => { ocrBtn.remove(); runOcrLinkAi(); });
-        const expBtn = b.querySelector("#fbExplainFallback");
-        if (expBtn) expBtn.addEventListener("click", () => { expBtn.remove(); runOcrExplainAi(); });
-      } else if (mode === "ocr_elements") {
-        const b = document.createElement("div");
-        b.className = "msg-bubble msg-assistant";
-        b.innerHTML = `
-          <div class="ocr-block">
-            <div class="ocr-head"><span class="ocr-label">Элементы сайта не обнаружены</span></div>
-            <div style="font-size:12px;color:var(--v-text);line-height:1.45;">
-              В выделенной области нет кнопок/ссылок открытой веб-страницы (или выделена область вне браузера). Что сделать вместо этого?
-            </div>
-          </div>
-          <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;">
-            <button class="ocr-chip-btn ocr-open-btn" id="elFallbackLink">🔍 Искать ссылку / QR (ИИ)</button>
-            <button class="ocr-chip-btn" id="elFallbackExp">✨ Объяснить через ИИ</button>
-          </div>
-        `;
-        bodyArea.appendChild(b);
-        b.querySelector("#elFallbackLink").addEventListener("click", () => { b.remove(); runOcrLinkAi(); });
-        b.querySelector("#elFallbackExp").addEventListener("click", () => { b.remove(); runOcrExplainAi(); });
-      } else {
-        runOcrLinkAi();
-      }
-    }
-  }
 
   // ==================== РЕЖИМ 4: F8 МНОГОВКЛАДОЧНЫЙ ИИ-АГЕНТ ====================
   async function initAgent(p) {
@@ -2521,6 +759,10 @@
     let spellCheckEnabled = Boolean(p.config && p.config.spellCheckEnabled);
     let spellCheckAuto = Boolean(p.config && p.config.spellCheckAuto);
     let autoOpenCreatedFiles = Boolean(p.config && p.config.autoOpenCreatedFiles);
+    let ollamaThinkMode = (p.config && p.config.ollamaThinkMode === "on") ? "on" : "off";
+    let ollamaNumCtx = (p.config && (p.config.ollamaNumCtx === "auto" || [4096, 8192, 12288, 16384, 32768].includes(Number(p.config.ollamaNumCtx))))
+      ? p.config.ollamaNumCtx
+      : "auto";
     let voiceInputMode = (p.config && p.config.voiceInputMode === "windows") ? "windows" : "routerai";
     let voiceIntroSeen = Boolean(p.config && p.config.voiceIntroSeen);
     if (p.config && p.config.theme) applyUiTheme(p.config.theme, Boolean(p.config.squareFrames || p.config.theme === "sharp"));
@@ -2654,10 +896,10 @@
             <button type="button" class="status-chip-act" id="ragAddMoreBtn" title="Добавить ещё файлы/папку">+</button>
             <button type="button" class="status-chip-act" id="ragClearBtn" title="Отключить базу знаний">×</button>
           </div>
-          <div class="status-chip is-warn" id="noToolsNoticeBar" style="display:none;">
-            <span class="status-chip-ico">${vIcon("wrench", 11)}</span>
-            <span class="status-chip-txt" id="noToolsNoticeTxt">Без инструментов</span>
-            <button type="button" class="status-chip-act is-accent" id="noToolsOpenCatalogBtn" title="Выбрать модель с поддержкой инструментов ПК">Выбрать</button>
+          <div class="status-chip is-warn" id="noToolsNoticeBar" style="display:none;" title="Модель не способна обеспечить работоспособность ИИ-агента — доступна только переписка">
+            <span class="status-chip-ico">${vIcon("messageSquare", 11)}</span>
+            <span class="status-chip-txt" id="noToolsNoticeTxt">Только чат · не поддерживает ИИ-агента</span>
+            <button type="button" class="status-chip-act is-accent" id="noToolsOpenCatalogBtn" title="Выбрать модель с поддержкой ИИ-агента">Выбрать агента</button>
           </div>
           <div class="status-chip is-yt" id="ytHintBar" style="display:none;">
             <span class="status-chip-ico">${vIcon("play", 11)}</span>
@@ -2692,6 +934,31 @@
               </div>
               <span class="local-ai-gen" id="localAiGenStat">⏱ Ориентир ответа: ~...</span>
             </div>
+            <div class="local-ai-controls">
+              <button type="button" class="local-ai-ctrl-btn" id="localAiThinkBtn" title="Включить или выключить пошаговое размышление (Thinking) для локальных моделей">💭 Мышление: Выкл</button>
+              <label class="local-ai-ctx-wrap" title="Размер контекстного окна (num_ctx) для Ollama">
+                <span>Контекст:</span>
+                <select class="local-ai-ctx-sel" id="localAiCtxSel">
+                  <option value="auto">Авто (VRAM)</option>
+                  <option value="4096">4K</option>
+                  <option value="8192">8K</option>
+                  <option value="12288">12K</option>
+                  <option value="16384">16K</option>
+                  <option value="32768">32K</option>
+                </select>
+              </label>
+              <span class="local-ai-placement is-idle" id="localAiPlacementBadge" title="Где сейчас размещена модель (данные Ollama /api/ps)">💤 Выгружена</span>
+            </div>
+            <div class="local-ai-ctx-meter" id="localAiCtxMeterWrap">
+              <div class="local-ai-mrow">
+                <span id="localAiCtxLabel">Контекст: —</span>
+                <span class="local-ai-ctx-right">
+                  <b id="localAiCtxPct">0%</b>
+                  <button type="button" class="local-ai-newchat-btn" id="localAiNewChatBtn" style="display:none;" title="Начать новый чат, чтобы освободить контекстное окно модели">+ Новый чат</button>
+                </span>
+              </div>
+              <div class="local-ai-mbar"><div class="local-ai-mfill" id="localAiCtxFill"></div></div>
+            </div>
             <div class="local-ai-meters" id="localAiMeters">
               <div class="local-ai-meter">
                 <div class="local-ai-mrow"><span>CPU</span><b id="localCpuVal">—%</b></div>
@@ -2715,15 +982,45 @@
           </div>
           <div class="api-xp-head">
             <div class="api-xp-title">
-              <span id="apiXpName">⚡ Лимит API</span>
-              <span class="api-xp-src" id="apiXpSrc">~ ориентир</span>
+              <span class="api-xp-ico">${vIcon("zap", 12)}</span>
+              <span class="api-xp-name" id="apiXpName">Лимит API</span>
             </div>
-            <div class="api-xp-acts">
-              <button type="button" class="api-xp-btn" id="apiXpEditBtn" title="Задать точные лимиты RPM / TPM / RPD вручную (как на сайте ai.dev/rate-limit)">✏️ Лимиты</button>
-              <button type="button" class="api-xp-btn" id="apiXpRecalcBtn" title="Пересчитать использование по всем сохранённым чатам">🔄 Пересчитать</button>
-              <button type="button" class="api-xp-btn" id="apiXpProbeBtn" title="Обратиться к сервису, чтобы узнать точный остаток лимита">🌐 Сервис</button>
-              <button type="button" class="api-xp-btn" id="apiXpInfoBtn" title="Памятка о точности подсчёта лимитов">ⓘ</button>
-              <button type="button" class="api-xp-btn" id="apiXpMinBtn" title="Свернуть полоску рядом с балансом">▾</button>
+            <div class="api-xp-head-right">
+              <span class="api-xp-src" id="apiXpSrc">ориентир</span>
+              <button type="button" class="api-xp-icon-btn" id="apiXpInfoBtn" title="Памятка о точности подсчёта лимитов">${vIcon("info", 12)}</button>
+              <button type="button" class="api-xp-icon-btn" id="apiXpMinBtn" title="Свернуть панель лимитов">${vIcon("chevronDown", 12)}</button>
+            </div>
+          </div>
+          <div class="api-xp-alert" id="apiXpAlert" style="display:none;">
+            <span class="api-xp-alert-ico" id="apiXpAlertIco">${vIcon("clock", 12)}</span>
+            <span class="api-xp-alert-txt" id="apiXpAlertTxt"></span>
+            <span class="api-xp-alert-badge" id="apiXpAlertBadge"></span>
+          </div>
+          <div class="api-xp-summary" id="apiXpSummary">
+            <div class="api-xp-summary-row">
+              <span class="api-xp-txt-l" id="apiXpLeft">0 / 20 запр. (0%)</span>
+              <span class="api-xp-txt-r" id="apiXpRight">сброс —</span>
+            </div>
+            <div class="api-xp-track" id="apiXpTrack">
+              <div class="api-xp-fill" id="apiXpFill"></div>
+            </div>
+          </div>
+          <div class="api-xp-metrics" id="apiXpMetrics">
+            <div class="api-xp-metric" id="apiXpRpmCard" title="Запросов в минуту (Requests Per Minute)">
+              <div class="api-xp-metric-top"><span class="api-xp-metric-lbl">RPM</span><span class="api-xp-metric-val" id="apiXpRpmVal">0 / —</span></div>
+              <div class="api-xp-metric-bar"><div class="api-xp-metric-fill" id="apiXpRpmFill"></div></div>
+            </div>
+            <div class="api-xp-metric" id="apiXpTpmCard" title="Токенов в минуту (Tokens Per Minute)">
+              <div class="api-xp-metric-top"><span class="api-xp-metric-lbl" id="apiXpTpmLbl">TPM</span><span class="api-xp-metric-val" id="apiXpTpmVal">0 / —</span></div>
+              <div class="api-xp-metric-bar"><div class="api-xp-metric-fill" id="apiXpTpmFill"></div></div>
+            </div>
+            <div class="api-xp-metric" id="apiXpRpdCard" title="Запросов в сутки (Requests Per Day)">
+              <div class="api-xp-metric-top"><span class="api-xp-metric-lbl">RPD</span><span class="api-xp-metric-val" id="apiXpRpdVal">0 / —</span></div>
+              <div class="api-xp-metric-bar"><div class="api-xp-metric-fill" id="apiXpRpdFill"></div></div>
+            </div>
+            <div class="api-xp-metric" id="apiXpTpdCard" style="display:none;" title="Токенов в сутки (Tokens Per Day)">
+              <div class="api-xp-metric-top"><span class="api-xp-metric-lbl">TPD</span><span class="api-xp-metric-val" id="apiXpTpdVal">0 / —</span></div>
+              <div class="api-xp-metric-bar"><div class="api-xp-metric-fill" id="apiXpTpdFill"></div></div>
             </div>
           </div>
           <div class="api-xp-edit-row" id="apiXpEditRow">
@@ -2733,30 +1030,16 @@
             <button type="button" class="api-xp-btn" id="apiXpEditSave" style="border-color:var(--v-ok-border);color:var(--v-ok-text);">✓ Сохранить</button>
             <button type="button" class="api-xp-btn" id="apiXpEditReset" title="Вернуть стандартные значения по умолчанию">Сброс</button>
           </div>
-          <div class="api-xp-track" id="apiXpTrack">
-            <div class="api-xp-fill" id="apiXpFill"></div>
-            <div class="api-xp-overlay">
-              <span class="api-xp-txt-l" id="apiXpLeft">0 / 20 запр. (0%)</span>
-              <span class="api-xp-txt-r" id="apiXpRight">сброс —</span>
+          <div class="api-xp-foot">
+            <div class="api-xp-note" id="apiXpNote" style="display:none;">
+              <span id="apiXpNoteTxt"></span>
             </div>
-          </div>
-          <div class="api-xp-metrics" id="apiXpMetrics">
-            <div class="api-xp-metric" title="Запросов в минуту (Requests Per Minute)">
-              <div class="api-xp-metric-top"><span class="api-xp-metric-lbl">RPM</span><span class="api-xp-metric-val" id="apiXpRpmVal">0 / 5</span></div>
-              <div class="api-xp-metric-bar"><div class="api-xp-metric-fill" id="apiXpRpmFill"></div></div>
+            <div class="api-xp-acts">
+              <button type="button" class="api-xp-btn" id="apiXpEditBtn" title="Задать точные лимиты RPM / TPM / RPD вручную">${vIcon("sliders", 11)} Лимиты</button>
+              <button type="button" class="api-xp-btn" id="apiXpRecalcBtn" title="Пересчитать использование по всем сохранённым чатам">${vIcon("refreshCw", 11)} Пересчитать</button>
+              <button type="button" class="api-xp-btn" id="apiXpProbeBtn" title="Обратиться к сервису, чтобы узнать точный остаток лимита">${vIcon("globe", 11)} Проверить</button>
+              <button type="button" class="api-xp-portal-link" id="apiXpPortalBtn" style="display:none;">${vIcon("externalLink", 11)} Кабинет</button>
             </div>
-            <div class="api-xp-metric" title="Токенов в минуту (Tokens Per Minute)">
-              <div class="api-xp-metric-top"><span class="api-xp-metric-lbl">TPM</span><span class="api-xp-metric-val" id="apiXpTpmVal">0 / 250k</span></div>
-              <div class="api-xp-metric-bar"><div class="api-xp-metric-fill" id="apiXpTpmFill"></div></div>
-            </div>
-            <div class="api-xp-metric" title="Запросов в сутки (Requests Per Day)">
-              <div class="api-xp-metric-top"><span class="api-xp-metric-lbl">RPD</span><span class="api-xp-metric-val" id="apiXpRpdVal">0 / 20</span></div>
-              <div class="api-xp-metric-bar"><div class="api-xp-metric-fill" id="apiXpRpdFill"></div></div>
-            </div>
-          </div>
-          <div class="api-xp-note" id="apiXpNote" style="display:none;">
-            <span id="apiXpNoteTxt"></span>
-            <button type="button" class="api-xp-portal-link" id="apiXpPortalBtn" style="display:none;">↗ Кабинет</button>
           </div>
         </div>
         <div class="companion-bar" id="companionBar">
@@ -2814,6 +1097,13 @@
       </div>
     `;
     document.getElementById("agentBalSlot").appendChild(createBalancePill(true));
+    function syncAgentBalSlotVisibility(modelId) {
+      const slot = document.getElementById("agentBalSlot");
+      if (!slot) return;
+      const mid = String(modelId || activeModel || "").trim();
+      slot.style.display = mid.startsWith("routerai:") ? "inline-flex" : "none";
+    }
+    syncAgentBalSlotVisibility(activeModel);
 
     const togglesMenuBtn = document.getElementById("togglesMenuBtn");
     const togglesPopover = document.getElementById("togglesPopover");
@@ -2847,6 +1137,10 @@
     const noToolsOpenCatalogBtn = document.getElementById("noToolsOpenCatalogBtn");
     let modelPicker = null;
     let activeModelSupportsTools = true;
+    let activeModelSupportsPro = true;
+    let activeModelIsLocal = false;
+    let activeModelSupportsVision = false;
+    let activeModelSupportsReasoning = false;
 
     function syncStatusChipsRow() {
       if (!statusChipsRow) return;
@@ -2858,7 +1152,7 @@
 
     function syncNoToolsNoticeUi() {
       if (!noToolsNoticeBar) return;
-      noToolsNoticeBar.style.display = (pcAgentEnabled && activeModelSupportsTools === false) ? "inline-flex" : "none";
+      noToolsNoticeBar.style.display = (activeModelSupportsTools === false) ? "inline-flex" : "none";
       syncStatusChipsRow();
     }
     if (noToolsOpenCatalogBtn) {
@@ -2872,17 +1166,44 @@
         }
       });
     }
+    function syncPreliminaryModelCaps(modelId) {
+      const id = String(modelId || "");
+      if (id.startsWith("custom:")) {
+        const cid = id.slice("custom:".length);
+        const cp = (Array.isArray(customProviders) ? customProviders : []).find((p) => p && p.id === cid);
+        const isOll = Boolean(cp && /127\.0\.0\.1:11434|localhost:11434/i.test(String(cp.apiUrl || "")));
+        if (isOll) {
+          const mLow = String(cp.model || "").toLowerCase();
+          activeModelIsLocal = true;
+          activeModelSupportsTools = typeof cp.supportsTools === "boolean"
+            ? cp.supportsTools
+            : /qwen2\.5|qwen3|llama3\.1|llama3\.2|llama3\.3|mistral|gemma4|deepseek-r1|gpt-oss/i.test(mLow);
+          activeModelSupportsPro = false;
+          activeModelSupportsVision = Boolean(cp.supportsVision);
+          activeModelSupportsReasoning = Boolean(cp.supportsThinking);
+          return;
+        }
+      }
+      activeModelIsLocal = false;
+      activeModelSupportsTools = !/gemma/i.test(id);
+      activeModelSupportsPro = activeModelSupportsTools;
+    }
     async function refreshActiveModelCapabilities(modelId) {
       if (!window.desktopAI || !window.desktopAI.getModelCapabilities) {
         activeModelSupportsTools = true;
-        syncNoToolsNoticeUi();
+        activeModelSupportsPro = true;
+        syncTogglesUi();
         return;
       }
       try {
         const caps = await window.desktopAI.getModelCapabilities(modelId);
-        if (modelId === activeModel && caps && typeof caps.supportsTools === "boolean") {
-          activeModelSupportsTools = caps.supportsTools;
-          syncNoToolsNoticeUi();
+        if (modelId === activeModel && caps) {
+          if (typeof caps.supportsTools === "boolean") activeModelSupportsTools = caps.supportsTools;
+          activeModelSupportsPro = typeof caps.supportsPro === "boolean" ? caps.supportsPro : activeModelSupportsTools;
+          activeModelIsLocal = Boolean(caps.isLocalOllama);
+          activeModelSupportsVision = Boolean(caps.supportsVision);
+          activeModelSupportsReasoning = Boolean(caps.supportsReasoning);
+          syncTogglesUi();
         }
       } catch (_) {}
     }
@@ -2902,8 +1223,10 @@
     const transferChatBtn = document.getElementById("transferChatBtn");
 
     function getActiveModeKey() {
+      if (activeModelSupportsTools === false) return "chat";
       if (!pcAgentEnabled) return "chat";
-      return agentProEnabled ? "pro" : "agent";
+      if (agentProEnabled && activeModelSupportsPro !== false) return "pro";
+      return "agent";
     }
 
     function syncHeroMeta() {
@@ -2913,17 +1236,44 @@
       document.querySelectorAll("[data-hero-mode-pill]").forEach((el) => {
         el.innerHTML = `<span class="model-dot ${esc(info.dot || "router")}"></span><span>${esc(info.fullLabel || info.label)}</span><span class="hero-pill-sep">·</span><span class="hero-pill-mode is-${mKey}">${modeLbl}</span>`;
       });
+      document.querySelectorAll("[data-hero-local-caps]").forEach((el) => {
+        if (!activeModelIsLocal) {
+          el.style.display = "none";
+          el.innerHTML = "";
+          return;
+        }
+        el.style.display = "block";
+        const scopeNote = `<div style="margin-top:4px;opacity:0.82;">Работает в чате F8 (0 ₽); ИИ-штурман, F2, Alt+Q и ИИ-перевод экрана используют облачный RouterAI.</div>`;
+        if (activeModelSupportsTools) {
+          const visTxt = activeModelSupportsVision ? ", а также понимает скриншоты" : "";
+          el.innerHTML = `<b>Локальный ИИ-агент (0 ₽):</b> умеет работать с файлами, создавать Word/Excel/PPTX, писать и править код, запускать команды и искать в сети${visTxt}.${scopeNote}`;
+        } else {
+          const visTxt = activeModelSupportsVision ? " и скриншотов" : "";
+          el.innerHTML = `<b>Только чат (0 ₽):</b> эта модель не способна обеспечить работоспособность ИИ-агента — доступны переписка, перевод, разбор текста${visTxt} и код в чат.${scopeNote}`;
+        }
+      });
     }
 
     function syncTogglesUi() {
+      const canAgent = activeModelSupportsTools !== false;
+      const canPro = canAgent && activeModelSupportsPro !== false;
       const modeKey = getActiveModeKey();
       if (modeSegChat) modeSegChat.classList.toggle("active", modeKey === "chat");
-      if (modeSegAgent) modeSegAgent.classList.toggle("active", modeKey === "agent");
-      if (modeSegPro) modeSegPro.classList.toggle("active", modeKey === "pro");
+      if (modeSegAgent) {
+        modeSegAgent.style.display = canAgent ? "" : "none";
+        modeSegAgent.classList.toggle("active", modeKey === "agent");
+      }
+      if (modeSegPro) {
+        modeSegPro.style.display = canPro ? "" : "none";
+        modeSegPro.classList.toggle("active", modeKey === "pro");
+      }
+      if (agentProHelpBtn) {
+        agentProHelpBtn.style.display = (activeModelIsLocal || !canPro) ? "none" : "";
+      }
       const permWrap = document.getElementById("permPickerWrap");
-      if (permWrap) permWrap.style.display = pcAgentEnabled ? "inline-flex" : "none";
+      if (permWrap) permWrap.style.display = (canAgent && pcAgentEnabled) ? "inline-flex" : "none";
       const wsWrapEl = document.getElementById("wsPickerWrap");
-      if (wsWrapEl) wsWrapEl.style.display = pcAgentEnabled ? "inline-flex" : "none";
+      if (wsWrapEl) wsWrapEl.style.display = (canAgent && pcAgentEnabled) ? "inline-flex" : "none";
       syncNoToolsNoticeUi();
       if (typeof syncAutoApproveChipUi === "function") syncAutoApproveChipUi();
       if (typeof syncWorkspaceChipUi === "function") syncWorkspaceChipUi();
@@ -3008,6 +1358,10 @@
     const apiXpNoticeOk = document.getElementById("apiXpNoticeOk");
     const apiXpName = document.getElementById("apiXpName");
     const apiXpSrc = document.getElementById("apiXpSrc");
+    const apiXpAlert = document.getElementById("apiXpAlert");
+    const apiXpAlertIco = document.getElementById("apiXpAlertIco");
+    const apiXpAlertTxt = document.getElementById("apiXpAlertTxt");
+    const apiXpAlertBadge = document.getElementById("apiXpAlertBadge");
     const apiXpFill = document.getElementById("apiXpFill");
     const apiXpLeft = document.getElementById("apiXpLeft");
     const apiXpRight = document.getElementById("apiXpRight");
@@ -3022,12 +1376,19 @@
     const apiXpEditSave = document.getElementById("apiXpEditSave");
     const apiXpEditReset = document.getElementById("apiXpEditReset");
     const apiXpMetrics = document.getElementById("apiXpMetrics");
+    const apiXpRpmCard = document.getElementById("apiXpRpmCard");
     const apiXpRpmVal = document.getElementById("apiXpRpmVal");
     const apiXpRpmFill = document.getElementById("apiXpRpmFill");
+    const apiXpTpmCard = document.getElementById("apiXpTpmCard");
+    const apiXpTpmLbl = document.getElementById("apiXpTpmLbl");
     const apiXpTpmVal = document.getElementById("apiXpTpmVal");
     const apiXpTpmFill = document.getElementById("apiXpTpmFill");
+    const apiXpRpdCard = document.getElementById("apiXpRpdCard");
     const apiXpRpdVal = document.getElementById("apiXpRpdVal");
     const apiXpRpdFill = document.getElementById("apiXpRpdFill");
+    const apiXpTpdCard = document.getElementById("apiXpTpdCard");
+    const apiXpTpdVal = document.getElementById("apiXpTpdVal");
+    const apiXpTpdFill = document.getElementById("apiXpTpdFill");
     const apiXpRecalcBtn = document.getElementById("apiXpRecalcBtn");
     const apiXpProbeBtn = document.getElementById("apiXpProbeBtn");
     const apiXpInfoBtn = document.getElementById("apiXpInfoBtn");
@@ -3055,6 +1416,7 @@
     }
 
     function renderApiLimitsBar(snap) {
+      syncAgentBalSlotVisibility(activeModel);
       if (getLocalCustomProvider(activeModel)) {
         apiXpWrap.style.display = "none";
         apiXpMiniPill.style.display = "none";
@@ -3073,7 +1435,10 @@
       const coolLeft = snap.cooldownUntil && snap.cooldownUntil > now ? (snap.cooldownUntil - now) : 0;
       const pct = Math.max(0, Math.min(100, Number(snap.pct) || 0));
       const pctText = pct > 0 && pct < 1 ? `${pct.toFixed(1)}%` : `${Math.round(pct)}%`;
-      const isHot = coolLeft > 0 || snap.paidOnlyHint || pct >= 90;
+      const activeErr = snap.activeError && (coolLeft > 0 || (now - (snap.activeError.at || 0)) < 120000)
+        ? snap.activeError
+        : null;
+      const isHot = coolLeft > 0 || snap.paidOnlyHint || pct >= 90 || Boolean(activeErr && activeErr.isRequestTooLarge);
       const isWarn = !isHot && pct >= 70;
 
       // По умолчанию шкала API XP свёрнута в компактную мини-пилюлю и раскрывается по клику
@@ -3082,7 +1447,7 @@
 
       let leftTxt = "";
       if (snap.paidOnlyHint) {
-        leftTxt = `0 / 0 бесплатных · модель платная`;
+        leftTxt = `0 / 0 бесплатных · платная модель`;
       } else if (snap.source === "server" && snap.serverLimits && snap.serverLimits.kind === "credits" && snap.limitVal) {
         leftTxt = `$${Number(snap.usedVal || 0).toFixed(3)} / $${Number(snap.limitVal).toFixed(2)} (${pctText})`;
       } else if (snap.source === "server" && snap.serverLimits && snap.serverLimits.kind === "balance") {
@@ -3090,20 +1455,13 @@
       } else if (snap.limitVal) {
         leftTxt = `${snap.usedVal} / ${snap.limitVal} запр. (${pctText})`;
       } else {
-        leftTxt = `${snap.dayRequests} запр. сегодня · потолок неизвестен`;
+        leftTxt = `${snap.dayRequests} запр. сегодня · потолок не задан`;
       }
 
-      let rightTxt = "";
-      if (coolLeft > 0) {
-        rightTxt = `⏳ пауза ${fmtDurShort(coolLeft)}`;
-      } else {
-        const parts = [];
-        if (snap.rpmLimit) parts.push(`${snap.rpmUsed}/${snap.rpmLimit} мин`);
-        else if (snap.rpmUsed > 0) parts.push(`${snap.rpmUsed}/мин`);
-        if (snap.dayTokens > 0) parts.push(`${fmtTokShort(snap.dayTokens)} ток`);
-        if (snap.resetInMs) parts.push(`сброс ${fmtDurShort(snap.resetInMs)}`);
-        rightTxt = parts.join(" · ");
-      }
+      const rightParts = [];
+      if (snap.dayTokens > 0) rightParts.push(`${fmtTokShort(snap.dayTokens)} ток`);
+      if (snap.resetInMs) rightParts.push(`сброс ${fmtDurShort(snap.resetInMs)}`);
+      const rightTxt = rightParts.join(" · ");
 
       if (isMinimized) {
         apiXpWrap.style.display = "none";
@@ -3114,90 +1472,175 @@
           ? `⏳ ${fmtDurShort(coolLeft)}`
           : (snap.limitVal ? `⚡ ${pctText} лимита` : `⚡ ${snap.dayRequests} запр.`);
         apiXpMiniPill.innerHTML = `<span>${esc(miniLabel)}</span><span class="api-xp-mini-bar" style="width:${Math.max(4, pct)}%"></span>`;
-        apiXpMiniPill.title = `${snap.providerLabel} (${snap.rawModel})\n${leftTxt}\n${rightTxt}\nНажмите, чтобы развернуть шкалу лимитов`;
+        apiXpMiniPill.title = `${snap.providerLabel} (${snap.rawModel})\n${leftTxt}${rightTxt ? "\n" + rightTxt : ""}\nНажмите, чтобы развернуть панель лимитов`;
       } else {
         apiXpMiniPill.style.display = "none";
         apiXpWrap.style.display = "flex";
         apiXpNotice.style.display = (mustShowNotice || forceShowLimitNotice) ? "flex" : "none";
-        apiXpName.textContent = `⚡ ${snap.providerLabel} · ${snap.rawModel}`;
+        apiXpName.textContent = `${snap.providerLabel} · ${snap.rawModel}`;
+        apiXpName.title = `${snap.providerLabel} · ${snap.rawModel}`;
 
         apiXpSrc.className = "api-xp-src";
         if (snap.paidOnlyHint) {
           apiXpSrc.classList.add("is-paid");
-          apiXpSrc.textContent = "💳 платная";
+          apiXpSrc.textContent = "платная";
         } else if (snap.source === "custom") {
           apiXpSrc.classList.add("is-server");
-          apiXpSrc.textContent = "✏️ задано вручную";
+          apiXpSrc.textContent = "вручную";
         } else if (snap.source === "server") {
           apiXpSrc.classList.add("is-server");
-          apiXpSrc.textContent = "✓ от сервиса";
+          apiXpSrc.textContent = "от API";
         } else if (snap.source === "calibrated") {
           apiXpSrc.classList.add("is-server");
-          apiXpSrc.textContent = "✓ по 429";
+          apiXpSrc.textContent = "по 429";
         } else if (snap.source === "local_unknown") {
           apiXpSrc.classList.add("is-warn");
-          apiXpSrc.textContent = "⚠ нет данных API";
+          apiXpSrc.textContent = "локально";
         } else {
-          apiXpSrc.textContent = "~ ориентир";
+          apiXpSrc.textContent = "ориентир";
         }
 
-        apiXpFill.style.width = `${Math.max(snap.dayRequests > 0 ? 3 : 0, Math.min(100, pct))}%`;
-        apiXpFill.classList.toggle("is-hot", isHot);
-        apiXpFill.classList.toggle("is-warn", isWarn);
+        // Полоска активного лимита / паузы
+        const showAlert = coolLeft > 0 || Boolean(activeErr);
+        if (apiXpAlert) {
+          if (showAlert) {
+            apiXpAlert.style.display = "flex";
+            const isTooLarge = Boolean(activeErr && activeErr.isRequestTooLarge) || snap.cooldownReason === "too_large";
+            apiXpAlert.classList.toggle("is-hot", coolLeft > 0 || isTooLarge);
+            apiXpAlert.classList.toggle("is-warn", !coolLeft && !isTooLarge);
+            if (apiXpAlertIco) {
+              apiXpAlertIco.innerHTML = (coolLeft > 0 && !isTooLarge) ? vIcon("clock", 12) : vIcon("alertTriangle", 12);
+            }
+            if (apiXpAlertTxt) {
+              apiXpAlertTxt.textContent = (activeErr && activeErr.summaryRu) || snap.lastNote || "Достигнут лимит запросов к API";
+            }
+            if (apiXpAlertBadge) {
+              if (coolLeft > 0) {
+                apiXpAlertBadge.style.display = "inline-flex";
+                apiXpAlertBadge.textContent = `Пауза ${fmtDurShort(coolLeft)}`;
+              } else if (isTooLarge) {
+                apiXpAlertBadge.style.display = "inline-flex";
+                apiXpAlertBadge.textContent = "Запрос велик";
+              } else {
+                apiXpAlertBadge.style.display = "none";
+              }
+            }
+          } else {
+            apiXpAlert.style.display = "none";
+          }
+        }
+
+        // Сводная полоса основной квоты (окраска по её собственному проценту, а не из-за TPM-паузы)
+        const mainHot = snap.paidOnlyHint || pct >= 90 || (coolLeft > 0 && snap.cooldownReason === "rpd");
+        const mainWarn = !mainHot && pct >= 70;
+        apiXpFill.style.width = `${snap.dayRequests > 0 || pct > 0 ? Math.max(3, Math.min(100, pct)) : 0}%`;
+        apiXpFill.classList.toggle("is-hot", mainHot);
+        apiXpFill.classList.toggle("is-warn", mainWarn);
         apiXpLeft.textContent = leftTxt;
         apiXpRight.textContent = rightTxt;
 
-        // Подробные 3 шкалы RPM / TPM / RPD (как в Google AI Studio Rate Limit)
+        // Подробные карточки RPM / TPM(ITPM) / RPD / (TPD)
         if (apiXpMetrics) {
+          const errBucket = activeErr ? activeErr.metricBucket : "";
+          const coolBucket = coolLeft > 0 ? snap.cooldownReason : "";
+
           const rpmU = Number(snap.rpmUsed) || 0;
           const rpmL = Number(snap.rpmLimit) || 0;
           const rpmPct = rpmL > 0 ? Math.min(100, (rpmU / rpmL) * 100) : 0;
+          const rpmHot = rpmPct >= 90 || coolBucket === "rpm" || (showAlert && errBucket === "rpm");
+          const rpmWarn = !rpmHot && rpmPct >= 70;
           if (apiXpRpmVal) apiXpRpmVal.textContent = rpmL > 0 ? `${rpmU} / ${rpmL}` : `${rpmU} / —`;
           if (apiXpRpmFill) {
             apiXpRpmFill.style.width = `${rpmU > 0 ? Math.max(6, rpmPct) : 0}%`;
-            apiXpRpmFill.className = `api-xp-metric-fill${rpmPct >= 90 ? " is-hot" : (rpmPct >= 70 ? " is-warn" : "")}`;
+            apiXpRpmFill.className = `api-xp-metric-fill${rpmHot ? " is-hot" : (rpmWarn ? " is-warn" : "")}`;
+          }
+          if (apiXpRpmCard) {
+            apiXpRpmCard.classList.toggle("is-hot", rpmHot);
+            apiXpRpmCard.classList.toggle("is-warn", rpmWarn);
           }
 
           const tpmU = Number(snap.tpmUsed) || 0;
-          const tpmDisplay = tpmU > 0 ? tpmU : (Number(snap.peakTpmToday) || 0);
           const tpmL = Number(snap.tpmLimit) || 0;
-          const tpmPct = tpmL > 0 ? Math.min(100, (tpmDisplay / tpmL) * 100) : 0;
+          const tpmPct = tpmL > 0 ? Math.min(100, (tpmU / tpmL) * 100) : 0;
+          const tpmHot = tpmPct >= 90 || coolBucket === "tpm" || coolBucket === "too_large" || (showAlert && errBucket === "tpm");
+          const tpmWarn = !tpmHot && tpmPct >= 70;
+          if (apiXpTpmLbl) apiXpTpmLbl.textContent = snap.tpmLabel || "TPM";
           if (apiXpTpmVal) {
-            apiXpTpmVal.textContent = tpmL > 0 ? `${fmtTokShort(tpmDisplay)} / ${fmtTokShort(tpmL)}` : `${fmtTokShort(tpmDisplay)} / —`;
-            apiXpTpmVal.title = tpmU > 0
-              ? `Токенов за последнюю минуту: ${tpmU.toLocaleString("ru-RU")} (всего сегодня: ${(Number(snap.dayTokens) || 0).toLocaleString("ru-RU")})`
-              : `Пик за минуту сегодня: ${tpmDisplay.toLocaleString("ru-RU")} · всего за день: ${(Number(snap.dayTokens) || 0).toLocaleString("ru-RU")} токенов`;
+            apiXpTpmVal.textContent = tpmL > 0 ? `${fmtTokShort(tpmU)} / ${fmtTokShort(tpmL)}` : `${fmtTokShort(tpmU)} / —`;
+          }
+          if (apiXpTpmCard) {
+            const peakTpm = Number(snap.peakTpmToday) || 0;
+            const reqInfo = (activeErr && activeErr.metricBucket === "tpm" && activeErr.requested)
+              ? ` · последний запрос: ${activeErr.requested.toLocaleString("ru-RU")}`
+              : "";
+            apiXpTpmCard.title = `${snap.tpmLabel || "TPM"} за текущую минуту: ${tpmU.toLocaleString("ru-RU")}${tpmL > 0 ? " / " + tpmL.toLocaleString("ru-RU") : ""} · пик сегодня: ${peakTpm.toLocaleString("ru-RU")} · за день: ${(Number(snap.dayTokens) || 0).toLocaleString("ru-RU")}${reqInfo}`;
+            apiXpTpmCard.classList.toggle("is-hot", tpmHot);
+            apiXpTpmCard.classList.toggle("is-warn", tpmWarn);
           }
           if (apiXpTpmFill) {
-            apiXpTpmFill.style.width = `${tpmDisplay > 0 ? Math.max(6, tpmPct) : 0}%`;
-            apiXpTpmFill.className = `api-xp-metric-fill${tpmPct >= 90 ? " is-hot" : (tpmPct >= 70 ? " is-warn" : "")}`;
+            apiXpTpmFill.style.width = `${tpmU > 0 ? Math.max(6, tpmPct) : 0}%`;
+            apiXpTpmFill.className = `api-xp-metric-fill${tpmHot ? " is-hot" : (tpmWarn ? " is-warn" : "")}`;
           }
 
-          const rpdU = Number(snap.dayRequests) || 0;
-          const rpdL = (snap.unit === "req" && Number(snap.limitVal) > 0) ? Number(snap.limitVal) : 0;
+          const rpdU = Number(snap.rpdUsed ?? snap.dayRequests) || 0;
+          const rpdL = Number(snap.rpdLimit) || ((snap.unit === "req" && Number(snap.limitVal) > 0) ? Number(snap.limitVal) : 0);
           const rpdPct = rpdL > 0 ? Math.min(100, (rpdU / rpdL) * 100) : 0;
+          const rpdHot = rpdPct >= 90 || coolBucket === "rpd" || (showAlert && errBucket === "rpd");
+          const rpdWarn = !rpdHot && rpdPct >= 70;
           if (apiXpRpdVal) apiXpRpdVal.textContent = rpdL > 0 ? `${rpdU} / ${rpdL}` : `${rpdU} / —`;
           if (apiXpRpdFill) {
             apiXpRpdFill.style.width = `${rpdU > 0 ? Math.max(6, rpdPct) : 0}%`;
-            apiXpRpdFill.className = `api-xp-metric-fill${rpdPct >= 90 ? " is-hot" : (rpdPct >= 70 ? " is-warn" : "")}`;
+            apiXpRpdFill.className = `api-xp-metric-fill${rpdHot ? " is-hot" : (rpdWarn ? " is-warn" : "")}`;
+          }
+          if (apiXpRpdCard) {
+            apiXpRpdCard.classList.toggle("is-hot", rpdHot);
+            apiXpRpdCard.classList.toggle("is-warn", rpdWarn);
+          }
+
+          const tpdL = Number(snap.tpdLimit) || 0;
+          if (apiXpTpdCard) {
+            if (tpdL > 0) {
+              const tpdU = Number(snap.tpdUsed ?? snap.dayTokens) || 0;
+              const tpdPct = Math.min(100, (tpdU / tpdL) * 100);
+              const tpdHot = tpdPct >= 90 || coolBucket === "tpd" || (showAlert && errBucket === "tpd");
+              const tpdWarn = !tpdHot && tpdPct >= 70;
+              apiXpTpdCard.style.display = "flex";
+              apiXpMetrics.classList.add("has-4");
+              if (apiXpTpdVal) apiXpTpdVal.textContent = `${fmtTokShort(tpdU)} / ${fmtTokShort(tpdL)}`;
+              if (apiXpTpdFill) {
+                apiXpTpdFill.style.width = `${tpdU > 0 ? Math.max(6, tpdPct) : 0}%`;
+                apiXpTpdFill.className = `api-xp-metric-fill${tpdHot ? " is-hot" : (tpdWarn ? " is-warn" : "")}`;
+              }
+              apiXpTpdCard.classList.toggle("is-hot", tpdHot);
+              apiXpTpdCard.classList.toggle("is-warn", tpdWarn);
+            } else {
+              apiXpTpdCard.style.display = "none";
+              apiXpMetrics.classList.remove("has-4");
+            }
           }
         }
 
         const autoWarn = (snap.providerKind === "custom" && snap.supportsServerLimits === false && !snap.lastNote)
           ? "Сервис не отдаёт лимиты по API — ведётся локальный подсчёт запросов."
           : "";
-        const noteMsg = snap.lastNote || autoWarn;
-        if (noteMsg || snap.portalUrl) {
-          apiXpNote.style.display = "flex";
-          apiXpNoteTxt.textContent = noteMsg || `Всего запросов по ключу: ${snap.totalRequests}`;
+        const rawNoteMsg = snap.lastNote || autoWarn;
+        const noteDuplicatesAlert = showAlert && activeErr && rawNoteMsg === activeErr.summaryRu;
+        const noteMsg = noteDuplicatesAlert ? "" : rawNoteMsg;
+        if (apiXpNote && apiXpNoteTxt) {
+          if (noteMsg) {
+            apiXpNote.style.display = "flex";
+            apiXpNoteTxt.textContent = noteMsg;
+          } else {
+            apiXpNote.style.display = "none";
+          }
+        }
+        if (apiXpPortalBtn) {
           if (snap.portalUrl) {
             apiXpPortalBtn.style.display = "inline-flex";
-            apiXpPortalBtn.textContent = snap.providerKind === "google" ? "↗ Кабинет Google" : "↗ Кабинет";
+            apiXpPortalBtn.innerHTML = `${vIcon("externalLink", 11)} ${snap.providerKind === "google" ? "Кабинет Google" : "Кабинет"}`;
           } else {
             apiXpPortalBtn.style.display = "none";
           }
-        } else {
-          apiXpNote.style.display = "none";
         }
       }
 
@@ -3231,6 +1674,25 @@
     const localAiUnloadBtn = document.getElementById("localAiUnloadBtn");
     const localAiLibBtn = document.getElementById("localAiLibBtn");
     const localAiFoldBtn = document.getElementById("localAiFoldBtn");
+    const localAiThinkBtn = document.getElementById("localAiThinkBtn");
+    const localAiCtxSel = document.getElementById("localAiCtxSel");
+    const localAiPlacementBadge = document.getElementById("localAiPlacementBadge");
+    const localAiCtxLabel = document.getElementById("localAiCtxLabel");
+    const localAiCtxPct = document.getElementById("localAiCtxPct");
+    const localAiCtxFill = document.getElementById("localAiCtxFill");
+    const localAiNewChatBtn = document.getElementById("localAiNewChatBtn");
+
+    function syncLocalOllamaControlsUi() {
+      if (localAiThinkBtn) {
+        const isOn = ollamaThinkMode === "on";
+        localAiThinkBtn.classList.toggle("is-on", isOn);
+        localAiThinkBtn.textContent = isOn ? "💭 Мышление: Вкл" : "💭 Мышление: Выкл";
+      }
+      if (localAiCtxSel) {
+        localAiCtxSel.value = String(ollamaNumCtx || "auto");
+      }
+    }
+    syncLocalOllamaControlsUi();
     let localAiExpanded = false; // По умолчанию Ollama-монитор свёрнут в мини-пилюлю (раскрывается по клику)
 
     let localPcHwCache = null;
@@ -3302,27 +1764,47 @@
       return 7;
     }
 
-    function estimateLocalSpeedForModel(modelName, hw) {
+    function resolveLocalModelSizeGb(modelOrCp, hw) {
+      const modelName = typeof modelOrCp === "object" && modelOrCp ? modelOrCp.model : modelOrCp;
+      const nameKey = String(modelName || "").trim().toLowerCase();
+      const map = hw && hw.installedModelSizes && typeof hw.installedModelSizes === "object" ? hw.installedModelSizes : null;
+      if (map && nameKey) {
+        if (Number(map[nameKey]) > 0) return Number(map[nameKey]);
+        if (!nameKey.includes(":") && Number(map[`${nameKey}:latest`]) > 0) return Number(map[`${nameKey}:latest`]);
+      }
+      if (typeof modelOrCp === "object" && modelOrCp && Number(modelOrCp.sizeGb) > 0) {
+        return Number(modelOrCp.sizeGb);
+      }
       const b = parseLocalParamsB(modelName);
-      const sizeGb = Math.max(0.5, +(b * 0.62).toFixed(1));
+      return Math.max(0.5, +(b * 0.65 + (b <= 5 ? 0.45 : 0.25)).toFixed(1));
+    }
+
+    function estimateLocalSpeedForModel(modelOrCp, hw) {
+      const modelName = typeof modelOrCp === "object" && modelOrCp ? modelOrCp.model : modelOrCp;
+      if (/(^|[-:])cloud$/i.test(String(modelName || "").trim())) {
+        return { tps: 0, tpm: 0, modeLabel: "Ollama Cloud", isCloud: true, etaMin: 0, etaMax: 0 };
+      }
+      const sizeGb = resolveLocalModelSizeGb(modelOrCp, hw);
       if (!hw) return { tps: 0, tpm: 0, modeLabel: "ПК", etaMin: 0, etaMax: 0 };
-      const needMem = sizeGb + 1.0;
+      const needMem = sizeGb + 1.1;
+      const effReadGb = sizeGb + 0.65;
       const gpuBw = Number(hw.gpuBw || 0);
       const cpuBw = Number(hw.cpuBw || 32);
       const vram = Number(hw.vramGb || 0);
+      const vramAvail = vram >= 6 ? Math.max(0, +(vram - 1.2).toFixed(1)) : vram;
       const ram = Number(hw.ramGb || 8);
       let tps = 0;
       let modeLabel = "CPU";
-      if (hw.isDiscrete && gpuBw > 0 && vram >= needMem) {
-        tps = Math.max(6, Math.round((gpuBw * 0.72) / sizeGb));
+      if (hw.isDiscrete && gpuBw > 0 && vramAvail >= needMem) {
+        tps = Math.max(6, Math.round((gpuBw * 0.54) / effReadGb));
         modeLabel = "GPU";
-      } else if (hw.isDiscrete && gpuBw > 0 && vram >= sizeGb * 0.45 && ram >= needMem + 1) {
-        const share = Math.min(0.8, (vram - 0.6) / sizeGb);
-        const effBw = 1 / ((share / (gpuBw * 0.65)) + ((1 - share) / (cpuBw * 0.72)));
-        tps = Math.max(3, Math.round(effBw / sizeGb));
+      } else if (hw.isDiscrete && gpuBw > 0 && vramAvail >= sizeGb * 0.45 && ram >= needMem + 2) {
+        const share = Math.min(0.8, Math.max(0.15, (vramAvail - 0.6) / sizeGb));
+        const effBw = 1 / ((share / (gpuBw * 0.48)) + ((1 - share) / (cpuBw * 0.55)));
+        tps = Math.max(3, Math.round(effBw / effReadGb));
         modeLabel = "GPU+ОЗУ";
       } else {
-        tps = Math.max(1, Math.round((cpuBw * 0.72) / sizeGb));
+        tps = Math.max(1, Math.round((cpuBw * 0.55) / effReadGb));
         modeLabel = "CPU+ОЗУ";
       }
       const tpm = Math.round(tps * 60);
@@ -3342,6 +1824,89 @@
       el.style.width = `${Math.max(2, Math.min(100, pct))}%`;
       el.classList.toggle("is-hot", pct >= 88);
       el.classList.toggle("is-warn", pct >= 68 && pct < 88);
+    }
+
+    function renderLocalPlacementBadge(ollamaPsList, cp) {
+      if (!localAiPlacementBadge) return null;
+      const list = Array.isArray(ollamaPsList) ? ollamaPsList : [];
+      const target = String(cp && cp.model || "").trim().toLowerCase();
+      const targetNoLatest = target.replace(/:latest$/, "");
+      const item = target ? list.find((x) => {
+        const n = String(x && x.name || "").trim().toLowerCase();
+        if (!n) return false;
+        return n === target || n.replace(/:latest$/, "") === targetNoLatest;
+      }) : null;
+
+      if (!item) {
+        localAiPlacementBadge.className = "local-ai-placement is-idle";
+        localAiPlacementBadge.textContent = "💤 Выгружена";
+        localAiPlacementBadge.title = "Модель сейчас не в памяти — загрузится при следующем запросе";
+        return null;
+      }
+
+      if (item.gpuPct >= 99) {
+        localAiPlacementBadge.className = "local-ai-placement is-gpu";
+        localAiPlacementBadge.textContent = `⚡ 100% GPU (${item.sizeGb} ГБ)`;
+        localAiPlacementBadge.title = "Модель целиком в видеопамяти (VRAM) — максимальная скорость";
+      } else if (item.gpuPct >= 1) {
+        localAiPlacementBadge.className = "local-ai-placement is-hybrid";
+        localAiPlacementBadge.textContent = `⚠ GPU ${item.gpuPct}% + ОЗУ ${100 - item.gpuPct}%`;
+        localAiPlacementBadge.title = `Часть слоёв выгружена в ОЗУ (${item.vramGb} ГБ VRAM / ${item.ramGb} ГБ ОЗУ) — скорость снижена. Закройте тяжёлые приложения или уменьшите Контекст`;
+      } else {
+        localAiPlacementBadge.className = "local-ai-placement is-cpu";
+        localAiPlacementBadge.textContent = `🖥 100% ОЗУ (${item.sizeGb} ГБ)`;
+        localAiPlacementBadge.title = "Модель работает только на процессоре и ОЗУ";
+      }
+
+      const tab = typeof getActiveTab === "function" ? getActiveTab() : null;
+      if (tab && item.contextLength > 0 && !tab._ollamaNumCtx) {
+        tab._ollamaNumCtx = item.contextLength;
+      }
+      return item;
+    }
+
+    function estimateTabLocalCtxTokens(tab) {
+      if (!tab) return { used: 0, exact: false };
+      if (tab._ollamaCtxExact && Number(tab._ollamaCtxUsed) > 0) {
+        return { used: Number(tab._ollamaCtxUsed), exact: true };
+      }
+      const msgs = Array.isArray(tab.messages) ? tab.messages : [];
+      if (!msgs.length) return { used: 0, exact: false };
+      let chars = 0;
+      for (const m of msgs) {
+        if (!m) continue;
+        if (m.text) chars += String(m.text).length;
+        if (m.content !== undefined && m.content !== m.text) chars += String(m.content || "").length;
+        if (Array.isArray(m.toolCalls)) {
+          for (const tc of m.toolCalls) {
+            if (!tc) continue;
+            chars += String(tc.name || "").length + String(tc.arguments || "").length + 24;
+          }
+        }
+      }
+      return { used: Math.ceil(chars / 3.4) + 1200, exact: false };
+    }
+
+    function renderLocalCtxMeter() {
+      if (!localAiCtxLabel || !localAiCtxPct || !localAiCtxFill) return;
+      const cp = getLocalCustomProvider(activeModel);
+      if (!cp) return;
+      const tab = typeof getActiveTab === "function" ? getActiveTab() : null;
+      const manualCtx = (ollamaNumCtx !== "auto" && Number(ollamaNumCtx) > 0) ? Number(ollamaNumCtx) : 0;
+      const numCtx = manualCtx || (tab && Number(tab._ollamaNumCtx) > 0 ? Number(tab._ollamaNumCtx) : 8192);
+      const ctxK = Math.max(1, Math.round(numCtx / 1024));
+      const modeTag = manualCtx ? `${ctxK}K` : `Авто → ${ctxK}K`;
+      const { used, exact } = estimateTabLocalCtxTokens(tab);
+      const pct = numCtx > 0 ? Math.min(100, Math.round((used / numCtx) * 100)) : 0;
+      localAiCtxLabel.textContent = used > 0
+        ? `Контекст (${modeTag}): ${exact ? "" : "~"}${used.toLocaleString("ru-RU")} / ${numCtx.toLocaleString("ru-RU")} ток.`
+        : `Контекст (${modeTag}): пуст`;
+      localAiCtxPct.textContent = `${pct}%`;
+      applyMeterClass(localAiCtxFill, pct);
+      if (pct <= 0) localAiCtxFill.style.width = "0%";
+      if (localAiNewChatBtn) {
+        localAiNewChatBtn.style.display = pct >= 80 ? "inline-flex" : "none";
+      }
     }
 
     async function pollLocalPcLoadOnce() {
@@ -3364,6 +1929,8 @@
           if (localGpuMeter) localGpuMeter.style.display = "none";
           if (localAiMeters) localAiMeters.classList.add("two-col");
         }
+        const psItem = renderLocalPlacementBadge(s.ollamaPs, getLocalCustomProvider(activeModel));
+        if (psItem && psItem.contextLength > 0) renderLocalCtxMeter();
       } catch (_) {}
       finally {
         localLoadInFlight = false;
@@ -3399,7 +1966,7 @@
         localAiGenStat.innerHTML = `⏱ Среднее время ответа: <b>~${fmtAvgSec(real.avgSec)}</b> (по ${real.count} отв.)`;
         return;
       }
-      const est = estimateLocalSpeedForModel(cp ? cp.model : "", localPcHwCache);
+      const est = estimateLocalSpeedForModel(cp || "", localPcHwCache);
       localAiGenStat.className = "local-ai-gen";
       localAiGenStat.innerHTML = est.etaMin > 0
         ? `⏱ Ориентир ответа: <b>~${est.etaMin}–${est.etaMax} сек</b>`
@@ -3407,11 +1974,13 @@
     }
 
     function renderLocalForecastLine(cp) {
-      const est = estimateLocalSpeedForModel(cp ? cp.model : "", localPcHwCache);
+      const est = estimateLocalSpeedForModel(cp || "", localPcHwCache);
       if (localAiForecast) {
-        localAiForecast.innerHTML = est.tps > 0
-          ? `⚡ Прогноз (${est.modeLabel}): <b>~${est.tps} ток/с</b> (~${est.tpm.toLocaleString("ru-RU")} ток/мин)`
-          : `⚡ Прогноз: локальный запуск`;
+        localAiForecast.innerHTML = est.isCloud
+          ? `☁️ Режим: <b>Ollama Cloud</b> (платное облако Ollama · 0% GPU ПК)`
+          : (est.tps > 0
+              ? `⚡ Прогноз (${est.modeLabel}): <b>~${est.tps} ток/с</b> (~${est.tpm.toLocaleString("ru-RU")} ток/мин)`
+              : `⚡ Прогноз: локальный запуск`);
       }
       if (localAiRealForecast) {
         const real = getLocalModelRealStats(cp ? cp.model : "");
@@ -3426,6 +1995,7 @@
     }
 
     async function updateLocalAiBarForModel(modelId) {
+      syncAgentBalSlotVisibility(modelId || activeModel);
       const cp = getLocalCustomProvider(modelId || activeModel);
       if (!cp || !localAiWrap) {
         if (localAiWrap) localAiWrap.style.display = "none";
@@ -3469,6 +2039,8 @@
 
       renderLocalForecastLine(cp);
       renderLocalGenStat(cp);
+      syncLocalOllamaControlsUi();
+      renderLocalCtxMeter();
 
       const weak = isWeakPcForPolling(localPcHwCache);
       const intervalMs = weak ? 3000 : 1500;
@@ -3498,20 +2070,31 @@
       localGenState.chars += Number(deltaLen || 0);
     }
 
-    function localAiOnTurnDone(streamId, fullText) {
+    function localAiOnTurnDone(streamId, fullText, ollamaStats) {
       if (!localGenState.active || localGenState.streamId !== streamId) return;
       if (localGenTickTimer) { clearInterval(localGenTickTimer); localGenTickTimer = null; }
       const totalSec = Math.max(0.1, (Date.now() - localGenState.startAt) / 1000);
       const genSec = localGenState.firstChunkAt ? Math.max(0.1, (Date.now() - localGenState.firstChunkAt) / 1000) : totalSec;
       const chars = Math.max(localGenState.chars, String(fullText || "").length);
-      const tok = chars > 0 ? Math.max(1, Math.round(chars / 3.6)) : 0;
-      const tps = tok > 0 ? tok / genSec : 0;
+      const hwTok = ollamaStats && Number(ollamaStats.evalTokens) > 0 ? Math.round(Number(ollamaStats.evalTokens)) : 0;
+      const hwTps = ollamaStats && Number(ollamaStats.tps) > 0 ? Number(ollamaStats.tps) : 0;
+      const tok = hwTok > 0 ? hwTok : (chars > 0 ? Math.max(1, Math.round(chars / 3.6)) : 0);
+      const tps = hwTps > 0 ? hwTps : (tok > 0 ? tok / genSec : 0);
       localGenState = { active: false, streamId: "", startAt: 0, firstChunkAt: 0, chars: 0, lastTok: tok, lastSec: totalSec, lastTps: tps };
       const cp = getLocalCustomProvider(activeModel);
       if (cp) {
-        if (tok > 0) recordLocalModelSample(cp.model, totalSec, tps);
+        if (tok > 0 && tps > 0) recordLocalModelSample(cp.model, totalSec, tps);
+        const curTab = typeof getActiveTab === "function" ? getActiveTab() : null;
+        if (curTab && ollamaStats && typeof ollamaStats === "object") {
+          if (Number(ollamaStats.numCtx) > 0) curTab._ollamaNumCtx = Number(ollamaStats.numCtx);
+          if (Number(ollamaStats.totalTokens) > 0) {
+            curTab._ollamaCtxUsed = Math.round(Number(ollamaStats.totalTokens));
+            curTab._ollamaCtxExact = true;
+          }
+        }
         renderLocalForecastLine(cp);
         renderLocalGenStat(cp);
+        renderLocalCtxMeter();
       }
     }
 
@@ -3538,6 +2121,32 @@
         }, 1600);
       });
     }
+    if (localAiThinkBtn) {
+      localAiThinkBtn.addEventListener("click", () => {
+        ollamaThinkMode = ollamaThinkMode === "on" ? "off" : "on";
+        syncLocalOllamaControlsUi();
+        if (window.desktopAI && window.desktopAI.saveConfig) {
+          window.desktopAI.saveConfig({ ollamaThinkMode });
+        }
+      });
+    }
+    if (localAiCtxSel) {
+      localAiCtxSel.addEventListener("change", () => {
+        const v = localAiCtxSel.value;
+        ollamaNumCtx = v === "auto" ? "auto" : (Number(v) || "auto");
+        syncLocalOllamaControlsUi();
+        renderLocalCtxMeter();
+        if (window.desktopAI && window.desktopAI.saveConfig) {
+          window.desktopAI.saveConfig({ ollamaNumCtx });
+        }
+      });
+    }
+    if (localAiNewChatBtn) {
+      localAiNewChatBtn.addEventListener("click", () => {
+        if (typeof createTab === "function") createTab();
+        renderLocalCtxMeter();
+      });
+    }
     if (localAiLibBtn) {
       localAiLibBtn.addEventListener("click", () => {
         if (window.desktopAI.openOllamaLibrary) window.desktopAI.openOllamaLibrary();
@@ -3558,6 +2167,7 @@
 
     async function refreshApiLimitsBar(modelId) {
       const targetModel = modelId || activeModel;
+      syncAgentBalSlotVisibility(targetModel);
       if (getLocalCustomProvider(targetModel)) {
         await updateLocalAiBarForModel(targetModel);
         return;
@@ -3633,7 +2243,7 @@
     }
     apiXpRecalcBtn.addEventListener("click", async () => {
       apiXpRecalcBtn.disabled = true;
-      const prev = apiXpRecalcBtn.textContent;
+      const prevHtml = apiXpRecalcBtn.innerHTML;
       apiXpRecalcBtn.textContent = "⏳";
       try {
         persistChats(true);
@@ -3642,19 +2252,19 @@
         if (res && res.snapshot) renderApiLimitsBar(res.snapshot);
       } finally {
         apiXpRecalcBtn.disabled = false;
-        apiXpRecalcBtn.textContent = prev;
+        apiXpRecalcBtn.innerHTML = prevHtml;
       }
     });
     apiXpProbeBtn.addEventListener("click", async () => {
       apiXpProbeBtn.disabled = true;
-      const prev = apiXpProbeBtn.textContent;
+      const prevHtml = apiXpProbeBtn.innerHTML;
       apiXpProbeBtn.textContent = "⏳";
       try {
         const res = await window.desktopAI.probeApiLimitsProvider(activeModel);
         if (res && res.snapshot) renderApiLimitsBar(res.snapshot);
       } finally {
         apiXpProbeBtn.disabled = false;
-        apiXpProbeBtn.textContent = prev;
+        apiXpProbeBtn.innerHTML = prevHtml;
       }
     });
     if (window.desktopAI && window.desktopAI.onApiLimitsUpdated) {
@@ -3706,10 +2316,6 @@
     function computeAgentProCostHtml() {
       const fmtR = (v) => Number(v || 0).toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
       const last = Array.isArray(agentProStats && agentProStats.lastCosts) ? agentProStats.lastCosts.filter((x) => typeof x === "number" && isFinite(x)) : [];
-      const isLocal = String(activeModel || "").startsWith("custom:") && customProviders.some((c) => c && `custom:${c.id}` === activeModel && /127\.0\.0\.1:11434|localhost:11434/i.test(String(c.apiUrl || "")));
-      if (isLocal) {
-        return `<b>Стоимость для локальной модели (Ollama):</b> <b>0,00 ₽</b> (работает на вашем ПК; рекомендуются модели 14B+ для сложных шагов).`;
-      }
       if (last.length > 0) {
         const avg = last.reduce((s, x) => s + x, 0) / last.length;
         const recent = last[last.length - 1];
@@ -4608,7 +3214,8 @@
       if (fsModelName) fsModelName.textContent = found.fullLabel;
       if (fsModelId) fsModelId.textContent = `${found.rawId} · ${brand.providerLabel}`;
       document.querySelectorAll(".hero-icon").forEach((el) => { el.innerHTML = VEKTOR_SVG; });
-      syncHeroMeta();
+      syncPreliminaryModelCaps(nextId);
+      syncTogglesUi();
       renderMenu();
       renderFsQuickAccess();
       ensureRouterCatalogMeta();
@@ -4635,6 +3242,10 @@
       routerCatalogLoading = true;
       try {
         const res = await window.desktopAI.getModelsCatalog(false);
+        if (res && Array.isArray(res.customProviders)) {
+          customProviders = res.customProviders;
+          if (modelPicker) modelPicker.renderIfOpen();
+        }
         const items = (res && Array.isArray(res.items)) ? res.items : [];
         if (items.length) {
           routerCatalogById.clear();
@@ -4648,6 +3259,8 @@
               rawId,
               provider: String(m.provider || (rawId.includes("/") ? rawId.split("/")[0] : "routerai")).toLowerCase(),
               avgRub: typeof m.avgRub === "number" ? m.avgRub : 0,
+              priceIn: Number(m.priceIn) || 0,
+              priceOut: Number(m.priceOut) || 0,
               created: Number(m.created) || 0,
               contextLength: Number(m.contextLength) || 0,
               price: fmtCatalogPriceRub(m.avgRub),
@@ -5144,6 +3757,14 @@
         }
         if (typeof d.autoOpenCreatedFiles === "boolean") {
           autoOpenCreatedFiles = d.autoOpenCreatedFiles;
+        }
+        if (typeof d.ollamaThinkMode === "string" && ["off", "on"].includes(d.ollamaThinkMode)) {
+          ollamaThinkMode = d.ollamaThinkMode;
+          syncLocalOllamaControlsUi();
+        }
+        if (d.ollamaNumCtx === "auto" || [4096, 8192, 12288, 16384, 32768].includes(Number(d.ollamaNumCtx))) {
+          ollamaNumCtx = d.ollamaNumCtx === "auto" ? "auto" : Number(d.ollamaNumCtx);
+          syncLocalOllamaControlsUi();
         }
         if (typeof d.previousAgentModel === "string") {
           previousModel = d.previousAgentModel;
@@ -5664,7 +4285,7 @@
       if (voiceCompanionActive) stopVoiceCompanion();
       if (voiceInputMode === "windows") {
         agentInput.focus();
-        showVoiceNoticeInline("🪟 Запускаю диктовку Windows (Win+H)... Говорите!");
+        showVoiceNoticeInline("🎤 Запускаю диктовку Windows (Win+H)... Говорите!");
         startWinDictationWaveMonitor();
         setTimeout(() => {
           if (window.desktopAI.triggerWindowsDictation) {
@@ -7756,6 +6377,11 @@
       updateAgentProStopBar(getActiveTab());
       if (liveCanvas) liveCanvas.syncTab(getActiveTab());
       if (balancePopOpen) renderSpendPopover();
+      if (getLocalCustomProvider(activeModel)) renderLocalCtxMeter();
+      const curTab = getActiveTab();
+      if (curTab && curTab.streaming && curTab.bubble && typeof flushStreamRenderNow === "function") {
+        flushStreamRenderNow(curTab);
+      }
       persistChats(false);
       if (!agentInput.disabled) agentInput.focus();
     }
@@ -7954,6 +6580,7 @@
             <span class="hero-pill-sep">·</span>
             <span class="hero-pill-mode is-${mKey}">${modeLbl}</span>
           </div>
+          <div class="hero-local-caps" data-hero-local-caps="1" style="display:none;"></div>
           <div class="starter-grid">
             <button type="button" class="starter-btn" data-sc="0" data-pr="Посмотри файлы на Рабочем столе и в Загрузках, кратко перечисли основные и предложи как их упорядочить">
               <b>Разобрать файлы / папку</b>
@@ -8660,36 +7287,55 @@
       });
     }
 
-    function renderAgentRecoveryBar(tab, hostEl, reasonText, { isContinue = false } = {}) {
+    function isForeignThirdPartyModel(modelId) {
+      const id = String(modelId || "").trim();
+      if (!id || id.startsWith("routerai:")) return false;
+      if (getLocalCustomProvider(id)) return false;
+      return true;
+    }
+
+    function renderAgentRecoveryBar(tab, hostEl, reasonText, { isContinue = false, errorText = "", modelId = "" } = {}) {
       if (!tab || !hostEl || !hostEl.isConnected) return;
       if (hostEl.querySelector(".agent-recovery-bar")) return;
 
-      const proModelId = (agentProConfig && agentProConfig.proModel) || "routerai:openai/gpt-6.1-terra";
-      const proShortName = proModelId.includes("gpt-6.1-terra") ? "GPT-6.1 Terra"
-        : (proModelId.includes("claude-sonnet") ? "Claude Sonnet 5.5"
-        : (proModelId.includes("gemini-3.8") ? "Gemini 3.8 Flash" : "умной моделью"));
       const tracker = tab.activeReqTracker || tab._lastUndoTracker || null;
       const undoIds = (tracker && !tracker.undone && Array.isArray(tracker.undoIds)) ? tracker.undoIds.slice() : [];
+
+      const usedModel = modelId || activeModel;
+      const errStr = String(errorText || "");
+      const isRateLimitErr = /rate[\s_-]?limit|too many requests|tokens per minute|requests per (?:minute|day)|\b(?:ITPM|OTPM|TPM|TPD|RPM|RPD)\b/i.test(errStr);
+      let vpnHintHtml = "";
+      if (isForeignThirdPartyModel(usedModel) && !isRateLimitErr) {
+        const isGeoOrNet = /\b(403|451)\b|forbidden|access denied|region|country|geo|cloudflare|fetch failed|network|timeout|econnreset|etimedout|enotfound|socket/i.test(errStr);
+        const vpnText = isGeoOrNet
+          ? "🌐 Зарубежный API заблокировал подключение или недоступен — включите VPN или выберите другую модель."
+          : "🌐 Используется зарубежный сторонний API — проверьте, включён ли VPN, или выберите другую модель.";
+        vpnHintHtml = `<div class="agent-recovery-vpn">${esc(vpnText)}</div>`;
+      }
 
       const bar = document.createElement("div");
       bar.className = "agent-recovery-bar";
       bar.innerHTML = `
         <div class="agent-recovery-title">${esc(reasonText || "⚠️ Агент остановился или не завершил задачу")}</div>
+        ${vpnHintHtml}
         <div class="agent-recovery-actions">
-          <button type="button" class="agent-rec-btn is-primary" data-act="retry-pro">🔄 ${isContinue ? "Продолжить" : "Повторить"} на ${esc(proShortName)}</button>
+          <button type="button" class="agent-rec-btn is-primary" data-act="retry-same">↻ ${isContinue ? "Продолжить" : "Повторить запрос"}</button>
           ${undoIds.length ? `<button type="button" class="agent-rec-btn" data-act="undo-files">↩ Откатить файлы (${undoIds.length})</button>` : ""}
-          <button type="button" class="agent-rec-btn" data-act="send-log">🐞 Отправить лог разработчику</button>
+          ${isRateLimitErr ? "" : `<button type="button" class="agent-rec-btn" data-act="send-log">🐞 Отправить лог разработчику</button>`}
         </div>
       `;
       hostEl.appendChild(bar);
       smartScrollTab(tab);
 
-      const retryBtn = bar.querySelector('[data-act="retry-pro"]');
+      const retryBtn = bar.querySelector('[data-act="retry-same"]');
       if (retryBtn) {
         retryBtn.addEventListener("click", () => {
           if (tab.streaming || tab.agentProWorking) return;
           bar.remove();
-          if (activeModel !== proModelId) applyModel(proModelId, false);
+          if (!isContinue && typeof window.__vektorRetryLastFailedTurn === "function") {
+            const retried = window.__vektorRetryLastFailedTurn(hostEl);
+            if (retried) return;
+          }
           tab.agentAborted = false;
           tab.apWrapUpSent = false;
           tab._apPollStopped = false;
@@ -9300,9 +7946,33 @@
           continue;
         }
 
-        // 4. Превентивный детектор жёсткого зацикливания: если ровно такой же (toolName, normalizedArgs)
-        // уже 2 раза подряд дал тот же самый результат/ошибку — блокируем 3-й бесполезный повтор ДО запуска!
+        // 4. Для локальных 4B–8B моделей — мягкая защита от 2-го одинакового успешного вызова подряд,
+        // чтобы модель не тратила 10-15с на повторный list_dir/read_file/run_command.
         const callSig = stableToolCallSignature(act);
+        const LOCAL_REPEAT_GUARD_TOOLS = new Set(["list_dir", "read_file", "find_files", "grep_search", "search_program", "run_command"]);
+        const isLocalModelTurn = Boolean(getLocalCustomProvider(activeModel));
+        const prevLoopItem = tab._toolLoopHistory.length ? tab._toolLoopHistory[tab._toolLoopHistory.length - 1] : null;
+        if (
+          isLocalModelTurn
+          && prevLoopItem
+          && prevLoopItem.ok === true
+          && prevLoopItem.sig === callSig
+          && LOCAL_REPEAT_GUARD_TOOLS.has(String(act.type || "").toLowerCase())
+          && !tab._apRanBackgroundCmd
+        ) {
+          const softPayload = {
+            ok: true,
+            already_done: true,
+            LOOP_DETECTED: true,
+            hint: "Этот инструмент с теми же аргументами только что выполнен на предыдущем шаге — результат уже есть выше в истории. Не вызывай его повторно, сразу ответь пользователю на основе полученных данных."
+          };
+          pushToolMsg(act, softPayload);
+          observations.push(`Повторный вызов ${act.type} пропущен (данные уже получены)`);
+          continue;
+        }
+
+        // Превентивный детектор жёсткого зацикливания: если ровно такой же (toolName, normalizedArgs)
+        // уже 2 раза подряд дал тот же самый результат/ошибку — блокируем 3-й бесполезный повтор ДО запуска!
         const recentSameSig = tab._toolLoopHistory.slice(-2);
         if (
           !LOOP_EXEMPT_TOOLS.has(String(act.type || "").toLowerCase())
@@ -9845,8 +8515,13 @@
       // Освобождаем старые тяжёлые base64-скриншоты из RAM (оставляем только 2 последних сообщения с картинками, сохраняя hadScreen=true)
       pruneOldScreenshotsInTab(tab, 2);
 
-      // Анти-поллинг: если агент 2 хода подряд сидит в цикле Start-Sleep / Get-Process / Get-Content -Tail — останавливаем сжигание баланса!
-      const isPollingStep = actions.some((a) => a && a.type === "run_command" && /\b(?:Start-Sleep|Sleep|Get-Process|Get-Content\b.*-Tail|timeout\s+\/t)\b/i.test(String(a.command || "")));
+      // Анти-поллинг: если агент 2 хода подряд сидит в цикле ожидания (Start-Sleep / Get-Content -Tail / Get-Process после фоновой команды) — останавливаем!
+      if (actions.some((a) => a && a.type === "run_command" && a.background === true)) {
+        tab._apRanBackgroundCmd = true;
+      }
+      const isExplicitSleepPoll = actions.some((a) => a && a.type === "run_command" && /\b(?:Start-Sleep|Sleep|Get-Content\b.*-Tail|timeout\s+\/t)\b/i.test(String(a.command || "")));
+      const isCleanProcPoll = Boolean(tab._apRanBackgroundCmd) && actions.some((a) => a && a.type === "run_command" && /\bGet-Process\b/i.test(String(a.command || "")));
+      const isPollingStep = isExplicitSleepPoll || isCleanProcPoll;
       if (isPollingStep) {
         tab._apPollStreak = (tab._apPollStreak || 0) + 1;
       } else {
@@ -9921,7 +8596,7 @@
         const lastEnt = (tab.logEntries && tab.logEntries.length) ? tab.logEntries[tab.logEntries.length - 1] : null;
         const hadFailedAct = Boolean(lastEnt && Array.isArray(lastEnt.actions) && lastEnt.actions.some((a) => a && !a.ok));
         if (!tab.agentAborted && hadFailedAct && bubbleEl) {
-          renderAgentRecoveryBar(tab, bubbleEl, "⚠️ Часть действий завершилась с ошибкой — можно повторить на умной модели или отправить лог", { isContinue: true });
+          renderAgentRecoveryBar(tab, bubbleEl, "⚠️ Часть действий завершилась с ошибкой — можно продолжить или отправить лог", { isContinue: true });
         }
         // Если «Собеседник» ждал следующий шаг после тихого действия (mkdir / open_file / open_url без текста) — озвучиваем «Готово» и возвращаем микрофон в прослушивание!
         if (voiceCompanionActive && tab === getActiveTab()) {
@@ -10165,6 +8840,7 @@
         tab._guiStallState = { winTitle: "", passiveTurns: 0 };
         tab._apPollStreak = 0;
         tab._apPollStopped = false;
+        tab._apRanBackgroundCmd = false;
         tab.agentProRunActive = Boolean(agentProEnabled && pcAgentEnabled);
         tab.agentProRunCost = 0;
         if (tab.agentProRunActive && window.desktopAI && window.desktopAI.setAgentProRunning) {
@@ -10192,6 +8868,14 @@
 
       tab._lastTurnPushedUserMsg = !continueFromTools;
       if (!continueFromTools) {
+        if (!isInternalObservation) {
+          tab._lastUserTurnPayload = {
+            text,
+            images: images.slice(),
+            inputAudio: inputAudioOpt || null
+          };
+          tab._lastFailedTurn = null;
+        }
         tab.messages.push({
           role: "user",
           text,
@@ -10455,45 +9139,101 @@
       });
     }
 
-    // Группировка перерисовки стрима через requestAnimationFrame — плавный скролл и меньше нагрузки на CPU на длинном коде
+    // Адаптивный троттлинг перерисовки стрима: мгновенно для коротких ответов,
+    // реже для длинного кода (>3K/12K) и фоновых вкладок, чтобы не грузить CPU.
     const pendingRafByTab = new Map();
+    const pendingTimerByTab = new Map();
+    const lastRenderAtByTab = new Map();
+
+    function getStreamRenderMinIntervalMs(tab) {
+      if (tab !== getActiveTab()) return 280;
+      const len = (tab.raw || "").length;
+      if (len < 3000) return 0;
+      if (len < 12000) return 48;
+      return 95;
+    }
+
+    function renderStreamFrameNow(tab) {
+      if (!tab || !tab.streaming || !tab.bubble) return;
+      lastRenderAtByTab.set(tab.id, performance.now());
+      const pRes = parsePcAgentOutput(tab.raw, true, pcAgentEnabled);
+      const doneCount = pRes.actions.length;
+      const liveFileHtml = pRes.liveFilePreview
+        ? buildCodeBlockHtml(pRes.liveFilePreview.code, pRes.liveFilePreview.lang, {
+            fileName: pRes.liveFilePreview.fileName,
+            streaming: true,
+            showDownload: false
+          })
+        : "";
+      if (pRes.pendingInfo) {
+        setAgentProWorkStatus(tab, pRes.pendingInfo);
+      } else if (pRes.cleanText && tab.agentProWorking) {
+        const firstLine = String(pRes.cleanText).split(/\r?\n/).map((l) => l.trim()).find(Boolean) || "";
+        if (firstLine && firstLine.length >= 6) setAgentProWorkStatus(tab, `💬 ${firstLine}`);
+      }
+      const liveBadge = pRes.pendingInfo
+        ? `<div class="pc-preparing"><div class="spinner"></div><span>${esc(pRes.pendingInfo)}</span></div>`
+        : (doneCount > 0 ? `<div class="pc-preparing"><span>⚙️ Подготовлено действий: ${doneCount}...</span></div>` : "");
+      const planHtml = buildAgentPlanHtml(pRes.planSteps);
+      tab.bubble.innerHTML = planHtml + (pRes.cleanText ? formatMd(pRes.cleanText, !liveBadge && !liveFileHtml) : "") + liveFileHtml + liveBadge;
+      smartScrollTab(tab);
+    }
+
     function scheduleStreamRender(tab) {
       if (!tab || !tab.bubble) return;
-      if (pendingRafByTab.has(tab.id)) return;
-      const rafId = requestAnimationFrame(() => {
-        pendingRafByTab.delete(tab.id);
-        if (!tab.streaming || !tab.bubble) return;
-        const pRes = parsePcAgentOutput(tab.raw, true, pcAgentEnabled);
-        const doneCount = pRes.actions.length;
-        const liveFileHtml = pRes.liveFilePreview
-          ? buildCodeBlockHtml(pRes.liveFilePreview.code, pRes.liveFilePreview.lang, {
-              fileName: pRes.liveFilePreview.fileName,
-              streaming: true,
-              showDownload: false
-            })
-          : "";
-        if (pRes.pendingInfo) {
-          setAgentProWorkStatus(tab, pRes.pendingInfo);
-        } else if (pRes.cleanText && tab.agentProWorking) {
-          const firstLine = String(pRes.cleanText).split(/\r?\n/).map((l) => l.trim()).find(Boolean) || "";
-          if (firstLine && firstLine.length >= 6) setAgentProWorkStatus(tab, `💬 ${firstLine}`);
-        }
-        const liveBadge = pRes.pendingInfo
-          ? `<div class="pc-preparing"><div class="spinner"></div><span>${esc(pRes.pendingInfo)}</span></div>`
-          : (doneCount > 0 ? `<div class="pc-preparing"><span>⚙️ Подготовлено действий: ${doneCount}...</span></div>` : "");
-        const planHtml = buildAgentPlanHtml(pRes.planSteps);
-        tab.bubble.innerHTML = planHtml + (pRes.cleanText ? formatMd(pRes.cleanText, !liveBadge && !liveFileHtml) : "") + liveFileHtml + liveBadge;
-        smartScrollTab(tab);
-      });
-      pendingRafByTab.set(tab.id, rafId);
+      if (pendingRafByTab.has(tab.id) || pendingTimerByTab.has(tab.id)) return;
+      const minInterval = getStreamRenderMinIntervalMs(tab);
+      const elapsed = performance.now() - (lastRenderAtByTab.get(tab.id) || 0);
+      const wait = Math.max(0, minInterval - elapsed);
+      if (wait <= 4) {
+        const rafId = requestAnimationFrame(() => {
+          pendingRafByTab.delete(tab.id);
+          renderStreamFrameNow(tab);
+        });
+        pendingRafByTab.set(tab.id, rafId);
+      } else {
+        const tmId = setTimeout(() => {
+          pendingTimerByTab.delete(tab.id);
+          if (!tab.streaming || !tab.bubble || pendingRafByTab.has(tab.id)) return;
+          const rafId = requestAnimationFrame(() => {
+            pendingRafByTab.delete(tab.id);
+            renderStreamFrameNow(tab);
+          });
+          pendingRafByTab.set(tab.id, rafId);
+        }, wait);
+        pendingTimerByTab.set(tab.id, tmId);
+      }
     }
+
+    function flushStreamRenderNow(tab) {
+      if (!tab || !tab.streaming || !tab.bubble) return;
+      const tmId = pendingTimerByTab.get(tab.id);
+      if (tmId) {
+        clearTimeout(tmId);
+        pendingTimerByTab.delete(tab.id);
+      }
+      if (!pendingRafByTab.has(tab.id)) {
+        const rafId = requestAnimationFrame(() => {
+          pendingRafByTab.delete(tab.id);
+          renderStreamFrameNow(tab);
+        });
+        pendingRafByTab.set(tab.id, rafId);
+      }
+    }
+
     function cancelStreamRender(tab) {
       if (!tab) return;
+      const tmId = pendingTimerByTab.get(tab.id);
+      if (tmId) {
+        clearTimeout(tmId);
+        pendingTimerByTab.delete(tab.id);
+      }
       const rafId = pendingRafByTab.get(tab.id);
       if (rafId) {
         cancelAnimationFrame(rafId);
         pendingRafByTab.delete(tab.id);
       }
+      lastRenderAtByTab.delete(tab.id);
     }
 
     window.desktopAI.onStreamEvent((ev) => {
@@ -10540,6 +9280,13 @@
         if (ev.supportsTools === false) {
           activeModelSupportsTools = false;
           syncNoToolsNoticeUi();
+        }
+        return;
+      }
+      if (ev.type === "ollama_ctx") {
+        if (Number(ev.numCtx) > 0) {
+          tab._ollamaNumCtx = Number(ev.numCtx);
+          if (tab === getActiveTab()) renderLocalCtxMeter();
         }
         return;
       }
@@ -10595,7 +9342,7 @@
         const fin = (ev.fullText || tab.raw || "").trim();
         const nativeToolCalls = Array.isArray(ev.toolCalls) ? ev.toolCalls.filter((tc) => tc && tc.name) : [];
         const hitMaxTokens = ev.finishReason === "length" || ev.finishReason === "MAX_TOKENS";
-        localAiOnTurnDone(ev.streamId, fin);
+        localAiOnTurnDone(ev.streamId, fin, ev.ollamaStats);
         const targetBubble = tab.bubble;
         const pRes = parsePcAgentOutput(fin, false, pcAgentEnabled);
         const nativeActions = nativeToolCalls.map((tc) => {
@@ -10841,7 +9588,16 @@
         recordSpendCost(ev.streamId, 0, "ошибка", [tab.spendHistory]);
         // Откатываем последнее сообщение ТОЛЬКО если этот шаг реально пушил role:"user" (не удаляем role:"tool" при continueFromTools!)
         if (tab._lastTurnPushedUserMsg && tab.messages.length && tab.messages[tab.messages.length - 1].role === "user") {
-          tab.messages.pop();
+          const poppedUser = tab.messages.pop();
+          tab._lastFailedTurn = tab._lastUserTurnPayload || {
+            text: String((poppedUser && poppedUser.text) || ""),
+            images: (poppedUser && Array.isArray(poppedUser.images))
+              ? poppedUser.images.slice()
+              : (poppedUser && poppedUser.imageDataUrl ? [poppedUser.imageDataUrl] : []),
+            inputAudio: (poppedUser && poppedUser.inputAudio) || null
+          };
+        } else if (tab._lastUserTurnPayload) {
+          tab._lastFailedTurn = tab._lastUserTurnPayload;
         }
         tab._lastTurnPushedUserMsg = false;
         const errBub = tab.bubble;
@@ -10859,8 +9615,19 @@
           : null;
         finalizeAgentProRunCost(tab, false, errHudPayload);
         finishAgentProWorkBox(tab, errBub, true);
-        if (errBub) {
-          renderAgentRecoveryBar(tab, errBub, "⚠️ Произошла ошибка при выполнении запроса", { isContinue: false });
+        const errCodeUpper = String(ev.errorCode || "").toUpperCase();
+        const isNonCrashSetupErr = [
+          "OLLAMA_NOT_RUNNING",
+          "ROUTERAI_KEY_MISSING",
+          "ROUTERAI_KEY_INVALID",
+          "ROUTERAI_LOW_BALANCE"
+        ].includes(errCodeUpper);
+        if (errBub && !isNonCrashSetupErr) {
+          renderAgentRecoveryBar(tab, errBub, "⚠️ Произошла ошибка при выполнении запроса", {
+            isContinue: false,
+            errorText: String(ev.error || ""),
+            modelId: activeModel
+          });
         }
         syncInput();
         if (voiceCompanionActive && tab === getActiveTab()) {
@@ -10872,6 +9639,42 @@
         }
       }
     });
+
+    window.__vektorRetryLastFailedTurn = (errBubbleEl) => {
+      const tab = getActiveTab();
+      if (!tab || tab.streaming || tab.agentProWorking) return false;
+      let payload = tab._lastFailedTurn || tab._lastUserTurnPayload || null;
+      if (!payload) {
+        const lastUser = [...(tab.messages || [])].reverse().find(
+          (m) => m && m.role === "user" && !String(m.text || "").startsWith("[РЕЗУЛЬТАТ") && !String(m.text || "").startsWith("[ДОСТИГНУТ")
+        );
+        if (lastUser) {
+          payload = {
+            text: String(lastUser.text || ""),
+            images: Array.isArray(lastUser.images) ? lastUser.images.slice() : (lastUser.imageDataUrl ? [lastUser.imageDataUrl] : []),
+            inputAudio: lastUser.inputAudio || null
+          };
+        }
+      }
+      if (!payload || (!payload.text && !(payload.images && payload.images.length) && !payload.inputAudio)) return false;
+      if (errBubbleEl && errBubbleEl.isConnected) {
+        try { errBubbleEl.remove(); } catch (_) {}
+      }
+      tab.agentAborted = false;
+      tab.apWrapUpSent = false;
+      tab._apPollStopped = false;
+      tab._apPollStreak = 0;
+      tab.agentStep = 0;
+      tab._lastFailedTurn = null;
+      startAgentTurn(
+        tab,
+        payload.text,
+        payload.images && payload.images.length ? payload.images : null,
+        false,
+        payload.inputAudio ? { inputAudio: payload.inputAudio } : {}
+      );
+      return true;
+    };
 
     tabAddBtn.addEventListener("click", createTab);
     if (fsNewChatBtn) fsNewChatBtn.addEventListener("click", createTab);

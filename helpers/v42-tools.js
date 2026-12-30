@@ -38,12 +38,16 @@ function looksLikeWrongLayout(text) {
   const s = String(text || "").trim();
   if (s.length < 3 || s.length > 220) return null;
   if (/^https?:\/\//i.test(s) || /^[\w.+-]+@[\w.-]+\.[a-z]{2,}$/i.test(s)) return null;
-  // Если в тексте смесь латиницы и типичных клавиш-знаков, дающих русские буквы ([, ], ;, ', ., ,)
+  if (/[\\/]/.test(s)) return null;
+  if (/^[a-z0-9_.-]+\.(?:md|txt|js|ts|mjs|cjs|jsx|tsx|py|json|html|htm|css|scss|yml|yaml|xml|csv|pdf|docx|xlsx|pptx|rtf|exe|dll|zip|rar|7z|png|jpg|jpeg|webp|gif|svg|mp3|mp4|wav|sh|ps1|bat|cmd|log|ini|cfg|conf|env|lock|ru|com|org|net|io|ai|dev|app|gg|me|tv)$/i.test(s)) {
+    return null;
+  }
+  // Если в тексте смесь латиницы и типичных клавиш-знаков, дающих русские буквы ([, ], ;, ', ,)
   const hasLat = /[a-zA-Z]{2,}/.test(s);
   const hasCyr = /[а-яА-ЯёЁ]{2,}/.test(s);
   if (hasLat && !hasCyr) {
     // Проверяем: после перевода в RU становится много русских гласных/согласных, а в EN странные сочетания
-    const hasWeirdEn = /[bcdfghjklmnpqrstvwxz]{4,}|[a-z][\[\];',\.][a-z]|^(ghbdtn|rfr|ltkf|cgfcb,j|gj;fkeqcnf|pltcm|njkmrj|vj;yj|xnj|rnj|ult|rju|yf|gj|d|b)\b/i.test(s);
+    const hasWeirdEn = /[bcdfghjklmnpqrstvwxz]{4,}|[a-z][\[\];',][a-z]|^(ghbdtn|rfr|ltkf|cgfcb,j|gj;fkeqcnf|pltcm|njkmrj|vj;yj|xnj|rnj|ult|rju|yf|gj|d|b)\b/i.test(s);
     if (hasWeirdEn) {
       const conv = convertKeyboardLayout(s);
       if (conv !== s && /[аеёиоуыэюяАЕЁИОУЫЭЮЯ]/.test(conv)) return conv;
@@ -160,7 +164,39 @@ async function fetchYoutubeTranscript(rawUrl) {
     const lengthSeconds = Number(vd.lengthSeconds || 0);
     const shortDesc = String(vd.shortDescription || "").trim().slice(0, 1200);
 
-    const tracks = playerResp?.captions?.playerCaptionsTracklistRenderer?.captionTracks || [];
+    let tracks = playerResp?.captions?.playerCaptionsTracklistRenderer?.captionTracks || [];
+
+    // Fallback через YouTube InnerTube API (Android client), если HTML не отдал captionTracks
+    const fetchInnerTubePlayer = async () => {
+      try {
+        const cIt = new AbortController();
+        const tIt = setTimeout(() => cIt.abort(), 10000);
+        const itResp = await fetch("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "User-Agent": "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip"
+          },
+          body: JSON.stringify({
+            videoId,
+            context: { client: { clientName: "ANDROID", clientVersion: "20.10.38", hl: "ru", gl: "US" } }
+          }),
+          signal: cIt.signal
+        });
+        clearTimeout(tIt);
+        if (itResp.ok) return await itResp.json().catch(() => null);
+      } catch (_) {}
+      return null;
+    };
+
+    if (!Array.isArray(tracks) || !tracks.length) {
+      const itData = await fetchInnerTubePlayer();
+      const itTracks = itData?.captions?.playerCaptionsTracklistRenderer?.captionTracks || [];
+      if (Array.isArray(itTracks) && itTracks.length) {
+        tracks = itTracks;
+      }
+    }
+
     if (!Array.isArray(tracks) || !tracks.length) {
       return {
         ok: false,
@@ -185,55 +221,74 @@ async function fetchYoutubeTranscript(rawUrl) {
     let baseUrl = String(chosen.baseUrl || "");
     if (!baseUrl) return { ok: false, error: "Пустая ссылка на дорожку субтитров YouTube." };
 
-    const json3Url = baseUrl.includes("fmt=") ? baseUrl.replace(/fmt=[^&]+/, "fmt=json3") : `${baseUrl}&fmt=json3`;
-    const c2 = new AbortController();
-    const t2 = setTimeout(() => c2.abort(), 12000);
-    let subResp = await fetch(json3Url, { headers: { "User-Agent": ua }, signal: c2.signal });
-    clearTimeout(t2);
+    const fetchCuesFromBaseUrl = async (trackUrl) => {
+      const found = [];
+      const json3Url = trackUrl.includes("fmt=") ? trackUrl.replace(/fmt=[^&]+/, "fmt=json3") : `${trackUrl}&fmt=json3`;
+      const c2 = new AbortController();
+      const t2 = setTimeout(() => c2.abort(), 12000);
+      const subResp = await fetch(json3Url, { headers: { "User-Agent": ua }, signal: c2.signal }).catch(() => null);
+      clearTimeout(t2);
 
-    const cues = [];
-    if (subResp.ok) {
-      const rawTxt = await subResp.text();
-      if (rawTxt.trim().startsWith("{")) {
-        try {
-          const j = JSON.parse(rawTxt);
-          for (const ev of (j.events || [])) {
-            if (!ev || !Array.isArray(ev.segs)) continue;
-            const txt = ev.segs.map((sg) => sg && sg.utf8 ? String(sg.utf8) : "").join("").replace(/\s+/g, " ").trim();
-            if (!txt) continue;
-            cues.push({ sec: Math.floor(Number(ev.tStartMs || 0) / 1000), text: txt });
+      if (subResp && subResp.ok) {
+        const rawTxt = await subResp.text().catch(() => "");
+        if (rawTxt.trim().startsWith("{")) {
+          try {
+            const j = JSON.parse(rawTxt);
+            for (const ev of (j.events || [])) {
+              if (!ev || !Array.isArray(ev.segs)) continue;
+              const txt = ev.segs.map((sg) => sg && sg.utf8 ? String(sg.utf8) : "").join("").replace(/\s+/g, " ").trim();
+              if (!txt) continue;
+              found.push({ sec: Math.floor(Number(ev.tStartMs || 0) / 1000), text: txt });
+            }
+          } catch (_) {}
+        }
+        if (!found.length && rawTxt.includes("<text")) {
+          const re = /<text[^>]*start="([\d.]+)"[^>]*>([\s\S]*?)<\/text>/gi;
+          let m;
+          while ((m = re.exec(rawTxt)) !== null) {
+            const txt = decodeXmlEntities(m[2]);
+            if (txt) found.push({ sec: Math.floor(parseFloat(m[1]) || 0), text: txt });
           }
-        } catch (_) {}
+        }
       }
-      if (!cues.length && rawTxt.includes("<text")) {
-        const re = /<text[^>]*start="([\d.]+)"[^>]*>([\s\S]*?)<\/text>/gi;
-        let m;
-        while ((m = re.exec(rawTxt)) !== null) {
-          const txt = decodeXmlEntities(m[2]);
-          if (txt) cues.push({ sec: Math.floor(parseFloat(m[1]) || 0), text: txt });
+      if (!found.length) {
+        const c3 = new AbortController();
+        const t3 = setTimeout(() => c3.abort(), 10000);
+        const r3 = await fetch(trackUrl, { headers: { "User-Agent": ua }, signal: c3.signal }).catch(() => null);
+        clearTimeout(t3);
+        if (r3 && r3.ok) {
+          const xml = await r3.text().catch(() => "");
+          const re = /<text[^>]*start="([\d.]+)"[^>]*>([\s\S]*?)<\/text>/gi;
+          let m;
+          while ((m = re.exec(xml)) !== null) {
+            const txt = decodeXmlEntities(m[2]);
+            if (txt) found.push({ sec: Math.floor(parseFloat(m[1]) || 0), text: txt });
+          }
+        }
+      }
+      return found;
+    };
+
+    let cues = await fetchCuesFromBaseUrl(baseUrl);
+    if (!cues.length) {
+      const itData = await fetchInnerTubePlayer();
+      const itTracks = itData?.captions?.playerCaptionsTracklistRenderer?.captionTracks || [];
+      if (Array.isArray(itTracks) && itTracks.length) {
+        const itChosen = [...itTracks].sort((a, b) => scoreTrack(b) - scoreTrack(a))[0];
+        if (itChosen && itChosen.baseUrl) {
+          cues = await fetchCuesFromBaseUrl(String(itChosen.baseUrl));
         }
       }
     }
 
     if (!cues.length) {
-      // Fallback без fmt=json3 (чистый XML)
-      const c3 = new AbortController();
-      const t3 = setTimeout(() => c3.abort(), 10000);
-      const r3 = await fetch(baseUrl, { headers: { "User-Agent": ua }, signal: c3.signal });
-      clearTimeout(t3);
-      if (r3.ok) {
-        const xml = await r3.text();
-        const re = /<text[^>]*start="([\d.]+)"[^>]*>([\s\S]*?)<\/text>/gi;
-        let m;
-        while ((m = re.exec(xml)) !== null) {
-          const txt = decodeXmlEntities(m[2]);
-          if (txt) cues.push({ sec: Math.floor(parseFloat(m[1]) || 0), text: txt });
-        }
-      }
-    }
-
-    if (!cues.length) {
-      return { ok: false, videoId, title, author, error: "Не удалось загрузить текст субтитров с YouTube." };
+      return {
+        ok: false,
+        videoId,
+        title,
+        author,
+        error: "Не удалось загрузить текст субтитров с YouTube (возможно, субтитры отключены или заблокированы в вашем регионе — попробуйте с VPN)."
+      };
     }
 
     // Группируем реплики в абзацы примерно по 25–35 секунд с таймкодом
@@ -726,7 +781,7 @@ function indexRagPaths(pathsList, existingSessionId = "") {
     let fileChunks = 0;
     for (let pos = 0; pos < content.length && totalChars < MAX_TOTAL_CHARS; pos += (CHUNK_SIZE - CHUNK_OVERLAP)) {
       const slice = content.slice(pos, pos + CHUNK_SIZE).trim();
-      if (slice.length < 20) continue;
+      if (slice.length < 20 && (pos > 0 || slice.length < 2)) continue;
       const tokens = tokenizeForRag(`${f.relName} ${slice}`);
       const tf = new Map();
       for (const tok of tokens) tf.set(tok, (tf.get(tok) || 0) + 1);

@@ -68,7 +68,7 @@ function buildChatOnlyPrompt(ctx = {}) {
   const year = String(ctx.year || fallbackDt.year);
 
   const sections = [
-    `<identity>\nYou are Vektor AI, a concise desktop AI assistant for Windows. Always reply to the user in Russian.\n</identity>`,
+    `<identity>\nYou are Vektor AI, a concise desktop AI assistant for Windows. Always reply to the user in Russian.\nApp hotkeys: F8 (Chat & Agent), F2 (Screen capture), Alt+Q (Selected text), Alt+V (Clipboard history), Alt+Shift+X (Game Copilot), Alt+Shift+T (Live Translator), Ctrl+K (Command palette). Local models (Ollama) are configured in Settings → Локальные (Ollama).\n</identity>`,
     `<environment>\nDate: ${todayStr} (${year}) | Mode: chat_only (no PC tools active)\n</environment>`,
     `<communication>\n- Reply clearly in Russian; analyze attached screenshots/files accurately with actionable steps.\n- For code requests, write complete working code in Markdown blocks without placeholders.\n- Cannot generate raster images/photos; if asked, state this honestly in 1-2 Russian sentences.\n- Once answered, stop immediately. Never add filler like "Что дальше?" or "Чем ещё помочь?".\n</communication>`
   ];
@@ -104,6 +104,7 @@ function composeAgentSystemPrompt(ctx = {}) {
   const sections = [
     `<identity>
 You are Vektor AI, an autonomous Windows desktop agent with native tool calling. Always reply to the user in Russian.
+App hotkeys: F8 (Chat & Agent), F2 (Screen capture), Alt+Q (Selected text), Alt+V (Clipboard history), Alt+Shift+X (Game Copilot), Alt+Shift+T (Live Translator), Ctrl+K (Command palette). Local models (Ollama) are configured in Settings → Локальные (Ollama).
 </identity>`,
 
     `<environment>
@@ -166,8 +167,33 @@ Use the highest reliable layer first:
   return sections.join("\n\n");
 }
 
+function composeLocalLiteAgentSystemPrompt(ctx = {}) {
+  const fallbackDt = formatTodayRu();
+  const todayStr = String(ctx.todayStr || fallbackDt.todayStr);
+  const year = String(ctx.year || fallbackDt.year);
+  const paths = ctx.paths || {};
+  const desktop = paths.desktop || "Desktop";
+  const documents = paths.documents || "Documents";
+  const downloads = paths.downloads || "Downloads";
+  const office = ctx.office || { installed: false, name: "" };
+  const workingDir = String(ctx.workspaceDir || "").trim() || desktop;
+  const permissionMode = ctx.permissionMode === "turbo" ? "turbo" : "standard";
+
+  const sections = [
+    `<identity>\nYou are Vektor AI, a standalone Windows desktop AI assistant app (the user is chatting with you inside the Vektor AI window). You have native tool calling. Always reply to the user in Russian.\nApp hotkeys: F8 (Chat & Agent), F2 (Screen capture), Alt+Q (Selected text), Alt+V (Clipboard history), Alt+Shift+X (Game Copilot), Alt+Shift+T (Live Translator), Ctrl+K (Command palette). Local models (Ollama) are configured in Settings → Локальные (Ollama).\n</identity>`,
+    `<environment>\nDate: ${todayStr} (${year}) | Installed Office suite (for creating docs): ${office.installed ? (office.name || "installed") : "none"} | Mode: ${permissionMode}\nWorking dir: ${workingDir}\nPaths: Desktop=${desktop} | Documents=${documents} | Downloads=${downloads}\n</environment>`,
+    `<rules>\n- For general questions, translations, or explanations, reply directly in Russian without calling tools.\n- For files, folders, code, documents, or commands, call tools first (use list_dir/read_file before editing — never guess file contents).\n- run_command already runs directly inside PowerShell (never wrap commands in 'powershell -Command "..."').\n- Create .docx/.xlsx/.pptx/.rtf directly via write_file (never use Word/Excel COM).\n- System folders (C:\\Windows) and user root folders (Desktop, Documents, Downloads) are protected from deletion.\n- After verifying completion, give a brief 1-2 sentence Russian summary and stop.\n</rules>`
+  ];
+
+  const profileBlock = buildUserProfileModule(ctx.userProfile);
+  if (profileBlock) sections.push(profileBlock);
+  if (ctx.companionVoiceMode) sections.push(buildVoiceCompanionModule());
+  return sections.join("\n\n");
+}
+
 module.exports = {
   composeAgentSystemPrompt,
+  composeLocalLiteAgentSystemPrompt,
   buildChatOnlyPrompt,
   buildOfficeDocsModule,
   buildProGuiAndSandboxModule,

@@ -716,12 +716,94 @@ function detectReasoningLoop(reasoningText) {
   return false;
 }
 
+function toOllamaChatMessages(canonicalMessages = [], { systemPrompt = "", supportsVision = false, supportsTools = true } = {}) {
+  const clean = sanitizeCanonicalMessages(canonicalMessages, { supportsTools });
+  const out = [];
+  if (systemPrompt) {
+    out.push({ role: "system", content: systemPrompt });
+  }
+
+  let i = 0;
+  while (i < clean.length) {
+    const m = clean[i];
+
+    if (m.role === "assistant") {
+      const msg = {
+        role: "assistant",
+        content: m.text || ""
+      };
+      if (supportsTools && Array.isArray(m.toolCalls) && m.toolCalls.length) {
+        msg.tool_calls = m.toolCalls.map((tc) => ({
+          function: {
+            name: tc.name,
+            arguments: normalizeToolArguments(tc.arguments).obj
+          }
+        }));
+      }
+      out.push(msg);
+      i++;
+      continue;
+    }
+
+    if (m.role === "tool") {
+      const deferredImages = [];
+      while (i < clean.length && clean[i].role === "tool") {
+        const tm = clean[i];
+        const imgs = extractMsgImages(tm);
+        const contentStr = ensureScreenshotFlagInToolContent(tm.content, imgs.length);
+        const toolMsg = {
+          role: "tool",
+          content: contentStr
+        };
+        if (tm.name) toolMsg.tool_name = tm.name;
+        out.push(toolMsg);
+        for (const im of imgs) {
+          const b64 = String(im || "").replace(/^data:[^;]+;base64,/, "");
+          if (b64) deferredImages.push(b64);
+        }
+        i++;
+      }
+      if (deferredImages.length > 0) {
+        if (supportsVision) {
+          out.push({
+            role: "user",
+            content: "Screenshot(s) captured by the tool call(s) above. Inspect carefully and continue.",
+            images: deferredImages
+          });
+        } else {
+          out.push({
+            role: "user",
+            content: "[Screenshot(s) captured by the tool above; omitted because the currently selected model does not support vision input.]"
+          });
+        }
+      }
+      continue;
+    }
+
+    // role === "user"
+    const imgs = extractMsgImages(m);
+    const userMsg = {
+      role: "user",
+      content: m.text || ""
+    };
+    if (supportsVision && imgs.length > 0) {
+      const b64s = imgs.map((u) => String(u || "").replace(/^data:[^;]+;base64,/, "")).filter(Boolean);
+      if (b64s.length) userMsg.images = b64s;
+    }
+    out.push(userMsg);
+    i++;
+  }
+
+  return out;
+}
+
 module.exports = {
   normalizeToolArguments,
   extractMsgImages,
   extractMsgAudio,
   sanitizeCanonicalMessages,
   toOpenAIChatMessages,
+  toOllamaChatMessages,
   toOpenAIResponsesInput,
   toGeminiContents,
   buildCompanionReasoningParam,

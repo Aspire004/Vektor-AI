@@ -709,11 +709,11 @@ async function main() {
     }
   });
 
-  await test("32. search_program ANSI strip & ENOENT guard verified in main.js", async () => {
-    const mainSrc = fs.readFileSync(path.join(REPO_ROOT, "main.js"), "utf8");
-    const idx = mainSrc.indexOf('if (type === "search_program")');
+  await test("32. search_program ANSI strip & ENOENT guard verified in helpers/agent/pc-agent.js", async () => {
+    const pcAgentSrc = fs.readFileSync(path.join(REPO_ROOT, "helpers", "agent", "pc-agent.js"), "utf8");
+    const idx = pcAgentSrc.indexOf('if (type === "search_program")');
     assert(idx > 0, "search_program block not found");
-    const slice = mainSrc.slice(idx, idx + 2200);
+    const slice = pcAgentSrc.slice(idx, idx + 2200);
     assert(slice.includes("ENOENT") && slice.includes("\\x1B"), "search_program missing ENOENT or ANSI strip");
   });
 
@@ -858,6 +858,15 @@ async function main() {
   await test("40. IPC integrity: 0 broken desktopAI.*, 0 duplicate preload/ipcMain keys, 0 dead channels", async () => {
     const preloadSrc = fs.readFileSync(path.join(REPO_ROOT, "preload.js"), "utf8");
     const mainSrc = fs.readFileSync(path.join(REPO_ROOT, "main.js"), "utf8");
+    const collectHelperJs = (dir, acc = []) => {
+      for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, ent.name);
+        if (ent.isDirectory()) collectHelperJs(full, acc);
+        else if (ent.name.endsWith(".js")) acc.push(fs.readFileSync(full, "utf8"));
+      }
+      return acc;
+    };
+    const allMainSrc = [mainSrc, ...collectHelperJs(path.join(REPO_ROOT, "helpers"))].join("\n");
 
     // Preload keys & duplicates
     const pKeys = new Map();
@@ -884,7 +893,7 @@ async function main() {
 
     // Duplicate ipcMain.handle / ipcMain.on
     const handles = new Map(), ons = new Map();
-    for (const l of mainSrc.split(/\r?\n/)) {
+    for (const l of allMainSrc.split(/\r?\n/)) {
       const hm = l.match(/ipcMain\.handle\(\s*["']([^"']+)["']/);
       if (hm) handles.set(hm[1], (handles.get(hm[1]) || 0) + 1);
       const om = l.match(/ipcMain\.on\(\s*["']([^"']+)["']/);
@@ -903,7 +912,7 @@ async function main() {
       if (!ons.has(sm[1])) deadSend.push(sm[1]);
     }
     for (const om of preloadSrc.matchAll(/ipcRenderer\.on\(\s*["']([^"']+)["']/g)) {
-      if (!mainSrc.includes(`"${om[1]}"`) && !mainSrc.includes(`'${om[1]}'`)) deadOn.push(om[1]);
+      if (!allMainSrc.includes(`"${om[1]}"`) && !allMainSrc.includes(`'${om[1]}'`)) deadOn.push(om[1]);
     }
     assert(deadInvoke.length === 0 && deadSend.length === 0 && deadOn.length === 0,
       `Dead IPC channels: invoke=[${deadInvoke}] send=[${deadSend}] on=[${deadOn}]`);
@@ -937,7 +946,7 @@ async function main() {
     assert(bad.length === 0, `Unknown icon refs: ${bad.join("; ")}`);
   });
 
-  await test("42. Design system, light themes (windows+paper), zero blur/themes-extra, packaging version 5.5.0", async () => {
+  await test("42. Design system, light themes (windows+paper), zero blur/themes-extra, packaging version 5.6.0", async () => {
     assert(!fs.existsSync(path.join(REPO_ROOT, "ui", "themes-extra.css")), "Legacy ui/themes-extra.css must stay deleted");
     const uiDir = path.join(REPO_ROOT, "ui");
     for (const f of fs.readdirSync(uiDir).filter((x) => x.endsWith(".html"))) {
@@ -969,9 +978,9 @@ async function main() {
       assert(stylesTxt.includes(`html[data-theme="paper"] ${cls}`), `Missing paper light-theme override for ${cls}`);
     }
 
-    // Check package.json stays 5.5.0 and excludes qa-*.js
+    // Check package.json stays 5.6.0 and excludes qa-*.js
     const pkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "package.json"), "utf8"));
-    assert(pkg.version === "5.5.0", `package.json version must be 5.5.0, got ${pkg.version}`);
+    assert(pkg.version === "5.6.0", `package.json version must be 5.6.0, got ${pkg.version}`);
     assert(Array.isArray(pkg.build && pkg.build.files) && pkg.build.files.includes("!scripts/qa-*.js"), "package.json build.files must exclude !scripts/qa-*.js");
   });
 
@@ -1360,22 +1369,23 @@ async function main() {
 
   await test("49. Live Translator main.js contracts: Alt+Shift+K no conflict, no deepseekModel leak, IPC + WDA", async () => {
     const mainSrc = fs.readFileSync(path.join(REPO_ROOT, "main.js"), "utf8");
+    const clipLiveSrc = fs.readFileSync(path.join(REPO_ROOT, "helpers", "clipboard-live-ipc.js"), "utf8");
     const ltHtml = fs.readFileSync(path.join(REPO_ROOT, "ui", "live-translator.html"), "utf8");
 
     // Hotkey non-conflict: Alt+Shift+K must not collide with Alt+Shift+L (fixLayout) or Alt+Shift+T (liveTranslate)
     assert(/liveTranslate:\s*"Alt\+Shift\+T"/.test(mainSrc), "Alt+Shift+T must stay bound to liveTranslate");
     assert(/fixLayout:\s*"Alt\+Shift\+L"/.test(mainSrc), "Alt+Shift+L must stay bound to fixLayout");
-    assert(/const LIVE_CLICKTHROUGH_ACCEL\s*=\s*"Alt\+Shift\+K"/.test(mainSrc), "Click-through hotkey must be Alt+Shift+K");
-    assert(/globalShortcut\.unregister\(LIVE_CLICKTHROUGH_ACCEL\)/.test(mainSrc), "Must unregister ONLY LIVE_CLICKTHROUGH_ACCEL on close");
+    assert(/const LIVE_CLICKTHROUGH_ACCEL\s*=\s*"Alt\+Shift\+K"/.test(clipLiveSrc), "Click-through hotkey must be Alt+Shift+K");
+    assert(/globalShortcut\.unregister\(LIVE_CLICKTHROUGH_ACCEL\)/.test(clipLiveSrc), "Must unregister ONLY LIVE_CLICKTHROUGH_ACCEL on close");
 
     // Live Translator AI tick MUST NOT use appConfig.deepseekModel or synchronous await fetchRouterBalance(true)
-    const tickStart = mainSrc.indexOf('ipcMain.handle("live-translate-tick"');
-    const tickEnd = mainSrc.indexOf('ipcMain.on("live-translate-repick"', tickStart);
+    const tickStart = clipLiveSrc.indexOf('ipcMain.handle("live-translate-tick"');
+    const tickEnd = clipLiveSrc.indexOf('ipcMain.on("live-translate-repick"', tickStart);
     assert(tickStart > 0 && tickEnd > tickStart, "Could not locate live-translate-tick block");
-    const tickBody = mainSrc.slice(tickStart, tickEnd);
+    const tickBody = clipLiveSrc.slice(tickStart, tickEnd);
     const tickCodeOnly = tickBody.replace(/\/\/[^\r\n]*/g, "").replace(/\/\*[\s\S]*?\*\//g, "");
-    assert(!tickCodeOnly.includes("appConfig.deepseekModel"), "live-translate-tick must NEVER use appConfig.deepseekModel");
-    assert(!tickCodeOnly.includes("appConfig.agentModel"), "live-translate-tick must NEVER use appConfig.agentModel");
+    assert(!tickCodeOnly.includes("deepseekModel"), "live-translate-tick must NEVER use appConfig.deepseekModel");
+    assert(!tickCodeOnly.includes("agentModel"), "live-translate-tick must NEVER use appConfig.agentModel");
     assert(!tickCodeOnly.includes("await fetchRouterBalance"), "live-translate-tick must NEVER block on await fetchRouterBalance");
     assert(tickBody.includes("liveTrCore.LIVE_TRANSLATE_TEXT_MODEL"), "ai_text must use dedicated LIVE_TRANSLATE_TEXT_MODEL");
     assert(tickBody.includes("liveTrCore.resolveLiveVisionModel"), "ai_vision must use dedicated resolveLiveVisionModel");
@@ -1591,7 +1601,9 @@ async function main() {
       assert(mainSrc.includes(`ipcMain.handle("${ch}"`), `Missing ipcMain.handle("${ch}") in main.js`);
       assert(preloadSrc.includes(`"${ch}"`), `Missing preload invoke("${ch}") in preload.js`);
     }
-    assert(cardHtml.includes("code-preview-btn") && cardHtml.includes('data-pc-canvas=') && cardHtml.includes('data-ap-canvas='), "card.html missing Live Canvas buttons (code-preview-btn / data-pc-canvas / data-ap-canvas)");
+    const cardFmtSrc = fs.readFileSync(path.join(REPO_ROOT, "ui", "card-formatters.js"), "utf8");
+    const cardCombo = cardHtml + "\n" + cardFmtSrc;
+    assert(cardCombo.includes("code-preview-btn") && cardCombo.includes('data-pc-canvas=') && cardCombo.includes('data-ap-canvas='), "card.html/card-formatters.js missing Live Canvas buttons (code-preview-btn / data-pc-canvas / data-ap-canvas)");
     const lcCssSlice = stylesCss.slice(stylesCss.indexOf("V5.4 STEP 2: LIVE CANVAS"));
     assert(lcCssSlice.length > 500 && !/backdrop-filter\s*:/i.test(lcCssSlice), "Live Canvas CSS missing or contains backdrop-filter");
   });
@@ -1608,7 +1620,10 @@ async function main() {
     const cmdJs = fs.readFileSync(path.join(REPO_ROOT, "ui", "command-palette.js"), "utf8");
 
     // 1) Normalizers, defaults, voice override parser & 6-position bounds calculator
-    assert(gc.DEFAULT_GAME_COPILOT_MODEL === "google/gemini-3-flash-preview", "Unexpected DEFAULT_GAME_COPILOT_MODEL");
+    assert(gc.DEFAULT_GAME_COPILOT_MODEL === "google/gemini-3.8-flash", "Unexpected DEFAULT_GAME_COPILOT_MODEL");
+    assert(gc.resolveCopilotModel("") === "google/gemini-3.8-flash", "Empty copilot model must fallback to default");
+    assert(gc.resolveCopilotModel("google/gemini-3.1-flash-lite-preview") === "google/gemini-3.8-flash", "Legacy flash-lite copilot model must upgrade to Gemini 3.8 Flash");
+    assert(gc.resolveSniperModel("auto") === "google/gemini-3.8-flash", "Auto sniper model must resolve to Gemini 3.8 Flash");
     assert(gc.normalizeOutputMode("voice_only") === "voice_only" && gc.normalizeOutputMode("bogus") === "card_and_voice", "normalizeOutputMode mismatch");
     assert(gc.normalizeAutoHideSec(5) === 5 && gc.normalizeAutoHideSec(10) === 10 && gc.normalizeAutoHideSec(15) === 15 && gc.normalizeAutoHideSec(8) === 5 && gc.normalizeAutoHideSec(14) === 10 && gc.normalizeAutoHideSec(25) === 15 && gc.normalizeAutoHideSec(99) === 10, "normalizeAutoHideSec mismatch");
     assert(gc.resolveCopilotModel("routerai:google/gemini-3-flash-preview") === "google/gemini-3-flash-preview", "resolveCopilotModel prefix strip failed");
@@ -1767,10 +1782,11 @@ async function main() {
     assert(fullParts.length >= 6 && /^\d+$/.test(fullParts[0]) && fullParts[3].split(",").length === 4 && fullParts[4].split(",").length === 4 && ["0", "1"].includes(fullParts[5]), `ForegroundHelper --get-full format mismatch: ${outFull}`);
 
     // 7) Static contracts: hotkeys, IPC, tray, Ctrl+K, Settings, HUD design tokens & zero backdrop-filter
+    const gcRuntimeSrc = fs.readFileSync(path.join(REPO_ROOT, "helpers", "game-copilot-runtime.js"), "utf8");
     assert(mainSrc.includes('gameCopilot: "Alt+Shift+X"') && settingsHtml.includes('gameCopilot: "Alt+Shift+X"'), "DEFAULT_HOTKEYS.gameCopilot missing");
-    assert(mainSrc.includes("setIgnoreMouseEvents(true, { forward: true })") && mainSrc.includes("showInactive()"), "gameCopilotWin must use click-through + showInactive");
+    assert(gcRuntimeSrc.includes("setIgnoreMouseEvents(true, { forward: true })") && gcRuntimeSrc.includes("showInactive()"), "gameCopilotWin must use click-through + showInactive");
     for (const ch of ["game-copilot-ask", "game-copilot-abort", "game-copilot-hide", "game-copilot-open-text-input", "game-copilot-text-submit", "game-copilot-text-cancel", "game-copilot-test-card", "game-copilot-test-marker", "game-copilot-trigger", "game-copilot-stream-event", "game-copilot-command", "game-copilot-marker-command", "game-copilot-input-command"]) {
-      assert(mainSrc.includes(`"${ch}"`) && preloadSrc.includes(`"${ch}"`), `Missing Game Copilot IPC channel: ${ch}`);
+      assert(gcRuntimeSrc.includes(`"${ch}"`) && preloadSrc.includes(`"${ch}"`), `Missing Game Copilot IPC channel: ${ch}`);
     }
     assert(trayHtml.includes('data-act="game-copilot"') && cmdJs.includes('"game-copilot"') && settingsHtml.includes('id="gameCopilotSettingsCard"') && settingsHtml.includes('data-hk="gameCopilot"'), "UI entry points missing for Game Copilot");
     assert(settingsHtml.includes('id="gcPosGrid"') && settingsHtml.includes('id="gcFontSizeRange"') && settingsHtml.includes('id="gcVoiceSel"') && settingsHtml.includes("Проверить вывод") && settingsHtml.includes('id="btnTestGameCopilotMarker"') && settingsHtml.includes('data-gc-speed="normal"') && settingsHtml.includes('data-gc-mcolor="cyan"') && settingsHtml.includes('data-gc-input="auto"'), "Settings Game Copilot controls missing");
@@ -1818,10 +1834,12 @@ async function main() {
     assert(snapped[0].box.x1 === 892 && snapped[0].box.y1 === 886 && snapped[0].box.x2 === 926 && snapped[0].box.y2 === 896, `Snap-to-OCR failed: ${JSON.stringify(snapped)}`);
     assert(snapped[1].box.x1 === 100 && snapped[1].box.y1 === 100, "Object markers must not be altered by snapWordMarkersToOcr");
 
-    // 3) main.js Vision 1920px / q86 + warm worker + before-quit + adaptive 900/1600ms race + ocrPromise
-    assert(mainSrc.includes("cSz.width > 1920") && mainSrc.includes("visionImg.toJPEG(86)"), "main.js must upgrade Copilot Vision screenshot to 1920px / q86");
-    assert(mainSrc.includes("copilot-ocr-worker.ps1") && mainSrc.includes("COPILOT_OCR_IDLE_MS") && mainSrc.includes('app.on("before-quit"') && mainSrc.includes("stopCopilotOcrWorker()"), "main.js warm Copilot OCR worker lifecycle missing");
-    assert(mainSrc.includes("cap.ocrWasWarm ? 900 : 1600") && mainSrc.includes("ocrPromise: cap ? cap.ocrPromise : null"), "main.js must use adaptive cold/warm OCR timeout and pass ocrPromise");
+    // 3) game-copilot-runtime.js Vision 1920px / q86 + warm worker + before-quit + adaptive 900/1600ms race + ocrPromise
+    const gcRuntimeSrc = fs.readFileSync(path.join(REPO_ROOT, "helpers", "game-copilot-runtime.js"), "utf8");
+    const mainAndGcSrc = mainSrc + "\n" + gcRuntimeSrc;
+    assert(gcRuntimeSrc.includes("cSz.width > 1920") && gcRuntimeSrc.includes("visionImg.toJPEG(86)"), "game-copilot-runtime.js must upgrade Copilot Vision screenshot to 1920px / q86");
+    assert(mainAndGcSrc.includes("copilot-ocr-worker.ps1") && mainAndGcSrc.includes("COPILOT_OCR_IDLE_MS") && mainSrc.includes('app.on("before-quit"') && gcRuntimeSrc.includes("stopCopilotOcrWorker()"), "warm Copilot OCR worker lifecycle missing");
+    assert(gcRuntimeSrc.includes("cap.ocrWasWarm ? 900 : 1600") && gcRuntimeSrc.includes("ocrPromise: cap ? cap.ocrPromise : null"), "game-copilot-runtime.js must use adaptive cold/warm OCR timeout and pass ocrPromise");
   });
 
   // ==================== TEST 55: F2 CAPTURE PEN TOOL (SMOOTHING, HIDPI, SHIFT, RMB ERASE) ====================
@@ -1933,7 +1951,7 @@ async function main() {
   // ==================== TEST 58: REAL C# CAMERA/OBJECT TRACKER (TEST_PAIR) + 5s TIMER & HOVER CONTRACTS ====================
   await test("58. Real C# Copilot Tracker (TEST_PAIR dx=+260 dy=-90 <25px err, <80ms, 0 RUB) + main.js contracts", async () => {
     const { spawn } = require("child_process");
-    const mainSrc = fs.readFileSync(path.join(REPO_ROOT, "main.js"), "utf8");
+    const mainSrc = fs.readFileSync(path.join(REPO_ROOT, "helpers", "game-copilot-runtime.js"), "utf8");
     const workerPath = path.join(REPO_ROOT, "helpers", "copilot-tracker-worker.ps1");
     assert(fs.existsSync(workerPath), "helpers/copilot-tracker-worker.ps1 missing");
     const workerSrc = fs.readFileSync(workerPath, "utf8");
@@ -2098,8 +2116,9 @@ Draw-Scene '${img2.replace(/'/g, "''")}' 260 -90
     });
     assert(coldRes.ok && coldRes.found && resolvedMarkers.length === 1 && resolvedMarkers[0].box.y1 === 50 + 22 * 25 && resolvedMarkers[0].box.x1 === 180 + 4 * 62, `ocrPromise search_screen_text recovery failed: ${JSON.stringify({ coldRes, resolvedMarkers })}`);
 
-    // 4) main.js + HUD ocrRescued propagation contracts
-    assert(mainSrc.includes("ocrRescued: Boolean(res.ocrRescued)") && hudHtml.includes("replacedByRescue") && hudHtml.includes("ev.ocrRescued"), "main.js / HUD ocrRescued sync missing");
+    // 4) game-copilot-runtime.js + HUD ocrRescued propagation contracts
+    const gcRuntimeSrc = fs.readFileSync(path.join(REPO_ROOT, "helpers", "game-copilot-runtime.js"), "utf8");
+    assert(gcRuntimeSrc.includes("ocrRescued: Boolean(res.ocrRescued)") && hudHtml.includes("replacedByRescue") && hudHtml.includes("ev.ocrRescued"), "game-copilot-runtime.js / HUD ocrRescued sync missing");
 
     // 7) Real WinRT OCR verification on dark ClearType bold white text (#E6EDF3 on #0D1117) + 11px grey (#AAAAAA)
     const ocrDir = fs.mkdtempSync(path.join(TMP_ROOT, "dark_ct_"));
@@ -2148,7 +2167,7 @@ $g.Dispose(); $bmp.Save('${darkPng.replace(/'/g, "''")}', [System.Drawing.Imagin
   // ==================== TEST 60: REASONING LOOP GUARD, 1x AUTO-RETRY, SSE MID-STREAM ERRORS & EMPTY-LOG DIAGNOSTICS ====================
   await test("60. Reasoning loop detector, attemptCtrl isolation, mid-stream SSE errors, usage.cost & empty-response log contracts", async () => {
     const adapter = require(path.join(REPO_ROOT, "helpers", "agent", "model-adapter.js"));
-    const mainSrc = fs.readFileSync(path.join(REPO_ROOT, "main.js"), "utf8");
+    const mainSrc = fs.readFileSync(path.join(REPO_ROOT, "helpers", "ai-stream-router.js"), "utf8");
     const cardHtml = fs.readFileSync(path.join(REPO_ROOT, "ui", "card.html"), "utf8");
 
     assert(typeof adapter.detectReasoningLoop === "function", "detectReasoningLoop must be exported from model-adapter.js");
@@ -2370,12 +2389,14 @@ $g.Dispose(); $bmp.Save('${darkPng.replace(/'/g, "''")}', [System.Drawing.Imagin
     assert(promptsMod.composeAgentSystemPrompt({ useTools: true }).includes("manage_automation"), "prompts.js missing manage_automation reference");
 
     // 5) IPC + UI static contracts (0 backdrop-filter, --v-* tokens, data-tab="automations", agent-open-briefing, Ctrl+K)
+    const autoIpcSrc = fs.readFileSync(path.join(REPO_ROOT, "helpers", "automations-ipc.js"), "utf8");
+    const mainAndAutoSrc = mainSrc + "\n" + autoIpcSrc;
     for (const ch of [
       "automations-get-state", "automations-create", "automations-update", "automations-toggle",
       "automations-delete", "automations-run-now", "automations-preview-sort", "automations-rollback-sort",
       "automations-pick-folder", "automation-toast-action", "automation-toast-resize", "agent-open-briefing"
     ]) {
-      assert(mainSrc.includes(`"${ch}"`) && preloadSrc.includes(`"${ch}"`), `IPC channel "${ch}" missing in main.js or preload.js`);
+      assert(mainAndAutoSrc.includes(`"${ch}"`) && preloadSrc.includes(`"${ch}"`), `IPC channel "${ch}" missing in main.js/automations-ipc.js or preload.js`);
     }
     assert(!/backdrop-filter\s*:/i.test(toastHtml), "automation-toast.html must have 0 backdrop-filter");
     assert(!/#[0-9a-fA-F]{3,8}\b/.test(toastHtml.replace(/#00000000/g, "")), "automation-toast.html must not hardcode hex colors");
@@ -2492,7 +2513,7 @@ $g.Dispose(); $bmp.Save('${darkPng.replace(/'/g, "''")}', [System.Drawing.Imagin
         };
       }
     });
-    assert(ordinaryStreamRes.ok && ordinaryStreamRes.route === "agent_1step" && calledUrlsAndModels[0] === "openai/gpt-4o-mini-transcribe" && calledUrlsAndModels[1] === "google/gemini-3-flash-preview" && ordinaryStreamRes.text.includes("кровотечение"), `Ordinary parallel STT routing failed: ${JSON.stringify({ ordinaryStreamRes, calledUrlsAndModels })}`);
+    assert(ordinaryStreamRes.ok && ordinaryStreamRes.route === "agent_1step" && calledUrlsAndModels[0] === "openai/gpt-4o-mini-transcribe" && calledUrlsAndModels[1] === "google/gemini-3.8-flash" && ordinaryStreamRes.text.includes("кровотечение"), `Ordinary parallel STT routing failed: ${JSON.stringify({ ordinaryStreamRes, calledUrlsAndModels })}`);
 
     // 5) inspect_ui_elements -> respond(ui_id) pixel-exact highlight (0 ₽ tool!)
     const uiaElements = Array.from({ length: 6 }, (_, i) => ({ id: i + 1, type: "Button", name: i === 2 ? "Настройки" : `Btn${i}`, cx: 200 + i * 150, cy: 100, w: 80, h: 32 }));
@@ -2615,7 +2636,8 @@ $g.Dispose(); $bmp.Save('${darkPng.replace(/'/g, "''")}', [System.Drawing.Imagin
     // 8) Static contracts: 0 LLM contour in prompts, dynamic gameCopilotRetry, Settings Sniper model & retry hotkey
     const sysPrompt = gc.buildUniversalCopilotSystemPrompt({ gameTitle: "Test" });
     assert(!/\bcontour\b/i.test(sysPrompt), "buildUniversalCopilotSystemPrompt must NOT ask LLM for contour polygon");
-    assert(mainSrc.includes('gameCopilotRetry: "Alt+Shift+R"') && mainSrc.includes("registerGameCopilotRetryShortcut") && mainSrc.includes("unregisterGameCopilotRetryShortcut") && mainSrc.includes("triggerGameCopilotRetry") && mainSrc.includes("gameCopilotSniperModel"), "main.js missing retry hotkey / model wiring");
+    const mainAndGcSrc = mainSrc + "\n" + fs.readFileSync(path.join(REPO_ROOT, "helpers", "game-copilot-runtime.js"), "utf8");
+    assert(mainAndGcSrc.includes('gameCopilotRetry: "Alt+Shift+R"') && mainAndGcSrc.includes("registerGameCopilotRetryShortcut") && mainAndGcSrc.includes("unregisterGameCopilotRetryShortcut") && mainAndGcSrc.includes("triggerGameCopilotRetry") && mainAndGcSrc.includes("gameCopilotSniperModel"), "main.js / game-copilot-runtime.js missing retry hotkey / model wiring");
     assert(setHtml.includes('id="gcSniperModelSel"') && setHtml.includes('data-hk="gameCopilotRetry"') && setHtml.includes('gameCopilotRetry: "Alt+Shift+R"'), "settings.html missing model selector or retry hotkey");
     assert(hudHtml.includes("external-status") && hudHtml.includes("external-result"), "game-copilot-hud.html missing external retry status/result handlers");
     assert(!markerHtml.includes("hasPoly") && markerHtml.includes("buildHandDrawnCirclePath"), "game-copilot-marker.html must draw procedural hand-drawn circle from refined box");
@@ -2728,7 +2750,7 @@ $g.Dispose(); $bmp.Save('${darkPng.replace(/'/g, "''")}', [System.Drawing.Imagin
         };
       }
     });
-    assert(crossFbRes.ok && crossFbRes.found && crossFbRes.modelUsed === "qwen/qwen3-vl-235b-a22b-instruct" && crossFbRes.markers[0].box.x1 === 700, `Cross-model mid-loop fallback failed: ${JSON.stringify(crossFbRes)}`);
+    assert(crossFbRes.ok && crossFbRes.found && crossFbRes.modelUsed === "google/gemini-3.8-flash" && crossFbRes.markers[0].box.x1 === 700, `Cross-model mid-loop fallback failed: ${JSON.stringify(crossFbRes)}`);
 
     // 5) transcribeAudioFallback FormData chain: gpt-4o-mini-transcribe fails -> voxtral succeeds; if both fail -> chat fallback gemini-3.1-flash-lite-preview
     const sttChainLog = [];
@@ -2927,7 +2949,8 @@ $g.Dispose(); $bmp.Save('${darkPng.replace(/'/g, "''")}', [System.Drawing.Imagin
 
     // 5) Static contracts: main.js, preload.js, settings.html (legacy regex branches removed!)
     assert(typeof gc.classifyLocateQuery === "undefined" && typeof gc.runMultiTargetSniperPipeline === "undefined" && typeof gc.runSniperLocatePipeline === "undefined", "Legacy rigid pipelines should be replaced by runUniversalCopilotAgent");
-    assert(mainSrc.includes("GAME_COPILOT_MARKER_MULTI_MS = 11000") && mainSrc.includes("pendingCopilotClarification") && mainSrc.includes('"send-copilot-log"') && mainSrc.includes('"get-copilot-log-status"') && mainSrc.includes("runUniversalCopilotAgent"), "main.js missing universal agent / multi-marker / clarify / copilot-log contracts");
+    const gcRuntimeSrc = fs.readFileSync(path.join(REPO_ROOT, "helpers", "game-copilot-runtime.js"), "utf8");
+    assert(gcRuntimeSrc.includes("GAME_COPILOT_MARKER_MULTI_MS = 11000") && gcRuntimeSrc.includes("pendingCopilotClarification") && gcRuntimeSrc.includes('"send-copilot-log"') && gcRuntimeSrc.includes('"get-copilot-log-status"') && gcRuntimeSrc.includes("runUniversalCopilotAgent"), "game-copilot-runtime.js missing universal agent / multi-marker / clarify / copilot-log contracts");
     assert(preloadSrc.includes("sendCopilotLog:") && preloadSrc.includes("getCopilotLogStatus:"), "preload.js missing copilot log IPC methods");
     assert(setHtml.includes('id="gcDiagnosticsRow"') && setHtml.includes('id="btnSendCopilotLog"') && setHtml.includes('id="btnOpenCopilotLogsDir"') && setHtml.includes('id="gcLogStatus"'), "settings.html missing Copilot diagnostics log block");
   });
@@ -3031,12 +3054,13 @@ $g.Dispose(); $bmp.Save('${darkPng.replace(/'/g, "''")}', [System.Drawing.Imagin
     assert(clRes.evictedIds.length === 2 && clRes.evictedIds.includes("k_6") && clRes.evictedIds.includes("k_5"), `Disk budget eviction mismatch: ${JSON.stringify(clRes)}`);
     assert(!fs.existsSync(path.join(cbDir, "keep_6.jpg")) && fs.existsSync(path.join(cbDir, "keep_0.jpg")), "Evicted oldest file must be unlinked while newest stays");
 
-    // 6) main.js static contracts: NO 1600*1024 silent PNG drop, uses clipboardStore, supports .jpg MIME in F8, no early return before image check
-    assert(!mainSrc.includes("1600 * 1024"), "Legacy 1600*1024 silent PNG cutoff MUST be removed from main.js");
-    assert(mainSrc.includes("clipboardStore.encodeClipboardImageForDisk") && mainSrc.includes("clipboardStore.pruneClipboardHistoryItems") && mainSrc.includes("clipboardStore.cleanupClipboardImagesDirAsync") && mainSrc.includes("clipboardStore.getClipboardImageMimeByPath"), "main.js missing clipboard-store integration");
-    const pollFnStart = mainSrc.indexOf("function pollClipboardOnce()");
-    const pollFnEnd = mainSrc.indexOf("function scheduleNextClipboardPoll", pollFnStart);
-    const pollBody = mainSrc.slice(pollFnStart, pollFnEnd);
+    // 6) clipboard-live-ipc.js static contracts: NO 1600*1024 silent PNG drop, uses clipboardStore, supports .jpg MIME in F8, no early return before image check
+    const clipLiveSrc = fs.readFileSync(path.join(REPO_ROOT, "helpers", "clipboard-live-ipc.js"), "utf8");
+    assert(!mainSrc.includes("1600 * 1024") && !clipLiveSrc.includes("1600 * 1024"), "Legacy 1600*1024 silent PNG cutoff MUST be removed");
+    assert(clipLiveSrc.includes("clipboardStore.encodeClipboardImageForDisk") && clipLiveSrc.includes("clipboardStore.pruneClipboardHistoryItems") && clipLiveSrc.includes("clipboardStore.cleanupClipboardImagesDirAsync") && clipLiveSrc.includes("clipboardStore.getClipboardImageMimeByPath"), "clipboard-live-ipc.js missing clipboard-store integration");
+    const pollFnStart = clipLiveSrc.indexOf("function pollClipboardOnce()");
+    const pollFnEnd = clipLiveSrc.indexOf("function scheduleNextClipboardPoll", pollFnStart);
+    const pollBody = clipLiveSrc.slice(pollFnStart, pollFnEnd);
     assert(pollBody.includes("let changed = false") && !pollBody.includes("pushClipboardEntry({ kind: \"text\", text: txt });\n        return true;"), "pollClipboardOnce must not early-return before checking images when clipboard has both text and image");
   });
 
@@ -3109,19 +3133,23 @@ $g.Dispose(); $bmp.Save('${darkPng.replace(/'/g, "''")}', [System.Drawing.Imagin
     const mainSrc = fs.readFileSync(path.join(REPO_ROOT, "main.js"), "utf8");
     const preloadSrc = fs.readFileSync(path.join(REPO_ROOT, "preload.js"), "utf8");
     assert(!settingsHtml.includes('value="bytedance/ui-tars-1.5-7b"'), "UI-TARS option must be removed from settings.html");
+    assert(settingsHtml.includes('value="google/gemini-3.8-flash"') && settingsHtml.includes('value="google/gemini-3.1-pro-preview"'), "settings.html must expose Gemini 3.8 Flash & Gemini 3.1 Pro options");
     assert(gc.normalizeSniperModelSetting("bytedance/ui-tars-1.5-7b") === "auto", "Legacy UI-TARS config must normalize to auto");
-    assert(mainSrc.includes("gameCopilotToChat") && mainSrc.includes("continueLastCopilotInChat"), "main.js missing gameCopilotToChat flow");
-    assert(!mainSrc.includes("hideGameCopilotHud("), "main.js must not call undefined hideGameCopilotHud()");
-    assert(mainSrc.includes("clipboard-history-copy") && preloadSrc.includes("copyClipboardItem"), "clipboard-history-copy IPC missing");
-    assert(mainSrc.includes("clipboard-history-ocr-ai") && preloadSrc.includes("ocrClipboardImageAi"), "clipboard-history-ocr-ai IPC missing");
-    assert(mainSrc.includes("clipboard-history-open-preview") && fs.existsSync(path.join(REPO_ROOT, "ui", "clipboard-preview.html")), "clipboard-preview.html or IPC missing");
+    const gcRuntimeSrc = fs.readFileSync(path.join(REPO_ROOT, "helpers", "game-copilot-runtime.js"), "utf8");
+    const mainAndGcSrc = mainSrc + "\n" + gcRuntimeSrc;
+    assert(mainAndGcSrc.includes("gameCopilotToChat") && mainAndGcSrc.includes("continueLastCopilotInChat"), "main.js / game-copilot-runtime.js missing gameCopilotToChat flow");
+    assert(!mainSrc.includes("hideGameCopilotHud(") && !gcRuntimeSrc.includes("hideGameCopilotHud("), "must not call undefined hideGameCopilotHud()");
+    const clipLiveSrc = fs.readFileSync(path.join(REPO_ROOT, "helpers", "clipboard-live-ipc.js"), "utf8");
+    assert(clipLiveSrc.includes("clipboard-history-copy") && preloadSrc.includes("copyClipboardItem"), "clipboard-history-copy IPC missing");
+    assert(clipLiveSrc.includes("clipboard-history-ocr-ai") && preloadSrc.includes("ocrClipboardImageAi"), "clipboard-history-ocr-ai IPC missing");
+    assert(clipLiveSrc.includes("clipboard-history-open-preview") && fs.existsSync(path.join(REPO_ROOT, "ui", "clipboard-preview.html")), "clipboard-preview.html or IPC missing");
     const cardHtml = fs.readFileSync(path.join(REPO_ROOT, "ui", "card.html"), "utf8");
     const gcSrc = fs.readFileSync(path.join(REPO_ROOT, "helpers", "game-copilot.js"), "utf8");
     const hudHtml = fs.readFileSync(path.join(REPO_ROOT, "ui", "game-copilot-hud.html"), "utf8");
     assert(!cardHtml.includes("renderAttachmentTray(") && cardHtml.includes("addAttachments(") && cardHtml.includes("copilotTurn"), "card.html attachment/copilotTurn contract failed");
     assert(gcSrc.includes("onTranscript") && gcSrc.includes("step_timeout_fallback"), "game-copilot.js missing onTranscript or step_timeout_fallback");
     assert(hudHtml.includes("gcWaveCanvas") && hudHtml.includes("gcTranscript"), "game-copilot-hud.html missing gcWaveCanvas or gcTranscript");
-    assert(mainSrc.includes("renderAnnotatedCopilotScreenshot"), "main.js missing renderAnnotatedCopilotScreenshot");
+    assert(gcRuntimeSrc.includes("renderAnnotatedCopilotScreenshot"), "game-copilot-runtime.js missing renderAnnotatedCopilotScreenshot");
 
     const ci = require(path.join(REPO_ROOT, "helpers", "copilot-image.js"));
     const w = 200, h = 150;
@@ -3167,6 +3195,605 @@ $g.Dispose(); $bmp.Save('${darkPng.replace(/'/g, "''")}', [System.Drawing.Imagin
       assert(!guidesSrc.includes(bad), `Forbidden technical term "${bad}" in feature-guides.js`);
       assert(!v55Block.includes(bad), `Forbidden technical term "${bad}" in v5.5.0 changelog`);
     }
+  });
+
+  await test("api-limits: Groq/OpenAI/Gemini error parsing, header separation & UI contract", async () => {
+    const al = require(path.join(REPO_ROOT, "helpers", "api-limits.js"));
+
+    // 1. Точный парсинг ошибки Groq ITPM
+    const groqMsg = "Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_01mayxw891eeprrtjx9z9m6vd1` service tier `on_demand` on input tokens per minute (ITPM): Limit 7000, Used 3750, Requested 5008. Please try again in 15.068571428s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing";
+    const parsed = al.parseRateLimitErrorMessage(groqMsg, null);
+    assert(parsed.metric === "itpm", `metric=${parsed.metric}`);
+    assert(parsed.metricBucket === "tpm", `metricBucket=${parsed.metricBucket}`);
+    assert(parsed.metricLabel === "ITPM", `metricLabel=${parsed.metricLabel}`);
+    assert(parsed.limit === 7000, `limit=${parsed.limit}`);
+    assert(parsed.used === 3750, `used=${parsed.used}`);
+    assert(parsed.requested === 5008, `requested=${parsed.requested}`);
+    assert(parsed.remaining === 3250, `remaining=${parsed.remaining}`);
+    assert(parsed.retryAfterMs === 16000, `retryAfterMs=${parsed.retryAfterMs}`);
+    assert(parsed.isRequestTooLarge === false, "isRequestTooLarge should be false");
+    assert(parsed.isPaidOnly === false, "isPaidOnly should be false");
+
+    // 2. Разделение заголовков Groq (x-ratelimit-limit-requests -> RPD, не RPM) + калибровка из 429
+    const now = 1_700_000_000_000;
+    const groqHeaders = new Map([
+      ["x-ratelimit-limit-requests", "100"],
+      ["x-ratelimit-remaining-requests", "97"],
+      ["x-ratelimit-reset-requests", "12h30m0s"],
+      ["x-ratelimit-limit-tokens", "8000"],
+      ["x-ratelimit-remaining-tokens", "4250"],
+      ["x-ratelimit-reset-tokens", "15s"]
+    ]);
+    const bucket = {
+      providerType: "groq",
+      dayRequests: 3,
+      dayTokens: 5000,
+      recentEvents: [{ t: now - 5000, tok: 1200 }],
+      peakTpmToday: 5000,
+      calibratedLimits: {},
+      serverLimits: null
+    };
+    al.applyRateLimitErrorToBucket(bucket, groqMsg, groqHeaders, "groq", now);
+    const snap1 = al.computeBucketMetrics(bucket, now + 1000);
+    assert(snap1.rpdLimit === 100, `Groq x-ratelimit-limit-requests must map to RPD, got ${snap1.rpdLimit}`);
+    assert(snap1.rpdUsed === 3, `rpdUsed=${snap1.rpdUsed}`);
+    assert(snap1.rpmLimit === null, `Groq RPD header must NOT leak into RPM, got ${snap1.rpmLimit}`);
+    assert(snap1.tpmLimit === 7000, `ITPM 7000 from error must override broader 8000 header, got ${snap1.tpmLimit}`);
+    assert(snap1.tpmLabel === "ITPM", `tpmLabel=${snap1.tpmLabel}`);
+    assert(snap1.tpmUsed === 3750, `Current minute TPM should reflect Used from error, got ${snap1.tpmUsed}`);
+
+    // После истечения минутного окна (> 65с) tpmUsed возвращается к 0, а не к peakTpmToday
+    const snapLater = al.computeBucketMetrics(bucket, now + 70000);
+    assert(snapLater.tpmUsed === 0, `Expired minute window must drop tpmUsed back to 0, got ${snapLater.tpmUsed}`);
+
+    // 3. Другие форматы ошибок: 413 Request too large, RPD, Google limit: 0, Gemini retry in
+    const tooLarge = al.parseRateLimitErrorMessage("Request too large for model `llama-3.3-70b` on tokens per minute (TPM): Limit 6000, Requested 8120.", null);
+    assert(tooLarge.isRequestTooLarge === true, "tooLarge.isRequestTooLarge must be true");
+    assert(tooLarge.limit === 6000, `tooLarge.limit=${tooLarge.limit}`);
+    assert(tooLarge.requested === 8120, `tooLarge.requested=${tooLarge.requested}`);
+
+    const rpdErr = al.parseRateLimitErrorMessage("Rate limit reached on requests per day (RPD): Limit 1,000, Used 1,000. Please try again in 2m35.4s", null);
+    assert(rpdErr.metricBucket === "rpd", `rpdErr.metricBucket=${rpdErr.metricBucket}`);
+    assert(rpdErr.limit === 1000, `rpdErr.limit=${rpdErr.limit}`);
+    assert(rpdErr.used === 1000, `rpdErr.used=${rpdErr.used}`);
+    assert(rpdErr.retryAfterMs === 156000, `rpdErr.retryAfterMs=${rpdErr.retryAfterMs}`);
+
+    const paidOnly = al.parseRateLimitErrorMessage("Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 0", null);
+    assert(paidOnly.isPaidOnly === true, "paidOnly.isPaidOnly must be true");
+
+    const gemRetry = al.parseRateLimitErrorMessage("Quota exceeded. Please retry in 32.4s.", null);
+    assert(gemRetry.retryAfterMs === 33000, `gemRetry.retryAfterMs=${gemRetry.retryAfterMs}`);
+
+    // 4. Проверка UI/CSS контракта
+    const cardHtml = fs.readFileSync(path.join(REPO_ROOT, "ui", "card.html"), "utf8");
+    const stylesCss = fs.readFileSync(path.join(REPO_ROOT, "ui", "styles.css"), "utf8");
+    assert(cardHtml.includes('id="apiXpAlert"') && cardHtml.includes('id="apiXpTpmLbl"') && cardHtml.includes('id="apiXpName"'), "card.html missing new api-xp elements");
+    assert(cardHtml.includes("syncAgentBalSlotVisibility") && cardHtml.includes("isForeignThirdPartyModel") && cardHtml.includes("agent-recovery-vpn"), "card.html missing toolbar balance/VPN contracts");
+    assert(stylesCss.includes("flex-wrap: wrap;") && stylesCss.includes(".agent-recovery-vpn"), "styles.css missing toolbar wrap or VPN hint styles");
+    assert(!/backdrop-filter\s*:\s*blur/i.test(stylesCss), "styles.css must never contain backdrop-filter blur");
+  });
+
+  await test("ollama-stage1: pull status localization, VRAM num_ctx & 4K compaction", () => {
+    const om = require(path.join(REPO_ROOT, "helpers", "ollama-manager.js"));
+    const ctxMod = require(path.join(REPO_ROOT, "helpers", "agent", "context.js"));
+
+    assert(om.formatOllamaPullStatus("pulling manifest") === "Получение данных модели...", "pulling manifest");
+    assert(om.formatOllamaPullStatus("pulling a9d0a3e1d8c9") === "Скачивание файла модели", "pulling hash");
+    assert(om.formatOllamaPullStatus("verifying sha256 digest") === "Проверка целостности...", "verifying sha256");
+    assert(om.formatOllamaPullStatus("writing manifest") === "Сохранение модели...", "writing manifest");
+    assert(om.formatOllamaPullStatus("removing any unused layers") === "Очистка временных файлов...", "removing unused");
+    assert(om.formatOllamaPullStatus("success") === "Готово!", "success");
+
+    const ctx4b = om.resolveOllamaNumCtx({ setting: "auto", modelSizeGb: 3.3, modelContextLength: 262144, vramTotalGb: 8, vramFreeGb: 6.5 });
+    assert(ctx4b === 12288, `expected 12288 for 3.3GB on 6.5GB free VRAM, got ${ctx4b}`);
+    const ctx8b = om.resolveOllamaNumCtx({ setting: "auto", modelSizeGb: 5.2, modelContextLength: 40960, vramTotalGb: 8, vramFreeGb: 6.5 });
+    assert(ctx8b === 8192, `expected 8192 for 5.2GB on 6.5GB free VRAM, got ${ctx8b}`);
+    const ctx27b = om.resolveOllamaNumCtx({ setting: "auto", modelSizeGb: 17.0, modelContextLength: 131072, vramTotalGb: 8, vramFreeGb: 6.5 });
+    assert(ctx27b === 4096, `expected 4096 for 17GB on 6.5GB free VRAM, got ${ctx27b}`);
+    const ctxCapped = om.resolveOllamaNumCtx({ setting: 32768, modelSizeGb: 3.3, modelContextLength: 16384, vramTotalGb: 8, vramFreeGb: 6.5 });
+    assert(ctxCapped === 16384, `expected capped 16384, got ${ctxCapped}`);
+
+    const longMsgs = [];
+    for (let i = 0; i < 16; i++) {
+      longMsgs.push({ role: "user", text: `Вопрос номер ${i}: ` + "текст ".repeat(180) });
+      longMsgs.push({ role: "assistant", text: `Ответ номер ${i}: ` + "ответ ".repeat(180) });
+    }
+    const compacted4k = ctxMod.compactCanonicalContext(longMsgs, { contextLength: 4096, systemPromptChars: 700, useTools: false });
+    const estTok = compacted4k.reduce((s, m) => s + ctxMod.estimateMsgTokens(m), 0);
+    assert(estTok <= 1600, `4K context must compact below ~1600 tokens, got ${estTok}`);
+    assert(compacted4k[0] && compacted4k[0].role === "user", "compacted history must start with user");
+
+    const pickerJs = fs.readFileSync(path.join(REPO_ROOT, "ui", "model-picker.js"), "utf8");
+    assert(pickerJs.includes("it.isLocal || !onlyTools || hasTools(it)"), "model-picker must keep local Ollama models visible even when onlyTools is active");
+    assert(pickerJs.includes("x.it.isLocal || hasTools(x.it)"), "model-picker search must keep local Ollama models visible");
+  });
+
+  await test("ollama-stage2: Local Lite tools, prompt, toOllamaChatMessages & UI contracts", () => {
+    const om = require(path.join(REPO_ROOT, "helpers", "ollama-manager.js"));
+    const ts = require(path.join(REPO_ROOT, "helpers", "agent", "tools-schema.js"));
+    const prompts = require(path.join(REPO_ROOT, "helpers", "agent", "prompts.js"));
+    const ma = require(path.join(REPO_ROOT, "helpers", "agent", "model-adapter.js"));
+
+    const liteTools = ts.getToolsForOllamaLite();
+    assert(Array.isArray(liteTools) && liteTools.length === 14, `expected 14 lite tools, got ${liteTools.length}`);
+    const liteNames = liteTools.map((t) => t.function && t.function.name);
+    assert(liteNames.includes("read_file") && liteNames.includes("write_file") && liteNames.includes("run_command"), "lite tools missing core tools");
+    assert(!liteNames.includes("mouse_click"), "lite tools must exclude GUI pro tools");
+    const liteJsonLen = JSON.stringify(liteTools).length;
+    assert(liteJsonLen < 4500, `lite tools JSON too large: ${liteJsonLen}`);
+
+    const litePrompt = prompts.composeLocalLiteAgentSystemPrompt({
+      todayStr: "30.12.2026",
+      year: "2026",
+      workspaceDir: "C:\\Work",
+      office: { installed: true, name: "Word" },
+      permissionMode: "standard"
+    });
+    assert(litePrompt.length > 200 && litePrompt.length < 1500, `lite prompt length unexpected: ${litePrompt.length}`);
+    assert(litePrompt.includes("Russian"), "lite prompt must enforce Russian reply");
+    assert(litePrompt.includes("standalone Windows desktop AI assistant app") && litePrompt.includes("Installed Office suite") && litePrompt.includes("never wrap commands in 'powershell -Command"), "lite prompt missing app identity / PowerShell guidance");
+
+    const olMsgs = ma.toOllamaChatMessages([
+      { role: "user", text: "Прочитай и сделай скрин" },
+      { role: "assistant", text: "", toolCalls: [{ id: "c1", name: "read_file", arguments: "{\"path\":\"a.txt\"}" }] },
+      { role: "tool", toolCallId: "c1", name: "read_file", content: "{\"ok\":true}", images: ["data:image/png;base64,AAAA"] }
+    ], { systemPrompt: "SYS", supportsVision: true, supportsTools: true });
+    assert(olMsgs[0].role === "system", "first msg must be system");
+    assert(olMsgs[2].role === "assistant" && Array.isArray(olMsgs[2].tool_calls), "assistant must have tool_calls");
+    assert(typeof olMsgs[2].tool_calls[0].function.arguments === "object" && olMsgs[2].tool_calls[0].function.arguments.path === "a.txt", "Ollama tool arguments must be an object");
+    assert(olMsgs[3].role === "tool" && olMsgs[3].tool_name === "read_file", "tool msg must include tool_name");
+    assert(olMsgs[4].role === "user" && Array.isArray(olMsgs[4].images) && olMsgs[4].images[0] === "AAAA", "tool image must be deferred to user.images without data URI prefix");
+
+    assert(om.parseOllamaParamsB("qwen3.5:4b") === 4, "parseOllamaParamsB qwen3.5:4b");
+    assert(om.parseOllamaParamsB("qwen2.5:14b") === 14, "parseOllamaParamsB qwen2.5:14b");
+    assert(om.inferOllamaCapabilitiesFallback("gemma3:4b").supportsToolsNative === false, "gemma3 must not support tools");
+    assert(om.inferOllamaCapabilitiesFallback("qwen2.5:14b").supportsPro === false, "Ollama must never expose Pro mode");
+
+    const cardHtml = fs.readFileSync(path.join(REPO_ROOT, "ui", "card.html"), "utf8");
+    const cardFmtJs = fs.readFileSync(path.join(REPO_ROOT, "ui", "card-formatters.js"), "utf8");
+    const cardBundle = cardHtml + "\n" + cardFmtJs;
+    const pickerJs = fs.readFileSync(path.join(REPO_ROOT, "ui", "model-picker.js"), "utf8");
+    const catalogHtml = fs.readFileSync(path.join(REPO_ROOT, "ui", "models-catalog.html"), "utf8");
+    const libHtml = fs.readFileSync(path.join(REPO_ROOT, "ui", "ollama-library.html"), "utf8");
+    assert(cardHtml.includes("activeModelSupportsPro") && cardHtml.includes("data-hero-local-caps"), "card.html missing Stage 2 mode gating & hero caps");
+    assert(cardBundle.includes("ollama-offline-box") && cardBundle.includes("data-retry-last-inline") && !cardBundle.includes("background:var(--v-ok-dot)"), "card.html/card-formatters.js must use calm ollama-offline-box with retry button");
+    assert(cardHtml.includes("isNonCrashSetupErr") && cardHtml.includes("Повторить запрос") && !cardHtml.includes("Повторить</button>") && !cardHtml.includes("Повторить на "), "card.html must suppress recovery bar on setup errors and retry on current model");
+    assert(!cardHtml.includes("Стоимость для локальной модели (Ollama)") && !cardHtml.includes("Режим Pro (управление мышкой по экрану) доступен") && cardHtml.includes("agentProHelpBtn.style.display"), "card.html must completely separate Pro from local Ollama");
+    assert(pickerJs.includes("не способна обеспечить работоспособность ИИ-агента"), "model-picker.js missing honest chat-only label");
+    assert(catalogHtml.includes("Только чат (без агента)"), "models-catalog.html missing honest chat-only tag");
+    assert(libHtml.includes("Только чат (без агента)") && libHtml.includes("caps-guide-strip"), "ollama-library.html missing honest tags or guide strip");
+  });
+
+  await test("ollama-speed-forecast: calibrated speed math & real ollamaStats usage", () => {
+    const om = require(path.join(REPO_ROOT, "helpers", "ollama-manager.js"));
+    const gpu4b = om.estimateOllamaModelSpeed({ sizeGb: 3.3, gpuBw: 230, cpuBw: 47.6, vramGb: 8, ramGb: 48, isDiscrete: true });
+    assert(gpu4b.mode === "gpu", `expected gpu mode for 4b on RTX 3050, got ${gpu4b.mode}`);
+    assert(gpu4b.estTps >= 26 && gpu4b.estTps <= 36, `expected calibrated ~31 tok/s for qwen3.5:4b on RTX 3050, got ${gpu4b.estTps}`);
+
+    const hybrid14b = om.estimateOllamaModelSpeed({ sizeGb: 9.0, gpuBw: 230, cpuBw: 47.6, vramGb: 8, ramGb: 48, isDiscrete: true });
+    assert(hybrid14b.mode === "hybrid", `expected hybrid mode for 14b on 8GB VRAM, got ${hybrid14b.mode}`);
+    assert(hybrid14b.estTps >= 3 && hybrid14b.estTps <= 10, `expected 3..10 tok/s for hybrid 14b, got ${hybrid14b.estTps}`);
+
+    const cpuOnly = om.estimateOllamaModelSpeed({ sizeGb: 3.3, gpuBw: 0, cpuBw: 35, vramGb: 0, ramGb: 16, isDiscrete: false });
+    assert(cpuOnly.mode === "cpu", `expected cpu mode, got ${cpuOnly.mode}`);
+    assert(cpuOnly.estTps >= 3 && cpuOnly.estTps <= 8, `expected 3..8 tok/s on CPU, got ${cpuOnly.estTps}`);
+
+    const cardHtml = fs.readFileSync(path.join(REPO_ROOT, "ui", "card.html"), "utf8");
+    assert(cardHtml.includes("resolveLocalModelSizeGb") && cardHtml.includes("localAiOnTurnDone(ev.streamId, fin, ev.ollamaStats)"), "card.html must use installedModelSizes and ev.ollamaStats");
+  });
+
+  await test("ollama-stage3: small-ctx tool cap, vision downscale, /api/ps parser & live UI contracts", () => {
+    const om = require(path.join(REPO_ROOT, "helpers", "ollama-manager.js"));
+    const ctxMod = require(path.join(REPO_ROOT, "helpers", "agent", "context.js"));
+
+    const hugeToolJson = JSON.stringify({
+      ok: true,
+      path: "C:\\Work\\big.log",
+      summary: "Большой лог",
+      content: "LINE_".repeat(3600)
+    });
+    const rawMsgs = [
+      { role: "user", text: "Проверь лог" },
+      { role: "assistant", text: "", toolCalls: [{ id: "tc1", name: "read_file", arguments: "{\"path\":\"C:\\\\Work\\\\big.log\"}" }] },
+      { role: "tool", toolCallId: "tc1", name: "read_file", content: hugeToolJson }
+    ];
+    const compacted8k = ctxMod.compactCanonicalContext(rawMsgs, { contextLength: 8192, systemPromptChars: 900, useTools: true, toolsOverheadTokens: 1200 });
+    const tool8k = compacted8k.find((m) => m.role === "tool");
+    assert(tool8k && String(tool8k.content || "").length <= 4500, `8K context must cap fresh tool output <= 4500 chars, got ${tool8k && String(tool8k.content || "").length}`);
+    const parsed8k = JSON.parse(tool8k.content);
+    assert(parsed8k.ok === true && parsed8k.path === "C:\\Work\\big.log" && parsed8k.summary === "Большой лог", "capped tool output must preserve ok/path/summary");
+
+    const compacted128k = ctxMod.compactCanonicalContext(rawMsgs, { contextLength: 128000, systemPromptChars: 900, useTools: true });
+    const tool128k = compacted128k.find((m) => m.role === "tool");
+    assert(tool128k && String(tool128k.content || "").length > 15000, "128K cloud context must keep fresh tool output uncapped");
+
+    const psList = om.parseOllamaPsSnapshot({
+      models: [
+        { name: "qwen3.5:4b", size: 3543348019, size_vram: 3543348019, context_length: 8192 },
+        { name: "qwen3:14b", size: 10 * (1024 ** 3), size_vram: 6 * (1024 ** 3), context_length: 8192 },
+        { name: "llama3:8b", size: 5 * (1024 ** 3), size_vram: 0, context_length: 4096 }
+      ]
+    });
+    assert(psList.length === 3 && psList[0].gpuPct === 100 && psList[1].gpuPct === 60 && psList[2].gpuPct === 0, "parseOllamaPsSnapshot gpuPct mismatch");
+    assert(psList[1].ramGb === 4 && psList[1].vramGb === 6, "parseOllamaPsSnapshot vramGb/ramGb mismatch");
+
+    const origMsgs = [{ role: "user", content: "hi", images: ["ORIG_B64"] }, { role: "assistant", content: "ok" }];
+    const optimized = om.optimizeOllamaChatImages(origMsgs, {
+      resizeBase64Fn: (b64) => (b64 === "ORIG_B64" ? "SMALL_B64" : b64)
+    });
+    assert(optimized[0].images[0] === "SMALL_B64" && origMsgs[0].images[0] === "ORIG_B64", "optimizeOllamaChatImages must resize immutably");
+    const safeErr = om.optimizeOllamaChatImages(origMsgs, {
+      resizeBase64Fn: () => { throw new Error("boom"); }
+    });
+    assert(safeErr[0].images[0] === "ORIG_B64", "optimizeOllamaChatImages must fall back safely on resize error");
+
+    const routerJs = fs.readFileSync(path.join(REPO_ROOT, "helpers", "ai-stream-router.js"), "utf8");
+    const cardHtml = fs.readFileSync(path.join(REPO_ROOT, "ui", "card.html"), "utf8");
+    assert(routerJs.includes("prompt_eval_count") && routerJs.includes("ollama_ctx") && routerJs.includes("optimizeOllamaChatImages"), "ai-stream-router.js missing stage3 hooks");
+    assert(
+      cardHtml.includes("localAiPlacementBadge")
+      && cardHtml.includes("localAiCtxFill")
+      && cardHtml.includes("localAiNewChatBtn")
+      && cardHtml.includes("LOCAL_REPEAT_GUARD_TOOLS")
+      && cardHtml.includes("already_done"),
+      "card.html missing stage3 UI or repeat guard"
+    );
+  });
+
+  await test("ollama-library-fit: size dot classification, best-for-PC filter & benchmark think:false", () => {
+    const omJs = fs.readFileSync(path.join(REPO_ROOT, "helpers", "ollama-manager.js"), "utf8");
+    const libHtml = fs.readFileSync(path.join(REPO_ROOT, "ui", "ollama-library.html"), "utf8");
+    assert(omJs.includes("think: false") && omJs.includes("laptop|mobile|max-q"), "ollama-manager.js missing benchmark think:false or laptop GPU correction");
+    assert(
+      libHtml.includes("size-dot")
+      && libHtml.includes("classifySizeFit")
+      && libHtml.includes("btnFitBest")
+      && libHtml.includes("Показать самые подходящие")
+      && libHtml.includes("onlyBestForPc")
+      && libHtml.includes("pickBestSizeForPc")
+      && libHtml.includes("fit-legend"),
+      "ollama-library.html missing size dots or best-for-PC filter"
+    );
+  });
+
+  await test("catalog-ui-unification: settings sidebar links, unified multi-filters & F11 fullscreen", () => {
+    const settingsHtml = fs.readFileSync(path.join(REPO_ROOT, "ui", "settings.html"), "utf8");
+    const catalogHtml = fs.readFileSync(path.join(REPO_ROOT, "ui", "models-catalog.html"), "utf8");
+    const libHtml = fs.readFileSync(path.join(REPO_ROOT, "ui", "ollama-library.html"), "utf8");
+    const mainJs = fs.readFileSync(path.join(REPO_ROOT, "main.js"), "utf8");
+
+    assert(settingsHtml.includes("sidebarOpenRouterCatalog") && settingsHtml.includes("sidebarOpenOllamaCatalog"), "settings.html missing sidebar model catalog buttons");
+    assert(
+      catalogHtml.includes("fsBtn")
+      && catalogHtml.includes("openOllamaLibFootBtn")
+      && catalogHtml.includes("resetFiltersBtn")
+      && catalogHtml.includes("capFilters")
+      && catalogHtml.includes("data-cap=\"reasoning\"")
+      && catalogHtml.includes("data-cap=\"code\"")
+      && catalogHtml.includes("grid-template-columns"),
+      "models-catalog.html missing unified grid, multi-filters or F11"
+    );
+    assert(
+      libHtml.includes("openModelsCatalogBtn")
+      && libHtml.includes("resetFiltersBtn")
+      && libHtml.includes("capFilters")
+      && libHtml.includes("data-cap=\"tools\"")
+      && libHtml.includes("data-cap=\"vision\"")
+      && libHtml.includes("data-cap=\"thinking\"")
+      && libHtml.includes("data-cap=\"code\"")
+      && libHtml.includes("prov-seg"),
+      "ollama-library.html missing unified multi-filters, prov-seg or footer link"
+    );
+    assert(/openModelsCatalogWindow[\s\S]{0,900}maximizable:\s*true[\s\S]{0,120}fullscreenable:\s*true/.test(mainJs), "main.js openModelsCatalogWindow must allow maximize/fullscreen");
+  });
+
+  await test("ollama-cloud-ux: fallback cloud tag resolver, cloud info banner & auth hints", () => {
+    const om = require(path.join(REPO_ROOT, "helpers", "ollama-manager.js"));
+    assert(
+      om.resolveFallbackCloudTagFromHtml("gpt-oss", '<a href="/library/gpt-oss:20b-cloud"></a><a href="/library/gpt-oss:120b-cloud"></a>') === "gpt-oss:120b-cloud",
+      "resolveFallbackCloudTagFromHtml must pick largest *-cloud tag when bare :cloud is absent"
+    );
+    assert(
+      om.resolveFallbackCloudTagFromHtml("glm-5.4", '<a href="/library/glm-5.4:cloud"></a>') === "glm-5.4:cloud",
+      "resolveFallbackCloudTagFromHtml must prefer bare :cloud tag"
+    );
+    const libHtml = fs.readFileSync(path.join(REPO_ROOT, "ui", "ollama-library.html"), "utf8");
+    const routerJs = fs.readFileSync(path.join(REPO_ROOT, "helpers", "ai-stream-router.js"), "utf8");
+    const cardHtml = fs.readFileSync(path.join(REPO_ROOT, "ui", "card.html"), "utf8");
+    assert(
+      libHtml.includes("cloudInfoBanner")
+      && libHtml.includes("btnCopyOllamaSignin")
+      && libHtml.includes("Подключить Cloud")
+      && libHtml.includes("getInstalledCloudForModel"),
+      "ollama-library.html missing Cloud banner or Подключить Cloud button"
+    );
+    assert(routerJs.includes("isCloudTag") && routerJs.includes("ollama signin"), "ai-stream-router.js missing Ollama Cloud auth/limit hint");
+    assert(cardHtml.includes("Ollama Cloud"), "card.html missing Ollama Cloud forecast label");
+  });
+
+  await test("ollama-exact-tag-sizes: /tags HTML parser, digest quant inference & UI estimate markers", () => {
+    const om = require(path.join(REPO_ROOT, "helpers", "ollama-manager.js"));
+    const mockDeepseekOcrHtml = `
+      <div class="group px-4 py-3">
+        <a href="/library/deepseek-ocr:3b">deepseek-ocr:3b</a>
+        <span>0e7b018b8a22 • 6.7GB • 8K context window</span>
+      </div>
+      <div class="group px-4 py-3">
+        <a href="/library/deepseek-ocr:3b-bf16">deepseek-ocr:3b-bf16</a>
+        <span>0e7b018b8a22 • 6.7GB • 8K context window</span>
+      </div>
+    `;
+    const parsedOcr = om.parseOllamaModelTagsHtml("deepseek-ocr", mockDeepseekOcrHtml);
+    assert(parsedOcr.tags["3b"] && parsedOcr.tags["3b"].sizeGb === 6.7, "deepseek-ocr:3b must parse 6.7 GB");
+    assert(parsedOcr.tags["3b"].quantization === "BF16", `deepseek-ocr:3b must infer BF16 from digest, got ${parsedOcr.tags["3b"].quantization}`);
+    assert(parsedOcr.tags["3b"].contextWindow === "8K", "deepseek-ocr:3b must parse 8K context window");
+
+    const mockQwenHtml = `
+      <div class="group px-4 py-3">
+        <a href="/library/qwen3.5:4b">qwen3.5:4b</a>
+        <span>492e37dc6907 • 3.3GB - 4.0GB • 256K context window</span>
+      </div>
+    `;
+    const parsedQwen = om.parseOllamaModelTagsHtml("qwen3.5", mockQwenHtml);
+    assert(parsedQwen.tags["4b"].sizeGb === 3.3 && parsedQwen.tags["4b"].maxSizeGb === 4, "qwen3.5:4b must parse 3.3-4.0 range");
+    assert(parsedQwen.tags["4b"].sizeText === "3.3–4.0 ГБ", `unexpected range label: ${parsedQwen.tags["4b"].sizeText}`);
+
+    const mockGemma3Html = `
+      <div class="group px-4 py-3">
+        <a href="/library/gemma3:270m">gemma3:270m</a>
+        <span>e7d36fb2c3b3 • 292MB • 32K context window</span>
+      </div>
+    `;
+    const parsedGemma3 = om.parseOllamaModelTagsHtml("gemma3", mockGemma3Html);
+    assert(parsedGemma3.tags["270m"].sizeGb > 0.25 && parsedGemma3.tags["270m"].sizeGb < 0.35, "gemma3:270m MB -> GB conversion");
+    assert(parsedGemma3.tags["270m"].sizeText === "292 МБ", `expected 292 МБ, got ${parsedGemma3.tags["270m"].sizeText}`);
+
+    const mockCloudHtml = `
+      <div class="group px-4 py-3">
+        <a href="/library/gemma4:cloud">gemma4:cloud</a>
+        <span>b06ba4be71c0 • Low Usage • 256K context window</span>
+      </div>
+    `;
+    const parsedCloud = om.parseOllamaModelTagsHtml("gemma4", mockCloudHtml);
+    assert(parsedCloud.tags.cloud && parsedCloud.tags.cloud.isCloud === true && parsedCloud.tags.cloud.sizeGb === 0, "cloud tag must have isCloud=true and sizeGb=0");
+
+    const estReal = om.estimateOllamaModelSpeed({ sizeGb: 6.7, gpuBw: 184, cpuBw: 47.6, vramGb: 8, ramGb: 48, isDiscrete: true });
+    const estFormula = om.estimateOllamaModelSpeed({ sizeGb: 2.4, gpuBw: 184, cpuBw: 47.6, vramGb: 8, ramGb: 48, isDiscrete: true });
+    assert(estReal.mode === "hybrid" && estFormula.mode === "gpu", "6.7 GB BF16 must drop out of 8 GB VRAM into hybrid while 2.4 GB fits in GPU");
+
+    const preloadJs = fs.readFileSync(path.join(REPO_ROOT, "preload.js"), "utf8");
+    const libHtml = fs.readFileSync(path.join(REPO_ROOT, "ui", "ollama-library.html"), "utf8");
+    assert(preloadJs.includes("fetchOllamaModelTags") && preloadJs.includes("ollama-fetch-model-tags"), "preload.js missing fetchOllamaModelTags");
+    assert(
+      libHtml.includes("fetchOllamaModelTags")
+      && libHtml.includes("(оценка)")
+      && libHtml.includes("IntersectionObserver")
+      && libHtml.includes("modelTagsMeta"),
+      "ollama-library.html missing tag meta fetching, estimate label or IntersectionObserver"
+    );
+  });
+
+  await test("ux-stage1: settings search, ollama disk space guard & local_ollama guide", () => {
+    const om = require(path.join(REPO_ROOT, "helpers", "ollama-manager.js"));
+    const st = om.getOllamaStorageInfo();
+    assert(st && st.ok && typeof st.freeGb === "number" && st.freeGb >= 0 && st.modelsDir, "getOllamaStorageInfo must return freeGb & modelsDir");
+
+    const setHtml = fs.readFileSync(path.join(REPO_ROOT, "ui", "settings.html"), "utf8");
+    assert(
+      setHtml.includes("settingsSearchInp")
+      && setHtml.includes("settingsSearchResults")
+      && setHtml.includes("row-search-flash"),
+      "settings.html missing search input, results container or flash class"
+    );
+
+    const libHtml = fs.readFileSync(path.join(REPO_ROOT, "ui", "ollama-library.html"), "utf8");
+    assert(
+      libHtml.includes("diskFreeGb") && libHtml.includes("lowDiskConfirmSet"),
+      "ollama-library.html missing diskFreeGb display or lowDiskConfirmSet guard"
+    );
+
+    const guidesSrc = fs.readFileSync(path.join(REPO_ROOT, "ui", "feature-guides.js"), "utf8");
+    const onbHtml = fs.readFileSync(path.join(REPO_ROOT, "ui", "onboarding.html"), "utf8");
+    assert(guidesSrc.includes("local_ollama") && onbHtml.includes('data-guide="local_ollama"'), "Missing local_ollama guide or onboarding card");
+  });
+
+  await test("perf-stage2: adaptive stream throttle, lazy changelog archive & async log rotation", () => {
+    const cardHtml = fs.readFileSync(path.join(REPO_ROOT, "ui", "card.html"), "utf8");
+    assert(
+      cardHtml.includes("getStreamRenderMinIntervalMs")
+      && cardHtml.includes("pendingTimerByTab")
+      && cardHtml.includes("flushStreamRenderNow"),
+      "card.html missing adaptive stream render throttle helpers"
+    );
+
+    const archSrc = fs.readFileSync(path.join(REPO_ROOT, "ui", "changelog-archive.js"), "utf8");
+    const sb = { window: {} };
+    vm.runInNewContext(archSrc, sb);
+    const archHtml = String(sb.window.VEKTOR_CHANGELOG_ARCHIVE || "");
+    assert(
+      archHtml.includes("Vektor AI v5.3.0") && archHtml.includes("v1.7.0"),
+      "ui/changelog-archive.js missing expected historical versions"
+    );
+
+    const onbStat = fs.statSync(path.join(REPO_ROOT, "ui", "onboarding.html"));
+    const onbSrc = fs.readFileSync(path.join(REPO_ROOT, "ui", "onboarding.html"), "utf8");
+    assert(
+      onbSrc.includes("changelogArchiveSpoiler") && onbStat.size < 200000,
+      `onboarding.html must use lazy changelogArchiveSpoiler and be <200KB (got ${onbStat.size})`
+    );
+
+    const mainSrc = fs.readFileSync(path.join(REPO_ROOT, "main.js"), "utf8");
+    assert(
+      mainSrc.includes("logPruneInFlight") && mainSrc.includes("fs.promises.readdir(dir)"),
+      "main.js missing async log rotation"
+    );
+  });
+
+  await test("card-modularization-stage3: card-formatters.js & card-modes.js isolation and runtime contracts", () => {
+    const fmtSrc = fs.readFileSync(path.join(REPO_ROOT, "ui", "card-formatters.js"), "utf8");
+    const modesSrc = fs.readFileSync(path.join(REPO_ROOT, "ui", "card-modes.js"), "utf8");
+    const sb = {
+      window: {},
+      document: {
+        addEventListener: () => {},
+        createElement: () => ({
+          _t: "",
+          set textContent(v) {
+            this._t = String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+          },
+          get innerHTML() { return this._t; }
+        })
+      }
+    };
+    vm.runInNewContext(fmtSrc, sb);
+    assert(typeof sb.window.createVektorCardFormatters === "function", "createVektorCardFormatters must be exported");
+    const fmt = sb.window.createVektorCardFormatters({
+      vIcon: () => "",
+      COPY_SVG: "",
+      bodyArea: { addEventListener: () => {} },
+      esc: (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
+    });
+    assert(fmt.langFromPath("script.py") === "python", "langFromPath must detect python");
+    assert(fmt.formatMd("**привет**").includes("<strong>привет</strong>"), "formatMd must render bold markdown");
+    assert(fmt.renderFriendlyErrorHtml("Ollama off", "OLLAMA_NOT_RUNNING").includes("ollama-offline-box"), "renderFriendlyErrorHtml must render ollama-offline-box");
+
+    vm.runInNewContext(modesSrc, sb);
+    assert(typeof sb.window.createVektorCardModes === "function", "createVektorCardModes must be exported");
+    const modes = sb.window.createVektorCardModes({ formatters: fmt });
+    for (const fn of ["initMakeQr", "initTranslate", "initImages", "initExplainOrOcr"]) {
+      assert(typeof modes[fn] === "function", `createVektorCardModes missing ${fn}`);
+    }
+
+    const cardSrc = fs.readFileSync(path.join(REPO_ROOT, "ui", "card.html"), "utf8");
+    const cardLines = cardSrc.split(/\r?\n/).length;
+    assert(
+      cardSrc.includes('src="card-formatters.js"')
+      && cardSrc.includes('src="card-modes.js"')
+      && cardLines < 10800,
+      `card.html must include modular scripts and be <10800 lines (got ${cardLines})`
+    );
+  });
+
+  await test("mega-test-fixes: local-scripts traps, RouterAI TTS voice, v42 layout/RAG, spell-check & head+tail context", async () => {
+    const { createLocalScriptsEngine } = require(path.join(REPO_ROOT, "helpers", "local-scripts.js"));
+    const ls = createLocalScriptsEngine({
+      app: { getPath: () => WORKSPACE },
+      clipboard: { readText: () => "", writeText: () => {} },
+      shell: { openExternal: () => {}, beep: () => {} }
+    });
+    const traps = [
+      "Создай файл calc.txt с примером 1500+300",
+      "Создай папку Проект и положи туда readme.md",
+      "Создай папку Тест для презентации",
+      "Найди файл с ошибкой в моём коде ниже: function a() { return",
+      "Поставь таймер на 5 минут и после этого напиши список дел",
+      "Исправь раскладку в моей голове и составь план дня"
+    ];
+    for (const q of traps) {
+      const r = await ls.tryLocalFastScript({ text: q, pcAgentEnabled: true, localScriptsEnabled: true });
+      assert(!r || !r.handled, `Trap must NOT be handled by local script: ${q}`);
+    }
+    const inlineJson = await ls.tryLocalFastScript({ text: 'форматируй json {"a":1,"b":2}', pcAgentEnabled: true, localScriptsEnabled: true });
+    assert(inlineJson && inlineJson.handled && inlineJson.text.includes('"a": 1'), "Inline JSON formatting must work");
+
+    const tts = require(path.join(REPO_ROOT, "helpers", "tts-engine.js"));
+    assert(tts.resolveRouterVoiceForModel("google/gemini-3.8-flash-lite-tts", "qwen-audio-3.1-tts-flash-veter_ru") === "Puck", "Foreign Qwen voice must fallback to Gemini default Puck");
+    assert(tts.resolveRouterVoiceForModel("qwen/qwen-audio-3.1-tts-flash", "") === "qwen-audio-3.1-tts-flash-veter_ru", "Empty voice must pick preset defaultVoice");
+
+    const v42 = require(path.join(REPO_ROOT, "helpers", "v42-tools.js"));
+    assert(v42.looksLikeWrongLayout("readme.md") === null, "readme.md must not trigger wrong layout");
+    assert(v42.looksLikeWrongLayout("ghbdtn rfr ltkf") === "привет как дела", "ghbdtn rfr ltkf must still trigger wrong layout");
+    const shortRagDir = path.join(WORKSPACE, "short_rag_qa");
+    fs.mkdirSync(shortRagDir, { recursive: true });
+    fs.writeFileSync(path.join(shortRagDir, "p.txt"), "Отпуск 28 дней", "utf8");
+    const ragIdx = v42.indexRagPaths([shortRagDir]);
+    assert(ragIdx.chunksCount === 1, "Short file (<20 chars) must be indexed in RAG");
+
+    const sp = require(path.join(REPO_ROOT, "helpers", "spell-check.js"));
+    assert(sp.LOCAL_TYPO_DICT["ашипки"] === "ошибки", "LOCAL_TYPO_DICT must include ашипки");
+
+    const ctxMod = require(path.join(REPO_ROOT, "helpers", "agent", "context.js"));
+    const longBody = "HEAD_MARKER_111\n" + "x".repeat(4000) + "\nTAIL_MARKER_999";
+    const compacted = ctxMod.compactCanonicalContext([
+      { role: "user", text: "Прочитай файл" },
+      { role: "assistant", text: "", toolCalls: [{ id: "c1", name: "read_file", arguments: "{}" }] },
+      { role: "tool", toolCallId: "c1", name: "read_file", content: JSON.stringify({ ok: true, content: longBody }) }
+    ], { contextLength: 4096, systemPromptChars: 1000, useTools: true });
+    const toolOut = compacted.find((m) => m.role === "tool").content;
+    assert(toolOut.includes("HEAD_MARKER_111") && toolOut.includes("TAIL_MARKER_999"), "compactCanonicalContext must keep head + tail for read_file");
+  });
+
+  await test("models-catalog-price-tooltip: progressive price breakdown popover & picker tooltip", () => {
+    const catJs = fs.readFileSync(path.join(REPO_ROOT, "helpers", "models-catalog.js"), "utf8");
+    const catHtml = fs.readFileSync(path.join(REPO_ROOT, "ui", "models-catalog.html"), "utf8");
+    const pickerJs = fs.readFileSync(path.join(REPO_ROOT, "ui", "model-picker.js"), "utf8");
+    const cardHtml = fs.readFileSync(path.join(REPO_ROOT, "ui", "card.html"), "utf8");
+    assert(
+      catJs.includes("chatAvgRub") && catJs.includes("agentAvgRub") && catJs.includes("pIn * 5500"),
+      "models-catalog.js must compute separate chatAvgRub and agentAvgRub"
+    );
+    assert(
+      catHtml.includes('id="priceTipPop"') &&
+      catHtml.indexOf('id="priceTipPop"') < catHtml.indexOf("<script>") &&
+      catHtml.includes("buildPriceBreakdownHtml") &&
+      catHtml.includes("Режим «Чат»") &&
+      catHtml.includes("Режим «Агент»") &&
+      catHtml.includes("m-price has-tip") &&
+      catHtml.includes("var(--v-bg-elevated)") &&
+      catHtml.includes('modelsList.addEventListener("click"') &&
+      !catHtml.includes("backdrop-filter"),
+      "models-catalog.html must place priceTipPop before <script>, show Chat/Agent sections, handle click, and avoid backdrop-filter"
+    );
+    assert(
+      pickerJs.includes("buildPriceTitle") && pickerJs.includes("Чат —") && pickerJs.includes("Агент —") && cardHtml.includes("priceIn: Number(m.priceIn)"),
+      "model-picker.js & card.html must wire Chat/Agent priceIn/priceOut tooltip"
+    );
+  });
+
+  await test("unicode-safe-regex-and-win10-emojis: no broken surrogates, U+FFFD or U+1FA70..U+1FAFF tofu", () => {
+    const catHtml = fs.readFileSync(path.join(REPO_ROOT, "ui", "models-catalog.html"), "utf8");
+    const stripM = catHtml.match(/tierLabel:\s*String\(gm\.tierLabel\s*\|\|\s*"Google API"\)\.replace\((\/[^/]+\/[a-z]*),/);
+    assert(stripM && stripM[1].includes("u"), "Google tierLabel regex in ui/models-catalog.html must use /u flag");
+    const fnStrip = vm.runInNewContext(`(s) => String(s).replace(${stripM[1]}, "")`);
+    assert(fnStrip("🟢 Бесплатно (Google)") === "Бесплатно (Google)", "🟢 badge must strip cleanly without U+FFFD");
+    assert(fnStrip("💳 Платно (Google)") === "Платно (Google)", "💳 badge must strip cleanly");
+    assert(fnStrip("🚫 Недоступна") === "Недоступна", "🚫 badge must strip cleanly");
+
+    const scanRoots = ["ui", "helpers", "bundled-extension"].map((d) => path.join(REPO_ROOT, d));
+    const bad = [];
+    const walk = (dir) => {
+      for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, ent.name);
+        if (ent.isDirectory()) walk(full);
+        else if (/\.(js|html|css)$/i.test(ent.name)) {
+          const lines = fs.readFileSync(full, "utf8").split(/\r?\n/);
+          lines.forEach((line, idx) => {
+            if (line.includes("\uFFFD")) bad.push(`U+FFFD ${path.relative(REPO_ROOT, full)}:${idx + 1}`);
+            for (const ch of line) {
+              const cp = ch.codePointAt(0);
+              if (cp >= 0x1FA70 && cp <= 0x1FAFF) bad.push(`Win10-tofu U+${cp.toString(16).toUpperCase()} ${path.relative(REPO_ROOT, full)}:${idx + 1}`);
+            }
+            const rx = /\/((?:\\.|[^\/\n])+)\/([gimsuy]*)/g;
+            let m;
+            while ((m = rx.exec(line))) {
+              if (m[2].includes("u")) continue;
+              const brackets = m[1].match(/\[(?:\\.|[^\]])+\]/g) || [];
+              for (const b of brackets) {
+                for (let i = 0; i < b.length; i++) {
+                  const c = b.charCodeAt(i);
+                  if (c >= 0xD800 && c <= 0xDFFF) {
+                    bad.push(`Surrogate-in-regex-without-u ${path.relative(REPO_ROOT, full)}:${idx + 1}`);
+                    break;
+                  }
+                }
+              }
+            }
+          });
+        }
+      }
+    };
+    scanRoots.forEach(walk);
+    assert(bad.length === 0, `Unicode/emoji violations found:\n${bad.join("\n")}`);
   });
 
   // ==================== SUMMARY ====================

@@ -76,12 +76,28 @@
       transition: background 0.12s, color 0.12s, border-color 0.12s;
     }
     .ico-btn:hover { background: var(--v-surface-hover); color: var(--v-text-strong); }
-    .ico-btn.is-pinned {
+    .ico-btn.is-pinned,
+    .ico-btn.active {
       background: var(--v-accent-soft);
       border-color: var(--v-accent-border);
       color: var(--v-accent-text);
     }
     .ico-btn.is-close:hover { background: var(--v-danger-bg); color: var(--v-danger-text); }
+
+    .info-pop {
+      display: none;
+      margin: 8px 14px 0;
+      padding: 8px 11px;
+      border-radius: var(--v-radius-card);
+      background: var(--v-info-bg);
+      border: 1px solid var(--v-info-border);
+      color: var(--v-info-text);
+      font-size: 11.4px;
+      line-height: 1.44;
+      flex-shrink: 0;
+    }
+    .info-pop.open { display: block; }
+    .info-pop b { color: var(--v-text-strong); }
 
     .top-bar {
       padding: 10px 14px;
@@ -111,6 +127,8 @@
       flex-wrap: wrap;
     }
     .hw-text b { color: var(--v-text-strong); font-weight: 600; }
+    .hw-disk-warn { color: var(--v-warn-text); font-weight: 700; }
+    .hw-disk-low { color: var(--v-danger-text); font-weight: 700; }
     .status-dot {
       display: inline-flex;
       align-items: center;
@@ -129,6 +147,16 @@
     .status-dot.off { color: var(--v-danger-text); }
     .status-dot.off::before { background: var(--v-danger-dot); }
     .ol-status-wrap { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .caps-guide-strip {
+      padding: 6px 11px;
+      border-radius: var(--v-radius-card);
+      background: var(--v-info-bg);
+      border: 1px solid var(--v-info-border);
+      color: var(--v-info-text);
+      font-size: 11px;
+      line-height: 1.4;
+    }
+    .caps-guide-strip b { color: var(--v-text-strong); }
     .btn-start-ollama {
       display: inline-flex;
       align-items: center;
@@ -195,27 +223,124 @@
     }
     .search-clr:hover { background: var(--v-surface-hover); color: var(--v-text-strong); }
 
-    .filter-row { display: flex; flex-wrap: wrap; gap: 5px; }
-    .flt-btn {
+    .reset-flt-btn {
+      display: none;
+      align-items: center;
+      gap: 4px;
+      padding: 6px 10px;
+      border-radius: var(--v-radius-input);
+      border: 1px solid var(--v-border-strong);
+      background: var(--v-surface);
+      color: var(--v-muted);
+      font-family: inherit;
+      font-size: 11.2px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.12s, border-color 0.12s, color 0.12s;
+    }
+    .reset-flt-btn:hover { background: var(--v-surface-hover); color: var(--v-text-strong); border-color: var(--v-accent-border); }
+
+    .prov-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .prov-seg {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px;
+      border-radius: var(--v-radius-btn);
+      border: 1px solid var(--v-border);
+      background: var(--v-code-bg);
+      flex-wrap: wrap;
+    }
+    .prov-btn {
       display: inline-flex;
       align-items: center;
       gap: 5px;
-      padding: 4px 10px;
+      padding: 4.5px 10px;
+      border-radius: calc(var(--v-radius-btn) - 2px);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--v-muted);
+      font-family: inherit;
+      font-size: 11.4px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.12s, color 0.12s, border-color 0.12s;
+    }
+    .prov-btn:hover { color: var(--v-text-strong); }
+    .prov-btn.active {
+      background: var(--v-accent-soft);
+      border-color: var(--v-accent-border);
+      color: var(--v-accent-text);
+    }
+    .prov-cnt { font-size: 10.2px; opacity: 0.72; font-variant-numeric: tabular-nums; }
+    .prov-paid-tag {
+      padding: 0.5px 5px;
+      border-radius: var(--v-radius-pill);
+      background: var(--v-warn-bg);
+      border: 1px solid var(--v-warn-border);
+      color: var(--v-warn-text);
+      font-size: 9.6px;
+      font-weight: 700;
+      line-height: 1.3;
+    }
+
+    .sub-filters-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .cap-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+    .flt-btn, .cap-flt-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3.5px 9px;
       border-radius: var(--v-radius-pill);
       border: 1px solid var(--v-border);
       background: var(--v-surface);
       color: var(--v-muted);
-      font-size: 11.2px;
+      font-size: 10.9px;
       font-weight: 600;
       cursor: pointer;
       font-family: inherit;
+      white-space: nowrap;
       transition: background 0.12s, color 0.12s, border-color 0.12s;
     }
-    .flt-btn:hover { background: var(--v-surface-hover); color: var(--v-text-strong); }
-    .flt-btn.active {
+    .flt-btn:hover, .cap-flt-btn:hover { background: var(--v-surface-hover); color: var(--v-text-strong); }
+    .flt-btn.active, .cap-flt-btn.active {
       background: var(--v-accent-soft);
       border-color: var(--v-accent-border);
       color: var(--v-accent-text);
+    }
+    .cap-flt-btn.is-tools.active {
+      background: var(--v-ok-bg);
+      border-color: var(--v-ok-border);
+      color: var(--v-ok-text);
+    }
+    .cap-flt-btn.is-vision.active {
+      background: var(--v-info-bg);
+      border-color: var(--v-info-border);
+      color: var(--v-info-text);
+    }
+    .cap-flt-btn.is-reason.active {
+      background: var(--v-pro-bg);
+      border-color: var(--v-pro-border);
+      color: var(--v-pro-text);
+    }
+    .flt-btn.is-fit-toggle.active {
+      background: var(--v-ok-bg);
+      border-color: var(--v-ok-border);
+      color: var(--v-ok-text);
     }
 
     .list-wrap {
@@ -223,7 +348,7 @@
       overflow-y: auto;
       padding: 12px 14px 16px;
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
       gap: 9px;
       align-content: start;
     }
@@ -262,8 +387,13 @@
     }
     .m-link:hover { opacity: 1; text-decoration: underline; }
     .m-desc {
-      font-size: 11.6px; color: var(--v-muted); line-height: 1.44;
+      font-size: 11.5px; color: var(--v-muted); line-height: 1.42;
       user-select: text;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      min-height: 2.84em;
     }
 
     .caps-row { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -283,6 +413,7 @@
     .cap-tag.is-vision { background: var(--v-info-bg); border-color: var(--v-info-border); color: var(--v-info-text); }
     .cap-tag.is-reason { background: var(--v-pro-bg); border-color: var(--v-pro-border); color: var(--v-pro-text); }
     .cap-tag.is-cloud { background: var(--v-info-bg); border-color: var(--v-info-border); color: var(--v-info-text); }
+    .cap-tag.is-small-warn { background: var(--v-warn-bg); border-color: var(--v-warn-border); color: var(--v-warn-text); }
     .cap-tag.inst { background: var(--v-ok-bg); border-color: var(--v-ok-border); color: var(--v-ok-text); }
 
     .sizes-row { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
@@ -315,10 +446,42 @@
       border-color: var(--v-ok-dot);
       color: #ffffff;
     }
+    .size-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      display: inline-block;
+    }
+    .size-dot.is-ok { background: var(--v-ok-dot); }
+    .size-dot.is-warn { background: var(--v-warn-dot, #f59e0b); }
+    .size-dot.is-bad { background: var(--v-danger-dot, #ef4444); }
+    .size-dot.is-cloud { background: var(--v-info-dot, var(--v-accent)); }
+    .size-btn.active .size-dot { box-shadow: 0 0 0 1px rgba(255,255,255,0.55); }
+    .size-btn.is-inst.active .size-dot { display: none; }
+    .fit-legend {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-left: auto;
+      flex-wrap: wrap;
+      font-size: 10.6px;
+      color: var(--v-muted);
+    }
+    .fit-legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
 
     .acts-row {
-      display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
-      margin-top: auto; padding-top: 2px;
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      margin-top: auto; padding-top: 8px;
+      border-top: 1px solid var(--v-divider);
+      flex-wrap: nowrap;
+    }
+    .acts-main {
+      display: inline-flex; align-items: center; gap: 5px; min-width: 0;
     }
     .btn {
       display: inline-flex; align-items: center; gap: 5px;
@@ -331,6 +494,7 @@
       font-size: 11.4px;
       font-weight: 600;
       cursor: pointer;
+      white-space: nowrap;
       transition: background 0.12s, border-color 0.12s, color 0.12s;
     }
     .btn:hover:not(:disabled) {
@@ -341,13 +505,13 @@
     .btn:disabled { opacity: 0.52; cursor: default; }
     .btn-sm { padding: 3px 8px; font-size: 10.6px; }
     .btn-dl {
-      background: var(--v-accent);
-      border-color: var(--v-accent);
-      color: var(--v-accent-on);
+      background: var(--v-accent-soft);
+      border-color: var(--v-accent-border);
+      color: var(--v-accent-text);
     }
     .btn-dl:hover:not(:disabled) {
-      background: var(--v-accent-hover);
-      border-color: var(--v-accent-hover);
+      background: var(--v-accent);
+      border-color: var(--v-accent);
       color: var(--v-accent-on);
     }
     .btn-use {
@@ -371,6 +535,41 @@
       border-color: var(--v-danger-dot);
       color: #ffffff;
     }
+    .btn-del-ico {
+      padding: 5.5px 8px;
+    }
+    .foot {
+      padding: 9px 14px;
+      border-top: 1px solid var(--v-divider);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11.4px;
+      color: var(--v-muted);
+      flex-shrink: 0;
+    }
+    .foot-acts {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .s-btn {
+      display: inline-flex; align-items: center; gap: 5px;
+      border-radius: var(--v-radius-btn);
+      border: 1px solid var(--v-border-strong);
+      background: var(--v-surface);
+      color: var(--v-text);
+      padding: 5.5px 10px;
+      font-size: 11.4px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.12s, border-color 0.12s, color 0.12s;
+    }
+    .s-btn:hover { background: var(--v-surface-hover); color: var(--v-text-strong); border-color: var(--v-accent-border); }
     .cloud-only-note {
       display: inline-flex;
       align-items: center;
@@ -460,6 +659,77 @@
     .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
     .v-ico-slot { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .cloud-info-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding: 8px 11px;
+      border-radius: var(--v-radius-card);
+      background: var(--v-info-bg);
+      border: 1px solid var(--v-info-border);
+      color: var(--v-info-text);
+      font-size: 11.2px;
+      line-height: 1.42;
+    }
+    .cloud-info-banner.open { display: flex; }
+    .cloud-info-text { flex: 1; min-width: 240px; }
+    .cloud-info-text b { color: var(--v-text-strong); }
+    .cloud-info-text code {
+      font-family: var(--v-font-mono);
+      font-size: 10.6px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--v-code-bg);
+      color: var(--v-text-strong);
+      border: 1px solid var(--v-border);
+    }
+    .cloud-info-acts { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .cloud-prices-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-top: 5px;
+    }
+    .cloud-price-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 7px;
+      border-radius: var(--v-radius-pill);
+      background: var(--v-surface);
+      border: 1px solid var(--v-border-strong);
+      color: var(--v-text);
+      font-size: 10.4px;
+      font-weight: 600;
+    }
+    .cloud-ru-warn {
+      margin-top: 5px;
+      display: flex;
+      align-items: flex-start;
+      gap: 5px;
+      color: var(--v-warn-text);
+      font-size: 11px;
+      line-height: 1.38;
+    }
+    .cloud-mode-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 10.8px;
+      color: var(--v-info-text);
+      background: var(--v-info-bg);
+      border: 1px solid var(--v-info-border);
+      border-radius: var(--v-radius-pill);
+      padding: 2px 8px;
+      width: fit-content;
+      font-weight: 600;
+    }
+    .cloud-hybrid-hint {
+      font-size: 10.4px;
+      color: var(--v-muted);
+    }
   </style>
 </head>
 <body>
@@ -473,6 +743,7 @@
         </div>
       </div>
       <div class="head-acts">
+        <button type="button" class="ico-btn" id="infoTipBtn" title="Подсказка по возможностям моделей и цветам размеров"><span class="v-ico-slot" data-vico="helpCircle" data-vsize="14"></span></button>
         <button type="button" class="ico-btn" id="refreshBtn" title="Обновить каталог и список скачанных"><span class="v-ico-slot" data-vico="refreshCw" data-vsize="14"></span></button>
         <button type="button" class="ico-btn" id="fsBtn" title="На весь экран / Обычный размер (F11)"><span class="v-ico-slot" data-vico="maximize" data-vsize="14"></span></button>
         <button type="button" class="ico-btn pin-btn" id="pinBtn" title="Закрепить поверх окон"><span class="v-ico-slot" data-vico="pin" data-vsize="14"></span></button>
@@ -481,9 +752,21 @@
       </div>
     </div>
 
+    <div class="info-pop caps-guide-strip" id="infoPop">
+      <div><b>Возможности (0 ₽):</b> <b>ИИ-агент</b> — файлы, Office и терминал; <b>Зрение</b> — скриншоты; <b>Мышление</b> — рассуждение; <b>Только чат</b> — только переписка.</div>
+      <div><b>Цвета размеров:</b> <b>зелёная</b> — быстро на видеокарте, <b>жёлтая</b> — средне (GPU+ОЗУ), <b>красная</b> — слишком тяжёлая для вашего ПК.</div>
+      <div><b>Размер параметров:</b> <b>1B–3B</b> — только простые задачи (агент и русский слабые); <b>7B–8B+</b> — хороший русский и стабильный агент.</div>
+      <div><b>Где работает Ollama:</b> чат и локальный агент <b>F8</b> (0 ₽). Локальные модели на ПК — 0 ₽; вкладка <b>Ollama Cloud</b> — платная (кредиты от $5 или подписки от $20/мес, карты РФ не принимает). ИИ-штурман, <b>F2</b>, <b>Alt+Q</b>, ИИ-перевод экрана и «Собеседник» используют облачный RouterAI.</div>
+    </div>
+
     <div class="top-bar">
       <div class="hw-strip" id="hwStrip">
         <span class="hw-text" id="hwText"><span class="v-ico-slot" data-vico="monitor" data-vsize="13"></span><span>Определяю видеокарту и ОЗУ...</span></span>
+        <span class="fit-legend" title="Оценка быстродействия размера для вашего ПК">
+          <span class="fit-legend-item"><span class="size-dot is-ok"></span>Быстро</span>
+          <span class="fit-legend-item"><span class="size-dot is-warn"></span>Средне</span>
+          <span class="fit-legend-item"><span class="size-dot is-bad"></span>Тяжёлая</span>
+        </span>
         <div class="ol-status-wrap">
           <span class="status-dot off" id="olStatus">Проверка Ollama...</span>
           <button type="button" class="btn-start-ollama" id="btnStartOllama" style="display:none;"><span class="v-ico-slot" data-vico="play" data-vsize="11"></span><span id="btnStartOllamaLbl">Запустить Ollama</span></button>
@@ -495,20 +778,58 @@
           <input type="text" class="search-inp" id="searchInp" placeholder="Поиск модели (например: qwen, deepseek, llama, gemma, coder, vision)…" autocomplete="off" spellcheck="false" />
           <button type="button" class="search-clr" id="searchClrBtn" title="Очистить поиск"><span class="v-ico-slot" data-vico="x" data-vsize="12"></span></button>
         </div>
+        <button type="button" class="reset-flt-btn" id="resetFiltersBtn" title="Сбросить все фильтры и поиск">
+          <span class="v-ico-slot" data-vico="rotateCcw" data-vsize="12"></span>
+          <span>Сбросить</span>
+        </button>
       </div>
-      <div class="filter-row" id="filterRow">
-        <button type="button" class="flt-btn active" data-flt="all">Все локальные</button>
-        <button type="button" class="flt-btn" data-flt="installed" id="fltInstalled"><span class="v-ico-slot" data-vico="hardDrive" data-vsize="12"></span><span id="fltInstalledLbl">Скачанные (0)</span></button>
-        <button type="button" class="flt-btn" data-flt="vision"><span class="v-ico-slot" data-vico="eye" data-vsize="12"></span><span>Vision</span></button>
-        <button type="button" class="flt-btn" data-flt="thinking"><span class="v-ico-slot" data-vico="brain" data-vsize="12"></span><span>Thinking</span></button>
-        <button type="button" class="flt-btn" data-flt="tools"><span class="v-ico-slot" data-vico="wrench" data-vsize="12"></span><span>Инструменты</span></button>
-        <button type="button" class="flt-btn" data-flt="code"><span class="v-ico-slot" data-vico="code" data-vsize="12"></span><span>Код</span></button>
-        <button type="button" class="flt-btn" data-flt="cloud"><span class="v-ico-slot" data-vico="cloud" data-vsize="12"></span><span>Ollama Cloud</span></button>
+      <div class="prov-row">
+        <div class="prov-seg" id="provSeg" role="tablist" aria-label="Источник локальных моделей">
+          <button type="button" class="prov-btn active" data-src="all">Все локальные</button>
+          <button type="button" class="prov-btn" data-src="installed" id="fltInstalled"><span class="v-ico-slot" data-vico="hardDrive" data-vsize="12"></span><span id="fltInstalledLbl">Скачанные (0)</span></button>
+          <button type="button" class="prov-btn" data-src="cloud"><span class="v-ico-slot" data-vico="cloud" data-vsize="12"></span><span>Ollama Cloud</span><span class="prov-paid-tag">платно</span></button>
+        </div>
+        <button type="button" class="flt-btn is-fit-toggle" id="btnFitBest" title="Показать модели, которые будут хорошо и быстро работать на вашем компьютере"><span class="v-ico-slot" data-vico="sparkles" data-vsize="12"></span><span>Показать самые подходящие</span></button>
+      </div>
+      <div class="sub-filters-row">
+        <div class="cap-filters" id="capFilters">
+          <button type="button" class="cap-flt-btn is-tools" data-cap="tools" title="Модели с поддержкой локального ИИ-агента (файлы, документы, код, терминал)"><span class="v-ico-slot" data-vico="wrench" data-vsize="11"></span><span>ИИ-агент</span></button>
+          <button type="button" class="cap-flt-btn is-vision" data-cap="vision" title="Модели с поддержкой скриншотов и картинок"><span class="v-ico-slot" data-vico="eye" data-vsize="11"></span><span>Зрение</span></button>
+          <button type="button" class="cap-flt-btn is-reason" data-cap="thinking" title="Модели с режимом пошагового мышления"><span class="v-ico-slot" data-vico="brain" data-vsize="11"></span><span>Мышление</span></button>
+          <button type="button" class="cap-flt-btn" data-cap="code" title="Модели для программирования и кода"><span class="v-ico-slot" data-vico="code" data-vsize="11"></span><span>Код</span></button>
+        </div>
+      </div>
+      <div class="cloud-info-banner" id="cloudInfoBanner">
+        <div class="cloud-info-text">
+          <div><b>Ollama Cloud — платный облачный сервис</b> (серверы Ollama · 0% GPU, &lt; 1 КБ на диске). Нужен аккаунт <b>ollama.com</b> и вход в приложении или <code>ollama signin</code>.</div>
+          <div class="cloud-prices-row">
+            <span class="cloud-price-chip">Кредиты: от $5 ($5 / $20 / $100 / $500)</span>
+            <span class="cloud-price-chip">Pro: $20/мес ($60 кр.)</span>
+            <span class="cloud-price-chip">Max: $100/мес ($300 кр.)</span>
+            <span class="cloud-price-chip">Team: $500/мес ($1 000 кр.)</span>
+          </div>
+          <div class="cloud-ru-warn">
+            <span class="v-ico-slot" data-vico="alertTriangle" data-vsize="12" style="margin-top:2px;"></span>
+            <span><b>Оплата из России недоступна:</b> карты банков РФ не принимаются (нужна зарубежная карта). Для облачных моделей из РФ (карты РФ от 100 ₽, без VPN) используйте <b>Каталог RouterAI</b>.</span>
+          </div>
+        </div>
+        <div class="cloud-info-acts">
+          <button type="button" class="s-btn" id="btnCopyOllamaSignin" title="Скопировать команду входа в буфер обмена"><span class="v-ico-slot" data-vico="copy" data-vsize="12"></span><span>Скопировать ollama signin</span></button>
+          <button type="button" class="s-btn" id="btnOpenOllamaAccount" title="Открыть настройки аккаунта ollama.com"><span class="v-ico-slot" data-vico="externalLink" data-vsize="12"></span><span>ollama.com</span></button>
+          <button type="button" class="s-btn" id="btnCloudSwitchRouter" title="Открыть каталог RouterAI (оплата картами РФ от 100 ₽ без VPN)"><span class="v-ico-slot" data-vico="layers" data-vsize="12"></span><span>Каталог RouterAI (карты РФ)</span></button>
+        </div>
       </div>
     </div>
 
     <div class="list-wrap" id="listWrap">
       <div class="empty-msg">Загружаю модели с ollama.com/library...</div>
+    </div>
+
+    <div class="foot">
+      <span id="footCount">Показано: 0</span>
+      <div class="foot-acts">
+        <button type="button" class="s-btn" id="openModelsCatalogBtn" title="Открыть каталог облачных и API-моделей (RouterAI, Google, Свои API)"><span class="v-ico-slot" data-vico="layers" data-vsize="12"></span> Каталог RouterAI</button>
+      </div>
     </div>
   </div>
   <div class="toast" id="toast">Готово</div>
@@ -527,8 +848,14 @@
   const olStatus = document.getElementById("olStatus");
   const searchInp = document.getElementById("searchInp");
   const searchClrBtn = document.getElementById("searchClrBtn");
-  const filterRow = document.getElementById("filterRow");
+  const resetFiltersBtn = document.getElementById("resetFiltersBtn");
+  const provSeg = document.getElementById("provSeg");
+  const capFiltersEl = document.getElementById("capFilters");
+  const infoTipBtn = document.getElementById("infoTipBtn");
+  const infoPop = document.getElementById("infoPop");
+  const btnFitBest = document.getElementById("btnFitBest");
   const fltInstalledLbl = document.getElementById("fltInstalledLbl");
+  const footCount = document.getElementById("footCount");
   const listWrap = document.getElementById("listWrap");
   const toastEl = document.getElementById("toast");
 
@@ -536,12 +863,23 @@
   let installedMap = new Map(); // lowercase tag -> { name, sizeGb }
   let ollamaRunning = false;
   let hwInfo = null;
-  let activeFilter = "all";
+  let activeSource = "all"; // "all" | "installed" | "cloud"
+  const capFilters = { tools: false, vision: false, thinking: false, code: false };
+  let onlyBestForPc = false;
   let isFullscreen = false;
   const selectedSizeByModel = new Map(); // modelName -> sizeTag
+  const userPickedSizeModels = new Set(); // modelName (выбор размера вручную)
   const perfExpanded = new Map(); // fullTag -> html/state
   const activePullProgress = new Map(); // fullTag -> { percent, status, completedMb, totalMb }
   const deleteConfirmSet = new Set();
+  const lowDiskConfirmSet = new Set();
+  const modelTagsMeta = new Map(); // modelNameLower -> { [tagLower]: { tag, sizeGb, maxSizeGb, sizeText, quantization, contextWindow, isCloud } }
+  const modelTagsLoading = new Set(); // modelNameLower
+  const modelTagsFailed = new Set(); // modelNameLower
+  const bgTagsQueue = []; // [{ modelName, priority }]
+  let bgTagsActive = 0;
+  const BG_TAGS_CONCURRENCY = 2;
+  let cardsObserver = null;
 
   function esc(s) {
     return String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]));
@@ -584,58 +922,139 @@
     return list;
   }
 
+  function getTagMeta(modelName, sizeTag) {
+    const tagsMap = modelTagsMeta.get(String(modelName || "").trim().toLowerCase());
+    if (!tagsMap || typeof tagsMap !== "object") return null;
+    const key = String(sizeTag || "latest").trim().toLowerCase() || "latest";
+    return tagsMap[key] || (!sizeTag ? tagsMap.latest : null) || null;
+  }
+
   function estimatePerformance(modelName, sizeTag) {
+    const tagStr = String(sizeTag || "").trim();
+    const tagMeta = getTagMeta(modelName, tagStr);
+    if (/(^|[-:])cloud$/i.test(tagStr) || (tagMeta && tagMeta.isCloud)) {
+      return {
+        sizeGb: 0, sizeEstimated: false, sizeLabel: "Cloud", quantization: "",
+        estTps: 0, mode: "cloud",
+        tone: "info",
+        icon: "cloud",
+        title: "Облачная модель Ollama Cloud",
+        note: "Выполняется на сервере Ollama и не нагружает память вашего ПК."
+      };
+    }
     const inst = getInstalledForTag(modelName, sizeTag);
     const paramsB = parseBillions(sizeTag || "7b");
-    const sizeGb = inst && inst.sizeGb > 0 ? inst.sizeGb : Math.max(0.4, +(paramsB * 0.62).toFixed(1));
-    if (!hwInfo) {
-      return { sizeGb, estTps: 0, mode: "unknown", tone: "muted", icon: "clock", title: "Данные ПК ещё загружаются...", note: "" };
+    let sizeGb = 0;
+    let sizeEstimated = false;
+    let quantization = (tagMeta && tagMeta.quantization) || "";
+    let sizeLabel = "";
+
+    if (inst && inst.sizeGb > 0) {
+      sizeGb = inst.sizeGb;
+      sizeEstimated = false;
+      sizeLabel = quantization ? `${inst.sizeGb} ГБ (${quantization})` : `${inst.sizeGb} ГБ`;
+    } else if (tagMeta && tagMeta.sizeGb > 0) {
+      sizeGb = tagMeta.sizeGb;
+      sizeEstimated = false;
+      const baseTxt = tagMeta.sizeText || `${tagMeta.sizeGb} ГБ`;
+      sizeLabel = quantization ? `${baseTxt} (${quantization})` : baseTxt;
+    } else {
+      sizeGb = Math.max(0.5, +(paramsB * 0.65 + (paramsB <= 5 ? 0.45 : 0.25)).toFixed(1));
+      sizeEstimated = true;
+      quantization = "";
+      sizeLabel = `~${sizeGb} ГБ (оценка)`;
     }
-    const needMem = sizeGb + 1.0;
+
+    if (!hwInfo) {
+      return { sizeGb, sizeEstimated, sizeLabel, quantization, estTps: 0, mode: "unknown", tone: "muted", icon: "clock", title: "Данные ПК ещё загружаются...", note: "" };
+    }
+    const needMem = sizeGb + 1.1;
+    const effReadGb = sizeGb + 0.65;
     const gpuBw = Number(hwInfo.gpuBw || 0);
     const cpuBw = Number(hwInfo.cpuBw || 32);
     const vram = Number(hwInfo.vramGb || 0);
     const ram = Number(hwInfo.ramGb || 8);
 
-    if (hwInfo.isDiscrete && gpuBw > 0 && vram >= needMem) {
-      const tps = Math.max(6, Math.round((gpuBw * 0.72) / sizeGb));
+    const availVram = vram >= 6 ? Math.max(0, +(vram - 1.2).toFixed(1)) : vram;
+    if (hwInfo.isDiscrete && gpuBw > 0 && availVram >= needMem) {
+      const tps = Math.max(6, Math.round((gpuBw * 0.54) / effReadGb));
       return {
-        sizeGb, estTps: tps, mode: "gpu",
-        tone: tps >= 25 ? "ok" : "info",
+        sizeGb, sizeEstimated, sizeLabel, quantization, estTps: tps, mode: "gpu",
+        tone: tps >= 20 ? "ok" : "info",
         icon: "zap",
         title: `~${tps} ток/с (полностью на видеокарте ${hwInfo.gpuName})`,
-        note: `Вес ~${sizeGb} ГБ помещается в ваши ${vram} ГБ VRAM — будет работать максимально быстро.`
+        note: `Вес ${sizeLabel} помещается в ваши ${vram} ГБ VRAM — будет работать максимально быстро.`
       };
     }
     if (ram >= needMem + 2) {
-      if (hwInfo.isDiscrete && gpuBw > 0 && vram >= sizeGb * 0.45) {
-        const gpuShare = Math.min(0.8, (vram - 0.6) / sizeGb);
-        const effBw = 1 / ((gpuShare / (gpuBw * 0.65)) + ((1 - gpuShare) / (cpuBw * 0.72)));
-        const tps = Math.max(3, Math.round(effBw / sizeGb));
+      if (hwInfo.isDiscrete && gpuBw > 0 && availVram >= sizeGb * 0.45) {
+        const gpuShare = Math.min(0.8, Math.max(0.15, (availVram - 0.6) / sizeGb));
+        const effBw = 1 / ((gpuShare / (gpuBw * 0.48)) + ((1 - gpuShare) / (cpuBw * 0.55)));
+        const tps = Math.max(3, Math.round(effBw / effReadGb));
         return {
-          sizeGb, estTps: tps, mode: "hybrid",
-          tone: tps >= 15 ? "info" : "warn",
+          sizeGb, sizeEstimated, sizeLabel, quantization, estTps: tps, mode: "hybrid",
+          tone: tps >= 12 ? "info" : "warn",
           icon: "gauge",
           title: `~${tps} ток/с (гибрид GPU + ОЗУ)`,
-          note: `Вес ~${sizeGb} ГБ больше ваших ${vram} ГБ VRAM, часть слоёв пойдёт через ОЗУ (${ram} ГБ).`
+          note: `Вес ${sizeLabel} больше ваших ${vram} ГБ VRAM, часть слоёв пойдёт через ОЗУ (${ram} ГБ).`
         };
       }
-      const tps = Math.max(1, Math.round((cpuBw * 0.72) / sizeGb));
+      const tps = Math.max(1, Math.round((cpuBw * 0.55) / effReadGb));
       return {
-        sizeGb, estTps: tps, mode: "cpu",
-        tone: tps >= 12 ? "warn" : "danger",
+        sizeGb, sizeEstimated, sizeLabel, quantization, estTps: tps, mode: "cpu",
+        tone: tps >= 10 ? "warn" : "danger",
         icon: "cpu",
         title: `~${tps} ток/с (только процессор CPU + ОЗУ)`,
-        note: `Вес ~${sizeGb} ГБ не помещается в VRAM (${vram} ГБ) и будет считаться на CPU (${hwInfo.cpuCores} пот., ${ram} ГБ ОЗУ).`
+        note: `Вес ${sizeLabel} не помещается в VRAM (${vram} ГБ) и будет считаться на CPU (${hwInfo.cpuCores} пот., ${ram} ГБ ОЗУ).`
       };
     }
     return {
-      sizeGb, estTps: 0, mode: "oom",
+      sizeGb, sizeEstimated, sizeLabel, quantization, estTps: 0, mode: "oom",
       tone: "danger",
       icon: "alertTriangle",
       title: "Не хватит памяти",
-      note: `Модель весит ~${sizeGb} ГБ (нужно ~${Math.ceil(needMem + 2)} ГБ ОЗУ или ${Math.ceil(needMem)} ГБ VRAM, у вас ${vram} ГБ VRAM / ${ram} ГБ ОЗУ). Выберите размер поменьше.`
+      note: `Модель весит ${sizeLabel} (нужно ~${Math.ceil(needMem + 2)} ГБ ОЗУ или ${Math.ceil(needMem)} ГБ VRAM, у вас ${vram} ГБ VRAM / ${ram} ГБ ОЗУ). Выберите размер поменьше.`
     };
+  }
+
+  function classifySizeFit(modelName, sizeTag) {
+    const est = estimatePerformance(modelName, sizeTag);
+    if (!hwInfo || est.mode === "unknown") {
+      return { fit: "unknown", est, tooltip: "" };
+    }
+    if (est.mode === "cloud") {
+      return { fit: "cloud", est, tooltip: `${sizeTag || "cloud"} · Облачный запуск (Ollama Cloud)` };
+    }
+    let fit = "bad";
+    if (est.mode === "gpu" && est.estTps >= 15) {
+      fit = "ok";
+    } else if (est.estTps >= 8 && est.mode !== "oom") {
+      fit = "warn";
+    }
+    const modeLbl = est.mode === "gpu" ? "GPU" : (est.mode === "hybrid" ? "GPU+ОЗУ" : (est.mode === "cpu" ? "CPU" : ""));
+    const tooltip = est.mode === "oom"
+      ? `${sizeTag || ""} · ${est.sizeLabel} · Не хватит памяти`
+      : `${sizeTag || ""} · ${est.sizeLabel} · ~${est.estTps} ток/с (${modeLbl})`;
+    return { fit, est, tooltip };
+  }
+
+  function pickBestSizeForPc(model) {
+    const sizes = Array.isArray(model && model.sizes) ? model.sizes : [];
+    const instList = getAnyInstalledForModel(model.name);
+    if (instList.length && instList[0] && instList[0].name.includes(":")) {
+      const t = instList[0].name.split(":").slice(1).join(":");
+      return sizes.includes(t) ? t : (sizes[0] || t);
+    }
+    if (hwInfo && sizes.length > 0) {
+      const localSizes = sizes.filter((sz) => !/(^|[-:])cloud$/i.test(String(sz || "").trim()));
+      const candidates = localSizes.length ? localSizes : sizes;
+      const evaluated = candidates.map((sz) => ({ sz, b: parseBillions(sz), ...classifySizeFit(model.name, sz) }));
+      const okOnes = evaluated.filter((x) => x.fit === "ok").sort((a, b) => b.b - a.b);
+      if (okOnes.length) return okOnes[0].sz;
+      const warnOnes = evaluated.filter((x) => x.fit === "warn").sort((a, b) => b.est.estTps - a.est.estTps);
+      if (warnOnes.length) return warnOnes[0].sz;
+    }
+    return sizes.find((s) => /^(7b|8b|3b|4b)$/i.test(s)) || sizes[0] || "";
   }
 
   function updateInstalledMap(list) {
@@ -646,8 +1065,26 @@
     if (fltInstalledLbl) fltInstalledLbl.textContent = `Скачанные (${installedMap.size})`;
   }
 
+  function renderHwStrip() {
+    if (!hwInfo || !hwInfo.ok) return;
+    const vram = hwInfo.vramGb > 0 ? `${hwInfo.vramGb} ГБ VRAM` : "встроенная графика";
+    let diskHtml = "";
+    if (typeof hwInfo.diskFreeGb === "number" && hwInfo.diskFreeGb > 0) {
+      const cls = hwInfo.diskFreeGb < 6 ? "hw-disk-low" : (hwInfo.diskFreeGb < 15 ? "hw-disk-warn" : "");
+      const drv = hwInfo.diskDrive ? ` ${esc(hwInfo.diskDrive)}` : "";
+      const tip = hwInfo.modelsDir ? ` title="Папка моделей: ${esc(hwInfo.modelsDir)}"` : "";
+      diskHtml = ` · <span class="${cls}"${tip}>Диск${drv}: <b>${hwInfo.diskFreeGb} ГБ</b> своб.</span>`;
+    }
+    hwText.innerHTML = `${vIcon("monitor", 13)}<span><b>${esc(hwInfo.gpuName)}</b> (${vram}) · <b>${hwInfo.ramGb} ГБ ОЗУ</b>${diskHtml}</span>`;
+  }
+
   function updateHeaderStats() {
-    subInfo.textContent = `Каталог ollama.com/library: ${allModels.length} моделей · Скачано на ПК: ${installedMap.size}`;
+    let totalInstGb = 0;
+    for (const inst of installedMap.values()) {
+      if (inst && Number(inst.sizeGb) > 0) totalInstGb += Number(inst.sizeGb);
+    }
+    const instWeightTxt = totalInstGb > 0 ? ` · ${totalInstGb.toFixed(1)} ГБ` : "";
+    subInfo.textContent = `Каталог ollama.com/library: ${allModels.length} моделей · Скачано на ПК: ${installedMap.size}${instWeightTxt}`;
     const startBtn = document.getElementById("btnStartOllama");
     if (ollamaRunning) {
       olStatus.className = "status-dot on";
@@ -657,6 +1094,11 @@
       olStatus.className = "status-dot off";
       olStatus.textContent = "Ollama не запущена";
       if (startBtn) startBtn.style.display = "inline-flex";
+    }
+    if (fltInstalledLbl) {
+      fltInstalledLbl.textContent = totalInstGb > 0
+        ? `Скачанные (${installedMap.size} · ${totalInstGb.toFixed(1)} ГБ)`
+        : `Скачанные (${installedMap.size})`;
     }
   }
 
@@ -706,132 +1148,378 @@
       }
     }
 
-    return merged.filter((m) => {
+    let filtered = merged.filter((m) => {
       const instList = getAnyInstalledForModel(m.name);
-      if (activeFilter === "cloud") {
+      if (activeSource === "cloud") {
         if (!m.cloudOnly && !m.hasCloud) return false;
       } else {
         if (m.cloudOnly && !instList.length) return false;
       }
-      if (activeFilter === "installed" && !instList.length) return false;
-      if (activeFilter === "vision" && !m.caps.includes("vision")) return false;
-      if (activeFilter === "thinking" && !m.caps.includes("thinking")) return false;
-      if (activeFilter === "tools" && !m.caps.includes("tools")) return false;
-      if (activeFilter === "code" && !/coder|code|starcoder|codellama|devstral|codestral/i.test(m.name + " " + m.desc)) return false;
+      if (activeSource === "installed" && !instList.length) return false;
+      if (capFilters.vision && !m.caps.includes("vision")) return false;
+      if (capFilters.thinking && !m.caps.includes("thinking")) return false;
+      if (capFilters.tools && !m.caps.includes("tools")) return false;
+      if (capFilters.code && !/coder|code|starcoder|codellama|devstral|codestral/i.test(m.name + " " + m.desc)) return false;
       if (q) {
         const hay = `${m.name} ${m.desc} ${m.caps.join(" ")} ${m.sizes.join(" ")}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
+
+    if (onlyBestForPc && hwInfo && activeSource !== "cloud") {
+      const getModelBestFit = (m) => {
+        if (m.cloudOnly || (Array.isArray(m.caps) && m.caps.includes("embedding"))) return null;
+        const sizes = Array.isArray(m.sizes) && m.sizes.length ? m.sizes : [""];
+        let bestOk = null;
+        let bestWarn = null;
+        for (const sz of sizes) {
+          if (sz && /(^|[-:])cloud$/i.test(sz)) continue;
+          const c = classifySizeFit(m.name, sz);
+          if (c.fit === "ok") {
+            const b = parseBillions(sz || "7b");
+            if (!bestOk || b > bestOk.b) bestOk = { fit: "ok", tps: c.est.estTps, b };
+          } else if (c.fit === "warn") {
+            if (!bestWarn || c.est.estTps > bestWarn.tps) bestWarn = { fit: "warn", tps: c.est.estTps, b: parseBillions(sz || "7b") };
+          }
+        }
+        return bestOk || bestWarn;
+      };
+      const withFit = filtered
+        .map((m, idx) => ({ m, idx, best: getModelBestFit(m), inst: getAnyInstalledForModel(m.name).length > 0 }))
+        .filter((x) => Boolean(x.best));
+      const hasAnyOk = withFit.some((x) => x.best.fit === "ok");
+      const finalFit = hasAnyOk ? withFit.filter((x) => x.best.fit === "ok") : withFit;
+      finalFit.sort((a, b) => {
+        if (a.inst !== b.inst) return Number(b.inst) - Number(a.inst);
+        const aTools = Number(Array.isArray(a.m.caps) && a.m.caps.includes("tools"));
+        const bTools = Number(Array.isArray(b.m.caps) && b.m.caps.includes("tools"));
+        if (aTools !== bTools) return bTools - aTools;
+        if (b.best.tps !== a.best.tps) return b.best.tps - a.best.tps;
+        return a.idx - b.idx;
+      });
+      filtered = finalFit.map((x) => x.m);
+    }
+
+    return filtered;
   }
 
   function renderCapTag(cap) {
     const lc = String(cap || "").toLowerCase();
-    if (lc === "tools") return `<span class="cap-tag is-tools">${vIcon("wrench", 10)} tools</span>`;
-    if (lc === "vision") return `<span class="cap-tag is-vision">${vIcon("eye", 10)} vision</span>`;
-    if (lc === "thinking") return `<span class="cap-tag is-reason">${vIcon("brain", 10)} thinking</span>`;
+    if (lc === "tools") return `<span class="cap-tag is-tools" title="Поддерживает локальный ИИ-агент: файлы, документы, код, терминал">${vIcon("wrench", 10)} ИИ-агент</span>`;
+    if (lc === "vision") return `<span class="cap-tag is-vision" title="Понимает скриншоты и изображения">${vIcon("eye", 10)} Зрение</span>`;
+    if (lc === "thinking") return `<span class="cap-tag is-reason" title="Поддерживает пошаговое рассуждение">${vIcon("brain", 10)} Мышление</span>`;
     return `<span class="cap-tag">${esc(cap)}</span>`;
   }
 
-  function renderList() {
+  function humanizePullStatus(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return "Загрузка...";
+    if (/[а-яё]/i.test(s)) return s;
+    const low = s.toLowerCase();
+    if (low === "pulling manifest") return "Получение данных модели...";
+    if (/^pulling\s+[0-9a-f]{6,}/i.test(low)) return "Скачивание файла модели";
+    if (/^pulling\b/i.test(low)) return "Скачивание модели...";
+    if (/verifying\s+sha256/i.test(low)) return "Проверка целостности...";
+    if (/writing\s+manifest/i.test(low)) return "Сохранение модели...";
+    if (/removing\s+any\s+unused/i.test(low)) return "Очистка временных файлов...";
+    if (low === "success") return "Готово!";
+    return "Загрузка...";
+  }
+
+  function buildProgBoxHtml(fullTag, pullSt) {
+    if (!pullSt) return "";
+    const statusTxt = humanizePullStatus(pullSt.status || "Загрузка...");
+    const hasMb = Number(pullSt.totalMb) > 0;
+    const mbInfo = hasMb ? `${pullSt.completedMb} / ${pullSt.totalMb} МБ (${pullSt.percent || 0}%)` : "";
+    const pct = Math.max(0, Math.min(100, Number(pullSt.percent) || 0));
+    return `<div class="prog-box">
+      <div class="prog-top">
+        <span class="prog-label"><span class="prog-status-txt">${esc(statusTxt)}</span><span class="prog-sep" style="${hasMb ? "" : "display:none;"}"> · </span><b class="prog-mb-txt" style="${hasMb ? "" : "display:none;"}">${esc(mbInfo)}</b></span>
+        <button type="button" class="btn btn-sm btn-del" data-abort-pull="${esc(fullTag)}">Отмена</button>
+      </div>
+      <div class="prog-bar"><div class="prog-fill" style="width:${pct}%"></div></div>
+    </div>`;
+  }
+
+  function patchPullProgressDom(tag, pullSt) {
+    if (!tag || !pullSt) return false;
+    const slots = Array.from(listWrap.querySelectorAll(".prog-slot"));
+    const slot = slots.find((el) => el.dataset.pullSlot === tag);
+    if (!slot) return false;
+    const box = slot.querySelector(".prog-box");
+    const statusTxt = humanizePullStatus(pullSt.status || "Загрузка...");
+    const hasMb = Number(pullSt.totalMb) > 0;
+    const mbInfo = hasMb ? `${pullSt.completedMb} / ${pullSt.totalMb} МБ (${pullSt.percent || 0}%)` : "";
+    const pct = Math.max(0, Math.min(100, Number(pullSt.percent) || 0));
+    if (box) {
+      const stEl = box.querySelector(".prog-status-txt");
+      const sepEl = box.querySelector(".prog-sep");
+      const mbEl = box.querySelector(".prog-mb-txt");
+      const fillEl = box.querySelector(".prog-fill");
+      if (stEl) stEl.textContent = statusTxt;
+      if (sepEl) sepEl.style.display = hasMb ? "" : "none";
+      if (mbEl) {
+        mbEl.style.display = hasMb ? "" : "none";
+        mbEl.textContent = mbInfo;
+      }
+      if (fillEl) fillEl.style.width = `${pct}%`;
+      return true;
+    }
+    slot.innerHTML = buildProgBoxHtml(tag, pullSt);
+    const card = slot.closest(".m-card");
+    if (card) {
+      const dlBtn = Array.from(card.querySelectorAll("[data-pull-tag]")).find((b) => b.dataset.pullTag === tag);
+      if (dlBtn) {
+        dlBtn.disabled = true;
+        dlBtn.innerHTML = `${vIcon("clock", 12)} Скачивается...`;
+      }
+    }
+    return true;
+  }
+
+  function getInstalledCloudForModel(modelName) {
+    const list = getAnyInstalledForModel(modelName);
+    return list.find((item) => item && /(^|[-:])cloud$/i.test(String(item.name || "").trim())) || null;
+  }
+
+  function syncFiltersUi() {
+    if (provSeg) {
+      provSeg.querySelectorAll(".prov-btn[data-src]").forEach((b) => {
+        b.classList.toggle("active", b.dataset.src === activeSource);
+      });
+    }
+    const cloudInfoBanner = document.getElementById("cloudInfoBanner");
+    if (cloudInfoBanner) cloudInfoBanner.classList.toggle("open", activeSource === "cloud");
+    if (btnFitBest) {
+      btnFitBest.style.display = activeSource === "cloud" ? "none" : "inline-flex";
+      btnFitBest.classList.toggle("active", onlyBestForPc);
+    }
+    if (capFiltersEl) {
+      capFiltersEl.querySelectorAll(".cap-flt-btn[data-cap]").forEach((b) => {
+        const c = b.dataset.cap;
+        b.classList.toggle("active", Boolean(c && capFilters[c]));
+      });
+    }
     if (searchClrBtn) searchClrBtn.style.display = (searchInp && searchInp.value) ? "inline-flex" : "none";
+    if (resetFiltersBtn) {
+      const hasCustom = Boolean(
+        (searchInp && searchInp.value.trim())
+        || activeSource !== "all"
+        || onlyBestForPc
+        || Object.values(capFilters).some(Boolean)
+      );
+      resetFiltersBtn.style.display = hasCustom ? "inline-flex" : "none";
+    }
+  }
+
+  function renderModelCardHtml(m) {
+    const instList = getAnyInstalledForModel(m.name);
+    const isCloudCard = activeSource === "cloud" || Boolean(m.cloudOnly);
+    const sizes = m.sizes && m.sizes.length ? m.sizes : [];
+    let selSize = selectedSizeByModel.get(m.name);
+    const hasOpenPerfForModel = !isCloudCard && Array.from(perfExpanded.keys()).some((k) => k === m.name || k.startsWith(`${m.name}:`));
+    if (!isCloudCard && !userPickedSizeModels.has(m.name) && (!selSize || !hasOpenPerfForModel)) {
+      selSize = pickBestSizeForPc(m);
+      selectedSizeByModel.set(m.name, selSize);
+    }
+    const instCloud = isCloudCard ? getInstalledCloudForModel(m.name) : null;
+    const fullTag = isCloudCard
+      ? (instCloud ? instCloud.name : `${m.name}:cloud`)
+      : (selSize ? `${m.name}:${selSize}` : m.name);
+    const curInst = isCloudCard ? instCloud : getInstalledForTag(m.name, selSize);
+    const pullSt = activePullProgress.get(fullTag);
+    const perfState = isCloudCard ? null : perfExpanded.get(fullTag);
+
+    const hasToolsCap = m.caps.includes("tools");
+    const isEmbedCap = m.caps.includes("embedding");
+    const selParamsB = !isCloudCard ? parseBillions(selSize || m.name) : 0;
+    const isTinyModel = !isCloudCard && !isEmbedCap && selParamsB > 0 && selParamsB <= 3;
+    const capsHtml = [
+      ...m.caps.map(renderCapTag),
+      (!hasToolsCap && !isEmbedCap) ? `<span class="cap-tag" title="Модель не способна обеспечить работоспособность ИИ-агента — подходит только для обычного чата">${vIcon("messageSquare", 10)} Только чат (без агента)</span>` : "",
+      isTinyModel ? `<span class="cap-tag is-small-warn" title="Малый размер (≤3B): модель очень быстрая, но ИИ-агент, мышление и русский язык работают только на базовом уровне с частыми ошибками. Для стабильного агента лучше 7B–8B+ или облачные модели.">${vIcon("alertTriangle", 10)} Малая ≤3B</span>` : "",
+      m.cloudOnly ? `<span class="cap-tag is-cloud">${vIcon("cloud", 10)} Только Ollama Cloud</span>` : "",
+      curInst ? `<span class="cap-tag inst">${vIcon("check", 10)} ${isCloudCard ? "Подключена (Cloud)" : `Скачана (${curInst.sizeGb} ГБ)`}</span>` : ""
+    ].filter(Boolean).join("");
+
+    const sizesHtml = isCloudCard
+      ? `<div class="cloud-mode-pill">${vIcon("cloud", 11)} Ollama Cloud (платно · $) · 0% GPU</div>${!m.cloudOnly && sizes.length ? `<div class="cloud-hybrid-hint">Есть и локальные версии (${esc(sizes.slice(0, 5).join(", "))}) во вкладке «Все локальные»</div>` : ""}`
+      : (sizes.length
+          ? `<div class="sizes-row">${sizes.map((sz) => {
+              const isI = Boolean(getInstalledForTag(m.name, sz));
+              const isA = sz === selSize;
+              const fitInfo = classifySizeFit(m.name, sz);
+              const dotHtml = fitInfo.fit !== "unknown" ? `<span class="size-dot is-${fitInfo.fit}"></span>` : "";
+              const titleAttr = fitInfo.tooltip ? ` title="${esc(fitInfo.tooltip)}"` : "";
+              return `<button type="button" class="size-btn${isA ? " active" : ""}${isI ? " is-inst" : ""}" data-pick-model="${esc(m.name)}" data-pick-size="${esc(sz)}"${titleAttr}>${dotHtml}${isI ? vIcon("check", 10) : ""}${esc(sz)}</button>`;
+            }).join("")}</div>`
+          : "");
+
+    const progHtml = `<div class="prog-slot" data-pull-slot="${esc(fullTag)}">${pullSt ? buildProgBoxHtml(fullTag, pullSt) : ""}</div>`;
+
+    let perfHtml = "";
+    if (perfState) {
+      const est = estimatePerformance(m.name, selSize);
+      const loadingMetaNote = (est.sizeEstimated && modelTagsLoading.has(m.name.toLowerCase()))
+        ? `<div class="perf-note">Уточняю точный вес и квантизацию с ollama.com...</div>`
+        : "";
+      const realPart = perfState.realTps
+        ? `<div class="perf-real">${vIcon("flame", 12)} Реальный замер на вашем ПК: ${perfState.realTps} ток/с (загрузка: ${perfState.loadSec} сек)</div>`
+        : (perfState.benchRunning
+          ? `<div class="perf-running">${vIcon("clock", 12)} Выполняю реальный тест генерации (2–10 сек)...</div>`
+          : (curInst && ollamaRunning
+            ? `<div class="perf-bench-row"><button type="button" class="btn btn-sm" data-real-bench="${esc(fullTag)}">${vIcon("flame", 11)} Реальный замер скорости</button></div>`
+            : ""));
+      perfHtml = `<div class="perf-box">
+        <div class="perf-title is-${est.tone}">${vIcon(est.icon, 12)}<span>${esc(est.title)}</span></div>
+        ${est.note ? `<div class="perf-note">${esc(est.note)}</div>` : ""}
+        ${isTinyModel ? `<div class="perf-note">Малый объём параметров (${esc(selSize || m.name)}): подходит для простых ответов и базового анализа, но для сложного русского и ИИ-агента лучше 7B–8B+.</div>` : ""}
+        ${loadingMetaNote}
+        ${realPart}
+      </div>`;
+    }
+
+    const isConfirmDel = deleteConfirmSet.has(fullTag);
+    const mainActBtn = curInst
+      ? `<button type="button" class="btn btn-use" data-connect-tag="${esc(fullTag)}">${vIcon("sparkles", 12)} Подключить в F8</button>
+         <button type="button" class="btn btn-del btn-del-ico${isConfirmDel ? " confirm" : ""}" data-delete-tag="${esc(fullTag)}" title="Удалить модель с ПК">${vIcon("trash", 12)}${isConfirmDel ? " Точно?" : ""}</button>`
+      : (isCloudCard
+          ? `<button type="button" class="btn btn-dl" data-pull-tag="${esc(fullTag)}" ${pullSt ? "disabled" : ""}>${vIcon(pullSt ? "clock" : "cloud", 12)} ${pullSt ? "Подключаю..." : "Подключить Cloud"}</button>`
+          : `<button type="button" class="btn btn-dl" data-pull-tag="${esc(fullTag)}" ${pullSt ? "disabled" : ""}>${vIcon(pullSt ? "clock" : "download", 12)} ${pullSt ? "Скачивается..." : "Скачать модель"}</button>`);
+
+    return `<div class="m-card${instList.length ? " has-inst" : ""}" data-card-model="${esc(m.name)}">
+      <div class="m-head">
+        <div class="m-name"><span>${esc(m.name)}</span></div>
+        <button type="button" class="m-link" data-open-url="${esc(m.url)}">ollama.com ${vIcon("externalLink", 11)}</button>
+      </div>
+      ${capsHtml ? `<div class="caps-row">${capsHtml}</div>` : ""}
+      ${m.desc ? `<div class="m-desc">${esc(m.desc)}</div>` : ""}
+      ${sizesHtml}
+      ${progHtml}
+      ${perfHtml}
+      <div class="acts-row">
+        <div class="acts-main">${mainActBtn}</div>
+        ${isCloudCard ? "" : `<button type="button" class="btn" data-perf-model="${esc(m.name)}" data-perf-size="${esc(selSize)}">${vIcon("gauge", 12)} Быстродействие</button>`}
+      </div>
+    </div>`;
+  }
+
+  function applyLoadedModelTagsToDom(modelName) {
+    const modelObj = allModels.find((x) => x && x.name.toLowerCase() === String(modelName || "").toLowerCase());
+    if (!modelObj) return;
+    const hasOpenPerf = Array.from(perfExpanded.keys()).some((k) => k === modelObj.name || k.startsWith(`${modelObj.name}:`));
+    if (!userPickedSizeModels.has(modelObj.name) && !hasOpenPerf) {
+      selectedSizeByModel.set(modelObj.name, pickBestSizeForPc(modelObj));
+    }
+    if (onlyBestForPc) {
+      const prevScroll = listWrap.scrollTop;
+      renderList();
+      listWrap.scrollTop = prevScroll;
+      return;
+    }
+    const cards = Array.from(listWrap.querySelectorAll(".m-card[data-card-model]"));
+    const cardEl = cards.find((el) => String(el.dataset.cardModel || "").toLowerCase() === modelObj.name.toLowerCase());
+    if (cardEl) {
+      cardEl.outerHTML = renderModelCardHtml(modelObj);
+    }
+  }
+
+  async function runFetchModelTags(modelName, force = false) {
+    const key = String(modelName || "").trim().toLowerCase();
+    if (!key || modelTagsLoading.has(key)) return;
+    modelTagsLoading.add(key);
+    try {
+      const res = await window.desktopAI.fetchOllamaModelTags(modelName, force);
+      if (res && res.ok && res.tags && Object.keys(res.tags).length) {
+        modelTagsMeta.set(key, res.tags);
+        modelTagsFailed.delete(key);
+      } else {
+        modelTagsFailed.add(key);
+      }
+    } catch (_) {
+      modelTagsFailed.add(key);
+    } finally {
+      modelTagsLoading.delete(key);
+      applyLoadedModelTagsToDom(modelName);
+    }
+  }
+
+  function pumpTagsQueue() {
+    while (bgTagsActive < BG_TAGS_CONCURRENCY && bgTagsQueue.length > 0) {
+      const next = bgTagsQueue.shift();
+      if (!next) continue;
+      const key = next.modelName.toLowerCase();
+      if (modelTagsMeta.has(key) || modelTagsLoading.has(key)) continue;
+      if (!next.priority && modelTagsFailed.has(key)) continue;
+      bgTagsActive++;
+      runFetchModelTags(next.modelName, Boolean(next.force)).finally(() => {
+        bgTagsActive = Math.max(0, bgTagsActive - 1);
+        pumpTagsQueue();
+      });
+    }
+  }
+
+  function ensureModelTagsLoaded(modelName, { priority = false, force = false } = {}) {
+    if (!window.desktopAI || typeof window.desktopAI.fetchOllamaModelTags !== "function") return;
+    const cleanName = String(modelName || "").trim();
+    const key = cleanName.toLowerCase();
+    if (!key) return;
+    const modelObj = allModels.find((x) => x && x.name.toLowerCase() === key);
+    if (modelObj && modelObj.cloudOnly) return;
+    if (!force && modelTagsMeta.has(key)) return;
+    if (modelTagsLoading.has(key)) return;
+    if (!priority && !force && modelTagsFailed.has(key)) return;
+
+    if (priority) {
+      runFetchModelTags(cleanName, force);
+      return;
+    }
+    if (bgTagsQueue.some((q) => q.modelName.toLowerCase() === key)) return;
+    bgTagsQueue.push({ modelName: cleanName, priority: false, force });
+    pumpTagsQueue();
+  }
+
+  function observeVisibleCards() {
+    if (cardsObserver) {
+      try { cardsObserver.disconnect(); } catch (_) {}
+      cardsObserver = null;
+    }
+    if (activeSource === "cloud" || typeof IntersectionObserver !== "function") return;
+    cardsObserver = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        const card = entry.target;
+        const mName = card && card.dataset ? card.dataset.cardModel : "";
+        if (cardsObserver) cardsObserver.unobserve(card);
+        if (mName) ensureModelTagsLoaded(mName, { priority: false });
+      }
+    }, { root: listWrap, rootMargin: "160px 0px" });
+
+    listWrap.querySelectorAll(".m-card[data-card-model]").forEach((card) => {
+      const mName = card.dataset.cardModel || "";
+      const key = mName.toLowerCase();
+      if (!mName || modelTagsMeta.has(key) || modelTagsFailed.has(key)) return;
+      cardsObserver.observe(card);
+    });
+  }
+
+  function renderList() {
+    syncFiltersUi();
     const list = getFilteredModels();
+    if (footCount) footCount.textContent = `Показано: ${list.length} из ${allModels.length}`;
     if (!list.length) {
-      listWrap.innerHTML = `<div class="empty-msg">${activeFilter === "installed" ? "На ПК пока нет скачанных моделей Ollama. Перейдите во вкладку «Все локальные» и нажмите «Скачать модель»." : "Ничего не найдено по вашему запросу."}</div>`;
+      listWrap.innerHTML = `<div class="empty-msg">${activeSource === "installed" ? "На ПК пока нет скачанных моделей Ollama. Перейдите во вкладку «Все локальные» и нажмите «Скачать модель»." : "Ничего не найдено по текущим фильтрам."}</div>`;
       return;
     }
     const maxShow = 120;
     const slice = list.slice(0, maxShow);
-    listWrap.innerHTML = slice.map((m) => {
-      const instList = getAnyInstalledForModel(m.name);
-      const sizes = m.sizes && m.sizes.length ? m.sizes : [];
-      let selSize = selectedSizeByModel.get(m.name);
-      if (selSize === undefined) {
-        const firstInst = instList[0];
-        if (firstInst && firstInst.name.includes(":")) {
-          const t = firstInst.name.split(":").slice(1).join(":");
-          selSize = sizes.includes(t) ? t : (sizes[0] || t);
-        } else {
-          selSize = sizes.find((s) => /^(7b|8b|3b|4b)$/i.test(s)) || sizes[0] || "";
-        }
-        selectedSizeByModel.set(m.name, selSize);
-      }
-      const fullTag = selSize ? `${m.name}:${selSize}` : m.name;
-      const curInst = getInstalledForTag(m.name, selSize);
-      const pullSt = activePullProgress.get(fullTag);
-      const perfState = perfExpanded.get(fullTag);
-
-      const capsHtml = [
-        ...m.caps.map(renderCapTag),
-        m.cloudOnly ? `<span class="cap-tag is-cloud">${vIcon("cloud", 10)} Только Ollama Cloud</span>` : "",
-        curInst ? `<span class="cap-tag inst">${vIcon("check", 10)} Скачана (${curInst.sizeGb} ГБ)</span>` : ""
-      ].filter(Boolean).join("");
-
-      const sizesHtml = sizes.length
-        ? `<div class="sizes-row">${sizes.map((sz) => {
-            const isI = Boolean(getInstalledForTag(m.name, sz));
-            const isA = sz === selSize;
-            return `<button type="button" class="size-btn${isA ? " active" : ""}${isI ? " is-inst" : ""}" data-pick-model="${esc(m.name)}" data-pick-size="${esc(sz)}">${isI ? vIcon("check", 10) : ""}${esc(sz)}</button>`;
-          }).join("")}</div>`
-        : "";
-
-      let progHtml = "";
-      if (pullSt) {
-        const mbInfo = pullSt.totalMb > 0 ? `${pullSt.completedMb} / ${pullSt.totalMb} МБ (${pullSt.percent}%)` : esc(pullSt.status || "Загрузка...");
-        progHtml = `<div class="prog-box">
-          <div class="prog-top">
-            <span>${esc(pullSt.status || "Скачивание...")} · <b>${mbInfo}</b></span>
-            <button type="button" class="btn btn-sm btn-del" data-abort-pull="${esc(fullTag)}">Отмена</button>
-          </div>
-          <div class="prog-bar"><div class="prog-fill" style="width:${pullSt.percent || 0}%"></div></div>
-        </div>`;
-      }
-
-      let perfHtml = "";
-      if (perfState) {
-        const est = estimatePerformance(m.name, selSize);
-        const realPart = perfState.realTps
-          ? `<div class="perf-real">${vIcon("flame", 12)} Реальный замер на вашем ПК: ${perfState.realTps} ток/с (загрузка: ${perfState.loadSec} сек)</div>`
-          : (perfState.benchRunning
-            ? `<div class="perf-running">${vIcon("clock", 12)} Выполняю реальный тест генерации (2–10 сек)...</div>`
-            : (curInst && ollamaRunning
-              ? `<div class="perf-bench-row"><button type="button" class="btn btn-sm" data-real-bench="${esc(fullTag)}">${vIcon("flame", 11)} Реальный замер скорости</button></div>`
-              : ""));
-        perfHtml = `<div class="perf-box">
-          <div class="perf-title is-${est.tone}">${vIcon(est.icon, 12)}<span>${esc(est.title)}</span></div>
-          ${est.note ? `<div class="perf-note">${esc(est.note)}</div>` : ""}
-          ${realPart}
-        </div>`;
-      }
-
-      const isConfirmDel = deleteConfirmSet.has(fullTag);
-      const mainActBtn = m.cloudOnly && !curInst
-        ? `<span class="cloud-only-note">${vIcon("cloud", 12)} Облачная модель Ollama (на ПК не скачивается)</span>`
-        : curInst
-          ? `<button type="button" class="btn btn-use" data-connect-tag="${esc(fullTag)}">${vIcon("sparkles", 12)} Подключить в F8</button>
-             <button type="button" class="btn btn-del${isConfirmDel ? " confirm" : ""}" data-delete-tag="${esc(fullTag)}">${vIcon("trash", 12)} ${isConfirmDel ? "Точно удалить?" : "Удалить"}</button>`
-          : `<button type="button" class="btn btn-dl" data-pull-tag="${esc(fullTag)}" ${pullSt ? "disabled" : ""}>${vIcon(pullSt ? "clock" : "download", 12)} ${pullSt ? "Скачивается..." : "Скачать модель"}</button>`;
-
-      return `<div class="m-card${instList.length ? " has-inst" : ""}" data-card-model="${esc(m.name)}">
-        <div class="m-head">
-          <div class="m-name"><span>${esc(m.name)}</span></div>
-          <button type="button" class="m-link" data-open-url="${esc(m.url)}">ollama.com ${vIcon("externalLink", 11)}</button>
-        </div>
-        ${capsHtml ? `<div class="caps-row">${capsHtml}</div>` : ""}
-        ${m.desc ? `<div class="m-desc">${esc(m.desc)}</div>` : ""}
-        ${sizesHtml}
-        ${progHtml}
-        ${perfHtml}
-        <div class="acts-row">
-          ${mainActBtn}
-          ${m.cloudOnly ? "" : `<button type="button" class="btn" data-perf-model="${esc(m.name)}" data-perf-size="${esc(selSize)}">${vIcon("gauge", 12)} Быстродействие</button>`}
-        </div>
-      </div>`;
-    }).join("") + (list.length > maxShow ? `<div class="empty-msg">Показано ${maxShow} из ${list.length}. Уточните поиск сверху, чтобы увидеть остальные модели.</div>` : "");
+    listWrap.innerHTML = slice.map(renderModelCardHtml).join("") + (list.length > maxShow ? `<div class="empty-msg">Показано ${maxShow} из ${list.length}. Уточните поиск сверху, чтобы увидеть остальные модели.</div>` : "");
+    observeVisibleCards();
   }
 
   async function loadAll(force = false) {
+    if (force) modelTagsFailed.clear();
     subInfo.textContent = "Обновляю каталог ollama.com/library...";
     const [libRes, pcRes] = await Promise.all([
       window.desktopAI.getOllamaLibrary(force).catch(() => null),
@@ -839,10 +1527,14 @@
     ]);
     if (pcRes && pcRes.ok) {
       hwInfo = pcRes;
-      const vram = pcRes.vramGb > 0 ? `${pcRes.vramGb} ГБ VRAM` : "встроенная графика";
-      hwText.innerHTML = `${vIcon("monitor", 13)}<span><b>${esc(pcRes.gpuName)}</b> (${vram}) · <b>${pcRes.ramGb} ГБ ОЗУ</b> · ${pcRes.cpuCores} пот.</span>`;
+      renderHwStrip();
     }
     if (libRes && libRes.ok) {
+      if (libRes.cachedTagMeta && typeof libRes.cachedTagMeta === "object") {
+        for (const [k, v] of Object.entries(libRes.cachedTagMeta)) {
+          if (v && typeof v === "object") modelTagsMeta.set(String(k).toLowerCase(), v);
+        }
+      }
       allModels = Array.isArray(libRes.items) ? libRes.items : [];
       ollamaRunning = Boolean(libRes.ollamaRunning);
       updateInstalledMap(libRes.installed || []);
@@ -867,8 +1559,11 @@
 
     const pickBtn = t.closest("[data-pick-model]");
     if (pickBtn) {
-      selectedSizeByModel.set(pickBtn.dataset.pickModel, pickBtn.dataset.pickSize || "");
+      const mName = pickBtn.dataset.pickModel;
+      userPickedSizeModels.add(mName);
+      selectedSizeByModel.set(mName, pickBtn.dataset.pickSize || "");
       renderList();
+      ensureModelTagsLoaded(mName, { priority: true });
       return;
     }
 
@@ -877,9 +1572,11 @@
       const mName = perfBtn.dataset.perfModel;
       const sz = perfBtn.dataset.perfSize || "";
       const fullTag = sz ? `${mName}:${sz}` : mName;
-      if (perfExpanded.has(fullTag)) perfExpanded.delete(fullTag);
-      else perfExpanded.set(fullTag, { open: true });
+      const opening = !perfExpanded.has(fullTag);
+      if (opening) perfExpanded.set(fullTag, { open: true });
+      else perfExpanded.delete(fullTag);
       renderList();
+      if (opening) ensureModelTagsLoaded(mName, { priority: true });
       return;
     }
 
@@ -907,6 +1604,21 @@
         showToast("Сначала запустите Ollama (кнопка сверху или значок в трее)");
         return;
       }
+      const isCloudPull = /(^|[-:])cloud$/i.test(tag);
+      if (!isCloudPull && hwInfo && typeof hwInfo.diskFreeGb === "number" && hwInfo.diskFreeGb > 0) {
+        const cIdx = tag.indexOf(":");
+        const baseN = cIdx > 0 ? tag.slice(0, cIdx) : tag;
+        const sizeT = cIdx > 0 ? tag.slice(cIdx + 1) : "";
+        const estPull = estimatePerformance(baseN, sizeT);
+        const needGb = Number(estPull && estPull.sizeGb) || 0;
+        if (needGb > 0 && (needGb + 0.5) > hwInfo.diskFreeGb && !lowDiskConfirmSet.has(tag)) {
+          lowDiskConfirmSet.add(tag);
+          setTimeout(() => { lowDiskConfirmSet.delete(tag); }, 6000);
+          showToast(`Мало места на диске ${hwInfo.diskDrive || ""}: нужно ~${needGb} ГБ, свободно ${hwInfo.diskFreeGb} ГБ. Нажмите ещё раз для старта.`);
+          return;
+        }
+        lowDiskConfirmSet.delete(tag);
+      }
       activePullProgress.set(tag, { percent: 0, status: "Запуск загрузки..." });
       renderList();
       const res = await window.desktopAI.pullOllamaModel(tag);
@@ -914,7 +1626,13 @@
       if (res && res.ok) {
         updateInstalledMap(res.installed || []);
         updateHeaderStats();
-        showToast(`Модель ${tag} скачана`);
+        window.desktopAI.checkPcForOllama().then((r) => {
+          if (r && r.ok) { hwInfo = r; renderHwStrip(); }
+        }).catch(() => {});
+        const finalM = res.model || tag;
+        showToast(/(^|[-:])cloud$/i.test(finalM)
+          ? `Облачная модель ${finalM} подключена — нажмите «Подключить в F8»`
+          : `Модель ${finalM} скачана`);
       } else if (res && res.aborted) {
         showToast(`Скачивание ${tag} отменено`);
       } else {
@@ -965,6 +1683,9 @@
       if (res && res.ok) {
         updateInstalledMap(res.installed || []);
         updateHeaderStats();
+        window.desktopAI.checkPcForOllama().then((r) => {
+          if (r && r.ok) { hwInfo = r; renderHwStrip(); }
+        }).catch(() => {});
         showToast(`Модель ${tag} удалена с ПК`);
       } else {
         showToast(`Ошибка удаления: ${(res && res.error) || ""}`);
@@ -978,10 +1699,13 @@
       if (!p || !p.model) return;
       if (p.phase === "done" || p.phase === "error" || p.phase === "aborted") {
         activePullProgress.delete(p.model);
+        renderList();
       } else {
         activePullProgress.set(p.model, p);
+        if (!patchPullProgressDom(p.model, p)) {
+          renderList();
+        }
       }
-      renderList();
     });
   }
 
@@ -993,13 +1717,71 @@
       searchInp.focus();
     });
   }
-  filterRow.addEventListener("click", (e) => {
-    const b = e.target && e.target.closest && e.target.closest(".flt-btn");
-    if (!b) return;
-    activeFilter = b.dataset.flt || "all";
-    filterRow.querySelectorAll(".flt-btn").forEach((x) => x.classList.toggle("active", x === b));
-    renderList();
-  });
+  if (btnFitBest) {
+    btnFitBest.addEventListener("click", () => {
+      onlyBestForPc = !onlyBestForPc;
+      renderList();
+    });
+  }
+  if (provSeg) {
+    provSeg.addEventListener("click", (e) => {
+      const b = e.target && e.target.closest && e.target.closest(".prov-btn[data-src]");
+      if (!b) return;
+      activeSource = b.dataset.src || "all";
+      renderList();
+    });
+  }
+  if (capFiltersEl) {
+    capFiltersEl.addEventListener("click", (e) => {
+      const b = e.target && e.target.closest && e.target.closest(".cap-flt-btn[data-cap]");
+      if (!b) return;
+      const cap = b.dataset.cap;
+      if (cap && Object.prototype.hasOwnProperty.call(capFilters, cap)) {
+        capFilters[cap] = !capFilters[cap];
+        renderList();
+      }
+    });
+  }
+  if (resetFiltersBtn) {
+    resetFiltersBtn.addEventListener("click", () => {
+      searchInp.value = "";
+      activeSource = "all";
+      onlyBestForPc = false;
+      Object.keys(capFilters).forEach((k) => { capFilters[k] = false; });
+      renderList();
+    });
+  }
+  if (infoTipBtn && infoPop) {
+    infoTipBtn.addEventListener("click", () => {
+      const open = infoPop.classList.toggle("open");
+      infoTipBtn.classList.toggle("active", open);
+    });
+  }
+  const openModelsCatalogBtn = document.getElementById("openModelsCatalogBtn");
+  if (openModelsCatalogBtn) {
+    openModelsCatalogBtn.addEventListener("click", () => {
+      if (window.desktopAI.openModelsCatalog) window.desktopAI.openModelsCatalog();
+    });
+  }
+  const btnCloudSwitchRouter = document.getElementById("btnCloudSwitchRouter");
+  if (btnCloudSwitchRouter) {
+    btnCloudSwitchRouter.addEventListener("click", () => {
+      if (window.desktopAI.openModelsCatalog) window.desktopAI.openModelsCatalog();
+    });
+  }
+  const btnCopyOllamaSignin = document.getElementById("btnCopyOllamaSignin");
+  if (btnCopyOllamaSignin) {
+    btnCopyOllamaSignin.addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText("ollama signin"); } catch (_) {}
+      showToast("Команда «ollama signin» скопирована — выполните её в терминале");
+    });
+  }
+  const btnOpenOllamaAccount = document.getElementById("btnOpenOllamaAccount");
+  if (btnOpenOllamaAccount) {
+    btnOpenOllamaAccount.addEventListener("click", () => {
+      if (window.desktopAI.openExternal) window.desktopAI.openExternal("https://ollama.com/settings");
+    });
+  }
 
   document.getElementById("refreshBtn").addEventListener("click", () => loadAll(true));
 
@@ -1020,8 +1802,14 @@
   document.getElementById("minBtn").addEventListener("click", () => window.desktopAI.minimizeCurrentWindow());
   document.getElementById("closeBtn").addEventListener("click", () => window.desktopAI.closeCurrentWindow());
   window.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") window.desktopAI.closeCurrentWindow();
-    else if (e.key === "F11") { e.preventDefault(); toggleFs(); }
+    if (e.key === "Escape") {
+      if (infoPop && infoPop.classList.contains("open")) {
+        infoPop.classList.remove("open");
+        if (infoTipBtn) infoTipBtn.classList.remove("active");
+      } else {
+        window.desktopAI.closeCurrentWindow();
+      }
+    } else if (e.key === "F11") { e.preventDefault(); toggleFs(); }
   });
 
   loadAll(false);

@@ -17,6 +17,7 @@
       -webkit-font-smoothing: antialiased;
     }
     body { padding: 10px; }
+    body.is-fs { padding: 0; }
 
     .shell {
       position: relative;
@@ -29,6 +30,7 @@
       flex-direction: column;
       overflow: hidden;
     }
+    body.is-fs .shell { border-radius: 0; border: none; box-shadow: none; }
 
     .head {
       display: flex;
@@ -146,28 +148,23 @@
     }
     .search-clr:hover { background: var(--v-surface-hover); color: var(--v-text-strong); }
 
-    .tools-toggle-btn {
-      display: inline-flex;
+    .reset-flt-btn {
+      display: none;
       align-items: center;
-      gap: 5px;
-      padding: 6.5px 10px;
+      gap: 4px;
+      padding: 6px 10px;
       border-radius: var(--v-radius-input);
       border: 1px solid var(--v-border-strong);
       background: var(--v-surface);
       color: var(--v-muted);
       font-family: inherit;
-      font-size: 11.6px;
+      font-size: 11.2px;
       font-weight: 600;
       cursor: pointer;
       white-space: nowrap;
       transition: background 0.12s, border-color 0.12s, color 0.12s;
     }
-    .tools-toggle-btn:hover { background: var(--v-surface-hover); color: var(--v-text-strong); }
-    .tools-toggle-btn.active {
-      background: var(--v-ok-bg);
-      border-color: var(--v-ok-border);
-      color: var(--v-ok-text);
-    }
+    .reset-flt-btn:hover { background: var(--v-surface-hover); color: var(--v-text-strong); border-color: var(--v-accent-border); }
 
     .prov-row {
       display: flex;
@@ -240,8 +237,8 @@
       gap: 6px;
       flex-wrap: wrap;
     }
-    .filters, .mod-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-    .flt-btn, .mflt-btn {
+    .filters, .cap-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+    .flt-btn, .cap-flt-btn {
       display: inline-flex;
       align-items: center;
       gap: 4px;
@@ -249,7 +246,7 @@
       border: 1px solid var(--v-border);
       background: var(--v-surface);
       color: var(--v-muted);
-      padding: 3px 9px;
+      padding: 3.5px 9px;
       font-size: 10.9px;
       font-weight: 600;
       font-family: inherit;
@@ -257,26 +254,37 @@
       white-space: nowrap;
       transition: background 0.12s, color 0.12s, border-color 0.12s;
     }
-    .flt-btn:hover, .mflt-btn:hover { background: var(--v-surface-hover); color: var(--v-text-strong); }
-    .flt-btn.active {
+    .flt-btn:hover, .cap-flt-btn:hover { background: var(--v-surface-hover); color: var(--v-text-strong); }
+    .flt-btn.active, .cap-flt-btn.active {
       background: var(--v-accent-soft);
       border-color: var(--v-accent-border);
       color: var(--v-accent-text);
     }
-    .mflt-btn.active {
+    .cap-flt-btn.is-tools.active {
+      background: var(--v-ok-bg);
+      border-color: var(--v-ok-border);
+      color: var(--v-ok-text);
+    }
+    .cap-flt-btn.is-vision.active {
       background: var(--v-info-bg);
       border-color: var(--v-info-border);
       color: var(--v-info-text);
+    }
+    .cap-flt-btn.is-reason.active {
+      background: var(--v-pro-bg);
+      border-color: var(--v-pro-border);
+      color: var(--v-pro-text);
     }
 
     .list {
       flex: 1;
       min-height: 0;
       overflow-y: auto;
-      padding: 10px 14px 12px;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
+      padding: 12px 14px 16px;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+      gap: 9px;
+      align-content: start;
     }
     .list::-webkit-scrollbar, .km-body::-webkit-scrollbar, .gm-list::-webkit-scrollbar { width: 6px; }
     .list::-webkit-scrollbar-track, .km-body::-webkit-scrollbar-track, .gm-list::-webkit-scrollbar-track { background: var(--v-scroll-track); }
@@ -284,23 +292,33 @@
     .list::-webkit-scrollbar-thumb:hover, .km-body::-webkit-scrollbar-thumb:hover { background: var(--v-scroll-thumb-hover); }
 
     .m-card {
-      padding: 9px 11px;
+      padding: 11px 12px;
       border-radius: var(--v-radius-card);
       background: var(--v-surface);
       border: 1px solid var(--v-border);
       display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
+      flex-direction: column;
+      gap: 7px;
       transition: background 0.12s, border-color 0.12s;
     }
     .m-card:hover { background: var(--v-surface-hover); border-color: var(--v-border-strong); }
     .m-card.selected { background: var(--v-accent-soft); border-color: var(--v-accent-border); }
-    .m-info { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 3px; }
-    .m-name-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-    .m-name { font-size: 12.8px; font-weight: 700; color: var(--v-text-strong); }
-    .m-id { font-family: var(--v-font-mono); font-size: 10.6px; color: var(--v-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .m-meta-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 1px; }
+    .m-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; }
+    .m-info { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+    .m-name-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+    .m-name { font-size: 13px; font-weight: 700; color: var(--v-text-strong); }
+    .m-id { font-family: var(--v-font-mono); font-size: 10.4px; color: var(--v-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .m-card-foot {
+      margin-top: auto;
+      padding-top: 8px;
+      border-top: 1px solid var(--v-divider);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .m-meta-row { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 
     .tier-badge {
       font-size: 10px; font-weight: 700; padding: 1px 7px;
@@ -320,6 +338,59 @@
       background: var(--v-accent-soft); border: 1px solid var(--v-accent-border); color: var(--v-accent-text);
     }
     .m-price { font-size: 11.2px; font-weight: 600; color: var(--v-text-strong); font-variant-numeric: tabular-nums; }
+    .m-price.has-tip {
+      background: none;
+      border: none;
+      padding: 0 1px;
+      margin: 0;
+      font: inherit;
+      color: var(--v-text-strong);
+      border-bottom: 1px dashed var(--v-border-strong, var(--v-border));
+      cursor: pointer;
+      transition: color 0.14s ease, border-color 0.14s ease;
+    }
+    .m-price.has-tip:hover,
+    .m-price.has-tip.is-open {
+      color: var(--v-accent-text, var(--v-accent));
+      border-bottom-color: var(--v-accent);
+    }
+    .price-tip-pop {
+      position: fixed;
+      z-index: 9999;
+      pointer-events: auto;
+      min-width: 264px;
+      max-width: 312px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--v-bg-elevated);
+      border: 1px solid var(--v-border-strong, var(--v-border));
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+      color: var(--v-text);
+      font-size: 11.5px;
+      line-height: 1.45;
+      display: none;
+    }
+    .price-tip-pop .pt-head-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 2px; }
+    .price-tip-pop .pt-head { font-weight: 700; color: var(--v-text-strong); font-size: 11.6px; }
+    .price-tip-pop .pt-sub { font-size: 10.3px; color: var(--v-muted); margin-bottom: 6px; }
+    .price-tip-pop .pt-close {
+      background: none;
+      border: none;
+      padding: 0 4px;
+      margin: 0;
+      color: var(--v-muted);
+      font-size: 14px;
+      line-height: 1;
+      cursor: pointer;
+      border-radius: 4px;
+    }
+    .price-tip-pop .pt-close:hover { color: var(--v-text-strong); background: var(--v-surface-2, rgba(255,255,255,0.06)); }
+    .price-tip-pop .pt-sec { font-size: 10.2px; font-weight: 700; color: var(--v-muted); text-transform: uppercase; letter-spacing: 0.3px; margin: 7px 0 3px; }
+    .price-tip-pop .pt-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 3px 0; }
+    .price-tip-pop .pt-lbl { color: var(--v-text); }
+    .price-tip-pop .pt-val { font-weight: 700; color: var(--v-text-strong); font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .price-tip-pop .pt-foot { margin-top: 7px; padding-top: 6px; border-top: 1px solid var(--v-border); font-size: 10.3px; color: var(--v-muted); font-variant-numeric: tabular-nums; }
+    .price-tip-pop .pt-note { margin-top: 2px; font-size: 10.3px; color: var(--v-muted); }
     .m-ctx { font-size: 10.6px; color: var(--v-muted); font-variant-numeric: tabular-nums; }
 
     .cap-tags { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 2px; }
@@ -391,6 +462,31 @@
     }
     .pick-btn:hover { background: var(--v-accent-soft); border-color: var(--v-accent-border); color: var(--v-accent-text); }
     .m-card.selected .pick-btn { background: var(--v-ok-bg); border-color: var(--v-ok-border); color: var(--v-ok-text); }
+    .m-del-btn {
+      display: inline-flex; align-items: center; gap: 4px;
+      border-radius: var(--v-radius-btn);
+      border: 1px solid var(--v-danger-border);
+      background: var(--v-danger-bg);
+      color: var(--v-danger-text);
+      padding: 5.5px 9px;
+      font-size: 11.4px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background 0.12s, border-color 0.12s, color 0.12s;
+    }
+    .m-del-btn:hover { background: var(--v-danger-dot); border-color: var(--v-danger-dot); color: #ffffff; }
+    .ollama-sub-bar {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 11.4px;
+      color: var(--v-muted);
+    }
 
     .foot {
       padding: 9px 14px;
@@ -402,6 +498,12 @@
       font-size: 11.4px;
       color: var(--v-muted);
       flex-shrink: 0;
+    }
+    .foot-acts {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
     }
     .km-open-btn {
       border-radius: var(--v-radius-btn);
@@ -607,6 +709,7 @@
     .gm-badge.unknown { background: var(--v-surface); border: 1px solid var(--v-border); color: var(--v-muted); }
 
     .gm-empty-box {
+      grid-column: 1 / -1;
       padding: 18px 16px;
       border-radius: var(--v-radius-card);
       border: 1px solid var(--v-border);
@@ -665,7 +768,7 @@
     }
     .toast-bar.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
-    .empty { text-align: center; padding: 28px 12px; color: var(--v-muted); font-size: 12.2px; }
+    .empty { grid-column: 1 / -1; text-align: center; padding: 28px 12px; color: var(--v-muted); font-size: 12.2px; }
     .v-ico-slot { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
     .rz-r { position: absolute; top: 14px; right: 0; bottom: 16px; width: 6px; cursor: ew-resize; z-index: 20; }
     .rz-b { position: absolute; left: 14px; right: 16px; bottom: 0; height: 6px; cursor: ns-resize; z-index: 20; }
@@ -679,7 +782,7 @@
 </head>
 <body>
   <div class="shell">
-    <div class="head">
+    <div class="head" id="headBar">
       <div class="head-left">
         <span class="head-ico"><span class="v-ico-slot" data-vico="layers" data-vsize="15"></span></span>
         <div style="min-width:0;">
@@ -690,6 +793,7 @@
       <div class="head-right">
         <button type="button" class="icon-btn" id="infoTipBtn" title="Подсказка по ценам и выбору моделей"><span class="v-ico-slot" data-vico="helpCircle" data-vsize="14"></span></button>
         <button type="button" class="icon-btn" id="refreshBtn" title="Обновить список моделей"><span class="v-ico-slot" data-vico="refreshCw" data-vsize="14"></span></button>
+        <button type="button" class="icon-btn" id="fsBtn" title="На весь экран / Обычный размер (F11)"><span class="v-ico-slot" data-vico="maximize" data-vsize="14"></span></button>
         <button type="button" class="icon-btn pin-btn" id="pinBtn" title="Закрепить поверх всех окон"><span class="v-ico-slot" data-vico="pin" data-vsize="14"></span></button>
         <button type="button" class="icon-btn" id="minBtn" title="Свернуть в панель задач"><span class="v-ico-slot" data-vico="minus" data-vsize="14"></span></button>
         <button type="button" class="icon-btn close-btn" id="closeBtn" title="Закрыть (Esc)"><span class="v-ico-slot" data-vico="x" data-vsize="14"></span></button>
@@ -697,7 +801,8 @@
     </div>
 
     <div class="info-pop" id="infoPop">
-      <b>Подсказка:</b> быстрые модели (~0,01–0,03 ₽ за запрос) справляются с 95% повседневных задач, кодом и переводами. Цена указана ориентировочно за стандартный запрос (~1500 входных + 600 выходных токенов). Звёздочкой отметьте до 5 избранных моделей — они переключаются в F8 клавишами <b>Ctrl+1..5</b>.
+      <div><b>Цены:</b> указан реальный ориентир за 1 запрос (для моделей с Агентом учтены ~4,8K токенов инструментов). Нажмите на цену модели, чтобы увидеть расчёт для Чата и Агента отдельно.</div>
+      <div><b>Избранное (★):</b> отметьте до 5 моделей для переключения в F8 клавишами <b>Ctrl+1..5</b>.</div>
     </div>
 
     <div class="top-bar">
@@ -707,9 +812,9 @@
           <input type="text" class="search-inp" id="searchInp" placeholder="Поиск модели по имени, ID или провайдеру…" autocomplete="off" spellcheck="false" />
           <button type="button" class="search-clr" id="searchClrBtn" title="Очистить поиск"><span class="v-ico-slot" data-vico="x" data-vsize="12"></span></button>
         </div>
-        <button type="button" class="tools-toggle-btn active" id="toolsFilterBtn" title="Показывать только модели с поддержкой нативных инструментов ПК (Tool Calling)">
-          <span class="v-ico-slot" data-vico="wrench" data-vsize="13"></span>
-          <span id="toolsFilterLbl">С инструментами</span>
+        <button type="button" class="reset-flt-btn" id="resetFiltersBtn" title="Сбросить все фильтры и поиск">
+          <span class="v-ico-slot" data-vico="rotateCcw" data-vsize="12"></span>
+          <span>Сбросить</span>
         </button>
       </div>
 
@@ -726,20 +831,26 @@
         </button>
       </div>
 
-      <div class="sub-filters-row" id="routerSubFilters">
-        <div class="filters" id="filters">
+      <div class="sub-filters-row" id="capAndPriceRow">
+        <div class="cap-filters" id="capFilters">
+          <button type="button" class="cap-flt-btn is-tools active" id="toolsFilterBtn" data-cap="tools" title="Показывать только модели с поддержкой ИИ-агента и инструментов ПК"><span class="v-ico-slot" data-vico="wrench" data-vsize="11"></span><span>ИИ-агент</span></button>
+          <button type="button" class="cap-flt-btn is-vision" data-cap="vision"><span class="v-ico-slot" data-vico="eye" data-vsize="11"></span><span>Зрение</span></button>
+          <button type="button" class="cap-flt-btn is-reason" data-cap="reasoning"><span class="v-ico-slot" data-vico="brain" data-vsize="11"></span><span>Мышление</span></button>
+          <button type="button" class="cap-flt-btn" data-cap="audio"><span class="v-ico-slot" data-vico="volume2" data-vsize="11"></span><span>Аудио</span></button>
+          <button type="button" class="cap-flt-btn" data-cap="video"><span class="v-ico-slot" data-vico="play" data-vsize="11"></span><span>Видео</span></button>
+          <button type="button" class="cap-flt-btn" data-cap="code"><span class="v-ico-slot" data-vico="code" data-vsize="11"></span><span>Код</span></button>
+        </div>
+        <div class="filters" id="priceFiltersWrap">
           <button type="button" class="flt-btn active" data-tier="all">Любая цена</button>
           <button type="button" class="flt-btn" data-tier="cheap">Дешёво</button>
           <button type="button" class="flt-btn" data-tier="medium">Средняя</button>
           <button type="button" class="flt-btn" data-tier="expensive">Дорого</button>
           <button type="button" class="flt-btn" data-tier="very_expensive">Премиум</button>
         </div>
-        <div class="mod-filters" id="modFilters">
-          <button type="button" class="mflt-btn active" data-mod="all">Все типы</button>
-          <button type="button" class="mflt-btn" data-mod="image"><span class="v-ico-slot" data-vico="eye" data-vsize="11"></span> Зрение</button>
-          <button type="button" class="mflt-btn" data-mod="audio"><span class="v-ico-slot" data-vico="volume2" data-vsize="11"></span> Аудио</button>
-          <button type="button" class="mflt-btn" data-mod="video"><span class="v-ico-slot" data-vico="play" data-vsize="11"></span> Видео</button>
-        </div>
+      </div>
+      <div class="ollama-sub-bar" id="ollamaSubBar">
+        <span>Локальные модели Ollama · 0 ₽ (работают прямо на вашем ПК)</span>
+        <button type="button" class="s-btn prim" id="openOllamaLibTopBtn"><span class="v-ico-slot" data-vico="cpu" data-vsize="12"></span> Все локальные модели</button>
       </div>
     </div>
 
@@ -749,7 +860,10 @@
 
     <div class="foot">
       <span id="footCount">Показано: 0</span>
-      <button type="button" class="km-open-btn" id="openKmBtn"><span class="v-ico-slot" data-vico="key" data-vsize="13"></span> Менеджер API-ключей <span id="kmBadge"></span></button>
+      <div class="foot-acts">
+        <button type="button" class="s-btn" id="openOllamaLibFootBtn" title="Открыть каталог локальных моделей Ollama (0 ₽)"><span class="v-ico-slot" data-vico="cpu" data-vsize="12"></span> Локальные (Ollama)</button>
+        <button type="button" class="km-open-btn" id="openKmBtn"><span class="v-ico-slot" data-vico="key" data-vsize="13"></span> Менеджер API-ключей <span id="kmBadge"></span></button>
+      </div>
     </div>
 
     <!-- ===== ОВЕРЛЕЙ: МЕНЕДЖЕР API-КЛЮЧЕЙ ===== -->
@@ -782,6 +896,7 @@
             <button type="button" class="s-btn" data-preset="deepseek">DeepSeek API</button>
             <button type="button" class="s-btn" data-preset="groq">Groq</button>
             <button type="button" class="s-btn" data-preset="ollama">Ollama (локально)</button>
+            <button type="button" class="s-btn" data-preset="lmstudio">LM Studio (локально)</button>
           </div>
           <input type="text" class="km-inp sans" id="addName" placeholder="Название (например: XingChi API)" />
           <input type="text" class="km-inp" id="addUrl" placeholder="URL чата (https://api.example.com/v1/chat/completions)" />
@@ -834,6 +949,7 @@
     <div class="rz-se" id="rzSE" title="Потяните, чтобы изменить размер окна"></div>
   </div>
 
+<div class="price-tip-pop" id="priceTipPop" role="tooltip"></div>
 <script>
 (() => {
   const vIcon = (name, size = 13) => (window.VektorIcons && typeof window.VektorIcons.svg === "function") ? window.VektorIcons.svg(name, size) : "";
@@ -848,17 +964,20 @@
     openai: { name: "OpenAI", url: "https://api.openai.com/v1/chat/completions", model: "gpt-4o-mini" },
     deepseek: { name: "DeepSeek Official", url: "https://api.deepseek.com/v1/chat/completions", model: "deepseek-chat" },
     groq: { name: "Groq", url: "https://api.groq.com/openai/v1/chat/completions", model: "llama-3.3-70b-versatile" },
-    ollama: { name: "Ollama (локально)", url: "http://127.0.0.1:11434/v1/chat/completions", model: "llama3.2" }
+    ollama: { name: "Ollama (локально)", url: "http://127.0.0.1:11434/v1/chat/completions", model: "llama3.2" },
+    lmstudio: { name: "LM Studio (локально)", url: "http://127.0.0.1:1234/v1/chat/completions", model: "qwen2.5-7b-instruct" }
   };
 
   const subCount = document.getElementById("subCount");
   const searchInp = document.getElementById("searchInp");
   const searchClrBtn = document.getElementById("searchClrBtn");
+  const resetFiltersBtn = document.getElementById("resetFiltersBtn");
   const toolsFilterBtn = document.getElementById("toolsFilterBtn");
-  const toolsFilterLbl = document.getElementById("toolsFilterLbl");
+  const capFiltersEl = document.getElementById("capFilters");
+  const priceFiltersWrap = document.getElementById("priceFiltersWrap");
   const infoTipBtn = document.getElementById("infoTipBtn");
   const infoPop = document.getElementById("infoPop");
-  const routerSubFilters = document.getElementById("routerSubFilters");
+  const ollamaSubBar = document.getElementById("ollamaSubBar");
   const modelsList = document.getElementById("modelsList");
   const footCount = document.getElementById("footCount");
   const fltFav = document.getElementById("fltFav");
@@ -890,8 +1009,9 @@
   let hasGoogleKey = false;
   let activeProvider = "routerai"; // "routerai" | "google" | "custom" | "ollama" | "favorites"
   let activeTier = "all"; // "all" | "cheap" | "medium" | "expensive" | "very_expensive"
-  let activeModality = "all"; // "all" | "image" | "audio" | "video"
   let onlyTools = true;
+  const capFilters = { vision: false, reasoning: false, audio: false, video: false, code: false };
+  let isFullscreen = false;
   let keysState = null;
   let toastTimer = null;
   let googlePickerOpen = false;
@@ -934,6 +1054,55 @@
     return `~${v.toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ₽`;
   }
 
+  function fmtRubEst(v) {
+    if (typeof v !== "number" || !isFinite(v) || v <= 0) return "0 ₽";
+    if (v < 0.01) return "<0,01 ₽";
+    if (v < 10) return `~${v.toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ₽`;
+    return `~${Math.round(v).toLocaleString("ru-RU")} ₽`;
+  }
+
+  function fmtPer1M(v) {
+    if (typeof v !== "number" || !isFinite(v) || v <= 0) return "0 ₽";
+    if (v < 1) return `${v.toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ₽`;
+    if (v < 100) return `${v.toLocaleString("ru-RU", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ₽`;
+    return `${Math.round(v).toLocaleString("ru-RU")} ₽`;
+  }
+
+  function buildPriceBreakdownHtml(pIn, pOut, avgRub, hasReason, modelName = "", supportsTools = true) {
+    const title = String(modelName || "").trim() || "Ориентир стоимости";
+    const chatHello = pIn * 300 + pOut * 30;
+    const chatNormal = pIn * 1500 + pOut * 600;
+    const agentHello = pIn * 4800 + pOut * 50;
+    const agentNormal = pIn * 5500 + pOut * 600;
+    const agentComplex = pIn * 50000 + pOut * 6000;
+    const chatOnlyBig = pIn * 8000 + pOut * 3000;
+
+    const rows = supportsTools
+      ? [
+          `<div class="pt-sec">💬 Режим «Чат»</div>`,
+          `<div class="pt-row"><span class="pt-lbl">«Привет»</span><span class="pt-val">${esc(fmtRubEst(chatHello))}</span></div>`,
+          `<div class="pt-row"><span class="pt-lbl">Обычный вопрос</span><span class="pt-val">${esc(fmtRubEst(chatNormal))}</span></div>`,
+          `<div class="pt-sec">🛠 Режим «Агент» (файлы, ПК, код)</div>`,
+          `<div class="pt-row"><span class="pt-lbl">«Привет»</span><span class="pt-val">${esc(fmtRubEst(agentHello))}</span></div>`,
+          `<div class="pt-row"><span class="pt-lbl">Обычный вопрос</span><span class="pt-val">${esc(fmtRubEst(agentNormal))}</span></div>`,
+          `<div class="pt-row"><span class="pt-lbl">Сложная программа (5–8 шагов)</span><span class="pt-val">${esc(fmtRubEst(agentComplex))}</span></div>`
+        ]
+      : [
+          `<div class="pt-sec">💬 Режим «Только чат»</div>`,
+          `<div class="pt-row"><span class="pt-lbl">«Привет»</span><span class="pt-val">${esc(fmtRubEst(chatHello))}</span></div>`,
+          `<div class="pt-row"><span class="pt-lbl">Обычный вопрос</span><span class="pt-val">${esc(fmtRubEst(chatNormal))}</span></div>`,
+          `<div class="pt-row"><span class="pt-lbl">Большая задача / код</span><span class="pt-val">${esc(fmtRubEst(chatOnlyBig))}</span></div>`
+        ];
+
+    return [
+      `<div class="pt-head-row"><span class="pt-head">${esc(title)}</span><button type="button" class="pt-close" aria-label="Закрыть">×</button></div>`,
+      `<div class="pt-sub">Ориентир стоимости запроса</div>`,
+      ...rows,
+      `<div class="pt-foot">Тариф RouterAI: ${esc(fmtPer1M(pIn * 1e6))} / 1M вх. · ${esc(fmtPer1M(pOut * 1e6))} / 1M вых.</div>`,
+      `<div class="pt-note">Итоговое списание на RouterAI может отличаться (зависит от провайдера, длины диалога${hasReason ? " и размышлений" : ""}).</div>`
+    ].join("");
+  }
+
   function fmtCtx(n) {
     if (!n) return "";
     if (n >= 1000000) return `${(n / 1000000).toFixed(1)}M`;
@@ -968,7 +1137,13 @@
     const caps = getCapabilities(m);
     const out = [];
     if (caps.supportsTools) {
-      out.push(`<span class="cap-tag is-tools" title="Поддерживает нативные инструменты ПК (Tool Calling)">${vIcon("wrench", 10)} Инструменты</span>`);
+      const lbl = m.isLocal ? "ИИ-агент (локально)" : "ИИ-агент";
+      const tip = m.isLocal
+        ? "Поддерживает локальный ИИ-агент: файлы, Word/Excel, код и терминал (0 ₽)"
+        : "Поддерживает нативные инструменты ПК (Tool Calling)";
+      out.push(`<span class="cap-tag is-tools" title="${tip}">${vIcon("wrench", 10)} ${lbl}</span>`);
+    } else {
+      out.push(`<span class="cap-tag is-chat-only" title="Модель не способна обеспечить работоспособность ИИ-агента — доступна только переписка">${vIcon("messageSquare", 10)} Только чат (без агента)</span>`);
     }
     if (caps.supportsVision) {
       out.push(`<span class="cap-tag is-vision" title="Понимает скриншоты и изображения">${vIcon("eye", 10)} Зрение</span>`);
@@ -981,9 +1156,6 @@
     }
     if (caps.mods.includes("video")) {
       out.push(`<span class="cap-tag">${vIcon("play", 10)} Видео</span>`);
-    }
-    if (out.length === 0) {
-      out.push(`<span class="cap-tag is-chat-only" title="Подходит для обычного чата (без инструментов ПК)">${vIcon("messageSquare", 10)} Только чат</span>`);
     }
     return `<div class="cap-tags">${out.join("")}</div>`;
   }
@@ -1040,8 +1212,18 @@
   function buildUnifiedCatalog() {
     const customNorm = customProviders.map((cp) => {
       const isOll = isOllamaUrl(cp.apiUrl);
+      const vis = isOll ? Boolean(cp.supportsVision) : false;
+      const think = isOll ? Boolean(cp.supportsThinking) : false;
+      const tools = isOll
+        ? (typeof cp.supportsTools === "boolean"
+            ? cp.supportsTools
+            : /qwen2\.5|qwen3|llama3\.1|llama3\.2|llama3\.3|mistral|gemma4|deepseek-r1|gpt-oss/i.test(String(cp.model || "")))
+        : true;
       return {
         id: `custom:${cp.id}`,
+        cpId: cp.id,
+        ollamaModelTag: isOll ? String(cp.model || "") : "",
+        sizeGb: isOll ? (Number(cp.sizeGb) || 0) : 0,
         rawId: `${cp.model} · ${cp.apiUrl}`,
         name: `${cp.name} — ${cp.model}`,
         providerGroup: isOll ? "ollama" : "custom",
@@ -1049,17 +1231,18 @@
         isLocal: isOll,
         tier: isOll ? "ollama" : "custom",
         tierLabel: isOll ? "0 ₽ · Локально" : "Свой API",
-        contextLength: 0,
-        supportsTools: true,
-        supportsVision: false,
-        modalities: ["text"],
+        contextLength: isOll ? (Number(cp.contextLength) || 0) : 0,
+        supportsTools: tools,
+        supportsVision: vis,
+        supportsReasoning: think,
+        modalities: vis ? ["text", "image"] : ["text"],
         isDefault: false
       };
     });
     const googleNorm = (hasGoogleKey ? googleModels : []).map((gm) => ({
       ...gm,
       providerGroup: "google",
-      tierLabel: String(gm.tierLabel || "Google API").replace(/^[🟢💳🚫]\s*/, ""),
+      tierLabel: String(gm.tierLabel || "Google API").replace(/^[🟢💳🚫]\s*/u, ""),
       supportsTools: typeof gm.supportsTools === "boolean" ? gm.supportsTools : !/gemma/i.test(String(gm.id || ""))
     }));
     const routerNorm = routerItems.map((rm) => ({
@@ -1098,16 +1281,33 @@
       b.classList.toggle("active", b.dataset.prov === activeProvider);
     });
     if (fltFav) fltFav.classList.toggle("active", activeProvider === "favorites");
-    if (routerSubFilters) {
-      routerSubFilters.style.display = (activeProvider === "routerai" || activeProvider === "favorites") ? "flex" : "none";
+    if (priceFiltersWrap) {
+      priceFiltersWrap.style.display = (activeProvider === "routerai" || activeProvider === "favorites") ? "flex" : "none";
+    }
+    if (ollamaSubBar) {
+      ollamaSubBar.style.display = activeProvider === "ollama" ? "flex" : "none";
     }
     if (toolsFilterBtn) {
       toolsFilterBtn.classList.toggle("active", onlyTools);
-      if (toolsFilterLbl) toolsFilterLbl.textContent = onlyTools ? "С инструментами" : "Все модели";
+    }
+    if (capFiltersEl) {
+      capFiltersEl.querySelectorAll(".cap-flt-btn").forEach((b) => {
+        const cap = b.dataset.cap;
+        if (cap === "tools") b.classList.toggle("active", onlyTools);
+        else b.classList.toggle("active", Boolean(cap && capFilters[cap]));
+      });
     }
     document.querySelectorAll(".flt-btn").forEach((b) => b.classList.toggle("active", b.dataset.tier === activeTier));
-    document.querySelectorAll(".mflt-btn").forEach((b) => b.classList.toggle("active", b.dataset.mod === activeModality));
     if (searchClrBtn) searchClrBtn.style.display = (searchInp && searchInp.value) ? "inline-flex" : "none";
+    if (resetFiltersBtn) {
+      const hasCustom = Boolean(
+        (searchInp && searchInp.value.trim())
+        || activeTier !== "all"
+        || !onlyTools
+        || Object.values(capFilters).some(Boolean)
+      );
+      resetFiltersBtn.style.display = hasCustom ? "inline-flex" : "none";
+    }
     if (keysState) {
       const ks = normalizeKeysState(keysState);
       const cnt = (ks.routerai.apiKey ? 1 : 0) + (ks.google.apiKey ? 1 : 0) + ks.customProviders.length;
@@ -1133,6 +1333,7 @@
   }
 
   function renderModels() {
+    if (typeof hidePriceTip === "function") hidePriceTip();
     const q = (searchInp.value || "").trim().toLowerCase();
     const { all } = buildUnifiedCatalog();
 
@@ -1146,10 +1347,12 @@
         if (m.tier !== activeTier) return false;
       }
       const caps = getCapabilities(m);
-      if (onlyTools && activeProvider !== "favorites" && !caps.supportsTools) return false;
-      if ((activeProvider === "routerai" || activeProvider === "favorites") && activeModality !== "all") {
-        if (!caps.mods.includes(activeModality)) return false;
-      }
+      if (onlyTools && activeProvider !== "favorites" && activeProvider !== "ollama" && !caps.supportsTools) return false;
+      if (capFilters.vision && !caps.supportsVision && !caps.mods.includes("image")) return false;
+      if (capFilters.reasoning && !caps.supportsReasoning) return false;
+      if (capFilters.audio && !caps.mods.includes("audio")) return false;
+      if (capFilters.video && !caps.mods.includes("video")) return false;
+      if (capFilters.code && !/coder|code|codestral|devstral|starcoder|codellama/i.test(`${m.name} ${m.rawId || ""}`)) return false;
       if (q && !m.name.toLowerCase().includes(q) && !String(m.rawId || "").toLowerCase().includes(q)) return false;
       return true;
     });
@@ -1252,22 +1455,30 @@
       return `
         <div class="m-card ${sel ? "selected" : ""}">
           <div class="m-info">
-            <div class="m-name-row">
-              <span class="m-name">${esc(m.name)}</span>
-              ${m.isDefault ? `<span class="def-badge">По умолч.</span>` : ""}
+            <div class="m-card-head">
+              <div class="m-name-row">
+                <span class="m-name">${esc(m.name)}</span>
+                ${m.isDefault ? `<span class="def-badge">По умолч.</span>` : ""}
+              </div>
               <span class="tier-badge tier-${esc(m.tier)}">${esc(m.tierLabel)}</span>
             </div>
             <div class="m-id">${esc(m.rawId)}</div>
-            <div class="m-meta-row">
-              <span class="m-price">${esc(fmtRub(m.avgRub, Boolean(m.isLocal)))}</span>
-              ${m.contextLength ? `<span class="m-ctx">· контекст ${esc(fmtCtx(m.contextLength))}</span>` : ""}
-            </div>
             ${renderCapTagsHtml(m)}
           </div>
-          <div class="m-actions">
-            ${fav ? `<span class="m-slot-kbd" title="Быстрое переключение в F8">Ctrl+${slot + 1}</span>` : ""}
-            <button type="button" class="m-star-btn ${fav ? "is-fav" : ""}" data-star="${esc(m.id)}" title="${esc(starTitle(m.id))}">${vIcon("star", 14)}</button>
-            <button type="button" class="pick-btn" data-pick="${esc(m.id)}">${sel ? `${vIcon("check", 12)} Выбрана` : "Выбрать"}</button>
+          <div class="m-card-foot">
+            <div class="m-meta-row">
+              ${!m.isLocal && (m.priceIn > 0 || m.priceOut > 0)
+                ? `<button type="button" class="m-price has-tip" data-pin="${esc(String(m.priceIn))}" data-pout="${esc(String(m.priceOut))}" data-pavg="${esc(String(m.avgRub))}" data-preason="${getCapabilities(m).supportsReasoning ? "1" : "0"}" data-ptools="${getCapabilities(m).supportsTools ? "1" : "0"}" data-pname="${esc(m.name || m.rawId || "")}" title="Нажмите, чтобы посмотреть ориентир стоимости">${esc(fmtRub(m.avgRub, false))}</button>`
+                : `<span class="m-price">${esc(fmtRub(m.avgRub, Boolean(m.isLocal)))}</span>`}
+              ${m.sizeGb ? `<span class="m-ctx">· ${esc(m.sizeGb)} ГБ</span>` : ""}
+              ${m.contextLength ? `<span class="m-ctx">· ${esc(fmtCtx(m.contextLength))}</span>` : ""}
+            </div>
+            <div class="m-actions">
+              ${fav ? `<span class="m-slot-kbd" title="Быстрое переключение в F8">Ctrl+${slot + 1}</span>` : ""}
+              <button type="button" class="m-star-btn ${fav ? "is-fav" : ""}" data-star="${esc(m.id)}" title="${esc(starTitle(m.id))}">${vIcon("star", 14)}</button>
+              ${m.providerGroup === "ollama" && m.ollamaModelTag ? `<button type="button" class="m-del-btn" data-del-ollama="${esc(m.ollamaModelTag)}" title="Удалить скачанную модель с ПК">${vIcon("trash", 12)} Удалить</button>` : ""}
+              <button type="button" class="pick-btn" data-pick="${esc(m.id)}">${sel ? `${vIcon("check", 12)} Выбрана` : "Выбрать"}</button>
+            </div>
           </div>
         </div>
       `;
@@ -1288,6 +1499,34 @@
           renderModels();
           showToast("Модель выбрана для F8");
         }
+      });
+    });
+
+    modelsList.querySelectorAll("[data-del-ollama]").forEach((btn) => {
+      btn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        const tag = btn.dataset.delOllama;
+        if (!tag) return;
+        openConfirmDialog({
+          title: `Удалить модель «${tag}»?`,
+          desc: `Скачанная модель <b>${esc(tag)}</b> будет удалена с диска из Ollama и убрана из списка Vektor AI.`,
+          buttons: [
+            {
+              label: "Удалить с ПК (из Ollama)",
+              cls: "danger",
+              onClick: async () => {
+                const res = await window.desktopAI.deleteOllamaModel(tag);
+                if (res && res.ok) {
+                  showToast(`Модель ${tag} удалена с ПК`);
+                  await load(false);
+                } else {
+                  showToast(`Не удалось удалить: ${(res && res.error) || "проверьте, запущена ли Ollama"}`);
+                }
+              }
+            },
+            { label: "Отмена" }
+          ]
+        });
       });
     });
   }
@@ -1482,12 +1721,20 @@
             </div>
           ` : (isGoogle ? `
             <div class="gm-vpn-hint">
-              <span><b>Напоминание:</b> чтобы получить и использовать API-ключ Google AI Studio, включите <b>VPN (желательно США)</b>.</span>
+              <span><b>Для Google AI Studio</b> нужен <b>VPN (США/Европа)</b>.</span>
               <div class="gm-vpn-hint-row">
-                <button type="button" class="s-btn prim" data-open-ext="https://aistudio.google.com/app/apikey">${vIcon("externalLink", 12)} Получить ключ на aistudio.google.com</button>
+                <button type="button" class="s-btn prim" data-open-ext="https://aistudio.google.com/app/apikey">${vIcon("externalLink", 12)} Получить ключ</button>
               </div>
             </div>
-          ` : "")}
+          ` : `
+            <div class="gm-vpn-hint">
+              <span><b>Для РФ (без VPN):</b> пополнение от <b>100 ₽</b> на routerai.ru · оптимум: <b>DeepSeek V4.1 Flash 1214</b> (~0,01–0,02 ₽).</span>
+              <div class="gm-vpn-hint-row">
+                <button type="button" class="s-btn prim" data-open-ext="https://routerai.ru/settings/keys">${vIcon("externalLink", 12)} Создать ключ</button>
+                <button type="button" class="s-btn" data-open-ext="https://routerai.ru/settings/billing">${vIcon("wallet", 12)} Пополнить (от 100 ₽)</button>
+              </div>
+            </div>
+          `)}
           <div class="km-btn-row">
             <button type="button" class="s-btn ${hasK ? "" : "prim"}" data-edit-b="${b.id}">${vIcon(hasK ? "edit" : "key", 12)} ${hasK ? "Редактировать" : "Добавить ключ"}</button>
             ${isGoogle && hasK ? `<button type="button" class="s-btn prim" id="gmRefreshBtn" ${googleModelsLoading || googleProbing ? "disabled" : ""}>${vIcon("refreshCw", 12)} ${googleModelsLoading ? "Загрузка..." : "Обновить модели"}</button>` : ""}
@@ -1497,7 +1744,6 @@
           </div>
           ${googlePickerHtml}
           <div class="km-form" id="form_b_${b.id}">
-            ${isGoogle && !hasK ? `<div style="font-size:11px;color:var(--v-info-text);line-height:1.4;">Включите <b>VPN (желательно США)</b> и скопируйте ключ в <a href="#" data-open-ext="https://aistudio.google.com/app/apikey" style="color:var(--v-accent-text);font-weight:700;text-decoration:underline;">Google AI Studio ↗</a></div>` : ""}
             <input type="text" class="km-inp" id="inp_b_${b.id}" value="${esc(b.key)}" placeholder="${esc(b.placeholder)}" autocomplete="off" />
             <div class="km-btn-row">
               <button type="button" class="s-btn prim" data-save-b="${b.id}">${vIcon("check", 12)} Сохранить ключ</button>
@@ -2060,9 +2306,26 @@
       renderModels();
     });
   }
-  if (toolsFilterBtn) {
-    toolsFilterBtn.addEventListener("click", () => {
-      onlyTools = !onlyTools;
+  if (capFiltersEl) {
+    capFiltersEl.addEventListener("click", (e) => {
+      const b = e.target && e.target.closest && e.target.closest(".cap-flt-btn[data-cap]");
+      if (!b) return;
+      const cap = b.dataset.cap;
+      if (cap === "tools") {
+        onlyTools = !onlyTools;
+      } else if (cap && Object.prototype.hasOwnProperty.call(capFilters, cap)) {
+        capFilters[cap] = !capFilters[cap];
+      }
+      syncFiltersUi();
+      renderModels();
+    });
+  }
+  if (resetFiltersBtn) {
+    resetFiltersBtn.addEventListener("click", () => {
+      searchInp.value = "";
+      activeTier = "all";
+      onlyTools = true;
+      Object.keys(capFilters).forEach((k) => { capFilters[k] = false; });
       syncFiltersUi();
       renderModels();
     });
@@ -2078,11 +2341,6 @@
     syncFiltersUi();
     renderModels();
   }));
-  document.querySelectorAll(".mflt-btn").forEach((b) => b.addEventListener("click", () => {
-    activeModality = b.dataset.mod || "all";
-    syncFiltersUi();
-    renderModels();
-  }));
 
   searchInp.addEventListener("input", () => {
     syncFiltersUi();
@@ -2094,6 +2352,34 @@
       syncFiltersUi();
       renderModels();
       searchInp.focus();
+    });
+  }
+  const openOllamaLibTopBtn = document.getElementById("openOllamaLibTopBtn");
+  if (openOllamaLibTopBtn) {
+    openOllamaLibTopBtn.addEventListener("click", () => {
+      if (window.desktopAI.openOllamaLibrary) window.desktopAI.openOllamaLibrary();
+    });
+  }
+  const openOllamaLibFootBtn = document.getElementById("openOllamaLibFootBtn");
+  if (openOllamaLibFootBtn) {
+    openOllamaLibFootBtn.addEventListener("click", () => {
+      if (window.desktopAI.openOllamaLibrary) window.desktopAI.openOllamaLibrary();
+    });
+  }
+  const fsBtn = document.getElementById("fsBtn");
+  async function toggleFs() {
+    if (!window.desktopAI.toggleFullscreenCurrentWindow) return;
+    const res = await window.desktopAI.toggleFullscreenCurrentWindow();
+    isFullscreen = Boolean(res && (res.fullscreen || res === true));
+    document.body.classList.toggle("is-fs", isFullscreen);
+    if (fsBtn) fsBtn.innerHTML = vIcon(isFullscreen ? "minimize" : "maximize", 14);
+  }
+  if (fsBtn) fsBtn.addEventListener("click", toggleFs);
+  const headBarEl = document.getElementById("headBar");
+  if (headBarEl) {
+    headBarEl.addEventListener("dblclick", (e) => {
+      if (e.target && e.target.closest && e.target.closest(".head-right")) return;
+      toggleFs();
     });
   }
   document.getElementById("refreshBtn").addEventListener("click", () => load(true));
@@ -2119,6 +2405,9 @@
       else if (kmOverlay.classList.contains("open")) kmOverlay.classList.remove("open");
       else if (infoPop && infoPop.classList.contains("open")) { infoPop.classList.remove("open"); infoTipBtn.classList.remove("active"); }
       else window.desktopAI.closeCurrentWindow();
+    } else if (e.key === "F11") {
+      e.preventDefault();
+      toggleFs();
     }
   });
 
@@ -2146,6 +2435,79 @@
   attachResize(document.getElementById("rzSE"), "se");
 
   setTimeout(() => { try { searchInp.focus(); } catch (_) {} }, 60);
+
+  function getPriceTipPop() {
+    return document.getElementById("priceTipPop");
+  }
+  let activePriceTipEl = null;
+  function hidePriceTip() {
+    if (activePriceTipEl) activePriceTipEl.classList.remove("is-open");
+    activePriceTipEl = null;
+    const pop = getPriceTipPop();
+    if (pop) pop.style.display = "none";
+  }
+  function showPriceTip(targetEl) {
+    const pop = getPriceTipPop();
+    if (!pop || !targetEl) return;
+    const pIn = Number(targetEl.dataset.pin) || 0;
+    const pOut = Number(targetEl.dataset.pout) || 0;
+    const pAvg = Number(targetEl.dataset.pavg) || 0;
+    const hasReason = targetEl.dataset.preason === "1";
+    const supportsTools = targetEl.dataset.ptools !== "0";
+    const modelName = targetEl.dataset.pname || "";
+    if (pIn <= 0 && pOut <= 0) return;
+    if (activePriceTipEl && activePriceTipEl !== targetEl) {
+      activePriceTipEl.classList.remove("is-open");
+    }
+    activePriceTipEl = targetEl;
+    activePriceTipEl.classList.add("is-open");
+    pop.innerHTML = buildPriceBreakdownHtml(pIn, pOut, pAvg, hasReason, modelName, supportsTools);
+    pop.style.visibility = "hidden";
+    pop.style.display = "block";
+    const r = targetEl.getBoundingClientRect();
+    const tipW = pop.offsetWidth || 256;
+    const tipH = pop.offsetHeight || 142;
+    const left = Math.max(10, Math.min(r.left, window.innerWidth - tipW - 10));
+    const top = (r.bottom + tipH + 18 <= window.innerHeight)
+      ? (r.bottom + 8)
+      : Math.max(10, r.top - tipH - 8);
+    pop.style.left = `${Math.round(left)}px`;
+    pop.style.top = `${Math.round(top)}px`;
+    pop.style.visibility = "visible";
+  }
+  if (modelsList) {
+    modelsList.addEventListener("click", (ev) => {
+      const tipEl = ev.target && ev.target.closest ? ev.target.closest(".m-price.has-tip") : null;
+      if (!tipEl) return;
+      ev.stopPropagation();
+      if (activePriceTipEl === tipEl) {
+        hidePriceTip();
+      } else {
+        showPriceTip(tipEl);
+      }
+    });
+    modelsList.addEventListener("scroll", hidePriceTip, { passive: true });
+  }
+  const initPop = getPriceTipPop();
+  if (initPop) {
+    initPop.addEventListener("click", (ev) => {
+      if (ev.target && ev.target.closest && ev.target.closest(".pt-close")) {
+        hidePriceTip();
+      }
+    });
+  }
+  document.addEventListener("click", (ev) => {
+    if (!activePriceTipEl) return;
+    const pop = getPriceTipPop();
+    if (pop && pop.contains(ev.target)) return;
+    if (ev.target && ev.target.closest && ev.target.closest(".m-price.has-tip")) return;
+    hidePriceTip();
+  });
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape" && activePriceTipEl) hidePriceTip();
+  });
+  window.addEventListener("scroll", hidePriceTip, { passive: true });
+
   load(false);
 })();
 </script>

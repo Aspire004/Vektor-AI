@@ -395,17 +395,36 @@
       color: var(--v-text-strong);
     }
 
-    .info-note {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
+    .info-spoiler {
       font-size: 11.2px;
       line-height: 1.46;
       color: var(--v-muted);
-      padding: 9px 11px;
+      padding: 8px 11px;
       border-radius: var(--v-radius-card);
       background: var(--v-surface);
       border: 1px solid var(--v-border);
+    }
+    .info-spoiler summary {
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-weight: 700;
+      color: var(--v-text-strong);
+    }
+    .info-spoiler summary::-webkit-details-marker { display: none; }
+    .info-spoiler summary .v-ico-slot {
+      transition: transform 0.15s ease;
+      color: var(--v-muted);
+    }
+    .info-spoiler[open] summary { margin-bottom: 7px; }
+    .info-spoiler[open] summary .v-ico-slot { transform: rotate(180deg); }
+    .info-spoiler-body {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
     }
     .info-note-row {
       display: flex;
@@ -417,7 +436,7 @@
       margin-top: 2px;
       flex-shrink: 0;
     }
-    .info-note b { color: var(--v-text-strong); }
+    .info-spoiler b { color: var(--v-text-strong); }
 
     .empty-state {
       text-align: center;
@@ -546,16 +565,22 @@
 
       <div class="browser-cards" id="browserCards"></div>
 
-      <div class="info-note">
-        <div class="info-note-row">
-          <span class="info-note-ico"><span class="v-ico-slot" data-vico="info" data-vsize="13"></span></span>
-          <span><b>Как проходит установка:</b> нажмите «Установить» — откроется простая страница-инструкция в браузере (на 15 секунд, Проводник сам не выскочит на весь экран). После установки обновления прилетают сами.</span>
+      <details class="info-spoiler">
+        <summary>
+          <span>Как проходит установка и автоудаление</span>
+          <span class="v-ico-slot" data-vico="chevronDown" data-vsize="13"></span>
+        </summary>
+        <div class="info-spoiler-body">
+          <div class="info-note-row">
+            <span class="info-note-ico"><span class="v-ico-slot" data-vico="info" data-vsize="13"></span></span>
+            <span><b>Установка:</b> нажмите «Установить» — откроется простая страница-инструкция в браузере (на 15 секунд, Проводник сам не выскочит на весь экран). После установки обновления прилетают сами.</span>
+          </div>
+          <div class="info-note-row">
+            <span class="info-note-ico"><span class="v-ico-slot" data-vico="trash" data-vsize="13"></span></span>
+            <span><b>Автоудаление:</b> в открытом браузере с версией ≥ 2.28 кнопка «Удалить» убирает расширение сама.</span>
+          </div>
         </div>
-        <div class="info-note-row">
-          <span class="info-note-ico"><span class="v-ico-slot" data-vico="trash" data-vsize="13"></span></span>
-          <span><b>Автоудаление:</b> в открытом браузере с версией ≥ 2.28 кнопка «Удалить» убирает расширение сама.</span>
-        </div>
-      </div>
+      </details>
     </div>
 
     <div class="foot">

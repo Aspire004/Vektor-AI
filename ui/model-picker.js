@@ -75,6 +75,45 @@
       return p;
     }
 
+    function fmtRubTip(v) {
+      if (typeof v !== "number" || !isFinite(v) || v <= 0) return "0 ₽";
+      if (v < 0.01) return "<0,01 ₽";
+      if (v < 10) return `~${v.toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ₽`;
+      return `~${Math.round(v).toLocaleString("ru-RU")} ₽`;
+    }
+
+    function fmtPer1MTip(v) {
+      if (typeof v !== "number" || !isFinite(v) || v <= 0) return "0 ₽";
+      if (v < 1) return `${v.toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ₽`;
+      if (v < 100) return `${v.toLocaleString("ru-RU", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ₽`;
+      return `${Math.round(v).toLocaleString("ru-RU")} ₽`;
+    }
+
+    function buildPriceTitle(it) {
+      const pIn = Number(it && it.priceIn) || 0;
+      const pOut = Number(it && it.priceOut) || 0;
+      if (pIn <= 0 && pOut <= 0) return "";
+      const chatHello = pIn * 300 + pOut * 30;
+      const chatNormal = pIn * 1500 + pOut * 600;
+      const agentHello = pIn * 4800 + pOut * 50;
+      const agentNormal = pIn * 5500 + pOut * 600;
+      const agentComplex = pIn * 50000 + pOut * 6000;
+      const lines = hasTools(it)
+        ? [
+            `💬 Чат — «Привет»: ${fmtRubTip(chatHello)} · вопрос: ${fmtRubTip(chatNormal)}`,
+            `🛠 Агент — «Привет»: ${fmtRubTip(agentHello)} · вопрос: ${fmtRubTip(agentNormal)}`,
+            `💻 Сложная программа (5–8 шагов): ${fmtRubTip(agentComplex)}`,
+            `Тариф RouterAI: ${fmtPer1MTip(pIn * 1e6)} / 1M вх. · ${fmtPer1MTip(pOut * 1e6)} / 1M вых.`
+          ]
+        : [
+            `💬 Чат — «Привет»: ${fmtRubTip(chatHello)} · вопрос: ${fmtRubTip(chatNormal)}`,
+            `💻 Большая задача: ${fmtRubTip(pIn * 8000 + pOut * 3000)}`,
+            `Тариф RouterAI: ${fmtPer1MTip(pIn * 1e6)} / 1M вх. · ${fmtPer1MTip(pOut * 1e6)} / 1M вых.`
+          ];
+      lines.push(`Факт на RouterAI может отличаться (провайдер${hasReasoning(it) ? ", размышления" : ""}).`);
+      return lines.join("\n");
+    }
+
     function buildSearchPool(st, favSet) {
       const seen = new Set();
       const pool = [];
@@ -98,19 +137,32 @@
         if (!cp || !cp.id) continue;
         const cid = `custom:${cp.id}`;
         const isLocal = /127\.0\.0\.1:11434|localhost:11434/i.test(String(cp.apiUrl || ""));
+        const mStr = String(cp.model || "");
+        const tools = isLocal
+          ? (typeof cp.supportsTools === "boolean"
+              ? cp.supportsTools
+              : /qwen2\.5|qwen3|llama3\.1|llama3\.2|llama3\.3|mistral|gemma4|deepseek-r1|gpt-oss/i.test(mStr))
+          : true;
+        const vis = typeof cp.supportsVision === "boolean"
+          ? cp.supportsVision
+          : /vl\b|vision|llava|minicpm|pixtral|moondream|gemma3|gemma4|qwen3\.5|qwen3\.6|qwen3\.8|llama3\.2-vision/i.test(mStr);
+        const think = typeof cp.supportsThinking === "boolean"
+          ? cp.supportsThinking
+          : /\br1\b|qwen3|qwq|gemma4|gpt-oss|think|reason|o[134]/i.test(mStr);
         addItem({
           id: cid,
           label: cp.name ? `${cp.name} · ${cp.model || ""}`.trim() : (cp.model || "Свой ИИ"),
           rawId: String(cp.model || cp.name || cid),
-          provider: String(cp.name || "custom").toLowerCase(),
+          provider: isLocal ? "ollama" : String(cp.name || "custom").toLowerCase(),
           price: isLocal ? "0 ₽" : "Свой API",
           tier: "custom",
           tierLabel: isLocal ? "Локально" : "Свой API",
           dot: "google",
-          supportsTools: !isLocal,
-          supportsVision: /vl|vision|llava|gemma3|llama3\.2-vision|minicpm-v/i.test(String(cp.model || "")),
-          supportsReasoning: /r1|qwq|think|reason|o[134]/i.test(String(cp.model || "")),
-          modalities: ["text"]
+          isLocal,
+          supportsTools: tools,
+          supportsVision: vis,
+          supportsReasoning: think,
+          modalities: vis ? ["text", "image"] : ["text"]
         }, 220);
       }
       // 3. Google AI Studio модели (если ключ подключён)
@@ -165,7 +217,7 @@
       }
 
       allMatches.sort((a, b) => b.score - a.score || (b.it.created || 0) - (a.it.created || 0));
-      const filtered = onlyTools ? allMatches.filter((x) => hasTools(x.it)) : allMatches;
+      const filtered = onlyTools ? allMatches.filter((x) => x.it.isLocal || hasTools(x.it)) : allMatches;
       return {
         items: filtered.slice(0, 40).map((x) => x.it),
         totalAll: allMatches.length
@@ -179,12 +231,16 @@
       const visOk = hasVision(it);
       const reasonOk = hasReasoning(it);
       const priceStr = shortPrice(it);
+      const priceTip = priceStr ? buildPriceTitle(it) : "";
 
       const badges = [];
       if (toolsOk) {
-        badges.push(`<span class="mp-badge is-tools" title="Поддерживает инструменты ПК (Tool Calling)">🛠</span>`);
-      } else if (st.pcAgentEnabled) {
-        badges.push(`<span class="mp-badge is-notools" title="Только чат (без инструментов ПК)">чат</span>`);
+        const tTip = it.isLocal
+          ? "Локальный ИИ-агент: файлы, документы, код, терминал (0 ₽)"
+          : "Поддерживает ИИ-агента (инструменты ПК)";
+        badges.push(`<span class="mp-badge is-tools" title="${tTip}">🛠</span>`);
+      } else {
+        badges.push(`<span class="mp-badge is-notools" title="Модель не способна обеспечить работоспособность ИИ-агента — доступна только переписка">только чат</span>`);
       }
       if (visOk) {
         badges.push(`<span class="mp-badge is-vision" title="Понимает изображения и скриншоты">👁</span>`);
@@ -204,12 +260,12 @@
       else if (it.altNote) subParts.push(it.altNote);
 
       return `
-        <div class="mp-row ${sel ? "selected" : ""} ${!toolsOk && st.pcAgentEnabled ? "is-dim-tools" : ""}" role="option" tabindex="-1" data-mp-mid="${esc(it.id)}">
+        <div class="mp-row ${sel ? "selected" : ""} ${!toolsOk && !it.isLocal && st.pcAgentEnabled ? "is-dim-tools" : ""}" role="option" tabindex="-1" data-mp-mid="${esc(it.id)}">
           <span class="model-dot ${esc(it.dot || "router")}"></span>
           <span class="mp-row-main">
             <span class="mp-row-top">
               <b class="mp-row-name">${esc(it.label || prettyModelLabel(it.id).fullLabel)}</b>
-              ${priceStr ? `<span class="mp-price t-${esc(it.tier || "cheap")}">${esc(priceStr)}</span>` : ""}
+              ${priceStr ? `<span class="mp-price t-${esc(it.tier || "cheap")}"${priceTip ? ` title="${esc(priceTip)}"` : ""}>${esc(priceStr)}</span>` : ""}
             </span>
             <span class="mp-row-sub">
               ${badges.length ? `<span class="mp-badges">${badges.join("")}</span>` : ""}
@@ -293,6 +349,18 @@
           .filter((cp) => cp && cp.id && !favSet.has(`custom:${cp.id}`))
           .map((cp) => {
             const isLocal = /127\.0\.0\.1:11434|localhost:11434/i.test(String(cp.apiUrl || ""));
+            const mStr = String(cp.model || "");
+            const tools = isLocal
+              ? (typeof cp.supportsTools === "boolean"
+                  ? cp.supportsTools
+                  : /qwen2\.5|qwen3|llama3\.1|llama3\.2|llama3\.3|mistral|gemma4|deepseek-r1|gpt-oss/i.test(mStr))
+              : true;
+            const vis = typeof cp.supportsVision === "boolean"
+              ? cp.supportsVision
+              : /vl\b|vision|llava|minicpm|pixtral|moondream|gemma3|gemma4|qwen3\.5|qwen3\.6|qwen3\.8|llama3\.2-vision/i.test(mStr);
+            const think = typeof cp.supportsThinking === "boolean"
+              ? cp.supportsThinking
+              : /\br1\b|qwen3|qwq|gemma4|gpt-oss|think|reason|o[134]/i.test(mStr);
             return {
               id: `custom:${cp.id}`,
               label: cp.name ? `${cp.name} · ${cp.model || ""}`.trim() : (cp.model || "Свой ИИ"),
@@ -302,13 +370,14 @@
               tier: "custom",
               tierLabel: isLocal ? "Локально" : "Свой API",
               dot: "google",
-              supportsTools: !isLocal,
-              supportsVision: /vl|vision|llava|gemma3|llama3\.2-vision|minicpm-v/i.test(String(cp.model || "")),
-              supportsReasoning: /r1|qwq|think|reason|o[134]/i.test(String(cp.model || "")),
-              modalities: ["text"]
+              isLocal,
+              supportsTools: tools,
+              supportsVision: vis,
+              supportsReasoning: think,
+              modalities: vis ? ["text", "image"] : ["text"]
             };
           })
-          .filter((it) => !onlyTools || hasTools(it));
+          .filter((it) => it.isLocal || !onlyTools || hasTools(it));
 
         if (restCustom.length) {
           html += `<div class="menu-group">Свои модели / Локальные</div>`;

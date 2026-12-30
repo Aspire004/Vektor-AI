@@ -995,30 +995,44 @@ public class VolCtrl {
     }
 
     // 5a. Исправление раскладки клавиатуры (из запроса или из буфера!)
-    const layoutM = raw.match(/^(?:исправь\s+раскладку|раскладка|переключи\s+раскладку)(?:[:\s]+(.+))?$/i);
+    const layoutM = raw.match(/^(?:исправь\s+раскладку|раскладка|переключи\s+раскладку)(?:([:\s]+)(.+))?$/i);
     if (layoutM) {
-      const src = (layoutM[1] || "").trim() || (clipboard.readText() || "").trim();
-      if (src) {
-        const { out, direction } = fixKeyboardLayout(src);
-        clipboard.writeText(out);
-        return { handled: true, badge: `Раскладка (${direction}) · 0 ₽`, text: `\`${out}\`\n_(скопировано в буфер)_` };
+      const sep = layoutM[1] || "";
+      const inlineArg = (layoutM[2] || "").trim();
+      const isNaturalRuPrompt = inlineArg && !sep.includes(":") && (
+        /[а-яёА-ЯЁ]{2,}/.test(inlineArg) &&
+        !/^(руддщ|цщкдв|пщщпду|нщгегиу|знерщт|офмфыскшзе)/i.test(inlineArg) &&
+        (/(?:^|\s)(?:и|потом|затем|чтобы|для)\s+.*\b(?:составь|напиши|сделай|объясни|расскажи|найди|открой|помоги)|(?:^|\s)(?:и|потом|затем|чтобы|для)\s+(?:составь|напиши|сделай|объясни|расскажи|найди|открой|помоги)/i.test(inlineArg) ||
+          inlineArg.split(/\s+/).length > 3)
+      );
+      if (!isNaturalRuPrompt) {
+        const src = inlineArg || (clipboard.readText() || "").trim();
+        if (src) {
+          const { out, direction } = fixKeyboardLayout(src);
+          clipboard.writeText(out);
+          return { handled: true, badge: `Раскладка (${direction}) · 0 ₽`, text: `\`${out}\`\n_(скопировано в буфер)_` };
+        }
       }
     }
 
-    // 5b. Форматирование JSON из буфера
-    if (/^(?:форматируй|отформатируй|причеши|красивый)\s+json$/.test(low)) {
-      const src = (clipboard.readText() || "").trim();
-      if (src) {
-        try {
-          const pretty = JSON.stringify(JSON.parse(src), null, 2);
-          clipboard.writeText(pretty);
-          return {
-            handled: true,
-            badge: "JSON · 0 ₽",
-            text: `✅ JSON отформатирован и скопирован в буфер (${pretty.length} симв.):\n\`\`\`json\n${pretty.slice(0, 1200)}${pretty.length > 1200 ? "\n..." : ""}\n\`\`\``
-          };
-        } catch (err) {
-          return { handled: true, badge: "JSON · 0 ₽", text: `❌ В буфере невалидный JSON: \`${err.message}\`` };
+    // 5b. Форматирование JSON (из сообщения или из буфера)
+    const jsonM = raw.match(/^(?:форматируй|отформатируй|причеши|красивый)\s+json(?:[:\s]+([\s\S]+))?$/i);
+    if (jsonM) {
+      const inlineJson = (jsonM[1] || "").trim();
+      if (!inlineJson || /^[\[{]/.test(inlineJson)) {
+        const src = inlineJson || (clipboard.readText() || "").trim();
+        if (src) {
+          try {
+            const pretty = JSON.stringify(JSON.parse(src), null, 2);
+            clipboard.writeText(pretty);
+            return {
+              handled: true,
+              badge: "JSON · 0 ₽",
+              text: `✅ JSON отформатирован и скопирован в буфер (${pretty.length} симв.):\n\`\`\`json\n${pretty.slice(0, 1200)}${pretty.length > 1200 ? "\n..." : ""}\n\`\`\``
+            };
+          } catch (err) {
+            return { handled: true, badge: "JSON · 0 ₽", text: `❌ ${inlineJson ? "Передан" : "В буфере"} невалидный JSON: \`${err.message}\`` };
+          }
         }
       }
     }
@@ -1272,7 +1286,7 @@ public class VolCtrl {
     }
 
     if (/^(?:(?:подбрось|подкинь|брось|кинь)\s+монет[ук]у?|ор[её]л\s+или\s+решка|монетка)$/.test(low)) {
-      const side = crypto.randomInt(0, 2) === 0 ? "🪙 **Орёл!**" : "🪙 **Решка!**";
+      const side = crypto.randomInt(0, 2) === 0 ? "💰 **Орёл!**" : "💰 **Решка!**";
       return { handled: true, badge: "Рандом · 0 ₽", text: side };
     }
     const diceM = low.match(/^(?:(?:брось|кинь|подбрось)\s+)?(?:кубик|кость|(\d{1,2})?d(\d{1,4}))$/);
@@ -1379,13 +1393,13 @@ public class VolCtrl {
               return {
                 handled: true,
                 badge: "Крипто · 0 ₽",
-                text: `🪙 **${cryptoConvM[1]} ${sym}** ≈ **${rubVal.toLocaleString("ru-RU", { maximumFractionDigits: 2 })} ₽** ($${usdVal.toLocaleString("ru-RU", { maximumFractionDigits: 2 })})`
+                text: `💰 **${cryptoConvM[1]} ${sym}** ≈ **${rubVal.toLocaleString("ru-RU", { maximumFractionDigits: 2 })} ₽** ($${usdVal.toLocaleString("ru-RU", { maximumFractionDigits: 2 })})`
               };
             }
             return {
               handled: true,
               badge: "Крипто · 0 ₽",
-              text: `🪙 **${cryptoConvM[1]} ${sym}** ≈ **$${usdVal.toLocaleString("ru-RU", { maximumFractionDigits: 2 })}**`
+              text: `💰 **${cryptoConvM[1]} ${sym}** ≈ **$${usdVal.toLocaleString("ru-RU", { maximumFractionDigits: 2 })}**`
             };
           }
         } catch (_) {}
@@ -1402,7 +1416,7 @@ public class VolCtrl {
           return {
             handled: true,
             badge: "Крипто Binance · 0 ₽",
-            text: `🪙 **${sym}:** **$${info.price.toLocaleString("ru-RU", { maximumFractionDigits: 2 })}**${ch}${rubStr}`
+            text: `💰 **${sym}:** **$${info.price.toLocaleString("ru-RU", { maximumFractionDigits: 2 })}**${ch}${rubStr}`
           };
         }
       } catch (_) {}
@@ -1677,8 +1691,9 @@ public class VolCtrl {
       return { handled: true, badge: "Таймер · 0 ₽", text: cnt ? `Отменено таймеров: **${cnt}**.` : "Активных таймеров не было." };
     }
 
-    // Сложные запросы про регулярное расписание, разбор папок или ИИ-сводки НЕ перехватываем — отдаём агенту в manage_automation
-    const isComplexAutomationReq = /(?:кажд(?:ый|ое|ую|ые)|ежедневно|еженедельно|по\s+будням|по\s+выходным|по\s+понедельникам|по\s+вторникам|по\s+средам|по\s+четвергам|по\s+пятницам|сортир|разб(?:ирай|ор|ери)|загрузк|сводк|брифинг|автоматизац)/i.test(low);
+    // Сложные запросы про регулярное расписание, разбор папок, ИИ-сводки или составные задачи НЕ перехватываем — отдаём агенту
+    const isComplexAutomationReq = /(?:кажд(?:ый|ое|ую|ые)|ежедневно|еженедельно|по\s+будням|по\s+выходным|по\s+понедельникам|по\s+вторникам|по\s+средам|по\s+четвергам|по\s+пятницам|сортир|разб(?:ирай|ор|ери)|загрузк|сводк|брифинг|автоматизац)/i.test(low) ||
+      /(?:и\s+(?:после\s+этого|потом|затем)|а\s+потом)\s+(?:напиши|составь|создай|сделай|объясни|расскажи|найди|открой)/i.test(low);
 
     const scheduleOneShotReminder = (fireTs, label, note, durationDesc) => {
       const fireAt = new Date(fireTs);
@@ -1943,13 +1958,15 @@ public class VolCtrl {
 
     // Составные команды (например «создай папку на рабочем столе, в ней создай блокнот 123 и напиши 321»)
     // НЕ перехватываем простым скриптом — отдаём полноценному ИИ-агенту!
-    const isCompoundFsTask = /[,;]|\b(?:в\s+ней|в\s+н[её]м|внутри|блокнот|напиши|запиши|помести|добавь|и\s+создай|и\s+сделай|и\s+открой|с\s+текстом)\b/i.test(raw);
+    const isCompoundFsTask = /[,;]|(?<![а-яё])(?:в\s+ней|в\s+н[её]м|внутри|блокнот|напиши|запиши|помести|добавь|и\s+создай|и\s+сделай|и\s+открой|и\s+положи|и\s+скопируй|и\s+перенеси|и\s+перемести|положи\s+туда|с\s+(?:текстом|примером|заметк\w*|кодом|содержим\w*|списком|данными|формул\w*|таблиц\w*)|со\s+списком|для\s+\S+)(?![а-яё])/i.test(raw);
     const mkdirM = !isCompoundFsTask
-      ? raw.match(/^(?:создай|сделай|новая)\s+папк[уа]\s+(?:(?:на\s+рабочем\s+столе|в\s+документах|в\s+загрузках)\s+)?[«"']?([^«"'\r\n\\/]+?)[»"']?(?:\s+(?:на\s+рабочем\s+столе|в\s+документах|в\s+загрузках))?\s*$/i)
+      ? raw.match(/^(?:создай|сделай|новая)\s+папк[уа]\s+(?:(?:на\s+рабочем\s+столе|в\s+документах|в\s+загрузках)\s+)?([«"']?)([^«"'\r\n\\/]+?)\1(?:\s+(?:на\s+рабочем\s+столе|в\s+документах|в\s+загрузках))?\s*$/i)
       : null;
     if (mkdirM) {
-      const folderName = mkdirM[1].trim().replace(/^(?:с\s+именем|под\s+названием|назвав(?:\s+е[её])?)\s+/i, "").trim();
-      if (folderName && folderName.length <= 50 && !/^(?:на\s+рабочем\s+столе|в\s+документах|в\s+загрузках)$/i.test(folderName)) {
+      const hasQuotes = Boolean(mkdirM[1]);
+      const folderName = mkdirM[2].trim().replace(/^(?:с\s+именем|под\s+названием|назвав(?:\s+е[её])?)\s+/i, "").trim();
+      const tooComplexDir = !hasQuotes && (folderName.split(/\s+/).length > 3 || /(?<![а-яё])(?:и|для|про|чтобы|куда|туда)(?![а-яё])/i.test(folderName));
+      if (folderName && folderName.length <= 50 && !tooComplexDir && !/^(?:на\s+рабочем\s+столе|в\s+документах|в\s+загрузках)$/i.test(folderName)) {
         const baseKey = /в\s+документах/i.test(raw) ? "Documents" : (/в\s+загрузках/i.test(raw) ? "Downloads" : "Desktop");
         return {
           handled: true,
@@ -2061,22 +2078,32 @@ public class VolCtrl {
     }
 
     const mkFileM = !isCompoundFsTask
-      ? raw.match(/^(?:создай|сделай|новый)\s+файл\s+[«"']?([^«"'\r\n\\/]+?)[»"']?(?:\s+(?:на\s+рабочем\s+столе|в\s+документах|в\s+загрузках))?\s*$/i)
+      ? raw.match(/^(?:создай|сделай|новый)\s+файл\s+([«"']?)([^«"'\r\n\\/]+?)\1(?:\s+(?:на\s+рабочем\s+столе|в\s+документах|в\s+загрузках))?\s*$/i)
       : null;
-    if (mkFileM && mkFileM[1].trim().length <= 80 && !/код|игр|скрипт/i.test(raw)) {
-      let fname = mkFileM[1].trim();
-      if (!/\.[a-z0-9]{1,8}$/i.test(fname)) fname += ".txt";
-      const baseKey = /в\s+документах/i.test(raw) ? "Documents" : (/в\s+загрузках/i.test(raw) ? "Downloads" : "Desktop");
-      return {
-        handled: true,
-        badge: "Файлы ПК · 0 ₽",
-        text: `Создаю файл **${fname}** и открываю его.`,
-        actions: [{ type: "write_file", path: `${baseKey}/${fname}`, content: "", open: true }]
-      };
+    if (mkFileM) {
+      const hasFileQuotes = Boolean(mkFileM[1]);
+      let fname = mkFileM[2].trim();
+      const midExtOrManyWords = !hasFileQuotes && (/\.[a-z0-9]{1,6}\s+/i.test(fname) || fname.split(/\s+/).length > 3);
+      if (fname.length <= 80 && !midExtOrManyWords && !/код|игр|скрипт/i.test(raw)) {
+        if (!/\.[a-z0-9]{1,8}$/i.test(fname)) fname += ".txt";
+        const baseKey = /в\s+документах/i.test(raw) ? "Documents" : (/в\s+загрузках/i.test(raw) ? "Downloads" : "Desktop");
+        return {
+          handled: true,
+          badge: "Файлы ПК · 0 ₽",
+          text: `Создаю файл **${fname}** и открываю его.`,
+          actions: [{ type: "write_file", path: `${baseKey}/${fname}`, content: "", open: true }]
+        };
+      }
     }
 
     const findM = raw.match(/^(?:найди|поищи|где)\s+файл\s+[«"']?([^«"'\r\n]{2,60})[»"']?\s*$/i);
-    if (findM) {
+    const isCodeOrComplexFind = findM && (
+      /[\r\n{};()=<>]/.test(findM[1]) ||
+      /(?<![а-яёa-z])(?:function|const|let|var|def|class|import|return|ошибк\w*|коде)(?![а-яёa-z])/i.test(findM[1]) ||
+      findM[1].trim().length > 45 ||
+      findM[1].trim().split(/\s+/).length > 4
+    );
+    if (findM && !isCodeOrComplexFind) {
       const needle = findM[1].trim().toLowerCase();
       const roots = [app.getPath("desktop"), app.getPath("documents"), app.getPath("downloads")];
       const hits = [];

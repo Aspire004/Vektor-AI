@@ -52,6 +52,7 @@ contextBridge.exposeInMainWorld("desktopAI", {
   getInstalledOllamaModels: (force = false) => ipcRenderer.invoke("ollama-get-installed", { force }),
   startOllama: () => ipcRenderer.invoke("ollama-start-service"),
   getOllamaLibrary: (force = false) => ipcRenderer.invoke("ollama-library-fetch", { force }),
+  fetchOllamaModelTags: (model, force = false) => ipcRenderer.invoke("ollama-fetch-model-tags", { model, force: Boolean(force) }),
   pullOllamaModel: (model) => ipcRenderer.invoke("ollama-pull-model", { model }),
   abortOllamaPull: (model) => ipcRenderer.send("ollama-pull-abort", { model }),
   deleteOllamaModel: (model) => ipcRenderer.invoke("ollama-delete-model", { model }),
