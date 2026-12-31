@@ -302,6 +302,197 @@
     .gw-pane { display: none; flex-direction: column; gap: 9px; }
     .gw-pane.active { display: flex; }
 
+    /* Агрегаторы ИИ: панель сравнения, карточки выбора и описание */
+    .agg-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .agg-toolbar-title {
+      font-size: 11.4px;
+      font-weight: 600;
+      color: var(--v-muted);
+    }
+    .agg-compare-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4.5px 10px;
+      border-radius: var(--v-radius-pill);
+      border: 1px solid var(--v-accent-border);
+      background: var(--v-accent-soft);
+      color: var(--v-accent-text);
+      font-family: inherit;
+      font-size: 11.2px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.12s, border-color 0.12s;
+    }
+    .agg-compare-btn:hover { background: var(--v-surface-hover); }
+    .agg-compare-btn.is-open {
+      background: var(--v-accent);
+      border-color: var(--v-accent);
+      color: var(--v-accent-contrast, #fff);
+    }
+    .agg-compare-panel {
+      display: none;
+      flex-direction: column;
+      gap: 7px;
+      padding: 9px 10px;
+      border-radius: var(--v-radius-card);
+      background: var(--v-surface);
+      border: 1px solid var(--v-border-strong);
+    }
+    .agg-compare-panel.open { display: flex; }
+    .agg-compare-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--v-text-strong);
+    }
+    .agg-compare-table-wrap { overflow-x: auto; }
+    .agg-compare-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 10.8px;
+      line-height: 1.35;
+    }
+    .agg-compare-table th,
+    .agg-compare-table td {
+      padding: 5px 6px;
+      border-bottom: 1px solid var(--v-divider);
+      text-align: left;
+      vertical-align: top;
+      color: var(--v-text);
+    }
+    .agg-compare-table th {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--v-text-strong);
+      background: var(--v-surface-alt, var(--v-surface));
+      white-space: nowrap;
+    }
+    .agg-compare-table td:first-child {
+      font-weight: 600;
+      color: var(--v-text-strong);
+      white-space: nowrap;
+    }
+    .agg-compare-table tr:last-child td { border-bottom: none; }
+    .agg-col-rec {
+      display: inline-block;
+      margin-left: 4px;
+      padding: 1px 5px;
+      border-radius: var(--v-radius-pill);
+      font-size: 9.2px;
+      font-weight: 700;
+      background: var(--v-ok-bg);
+      border: 1px solid var(--v-ok-border);
+      color: var(--v-ok-text);
+    }
+    .agg-cards {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+    }
+    .agg-card {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 4px;
+      min-width: 0;
+      padding: 8px 9px;
+      border-radius: var(--v-radius-card);
+      border: 1px solid var(--v-border);
+      background: var(--v-surface);
+      color: var(--v-text);
+      font-family: inherit;
+      text-align: left;
+      cursor: pointer;
+      transition: background 0.12s, border-color 0.12s, box-shadow 0.12s;
+    }
+    .agg-card:hover { background: var(--v-surface-hover); border-color: var(--v-border-strong); }
+    .agg-card.active {
+      background: var(--v-accent-soft);
+      border-color: var(--v-accent-border);
+      box-shadow: 0 0 0 1px var(--v-accent-border);
+    }
+    .agg-card-top {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+    .agg-card-name {
+      font-size: 11.8px;
+      font-weight: 700;
+      color: var(--v-text-strong);
+      white-space: nowrap;
+    }
+    .agg-rec-pill {
+      font-size: 9.2px;
+      font-weight: 700;
+      padding: 1px 5.5px;
+      border-radius: var(--v-radius-pill);
+      background: var(--v-ok-bg);
+      border: 1px solid var(--v-ok-border);
+      color: var(--v-ok-text);
+      white-space: nowrap;
+    }
+    .agg-card-sub {
+      font-size: 10.4px;
+      color: var(--v-muted);
+      line-height: 1.3;
+    }
+    .agg-card.active .agg-card-sub { color: var(--v-text); }
+    .agg-card-state {
+      font-size: 9.8px;
+      font-weight: 700;
+      color: var(--v-muted);
+    }
+    .agg-card-state.is-active { color: var(--v-accent-text); }
+    .agg-card-state.is-ready { color: var(--v-ok-text); }
+    .agg-desc-box {
+      display: none;
+      flex-direction: column;
+      gap: 6px;
+      padding: 9px 11px;
+      border-radius: var(--v-radius-card);
+      background: var(--v-surface);
+      border: 1px solid var(--v-border-strong);
+      font-size: 11.2px;
+      line-height: 1.42;
+      color: var(--v-text);
+    }
+    .agg-desc-box.open { display: flex; }
+    .agg-desc-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .agg-desc-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--v-text-strong);
+    }
+    .agg-reserves-note {
+      font-size: 10.6px;
+      color: var(--v-ok-text);
+      margin-top: 2px;
+    }
+
     /* Полоса преимуществ RouterAI и карточка рекомендуемой модели */
     .perk-strip {
       display: flex;
@@ -1653,10 +1844,10 @@
         <div class="mode-tabs" role="tablist">
           <button type="button" class="mode-card active" data-mode="routerai">
             <div class="mode-card-top">
-              <span class="mode-title">🇷🇺 RouterAI</span>
-              <span class="mode-badge is-rec" id="modeBadgeRouter">Рекомендуем</span>
+              <span class="mode-title"><span class="v-ico-slot" data-vico="layers" data-vsize="13"></span> Агрегаторы ИИ</span>
+              <span class="mode-badge is-rec" id="modeBadgeRouter">Без VPN</span>
             </div>
-            <div class="mode-sub">Без VPN · от 100 ₽</div>
+            <div class="mode-sub">RouterAI · Polza.ai · AITunnel</div>
           </button>
 
           <button type="button" class="mode-card" data-mode="ollama">
@@ -1676,14 +1867,134 @@
           </button>
         </div>
 
-        <!-- РЕЖИМ 1: ROUTERAI (ОСНОВНОЙ) -->
+        <!-- РЕЖИМ 1: АГРЕГАТОРЫ ИИ (РФ, БЕЗ VPN) -->
         <div class="gw-pane active" id="mode-routerai">
+          <!-- Кнопка сравнения выше выбора вариантов и их описаний -->
+          <div class="agg-toolbar">
+            <span class="agg-toolbar-title">Выберите основной или резервный шлюз (без VPN, оплата в ₽):</span>
+            <button type="button" class="agg-compare-btn" id="aggCompareToggleBtn">
+              <span class="v-ico-slot" data-vico="sliders" data-vsize="12"></span>
+              <span>Сравнить все варианты</span>
+            </button>
+          </div>
+
+          <!-- Сворачиваемая таблица сравнения (7 критериев) -->
+          <div class="agg-compare-panel" id="aggComparePanel">
+            <div class="agg-compare-head">
+              <span>Сравнение российских агрегаторов ИИ</span>
+              <button type="button" class="pill-link" id="aggCompareCloseBtn">Свернуть</button>
+            </div>
+            <div class="agg-compare-table-wrap">
+              <table class="agg-compare-table">
+                <thead>
+                  <tr>
+                    <th>Критерий</th>
+                    <th>RouterAI <span class="agg-col-rec">Рекомендуем</span></th>
+                    <th>Polza.ai</th>
+                    <th>AITunnel</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>Цены на модели</td>
+                    <td>Самые низкие (~0,01 ₽)</td>
+                    <td>Выгодные (GPT дешевле, топ ~+15%)</td>
+                    <td>Выше в 1,5–2×, но кэш до −95%</td>
+                  </tr>
+                  <tr>
+                    <td>Мин. пополнение</td>
+                    <td>от 100 ₽</td>
+                    <td>от 100 ₽</td>
+                    <td>от 500 ₽ (без возврата)</td>
+                  </tr>
+                  <tr>
+                    <td>Каталог моделей</td>
+                    <td>650+ моделей</td>
+                    <td>400+ моделей</td>
+                    <td>~200 чат-моделей</td>
+                  </tr>
+                  <tr>
+                    <td>Без VPN и оплата РФ</td>
+                    <td>Да · карты РФ, СБП</td>
+                    <td>Да · карты РФ, СБП, юрлица</td>
+                    <td>Да · карты РФ, СБП, юрлица</td>
+                  </tr>
+                  <tr>
+                    <td>Озвучка речи (TTS)</td>
+                    <td>Да (TTS + Живой голос)</td>
+                    <td>Нет (доступен 0 ₽ Edge TTS)</td>
+                    <td>Да (/audio/speech + STT)</td>
+                  </tr>
+                  <tr>
+                    <td>Баланс в Vektor AI</td>
+                    <td>Автоматически</td>
+                    <td>Автоматически</td>
+                    <td>Автоматически</td>
+                  </tr>
+                  <tr>
+                    <td>Главная особенность</td>
+                    <td>Полная поддержка всех функций</td>
+                    <td>Клон OpenRouter, метки ФЗ-152</td>
+                    <td>Официальное РФ-зеркало ru-api</td>
+                  </tr>
+                  <tr>
+                    <td>Выбор</td>
+                    <td><button type="button" class="pill-link" data-pick-agg="routerai">Выбрать RouterAI</button></td>
+                    <td><button type="button" class="pill-link" data-pick-agg="polza">Выбрать Polza.ai</button></td>
+                    <td><button type="button" class="pill-link" data-pick-agg="aitunnel">Выбрать AITunnel</button></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Выбор из 3 агрегаторов -->
+          <div class="agg-cards" id="aggCardsRow">
+            <button type="button" class="agg-card active" data-agg="routerai">
+              <div class="agg-card-top">
+                <span class="agg-card-name">RouterAI</span>
+                <span class="agg-rec-pill">Рекомендуем</span>
+              </div>
+              <div class="agg-card-sub">от 100 ₽ · 650+ моделей</div>
+              <div class="agg-card-state is-active" id="aggState_routerai">Основной</div>
+            </button>
+
+            <button type="button" class="agg-card" data-agg="polza">
+              <div class="agg-card-top">
+                <span class="agg-card-name">Polza.ai</span>
+              </div>
+              <div class="agg-card-sub">от 100 ₽ · 400+ моделей</div>
+              <div class="agg-card-state" id="aggState_polza">Нет ключа</div>
+            </button>
+
+            <button type="button" class="agg-card" data-agg="aitunnel">
+              <div class="agg-card-top">
+                <span class="agg-card-name">AITunnel</span>
+              </div>
+              <div class="agg-card-sub">от 500 ₽ · РФ-зеркало</div>
+              <div class="agg-card-state" id="aggState_aitunnel">Нет ключа</div>
+            </button>
+          </div>
+
+          <!-- Описание выбранного агрегатора (сворачивается при открытии сравнения) -->
+          <div class="agg-desc-box open" id="aggDescBox">
+            <div class="agg-desc-head">
+              <div class="agg-desc-title">
+                <span id="aggDescTitle">RouterAI</span>
+                <span class="agg-rec-pill" id="aggDescRecPill">Рекомендуем</span>
+              </div>
+              <button type="button" class="save-btn is-sm is-ok" id="makeActiveAggBtn" style="display:none;">Сделать основным</button>
+            </div>
+            <div id="aggDescText">Основной и самый сбалансированный агрегатор для Vektor AI: минимальные цены (~0,01 ₽ за запрос), 650+ моделей, полная поддержка облачной озвучки (TTS), живого голоса, скриншотов и ИИ-агента.</div>
+            <div class="perk-strip" id="aggDescChips"></div>
+          </div>
+
           <div class="key-box">
             <div class="key-head">
-              <span class="key-title">API-ключ RouterAI</span>
+              <span class="key-title" id="aggKeyTitle">API-ключ RouterAI</span>
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                <button type="button" class="smart-link" data-url="https://routerai.ru/settings/keys" data-label="API-ключи RouterAI">🔑 Создать ключ</button>
-                <button type="button" class="smart-link" data-url="https://routerai.ru/settings/billing" data-label="Пополнение RouterAI">💰 Пополнить от 100 ₽</button>
+                <button type="button" class="smart-link" id="aggCreateKeyLink" data-url="https://routerai.ru/settings/keys" data-label="API-ключи RouterAI">🔑 Создать ключ</button>
+                <button type="button" class="smart-link" id="aggTopupLink" data-url="https://routerai.ru/settings/billing" data-label="Пополнение RouterAI">💰 Пополнить от 100 ₽</button>
                 <span class="bal-badge" id="balBadge">Баланс: проверка...</span>
               </div>
             </div>
@@ -1693,39 +2004,40 @@
               <button type="button" class="save-btn" id="saveKeyBtn">Сохранить</button>
             </div>
             <div class="key-status" id="keyStatus">Ключ сохраняется локально на вашем компьютере.</div>
+            <div class="agg-reserves-note" id="aggReservesNote" style="display:none;"></div>
           </div>
 
           <div class="rec-model-card">
             <div class="rec-model-info">
               <div class="rec-model-title">
-                <span>★ DeepSeek V4.1 Flash 1214</span>
-                <span class="rec-model-id">deepseek-v4.1-flash-1214</span>
+                <span id="recModelTitle">★ DeepSeek V4.1 Flash 1214</span>
+                <span class="rec-model-id" id="recModelIdBadge">deepseek-v4.1-flash-1214</span>
               </div>
-              <div class="rec-model-desc">Быстрая модель с поддержкой скриншотов и ПК-агента (~0,01–0,02 ₽ за запрос).</div>
+              <div class="rec-model-desc" id="recModelDesc">Быстрая модель с поддержкой скриншотов и ПК-агента (~0,01–0,02 ₽ за запрос).</div>
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
               <button type="button" class="save-btn is-sm is-pro" id="selectRecModelBtn"><span class="v-ico-slot" data-vico="check" data-vsize="12"></span><span>Выбрать для F8</span></button>
-              <button type="button" class="btn-sec is-sm" data-open-models="1"><span class="v-ico-slot" data-vico="layers" data-vsize="12"></span> Каталог (500+)</button>
+              <button type="button" class="btn-sec is-sm" id="openAggCatalogBtn" data-open-models="1"><span class="v-ico-slot" data-vico="layers" data-vsize="12"></span> Каталог</button>
             </div>
           </div>
 
           <details class="help-spoiler" id="routerGuideSpoiler" open>
             <summary>
-              <span>Как получить ключ за 1 минуту (3 шага) · без VPN, карты РФ от 100 ₽</span>
+              <span id="aggGuideSummary">Как получить ключ RouterAI за 1 минуту (3 шага) · без VPN, от 100 ₽</span>
               <span class="v-ico-slot" data-vico="chevronDown" data-vsize="13"></span>
             </summary>
             <div class="mini-steps">
               <div class="mini-step">
                 <span class="mini-step-num">1</span>
-                <div>Войдите на <button type="button" class="smart-link" data-url="https://routerai.ru" data-label="Сайт RouterAI">🌐 routerai.ru</button> и откройте личный кабинет.</div>
+                <div>Войдите на <button type="button" class="smart-link" id="aggSiteLink" data-url="https://routerai.ru" data-label="Сайт RouterAI">🌐 routerai.ru</button> и откройте личный кабинет.</div>
               </div>
               <div class="mini-step">
                 <span class="mini-step-num">2</span>
-                <div>В разделе <button type="button" class="smart-link" data-url="https://routerai.ru/settings/billing" data-label="Пополнение баланса RouterAI">💰 Финансы</button> пополните баланс картой РФ от <b>100 ₽</b> (хватает на тысячи запросов; расходы видны в трее).</div>
+                <div>В разделе <button type="button" class="smart-link" id="aggStepBillingLink" data-url="https://routerai.ru/settings/billing" data-label="Пополнение баланса RouterAI">💰 Финансы</button> пополните баланс картой РФ <b id="aggStepMinTopup">от 100 ₽</b> (хватает на тысячи запросов; расходы видны в трее).</div>
               </div>
               <div class="mini-step">
                 <span class="mini-step-num">3</span>
-                <div>В разделе <button type="button" class="smart-link" data-url="https://routerai.ru/settings/keys" data-label="API-ключи RouterAI">🔑 Ключи</button> создайте ключ <code>sk-...</code> и вставьте его в поле выше.</div>
+                <div>В разделе <button type="button" class="smart-link" id="aggStepKeysLink" data-url="https://routerai.ru/settings/keys" data-label="API-ключи RouterAI">🔑 Ключи</button> создайте ключ <code id="aggStepKeyPrefix">sk-...</code> и вставьте его в поле выше.</div>
               </div>
             </div>
           </details>
@@ -2394,8 +2706,22 @@
         <div class="step is-pro">
           <div class="step-text">
             <div class="feat-head">
+              <b>Vektor AI v5.7.0 — Агрегаторы ИИ на выбор, 12 фоновых звуков и поиск по области экрана</b>
+              <span class="cl-ver is-pro">v5.7.0 · новый релиз</span>
+            </div>
+            <ul class="cl-list">
+              <li><b>Агрегаторы ИИ на выбор (RouterAI, Polza.ai, AITunnel)</b> — единое окно подключения со сравнением по 7 критериям, предпросмотром цен и каталога любого агрегатора без ввода ключа, быстрым переключением активного сервиса и чистым списком моделей.</li>
+              <li><button type="button" class="guide-link" data-guide="screenshots_f2">Поиск по выделенной области экрана (<code>F2</code> → «Начать поиск», 0 ₽)<span class="guide-link-tag">Подробнее</span></button> — выделите товар, картинку или любой фрагмент экрана и нажмите «Начать поиск», чтобы мгновенно открыть результаты поиска по изображению в браузере.</li>
+              <li><button type="button" class="guide-link" data-guide="local_commands">6 новых фоновых звуков (всего 12, 0 ₽)<span class="guide-link-tag">Подробнее</span></button> — добавлены <b>Ночной лес</b>, <b>Уютная кофейня</b>, <b>Ночной поезд</b>, <b>Глубокий шум</b>, <b>Ночной синтвейв</b> и <b>Летняя гроза</b> (в мини-виджете в углу экрана и в <b>Настройки → Основные → Фоновая музыка</b>).</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="step is-info">
+          <div class="step-text">
+            <div class="feat-head">
               <b>Vektor AI v5.6.0 — Локальные модели Ollama, честные цены и усиленный ИИ-штурман</b>
-              <span class="cl-ver is-pro">v5.6.0 · новый релиз</span>
+              <span class="cl-ver">v5.6.0</span>
             </div>
             <ul class="cl-list">
               <li><button type="button" class="guide-link" data-guide="local_ollama">Локальные модели Ollama (0 ₽) и локальный ИИ-агент<span class="guide-link-tag">Подробнее</span></button> — запуск нейросетей прямо на своём ПК без ключей и интернета, умный каталог с реальным весом, прогнозом скорости и светофором размеров под вашу видеокарту (статус «бета» снят).</li>
@@ -2423,27 +2749,9 @@
           </div>
         </div>
 
-        <div class="step is-info">
-          <div class="step-text">
-            <div class="feat-head">
-              <b>Vektor AI v5.4.0 — Игровой штурман, живой голос, автоматизации и предпросмотр в чате</b>
-              <span class="cl-ver">v5.4.0</span>
-            </div>
-            <ul class="cl-list">
-              <li><button type="button" class="guide-link" data-guide="copilot">Игровой ИИ-штурман прямо поверх игры (без Alt+Tab)<span class="guide-link-tag">Подробнее</span></button> — вопросы голосом или текстом по <code>Alt+Shift+X</code> (по <code>Esc</code> фокус сразу возвращается в игру).</li>
-              <li><button type="button" class="guide-link" data-guide="tts_voice">Живой голосовой диалог (~1 сек) и бесплатный нейро-голос (0 ₽)<span class="guide-link-tag">Подробнее</span></button> — живая нейроозвучка по умолчанию и режим <b>«Собеседник»</b> в <code>F8</code>.</li>
-              <li><button type="button" class="guide-link" data-guide="automations">Автоматизации, напоминания и «Умные дежурные»<span class="guide-link-tag">Подробнее</span></button> — таймеры поверх игр (+10 мин), авто-разбор «Загрузок» с откатом и утренняя ИИ-сводка.</li>
-              <li><button type="button" class="guide-link" data-guide="live_canvas">Живой предпросмотр прямо в чате F8<span class="guide-link-tag">Подробнее</span></button> — мини-игры, графики и схемы в боковой панели с сохранением в HTML/PNG/PDF.</li>
-              <li><button type="button" class="guide-link" data-guide="global_search">Глобальный поиск <code>Ctrl+K</code>, закрепление чатов и обновлённый <code>F11</code><span class="guide-link-tag">Подробнее</span></button> — мгновенный поиск команд, диалогов и файлов на ПК.</li>
-              <li><button type="button" class="guide-link" data-guide="live_translate">Улучшенный живой перевод экрана (<code>Alt+Shift+T</code>)<span class="guide-link-tag">Подробнее</span></button> — перевод без мигания, ИИ-режим с лимитом 5 ₽ и сквозные клики по <code>Alt+Shift+K</code>.</li>
-              <li><button type="button" class="guide-link" data-guide="screenshots_f2">Карандаш в скриншотах (<code>F2</code>) и умная защита чата<span class="guide-link-tag">Подробнее</span></button> — свободный карандаш (ПКМ стирает штрих) и защита от зацикливания модели.</li>
-            </ul>
-          </div>
-        </div>
-
         <details class="help-spoiler cl-archive" id="changelogArchiveSpoiler">
           <summary>
-            <span>Предыдущие версии (v5.3.0 — v1.7.0)</span>
+            <span>Предыдущие версии (v5.4.0 — v1.7.0)</span>
             <span class="v-ico-slot" data-vico="chevronDown" data-vsize="13"></span>
           </summary>
           <div class="cl-archive-list" id="changelogArchiveList">
@@ -2550,9 +2858,90 @@
   const privacyToggleBtn = document.getElementById("privacyToggleBtn");
   const privacyCollapse = document.getElementById("privacyCollapse");
 
-  const REC_ROUTER_MODEL_ID = "routerai:deepseek/deepseek-v4.1-flash-1214";
+  let REC_ROUTER_MODEL_ID = "routerai:deepseek/deepseek-v4.1-flash-1214";
   let activeLinkUrl = "";
   let toastTimer = null;
+  let activeRuGateway = "routerai";
+  let selectedAggId = "routerai";
+  let ruGatewayKeysState = {
+    routerai: { apiKey: "" },
+    polza: { apiKey: "" },
+    aitunnel: { apiKey: "" }
+  };
+
+  const RU_GATEWAY_UI = {
+    routerai: {
+      id: "routerai",
+      name: "RouterAI",
+      recommended: true,
+      siteLabel: "🌐 routerai.ru",
+      siteUrl: "https://routerai.ru",
+      keysUrl: "https://routerai.ru/settings/keys",
+      billingUrl: "https://routerai.ru/settings/billing",
+      minTopUp: "от 100 ₽",
+      keyPlaceholder: "sk-...",
+      recModelRaw: "deepseek/deepseek-v4.1-flash-1214",
+      recModelName: "DeepSeek V4.1 Flash 1214",
+      recModelDesc: "Быстрая модель с поддержкой скриншотов и ПК-агента (~0,01–0,02 ₽ за запрос).",
+      desc: "Основной и самый сбалансированный агрегатор для Vektor AI: минимальные цены (~0,01 ₽ за запрос), 650+ моделей, полная поддержка облачной озвучки (TTS), живого голоса, скриншотов и ИИ-агента.",
+      chips: ["Самые низкие цены", "650+ моделей", "TTS + Живой голос", "От 100 ₽"]
+    },
+    polza: {
+      id: "polza",
+      name: "Polza.ai",
+      recommended: false,
+      siteLabel: "🌐 polza.ai",
+      siteUrl: "https://polza.ai",
+      keysUrl: "https://polza.ai/dashboard/api-keys",
+      billingUrl: "https://polza.ai/dashboard/billing",
+      minTopUp: "от 100 ₽",
+      keyPlaceholder: "sk-...",
+      recModelRaw: "deepseek/deepseek-v4.1-flash-1214",
+      recModelName: "DeepSeek V4.1 Flash 1214",
+      recModelDesc: "Быстрая и недорогая модель с поддержкой агента и кэширования (~0,02 ₽ за запрос).",
+      desc: "Близкий аналог OpenRouter в РФ: выгодные цены (массовые GPT даже дешевле, топ-модели ~+15%), 400+ моделей с метками ФЗ-152, оплата картами РФ, СБП и для юрлиц. Облачный TTS не поддерживается (доступен бесплатный Edge TTS).",
+      chips: ["Аналог OpenRouter", "400+ моделей", "Метки ФЗ-152", "От 100 ₽"]
+    },
+    aitunnel: {
+      id: "aitunnel",
+      name: "AITunnel",
+      recommended: false,
+      siteLabel: "🌐 aitunnel.ru",
+      siteUrl: "https://aitunnel.ru",
+      keysUrl: "https://aitunnel.ru/panel/keys",
+      billingUrl: "https://aitunnel.ru/panel/purchase",
+      minTopUp: "от 500 ₽",
+      keyPlaceholder: "sk-aitunnel-...",
+      recModelRaw: "deepseek-v3.2",
+      recModelName: "DeepSeek V3.2",
+      recModelDesc: "Мощная модель для кода и ИИ-агента с кэшированием промпта −50%.",
+      desc: "Надёжный резервный шлюз с официальным РФ-зеркалом (ru-api), поддержкой облачного TTS (/audio/speech) и сильными скидками на кэш промптов до 90–95%. Тарифы в 1,5–2× выше RouterAI, минимальное пополнение от 500 ₽.",
+      chips: ["РФ-зеркало ru-api", "Кэш до −95%", "Есть TTS (/audio/speech)", "От 500 ₽"]
+    }
+  };
+
+  const aggCompareToggleBtn = document.getElementById("aggCompareToggleBtn");
+  const aggCompareCloseBtn = document.getElementById("aggCompareCloseBtn");
+  const aggComparePanel = document.getElementById("aggComparePanel");
+  const aggDescBox = document.getElementById("aggDescBox");
+  const aggDescTitle = document.getElementById("aggDescTitle");
+  const aggDescRecPill = document.getElementById("aggDescRecPill");
+  const aggDescText = document.getElementById("aggDescText");
+  const aggDescChips = document.getElementById("aggDescChips");
+  const makeActiveAggBtn = document.getElementById("makeActiveAggBtn");
+  const aggKeyTitle = document.getElementById("aggKeyTitle");
+  const aggCreateKeyLink = document.getElementById("aggCreateKeyLink");
+  const aggTopupLink = document.getElementById("aggTopupLink");
+  const aggReservesNote = document.getElementById("aggReservesNote");
+  const openAggCatalogBtn = document.getElementById("openAggCatalogBtn");
+  const recModelIdBadge = document.getElementById("recModelIdBadge");
+  const recModelDesc = document.getElementById("recModelDesc");
+  const aggGuideSummary = document.getElementById("aggGuideSummary");
+  const aggSiteLink = document.getElementById("aggSiteLink");
+  const aggStepBillingLink = document.getElementById("aggStepBillingLink");
+  const aggStepMinTopup = document.getElementById("aggStepMinTopup");
+  const aggStepKeysLink = document.getElementById("aggStepKeysLink");
+  const aggStepKeyPrefix = document.getElementById("aggStepKeyPrefix");
   let currentAgentModel = "";
 
   function showToast(msg) {
@@ -2603,7 +2992,7 @@
 
   function updateRecModelBtnState() {
     if (!selectRecModelBtn) return;
-    const isSelected = currentAgentModel === REC_ROUTER_MODEL_ID;
+    const isSelected = selectedAggId === activeRuGateway && currentAgentModel === REC_ROUTER_MODEL_ID;
     selectRecModelBtn.classList.toggle("is-ok", isSelected);
     selectRecModelBtn.classList.toggle("is-pro", !isSelected);
     selectRecModelBtn.innerHTML = isSelected
@@ -2611,15 +3000,200 @@
       : `${vIcon("check", 12)}<span>Выбрать для F8</span>`;
   }
 
+  function renderAggCardStates() {
+    const connectedNames = [];
+    for (const gid of ["routerai", "polza", "aitunnel"]) {
+      const hasK = Boolean(ruGatewayKeysState[gid] && ruGatewayKeysState[gid].apiKey);
+      const isAct = activeRuGateway === gid;
+      if (hasK) connectedNames.push(RU_GATEWAY_UI[gid].name);
+      const stEl = document.getElementById(`aggState_${gid}`);
+      if (stEl) {
+        if (isAct && hasK) {
+          stEl.textContent = "✓ Основной";
+          stEl.className = "agg-card-state is-active";
+        } else if (isAct) {
+          stEl.textContent = "Выбран (нет ключа)";
+          stEl.className = "agg-card-state is-active";
+        } else if (hasK) {
+          stEl.textContent = "✓ Резерв";
+          stEl.className = "agg-card-state is-ready";
+        } else {
+          stEl.textContent = "Нет ключа";
+          stEl.className = "agg-card-state";
+        }
+      }
+    }
+    if (aggReservesNote) {
+      if (connectedNames.length > 1) {
+        aggReservesNote.style.display = "block";
+        aggReservesNote.textContent = `Активный: ${RU_GATEWAY_UI[activeRuGateway].name} · Подключены: ${connectedNames.join(", ")}`;
+      } else {
+        aggReservesNote.style.display = "none";
+      }
+    }
+  }
+
+  function setCompareOpen(open) {
+    if (aggComparePanel) aggComparePanel.classList.toggle("open", Boolean(open));
+    if (aggCompareToggleBtn) aggCompareToggleBtn.classList.toggle("is-open", Boolean(open));
+    if (open && aggDescBox) {
+      // При открытии сравнения сворачивается открытое описание
+      aggDescBox.classList.remove("open");
+    }
+  }
+
+  function refreshSelectedGatewayBalance() {
+    const gwId = selectedAggId;
+    const hasK = Boolean(ruGatewayKeysState[gwId] && ruGatewayKeysState[gwId].apiKey);
+    if (!hasK) {
+      renderBalance(null);
+      return;
+    }
+    if (window.desktopAI.getRuGatewayBalance) {
+      balBadge.textContent = "Баланс: проверка...";
+      window.desktopAI.getRuGatewayBalance(gwId, false).then((r) => {
+        if (selectedAggId !== gwId) return;
+        if (r && r.ok && typeof r.balance === "number") renderBalance(r.balance);
+        else renderBalance(null);
+      }).catch(() => {
+        if (selectedAggId === gwId) renderBalance(null);
+      });
+    }
+  }
+
+  function selectAggregator(gwId, { openDesc = true, collapseCompare = true } = {}) {
+    const meta = RU_GATEWAY_UI[gwId] || RU_GATEWAY_UI.routerai;
+    selectedAggId = meta.id;
+
+    document.querySelectorAll(".agg-card[data-agg]").forEach((c) => {
+      c.classList.toggle("active", c.dataset.agg === meta.id);
+    });
+    if (collapseCompare) setCompareOpen(false);
+    if (aggDescBox && openDesc) aggDescBox.classList.add("open");
+
+    if (aggDescTitle) aggDescTitle.textContent = meta.name;
+    if (aggDescRecPill) aggDescRecPill.style.display = meta.recommended ? "inline-block" : "none";
+    if (aggDescText) aggDescText.textContent = meta.desc;
+    if (aggDescChips) {
+      aggDescChips.innerHTML = meta.chips
+        .map((c, idx) => `<span class="perk-chip${idx === 0 && meta.recommended ? " is-ok" : ""}">${c}</span>`)
+        .join("");
+    }
+
+    const storedKey = (ruGatewayKeysState[meta.id] && ruGatewayKeysState[meta.id].apiKey) || "";
+    const isCurrentActive = activeRuGateway === meta.id;
+    if (makeActiveAggBtn) {
+      makeActiveAggBtn.style.display = (!isCurrentActive && storedKey) ? "inline-flex" : "none";
+    }
+
+    if (aggKeyTitle) aggKeyTitle.textContent = `API-ключ ${meta.name}`;
+    if (aggCreateKeyLink) {
+      aggCreateKeyLink.dataset.url = meta.keysUrl;
+      aggCreateKeyLink.dataset.label = `API-ключи ${meta.name}`;
+    }
+    if (aggTopupLink) {
+      aggTopupLink.dataset.url = meta.billingUrl;
+      aggTopupLink.dataset.label = `Пополнение ${meta.name}`;
+      aggTopupLink.textContent = `💰 Пополнить ${meta.minTopUp}`;
+    }
+    if (keyInput) {
+      keyInput.placeholder = meta.keyPlaceholder;
+      keyInput.value = storedKey;
+    }
+    if (saveKeyBtn) {
+      saveKeyBtn.textContent = isCurrentActive ? "Сохранить" : "Сохранить и выбрать";
+    }
+    if (keyStatus) {
+      keyStatus.textContent = storedKey
+        ? (isCurrentActive ? `✓ ${meta.name} активен и готов к работе.` : `Ключ ${meta.name} сохранён как резерв. Нажмите «Сделать основным» для переключения.`)
+        : "Ключ сохраняется локально на вашем компьютере.";
+      keyStatus.className = storedKey ? "key-status ok" : "key-status";
+    }
+
+    REC_ROUTER_MODEL_ID = `routerai:${meta.recModelRaw}`;
+    if (recModelTitle) recModelTitle.textContent = `★ ${meta.recModelName}`;
+    if (recModelIdBadge) recModelIdBadge.textContent = meta.recModelRaw;
+    if (recModelDesc) recModelDesc.textContent = meta.recModelDesc;
+    if (openAggCatalogBtn) {
+      openAggCatalogBtn.innerHTML = `${vIcon("layers", 12)} Каталог ${meta.name}`;
+    }
+    updateRecModelBtnState();
+
+    if (aggGuideSummary) aggGuideSummary.textContent = `Как получить ключ ${meta.name} за 1 минуту (3 шага) · без VPN, ${meta.minTopUp}`;
+    if (aggSiteLink) {
+      aggSiteLink.dataset.url = meta.siteUrl;
+      aggSiteLink.dataset.label = `Сайт ${meta.name}`;
+      aggSiteLink.textContent = meta.siteLabel;
+    }
+    if (aggStepBillingLink) {
+      aggStepBillingLink.dataset.url = meta.billingUrl;
+      aggStepBillingLink.dataset.label = `Пополнение баланса ${meta.name}`;
+    }
+    if (aggStepMinTopup) aggStepMinTopup.textContent = meta.minTopUp;
+    if (aggStepKeysLink) {
+      aggStepKeysLink.dataset.url = meta.keysUrl;
+      aggStepKeysLink.dataset.label = `API-ключи ${meta.name}`;
+    }
+    if (aggStepKeyPrefix) aggStepKeyPrefix.textContent = meta.keyPlaceholder;
+
+    if (routerGuideSpoiler && !routerGuideSpoiler.dataset.userToggled) {
+      routerGuideSpoiler.open = !storedKey;
+    }
+    refreshSelectedGatewayBalance();
+  }
+
+  if (aggCompareToggleBtn) {
+    aggCompareToggleBtn.addEventListener("click", () => {
+      const willOpen = !(aggComparePanel && aggComparePanel.classList.contains("open"));
+      setCompareOpen(willOpen);
+      if (!willOpen && aggDescBox) {
+        aggDescBox.classList.add("open");
+      }
+    });
+  }
+  if (aggCompareCloseBtn) {
+    aggCompareCloseBtn.addEventListener("click", () => {
+      setCompareOpen(false);
+      if (aggDescBox) aggDescBox.classList.add("open");
+    });
+  }
+  document.querySelectorAll(".agg-card[data-agg]").forEach((btn) => {
+    btn.addEventListener("click", () => selectAggregator(btn.dataset.agg, { openDesc: true, collapseCompare: true }));
+  });
+  document.querySelectorAll("[data-pick-agg]").forEach((btn) => {
+    btn.addEventListener("click", () => selectAggregator(btn.dataset.pickAgg, { openDesc: true, collapseCompare: true }));
+  });
+
+  if (makeActiveAggBtn && window.desktopAI.setActiveRuGateway) {
+    makeActiveAggBtn.addEventListener("click", async () => {
+      makeActiveAggBtn.disabled = true;
+      try {
+        const res = await window.desktopAI.setActiveRuGateway(selectedAggId);
+        if (res && res.ok) {
+          activeRuGateway = res.activeRuGateway || selectedAggId;
+          await syncConnectedState();
+          selectAggregator(activeRuGateway, { openDesc: true, collapseCompare: false });
+          showToast(`Основной агрегатор: ${RU_GATEWAY_UI[activeRuGateway].name} ✓`);
+        }
+      } finally {
+        makeActiveAggBtn.disabled = false;
+      }
+    });
+  }
+
   if (selectRecModelBtn && window.desktopAI.selectAgentModel) {
     selectRecModelBtn.addEventListener("click", async () => {
       selectRecModelBtn.disabled = true;
       try {
+        if (selectedAggId !== activeRuGateway && window.desktopAI.setActiveRuGateway) {
+          await window.desktopAI.setActiveRuGateway(selectedAggId);
+          activeRuGateway = selectedAggId;
+        }
         const res = await window.desktopAI.selectAgentModel(REC_ROUTER_MODEL_ID);
         if (res && res.ok) {
           currentAgentModel = res.agentModel || REC_ROUTER_MODEL_ID;
           updateRecModelBtnState();
-          showToast("Выбрана модель DeepSeek V4.1 Flash 1214 ✓");
+          showToast(`Выбрана модель ${(RU_GATEWAY_UI[selectedAggId] || RU_GATEWAY_UI.routerai).recModelName} ✓`);
         }
       } finally {
         selectRecModelBtn.disabled = false;
@@ -2672,9 +3246,25 @@
       const st = await window.desktopAI.getApiKeysState();
       if (!st || !st.ok) return;
 
-      const hasRouter = Boolean(st.routerai && st.routerai.apiKey);
+      if (st.activeRuGateway && RU_GATEWAY_UI[st.activeRuGateway]) {
+        activeRuGateway = st.activeRuGateway;
+      }
+      if (st.ruGateways && typeof st.ruGateways === "object") {
+        ruGatewayKeysState = {
+          routerai: st.ruGateways.routerai || { apiKey: (st.routerai && st.routerai.apiKey) || "" },
+          polza: st.ruGateways.polza || { apiKey: "" },
+          aitunnel: st.ruGateways.aitunnel || { apiKey: "" }
+        };
+      } else {
+        ruGatewayKeysState.routerai = { apiKey: Boolean(st.routerai && st.routerai.apiKey) ? st.routerai.apiKey : "" };
+      }
+
+      const connectedRu = Object.keys(ruGatewayKeysState).filter((k) => ruGatewayKeysState[k] && ruGatewayKeysState[k].apiKey);
+      const hasRouter = connectedRu.length > 0;
+      const activeMeta = RU_GATEWAY_UI[activeRuGateway] || RU_GATEWAY_UI.routerai;
+      const activeHasKey = Boolean(ruGatewayKeysState[activeMeta.id] && ruGatewayKeysState[activeMeta.id].apiKey);
       if (routerGuideSpoiler && !routerGuideSpoiler.dataset.userToggled) {
-        routerGuideSpoiler.open = !hasRouter;
+        routerGuideSpoiler.open = !(ruGatewayKeysState[selectedAggId] && ruGatewayKeysState[selectedAggId].apiKey);
       }
       const hasGoogle = Boolean(st.google && st.google.apiKey);
       const customs = Array.isArray(st.customProviders) ? st.customProviders : [];
@@ -2683,10 +3273,13 @@
 
       const rBadge = document.getElementById("modeBadgeRouter");
       if (rBadge) {
-        rBadge.textContent = hasRouter ? "✓ Готов" : "Рекомендуем";
+        rBadge.textContent = activeHasKey ? `✓ ${activeMeta.name}` : (hasRouter ? `✓ ${connectedRu.length} ключ.` : "Без VPN");
         rBadge.className = "mode-badge " + (hasRouter ? "is-ok" : "is-rec");
-        rBadge.title = hasRouter ? "Ключ RouterAI подключён" : "Рекомендуемый способ для РФ";
+        rBadge.title = hasRouter
+          ? `Подключены: ${connectedRu.map((k) => RU_GATEWAY_UI[k].name).join(", ")}`
+          : "Агрегаторы ИИ для РФ без VPN (рекомендуем RouterAI)";
       }
+      renderAggCardStates();
       const oBadge = document.getElementById("modeBadgeOllama");
       if (oBadge) {
         oBadge.textContent = ollamaCustoms.length ? `✓ ${ollamaCustoms.length} мод.` : "0 ₽";
@@ -2903,7 +3496,12 @@
   });
   document.querySelectorAll("[data-open-models]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      if (window.desktopAI.openModelsCatalog) window.desktopAI.openModelsCatalog();
+      if (!window.desktopAI.openModelsCatalog) return;
+      if (btn.id === "openAggCatalogBtn") {
+        window.desktopAI.openModelsCatalog({ gatewayId: selectedAggId });
+      } else {
+        window.desktopAI.openModelsCatalog();
+      }
     });
   });
   document.querySelectorAll("[data-open-ollama-lib]").forEach((btn) => {
@@ -3277,8 +3875,9 @@
 
   saveKeyBtn.addEventListener("click", async () => {
     const val = keyInput.value.trim();
+    const gwMeta = RU_GATEWAY_UI[selectedAggId] || RU_GATEWAY_UI.routerai;
     if (!val) {
-      keyStatus.textContent = "Введите API-ключ (начинается с sk-...)";
+      keyStatus.textContent = `Введите API-ключ ${gwMeta.name} (${gwMeta.keyPlaceholder})`;
       keyStatus.className = "key-status err";
       return;
     }
@@ -3286,21 +3885,27 @@
     keyStatus.textContent = "Сохраняю и проверяю баланс...";
     keyStatus.className = "key-status";
     if (window.desktopAI.saveBuiltinApiKey) {
-      await window.desktopAI.saveBuiltinApiKey({ provider: "routerai", apiKey: val, backupOld: true });
+      await window.desktopAI.saveBuiltinApiKey({ provider: gwMeta.id, apiKey: val, backupOld: true, setActive: true });
+      activeRuGateway = gwMeta.id;
     } else {
       await window.desktopAI.saveConfig({ deepseekApiKey: val });
     }
-    const res = await window.desktopAI.getRouterBalance(true);
+    const res = window.desktopAI.getRuGatewayBalance
+      ? await window.desktopAI.getRuGatewayBalance(gwMeta.id, true)
+      : await window.desktopAI.getRouterBalance(true);
     saveKeyBtn.disabled = false;
-    if (res && res.success && typeof res.balance === "number") {
+    const balOk = res && (res.ok || res.success) && typeof res.balance === "number";
+    if (balOk) {
       renderBalance(res.balance);
-      keyStatus.textContent = "✓ Ключ подключён! Попробуйте чат F8 или ИИ-штурман (Alt+Shift+X).";
+      keyStatus.textContent = `✓ Ключ ${gwMeta.name} подключён! Попробуйте чат F8 или ИИ-штурман (Alt+Shift+X).`;
       keyStatus.className = "key-status ok";
     } else {
-      keyStatus.textContent = "Ключ сохранён, но баланс не получен — проверьте правильность ключа.";
+      renderBalance(null);
+      keyStatus.textContent = `Ключ ${gwMeta.name} сохранён, но баланс не получен — проверьте правильность ключа.`;
       keyStatus.className = "key-status err";
     }
-    syncConnectedState();
+    await syncConnectedState();
+    selectAggregator(gwMeta.id, { openDesc: true, collapseCompare: false });
   });
 
   async function finishAndClose() {
@@ -3417,15 +4022,20 @@
   }
 
   // Инициализация настроек и баланса
-  window.desktopAI.getConfig().then((cfg) => {
+  window.desktopAI.getConfig().then(async (cfg) => {
     if (cfg) {
+      if (cfg.activeRuGateway && RU_GATEWAY_UI[cfg.activeRuGateway]) {
+        activeRuGateway = cfg.activeRuGateway;
+        selectedAggId = cfg.activeRuGateway;
+      }
       if (cfg.deepseekApiKey) keyInput.value = cfg.deepseekApiKey;
       if (cfg.geminiApiKey && googleKeyDirectInput) googleKeyDirectInput.value = cfg.geminiApiKey;
       currentAgentModel = String(cfg.agentModel || "");
       showOnStartChk.checked = Boolean(cfg.showOnboardingOnStart);
       updateRecModelBtnState();
     }
-    syncConnectedState();
+    await syncConnectedState();
+    selectAggregator(activeRuGateway, { openDesc: true, collapseCompare: true });
   });
   if (window.desktopAI.onConfigUpdated) {
     window.desktopAI.onConfigUpdated((snap) => {
@@ -3436,12 +4046,10 @@
       syncConnectedState();
     });
   }
-  window.desktopAI.getRouterBalance(false).then((r) => {
-    if (r && r.success) renderBalance(r.balance);
-    else renderBalance(null);
-  });
   window.desktopAI.onBalanceUpdated((d) => {
-    if (d && typeof d.balance === "number") renderBalance(d.balance);
+    if (d && typeof d.balance === "number" && (!d.gatewayId || d.gatewayId === selectedAggId)) {
+      renderBalance(d.balance);
+    }
   });
 
   // Плавное масштабирование окна

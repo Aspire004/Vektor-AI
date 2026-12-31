@@ -53,6 +53,7 @@ const {
 } = require(path.join(__dirname, "helpers", "office-export.js"));
 const { runSpellCheckScript } = require(path.join(__dirname, "helpers", "spell-check.js"));
 const { createPriceMonitor } = require(path.join(__dirname, "helpers", "price-monitor.js"));
+const { searchByImageGoogleLens } = require(path.join(__dirname, "helpers", "visual-search.js"));
 const { createApiLimitsTracker } = require(path.join(__dirname, "helpers", "api-limits-tracker.js"));
 const { createBrowserExtensionBridge } = require(path.join(__dirname, "helpers", "browser-extension.js"));
 const { createTesterManager } = require(path.join(__dirname, "helpers", "tester-manager.js"));
@@ -68,6 +69,7 @@ const ollamaApiRef = {
 };
 const { createTtsIpc } = require(path.join(__dirname, "helpers", "tts-ipc.js"));
 const { createModelsCatalog } = require(path.join(__dirname, "helpers", "models-catalog.js"));
+const ruGateways = require(path.join(__dirname, "helpers", "ru-gateways.js"));
 const { registerAiStreamRouterIpc } = require(path.join(__dirname, "helpers", "ai-stream-router.js"));
 const { createClipboardLiveRuntime } = require(path.join(__dirname, "helpers", "clipboard-live-ipc.js"));
 const { createGameCopilotRuntime } = require(path.join(__dirname, "helpers", "game-copilot-runtime.js"));
@@ -266,6 +268,8 @@ const DEFAULT_HOTKEYS = {
 
 let configPath = "";
 let appConfig = {
+  activeRuGateway: "routerai",
+  ruGatewayKeys: { routerai: "", polza: "", aitunnel: "" },
   deepseekApiKey: DEFAULT_DEEPSEEK_KEY,
   deepseekApiUrl: DEFAULT_DEEPSEEK_URL,
   deepseekModel: DEFAULT_DEEPSEEK_MODEL,
@@ -549,6 +553,7 @@ function loadConfig() {
         appConfig.migratedOrchestratorOffV52 = true;
         try { saveConfigSync(); } catch (_) {}
       }
+      ruGateways.ensureRuGatewayConfig(appConfig, DEFAULT_DEEPSEEK_URL);
     }
   } catch (_) {}
 }
@@ -1632,53 +1637,59 @@ function describeDesktopSpend(mode, messages) {
   return { action: isFollowUp ? "Уточнение по тексту" : "Объяснение текста", detail: cleanDetail || "Выделенный фрагмент" };
 }
 
+let lastBalanceGatewayId = "routerai";
+
+function getActiveRuGatewayCreds() {
+  return ruGateways.resolveGatewayCredentials(appConfig, DEFAULT_DEEPSEEK_KEY, DEFAULT_DEEPSEEK_URL);
+}
+
 async function fetchRouterBalance(force = false) {
   loadBalanceHistory();
+  const creds = getActiveRuGatewayCreds();
+  if (lastBalanceGatewayId !== creds.id) {
+    routerBalanceCache = { value: null, updatedAt: 0 };
+    lastBalanceGatewayId = creds.id;
+  }
   const TTL = 60 * 1000;
   if (!force && routerBalanceCache.value !== null && Date.now() - routerBalanceCache.updatedAt < TTL) {
-    return { success: true, balance: routerBalanceCache.value };
+    return { success: true, balance: routerBalanceCache.value, gatewayId: creds.id, gatewayName: creds.meta.name };
   }
-  const apiKey = (appConfig.deepseekApiKey || "").trim() || DEFAULT_DEEPSEEK_KEY;
-  const apiUrl = (appConfig.deepseekApiUrl || "").trim() || DEFAULT_DEEPSEEK_URL;
-  if (!apiKey || !apiUrl.includes("routerai.ru")) return { success: false };
+  if (!creds.apiKey) return { success: false, gatewayId: creds.id, gatewayName: creds.meta.name };
 
   try {
-    const resp = await fetch("https://routerai.ru/api/v1/credits", {
-      headers: { Authorization: `Bearer ${apiKey}` }
-    });
-    if (resp.ok) {
-      const json = await resp.json();
-      const credits = json && json.data && typeof json.data.credits === "number" ? json.data.credits : null;
-      if (credits !== null) {
-        const prev = routerBalanceCache.value;
-        const prevPersisted = balanceHistoryData.lastKnownBalance;
-        routerBalanceCache = { value: credits, updatedAt: Date.now() };
+    const res = await ruGateways.fetchGatewayBalance(creds.id, creds.apiKey, 8000);
+    if (res && res.ok && typeof res.balance === "number" && Number.isFinite(res.balance)) {
+      const credits = res.balance;
+      const prev = routerBalanceCache.value;
+      const prevPersisted = balanceHistoryData.lastKnownBalance;
+      const prevPersistedGw = balanceHistoryData.lastBalanceGatewayId || "routerai";
+      routerBalanceCache = { value: credits, updatedAt: Date.now() };
 
-        // Автоматически фиксируем пополнение баланса RouterAI, если баланс вырос!
-        if (typeof prevPersisted === "number" && credits - prevPersisted >= 0.005) {
-          addBalanceHistoryEntry({
-            type: "topup",
-            amount: credits - prevPersisted,
-            balanceAfter: credits,
-            source: "desktop",
-            action: "Пополнение баланса RouterAI",
-            model: "RouterAI",
-            detail: `Было ${prevPersisted.toFixed(2)} ₽ → стало ${credits.toFixed(2)} ₽`
-          });
-        } else if (balanceHistoryData.lastKnownBalance !== credits) {
-          balanceHistoryData.lastKnownBalance = credits;
-          saveBalanceHistory();
-        }
-
-        broadcastToAllWindows("balance-updated", { balance: credits, prev });
-        return { success: true, balance: credits };
+      // Автоматически фиксируем пополнение, только если шлюз не менялся!
+      if (prevPersistedGw === creds.id && typeof prevPersisted === "number" && credits - prevPersisted >= 0.005) {
+        addBalanceHistoryEntry({
+          type: "topup",
+          amount: credits - prevPersisted,
+          balanceAfter: credits,
+          source: "desktop",
+          action: `Пополнение баланса ${creds.meta.name}`,
+          model: creds.meta.name,
+          detail: `Было ${prevPersisted.toFixed(2)} ₽ → стало ${credits.toFixed(2)} ₽`
+        });
+      } else if (balanceHistoryData.lastKnownBalance !== credits || balanceHistoryData.lastBalanceGatewayId !== creds.id) {
+        balanceHistoryData.lastKnownBalance = credits;
+        balanceHistoryData.lastBalanceGatewayId = creds.id;
+        saveBalanceHistory();
       }
+
+      broadcastToAllWindows("balance-updated", { balance: credits, prev, gatewayId: creds.id, gatewayName: creds.meta.name });
+      return { success: true, balance: credits, gatewayId: creds.id, gatewayName: creds.meta.name };
     }
   } catch (_) {}
 
   return routerBalanceCache.value !== null
-    ? { success: true, balance: routerBalanceCache.value }
-    : { success: false };
+    ? { success: true, balance: routerBalanceCache.value, gatewayId: creds.id, gatewayName: creds.meta.name }
+    : { success: false, gatewayId: creds.id, gatewayName: creds.meta.name };
 }
 
 function broadcastToAllWindows(channel, data) {
@@ -2866,7 +2877,7 @@ function updateTrayMenu() {
 
 function updateAmbientConfig(patch) {
   if (typeof patch.enabled === "boolean") appConfig.ambient.enabled = patch.enabled;
-  if (typeof patch.preset === "string" && ["space", "lofi", "zen", "rain", "fire", "ocean"].includes(patch.preset)) {
+  if (typeof patch.preset === "string" && ["space", "lofi", "zen", "rain", "fire", "ocean", "forest", "cafe", "train", "brown", "synthwave", "thunder"].includes(patch.preset)) {
     appConfig.ambient.preset = patch.preset;
   }
   if (typeof patch.volume === "number" && isFinite(patch.volume)) {
@@ -2934,6 +2945,7 @@ const DEFAULT_F2_CONFIG = {
   buttons: {
     explain: true,
     ask: true,
+    visualSearch: true,
     translate: true,
     liveTranslate: true,
     toExcel: true,
@@ -2986,6 +2998,7 @@ function getF2ConfigNormalized() {
     buttons: {
       explain: rawBtns.explain !== false,
       ask: rawBtns.ask !== false,
+      visualSearch: rawBtns.visualSearch !== false,
       translate: rawBtns.translate !== false,
       liveTranslate: rawBtns.liveTranslate !== false,
       toExcel: rawBtns.toExcel !== false,
@@ -4429,15 +4442,17 @@ function recordZeroRubSaving(kind) {
 async function rewriteTextWithAi(inputText, style = "polite") {
   const before = String(inputText || "").trim();
   if (!before) return { ok: false, error: "Пустой текст" };
-  const apiKey = (appConfig.deepseekApiKey || "").trim() || DEFAULT_DEEPSEEK_KEY;
-  const apiUrl = (appConfig.deepseekApiUrl || "").trim() || DEFAULT_DEEPSEEK_URL;
+  const creds = getActiveRuGatewayCreds();
+  const apiKey = creds.apiKey;
+  const apiUrl = creds.apiUrl;
   if (!apiKey) {
     return {
       ok: false,
       errorCode: "ROUTERAI_KEY_MISSING",
-      error: "Для переписывания через ИИ нужно привязать API-ключ RouterAI (нажмите кнопку «RouterAI» для инструкции)."
+      error: `Для переписывания через ИИ нужно привязать API-ключ ${creds.meta.name} (вкладка «Агрегаторы ИИ»).`
     };
   }
+  const reqModel = ruGateways.normalizeModelIdForGateway(DEFAULT_DEEPSEEK_MODEL, creds.id);
   const prompts = {
     polite: "Перепиши этот текст вежливее, дружелюбнее и тактичнее, сохранив точный смысл и язык оригинала. Верни ТОЛЬКО готовый текст без кавычек и комментариев.",
     shorter: "Сократи этот текст, сделав его максимально лаконичным и ясным, без потери главного смысла и на языке оригинала. Верни ТОЛЬКО готовый текст без кавычек и комментариев.",
@@ -4450,7 +4465,7 @@ async function rewriteTextWithAi(inputText, style = "polite") {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
       body: JSON.stringify({
-        model: DEFAULT_DEEPSEEK_MODEL,
+        model: reqModel,
         stream: false,
         temperature: 0.35,
         max_tokens: 1800,
@@ -4458,7 +4473,7 @@ async function rewriteTextWithAi(inputText, style = "polite") {
           { role: "system", content: sys },
           { role: "user", content: before }
         ],
-        ...(apiUrl.includes("routerai.ru") ? { reasoning: { enabled: false } } : {})
+        ...(creds.meta.supportsReasoningParam ? { reasoning: { enabled: false } } : {})
       }),
       signal: AbortSignal.timeout(14000)
     });
@@ -4468,7 +4483,7 @@ async function rewriteTextWithAi(inputText, style = "polite") {
       return {
         ok: false,
         errorCode: "ROUTERAI_KEY_INVALID",
-        error: "API-ключ RouterAI недействителен (401). Проверьте ключ по кнопке «RouterAI»."
+        error: `API-ключ ${creds.meta.name} недействителен (401). Проверьте ключ в разделе «Агрегаторы ИИ».`
       };
     }
     if (!r.ok || !out) return { ok: false, error: "Не удалось переписать текст через ИИ" };
@@ -4482,22 +4497,24 @@ async function rewriteTextWithAi(inputText, style = "polite") {
 async function polishTextWithAi(inputText) {
   const before = String(inputText || "").trim();
   if (!before) return { ok: false, error: "Пустой текст" };
-  const apiKey = (appConfig.deepseekApiKey || "").trim() || DEFAULT_DEEPSEEK_KEY;
-  const apiUrl = (appConfig.deepseekApiUrl || "").trim() || DEFAULT_DEEPSEEK_URL;
+  const creds = getActiveRuGatewayCreds();
+  const apiKey = creds.apiKey;
+  const apiUrl = creds.apiUrl;
   if (!apiKey) {
     return {
       ok: false,
       errorCode: "ROUTERAI_KEY_MISSING",
-      error: "Для переписывания через ИИ нужно привязать API-ключ RouterAI (нажмите кнопку «RouterAI» для инструкции)."
+      error: `Для переписывания через ИИ нужно привязать API-ключ ${creds.meta.name} (вкладка «Агрегаторы ИИ»).`
     };
   }
+  const reqModel = ruGateways.normalizeModelIdForGateway(DEFAULT_DEEPSEEK_MODEL, creds.id);
   const sys = "Ты корректор русского и английского языка. Исправь все орфографические, грамматические, пунктуационные ошибки, опечатки и раскладку клавиатуры. Сохрани смысл и стиль, не добавляй ничего от себя. Верни ТОЛЬКО исправленный текст без кавычек и пояснений.";
   try {
     const r = await fetch(apiUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
       body: JSON.stringify({
-        model: DEFAULT_DEEPSEEK_MODEL,
+        model: reqModel,
         stream: false,
         temperature: 0.1,
         max_tokens: 1500,
@@ -4505,7 +4522,7 @@ async function polishTextWithAi(inputText) {
           { role: "system", content: sys },
           { role: "user", content: before }
         ],
-        ...(apiUrl.includes("routerai.ru") ? { reasoning: { enabled: false } } : {})
+        ...(creds.meta.supportsReasoningParam ? { reasoning: { enabled: false } } : {})
       }),
       signal: AbortSignal.timeout(12000)
     });
@@ -4515,7 +4532,7 @@ async function polishTextWithAi(inputText) {
       return {
         ok: false,
         errorCode: "ROUTERAI_KEY_INVALID",
-        error: "API-ключ RouterAI недействителен (401). Проверьте ключ по кнопке «RouterAI»."
+        error: `API-ключ ${creds.meta.name} недействителен (401). Проверьте ключ в разделе «Агрегаторы ИИ».`
       };
     }
     if (!r.ok || !out) return { ok: false, error: "Не удалось улучшить текст через ИИ" };
@@ -4880,6 +4897,7 @@ function setupIpc() {
       if (!includeKeys) {
         cfgCopy.deepseekApiKey = "";
         cfgCopy.geminiApiKey = "";
+        cfgCopy.ruGatewayKeys = { routerai: "", polza: "", aitunnel: "" };
         cfgCopy.savedKeyBackups = [];
         if (Array.isArray(cfgCopy.customProviders)) {
           cfgCopy.customProviders = cfgCopy.customProviders.map((cp) => ({ ...cp, apiKey: "" }));
@@ -4932,6 +4950,7 @@ function setupIpc() {
         if (importedCfg && typeof importedCfg === "object") {
           const keepDeepseek = appConfig.deepseekApiKey;
           const keepGemini = appConfig.geminiApiKey;
+          const keepRuKeys = appConfig.ruGatewayKeys ? { ...appConfig.ruGatewayKeys } : { routerai: "", polza: "", aitunnel: "" };
           const keepBackups = appConfig.savedKeyBackups;
           const nextCfg = {
             ...appConfig,
@@ -4952,7 +4971,11 @@ function setupIpc() {
           };
           if (!String(importedCfg.deepseekApiKey || "").trim()) nextCfg.deepseekApiKey = keepDeepseek;
           if (!String(importedCfg.geminiApiKey || "").trim()) nextCfg.geminiApiKey = keepGemini;
+          if (!importedCfg.ruGatewayKeys || !Object.values(importedCfg.ruGatewayKeys).some((v) => String(v || "").trim())) {
+            nextCfg.ruGatewayKeys = keepRuKeys;
+          }
           if (!Array.isArray(importedCfg.savedKeyBackups) || !importedCfg.savedKeyBackups.length) nextCfg.savedKeyBackups = keepBackups;
+          ruGateways.ensureRuGatewayConfig(nextCfg, DEFAULT_DEEPSEEK_URL);
           appConfig = nextCfg;
           saveConfigSync();
           restoredItems.push("настройки");
@@ -5099,7 +5122,13 @@ function setupIpc() {
       if (typeof patch.previousAgentModel === "string") appConfig.previousAgentModel = patch.previousAgentModel.trim();
       if (typeof patch.geminiApiKey === "string") appConfig.geminiApiKey = patch.geminiApiKey.trim();
       if (typeof patch.deepseekApiKey === "string") {
-        appConfig.deepseekApiKey = patch.deepseekApiKey.trim();
+        const cleanK = patch.deepseekApiKey.trim();
+        appConfig.deepseekApiKey = cleanK;
+        const activeGw = ruGateways.normalizeGatewayId(appConfig.activeRuGateway);
+        if (!appConfig.ruGatewayKeys || typeof appConfig.ruGatewayKeys !== "object") {
+          appConfig.ruGatewayKeys = { routerai: "", polza: "", aitunnel: "" };
+        }
+        appConfig.ruGatewayKeys[activeGw] = cleanK;
         routerBalanceCache = { value: null, updatedAt: 0 };
       }
       if (typeof patch.onboardingSeen === "boolean") appConfig.onboardingSeen = patch.onboardingSeen;
@@ -5449,11 +5478,27 @@ function setupIpc() {
       appConfig.customProviders = cleanCustoms;
       saveConfig();
     }
+    ruGateways.ensureRuGatewayConfig(appConfig, DEFAULT_DEEPSEEK_URL);
+    const activeGwId = ruGateways.normalizeGatewayId(appConfig.activeRuGateway);
+    const keysMap = appConfig.ruGatewayKeys || {};
+    const gwObj = {};
+    for (const gid of ruGateways.RU_GATEWAY_IDS) {
+      const m = ruGateways.getGatewayMeta(gid);
+      gwObj[gid] = {
+        id: gid,
+        name: m.name,
+        apiKey: String(keysMap[gid] || "").trim(),
+        apiUrl: m.chatUrl,
+        recommended: Boolean(m.recommended)
+      };
+    }
     return {
       ok: true,
+      activeRuGateway: activeGwId,
+      ruGateways: gwObj,
       routerai: {
-        apiKey: (appConfig.deepseekApiKey || "").trim(),
-        apiUrl: (appConfig.deepseekApiUrl || DEFAULT_DEEPSEEK_URL).trim()
+        apiKey: String(keysMap.routerai || "").trim(),
+        apiUrl: DEFAULT_DEEPSEEK_URL
       },
       google: {
         apiKey: (appConfig.geminiApiKey || "").trim(),
@@ -5505,17 +5550,32 @@ function setupIpc() {
     return { ok: true, keysState: buildApiKeysState(), googleModels: getEnabledGoogleModelsForUi() };
   });
 
-  ipcMain.handle("api-keys-save-builtin", (_ev, { provider, apiKey, backupOld } = {}) => {
+  ipcMain.handle("api-keys-save-builtin", (_ev, { provider, apiKey, backupOld, setActive } = {}) => {
     const cleanKey = String(apiKey || "").trim();
-    if (provider === "routerai") {
-      const prev = (appConfig.deepseekApiKey || "").trim();
+    if (ruGateways.RU_GATEWAY_IDS.includes(provider)) {
+      ruGateways.ensureRuGatewayConfig(appConfig, DEFAULT_DEEPSEEK_URL);
+      const gwMeta = ruGateways.getGatewayMeta(provider);
+      const prev = String((appConfig.ruGatewayKeys && appConfig.ruGatewayKeys[provider]) || "").trim();
       if (backupOld && prev && prev !== cleanKey) {
-        pushKeyBackup({ kind: "routerai", name: "RouterAI", apiUrl: appConfig.deepseekApiUrl || DEFAULT_DEEPSEEK_URL, apiKey: prev, reason: "edit" });
+        pushKeyBackup({ kind: provider, name: gwMeta.name, apiUrl: gwMeta.chatUrl, apiKey: prev, reason: "edit" });
       }
-      appConfig.deepseekApiKey = cleanKey;
-      routerBalanceCache = { value: null, updatedAt: 0 };
+      appConfig.ruGatewayKeys[provider] = cleanKey;
+      const shouldActivate = setActive === undefined ? true : Boolean(setActive);
+      const prevActive = appConfig.activeRuGateway;
+      if (shouldActivate) {
+        appConfig.activeRuGateway = provider;
+      }
+      ruGateways.ensureRuGatewayConfig(appConfig, DEFAULT_DEEPSEEK_URL);
+      if (prevActive !== appConfig.activeRuGateway) {
+        routerModelsCache.gwId = "";
+        routerModelsCache.items = [];
+        routerModelsCache.updatedAt = 0;
+      }
+      if (appConfig.activeRuGateway === provider) {
+        routerBalanceCache = { value: null, updatedAt: 0 };
+        fetchRouterBalance(true);
+      }
       saveConfig();
-      fetchRouterBalance(true);
       broadcastConfigSnap();
       return buildApiKeysState();
     }
@@ -5541,13 +5601,18 @@ function setupIpc() {
   });
 
   ipcMain.handle("api-keys-delete-builtin", (_ev, { provider, saveBackup } = {}) => {
-    if (provider === "routerai") {
-      const prev = (appConfig.deepseekApiKey || "").trim();
+    if (ruGateways.RU_GATEWAY_IDS.includes(provider)) {
+      ruGateways.ensureRuGatewayConfig(appConfig, DEFAULT_DEEPSEEK_URL);
+      const gwMeta = ruGateways.getGatewayMeta(provider);
+      const prev = String((appConfig.ruGatewayKeys && appConfig.ruGatewayKeys[provider]) || "").trim();
       if (saveBackup && prev) {
-        pushKeyBackup({ kind: "routerai", name: "RouterAI", apiUrl: appConfig.deepseekApiUrl || DEFAULT_DEEPSEEK_URL, apiKey: prev, reason: "delete" });
+        pushKeyBackup({ kind: provider, name: gwMeta.name, apiUrl: gwMeta.chatUrl, apiKey: prev, reason: "delete" });
       }
-      appConfig.deepseekApiKey = "";
-      routerBalanceCache = { value: null, updatedAt: 0 };
+      appConfig.ruGatewayKeys[provider] = "";
+      ruGateways.ensureRuGatewayConfig(appConfig, DEFAULT_DEEPSEEK_URL);
+      if (appConfig.activeRuGateway === provider) {
+        routerBalanceCache = { value: null, updatedAt: 0 };
+      }
       saveConfig();
       broadcastConfigSnap();
       return buildApiKeysState();
@@ -5897,13 +5962,60 @@ function setupIpc() {
     return buildApiKeysState();
   });
 
+  ipcMain.handle("set-active-ru-gateway", async (_ev, { gatewayId } = {}) => {
+    const nextGwId = ruGateways.normalizeGatewayId(gatewayId);
+    const prevGwId = ruGateways.normalizeGatewayId(appConfig.activeRuGateway);
+    const meta = ruGateways.getGatewayMeta(nextGwId);
+    appConfig.activeRuGateway = nextGwId;
+    ruGateways.ensureRuGatewayConfig(appConfig, DEFAULT_DEEPSEEK_URL);
+    if (prevGwId !== nextGwId) {
+      routerBalanceCache = { value: null, updatedAt: 0 };
+      routerModelsCache.gwId = "";
+      routerModelsCache.items = [];
+      routerModelsCache.updatedAt = 0;
+      const curAgent = String(appConfig.agentModel || "").trim();
+      if (!curAgent || curAgent.startsWith("routerai:")) {
+        appConfig.agentModel = `routerai:${meta.recommendedModel}`;
+      }
+      appConfig.deepseekModel = meta.recommendedModel;
+    }
+    saveConfig();
+    broadcastConfigSnap();
+    const bal = await fetchRouterBalance(true).catch(() => ({ success: false }));
+    return {
+      ok: true,
+      activeRuGateway: nextGwId,
+      keysState: buildApiKeysState(),
+      balance: bal && bal.success ? bal.balance : null
+    };
+  });
+
+  ipcMain.handle("get-ru-gateway-balance", async (_ev, { gatewayId, force = false } = {}) => {
+    const gwId = ruGateways.normalizeGatewayId(gatewayId || appConfig.activeRuGateway);
+    ruGateways.ensureRuGatewayConfig(appConfig, DEFAULT_DEEPSEEK_URL);
+    if (gwId === appConfig.activeRuGateway) {
+      const res = await fetchRouterBalance(Boolean(force));
+      return {
+        ok: Boolean(res && res.success),
+        balance: res && res.success ? res.balance : null,
+        gatewayId: gwId
+      };
+    }
+    const key = String((appConfig.ruGatewayKeys && appConfig.ruGatewayKeys[gwId]) || "").trim()
+      || (gwId === "routerai" ? DEFAULT_DEEPSEEK_KEY : "");
+    return await ruGateways.fetchGatewayBalance(gwId, key, 8000);
+  });
+
   ipcMain.handle("api-keys-restore-backup", (_ev, { backupId } = {}) => {
     const backups = Array.isArray(appConfig.savedKeyBackups) ? [...appConfig.savedKeyBackups] : [];
     const idx = backups.findIndex((b) => b.backupId === backupId);
     if (idx < 0) return { ok: false, error: "Резервная копия не найдена." };
     const b = backups[idx];
-    if (b.kind === "routerai") {
-      appConfig.deepseekApiKey = b.apiKey;
+    if (ruGateways.RU_GATEWAY_IDS.includes(b.kind)) {
+      ruGateways.ensureRuGatewayConfig(appConfig, DEFAULT_DEEPSEEK_URL);
+      appConfig.ruGatewayKeys[b.kind] = b.apiKey;
+      appConfig.activeRuGateway = b.kind;
+      ruGateways.ensureRuGatewayConfig(appConfig, DEFAULT_DEEPSEEK_URL);
       routerBalanceCache = { value: null, updatedAt: 0 };
       fetchRouterBalance(true);
     } else if (b.kind === "google") {
@@ -5945,8 +6057,8 @@ function setupIpc() {
     }
   });
 
-  ipcMain.on("open-models-catalog", () => {
-    openModelsCatalogWindow();
+  ipcMain.on("open-models-catalog", (_ev, payload) => {
+    openModelsCatalogWindow((payload && payload.gatewayId) || "");
   });
 
   ipcMain.on("open-settings", (_ev, tab = "general") => {
@@ -5981,10 +6093,10 @@ function setupIpc() {
 
   ipcMain.handle("uninstall-app", async (_ev, { mode = "wipe" } = {}) => uninstallApplication(mode));
 
-  ipcMain.handle("get-models-catalog", async (_ev, { force } = {}) => {
+  ipcMain.handle("get-models-catalog", async (_ev, { force, gatewayId } = {}) => {
     const [, catalog] = await Promise.all([
       syncInstalledOllamaCustomProviders(Boolean(force)),
-      fetchRouterModelsCatalog(Boolean(force))
+      fetchRouterModelsCatalog(Boolean(force), String(gatewayId || ""))
     ]);
     const localOllamas = (appConfig.customProviders || []).filter((c) => c && isLocalOllamaUrl(c.apiUrl) && c.model);
     if (localOllamas.length) {
@@ -6467,13 +6579,14 @@ $1devUnreadCountTotal: getDevUnreadCountTotal()
     if (audioFmt === "oga" || audioFmt === "opus") audioFmt = "ogg";
     if (!["wav", "mp3", "ogg", "m4a", "aac", "flac", "webm"].includes(audioFmt)) audioFmt = "wav";
 
-    const apiKey = (appConfig.deepseekApiKey && appConfig.deepseekApiKey.trim()) || DEFAULT_DEEPSEEK_KEY;
-    const apiUrl = (appConfig.deepseekApiUrl && appConfig.deepseekApiUrl.trim()) || DEFAULT_DEEPSEEK_URL;
+    const creds = getActiveRuGatewayCreds();
+    const apiKey = creds.apiKey;
+    const apiUrl = creds.apiUrl;
     if (!apiKey) {
       return {
         ok: false,
         errorCode: "ROUTERAI_KEY_MISSING",
-        error: "Для ИИ-распознавания голоса и аудио нужен API-ключ RouterAI (нажмите «RouterAI» в справке)."
+        error: `Для ИИ-распознавания голоса и аудио нужен API-ключ ${creds.meta.name} (вкладка «Агрегаторы ИИ»).`
       };
     }
 
@@ -7495,6 +7608,29 @@ public class WinHDict {
     if (payload && payload.actionMode === "live_translate") {
       if (prevCapture && !prevCapture.isDestroyed()) prevCapture.close();
       if (payload.screenRect) clipboardLiveRuntime.openLiveTranslatorWindow(payload.screenRect);
+      return;
+    }
+    if (payload && payload.actionMode === "visual_search") {
+      if (prevCapture && !prevCapture.isDestroyed()) prevCapture.close();
+      if (!payload.croppedDataUrl) return;
+      const activeDisp = screen.getDisplayNearestPoint(payload.cursor || screen.getCursorScreenPoint());
+      showSilentScreenshotToast(activeDisp, "Ищу по области…");
+      try {
+        const res = await searchByImageGoogleLens(payload.croppedDataUrl, { nativeImage });
+        if (res && res.ok && res.url) {
+          shell.openExternal(res.url);
+          return;
+        }
+      } catch (_) {}
+      try {
+        const fallbackImg = nativeImage.createFromDataURL(payload.croppedDataUrl);
+        if (fallbackImg && !fallbackImg.isEmpty()) {
+          clipboard.writeImage(fallbackImg);
+          setImmediate(() => { clipboardLiveRuntime.triggerClipboardPollNow(); });
+        }
+      } catch (_) {}
+      shell.openExternal("https://yandex.ru/images/");
+      showSilentScreenshotToast(activeDisp, "Скрин в буфере — нажмите Ctrl+V");
       return;
     }
     if (payload && payload.actionMode === "record_region") {
@@ -9134,34 +9270,20 @@ const {
   getResolvedOllamaNumCtx: (tag) => ollamaApiRef.getResolvedOllamaNumCtx(tag)
 });
 
-function openModelsCatalogWindow() {
+function openModelsCatalogWindow(gatewayId = "") {
+  const cleanGw = gatewayId ? ruGateways.normalizeGatewayId(gatewayId) : "";
   if (modelsCatalogWin && !modelsCatalogWin.isDestroyed()) {
     bringWindowAboveEverything(modelsCatalogWin, true);
+    if (cleanGw) try { modelsCatalogWin.webContents.send("models-catalog-gateway", { gatewayId: cleanGw }); } catch (_) {}
     return modelsCatalogWin;
   }
-
-  const cursor = screen.getCursorScreenPoint();
-  const disp = screen.getDisplayNearestPoint(cursor);
-  const wa = disp.workArea;
-  const w = Math.min(920, wa.width - 48);
-  const h = Math.min(720, wa.height - 44);
-
+  const wa = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+  const w = Math.min(920, wa.width - 48), h = Math.min(720, wa.height - 44);
   modelsCatalogWin = new BrowserWindow({
-    x: Math.round(wa.x + (wa.width - w) / 2),
-    y: Math.round(wa.y + (wa.height - h) / 2),
-    width: w,
-    height: h,
-    minWidth: 600,
-    minHeight: 460,
-    title: "Vektor AI",
-    frame: false,
-    thickFrame: false,
-    transparent: true,
-    backgroundColor: "#00000000",
-    resizable: true,
-    minimizable: true,
-    maximizable: true,
-    fullscreenable: true,
+    x: Math.round(wa.x + (wa.width - w) / 2), y: Math.round(wa.y + (wa.height - h) / 2),
+    width: w, height: h, minWidth: 600, minHeight: 460,
+    title: "Vektor AI", frame: false, thickFrame: false, transparent: true, backgroundColor: "#00000000",
+    resizable: true, minimizable: true, maximizable: true, fullscreenable: true,
     skipTaskbar: false,
     alwaysOnTop: true,
     hasShadow: false,
@@ -9175,7 +9297,10 @@ function openModelsCatalogWindow() {
   });
   modelsCatalogWin.setAlwaysOnTop(true, "screen-saver", 1);
   stripNativeWindowFrame(modelsCatalogWin);
-  modelsCatalogWin.loadFile(path.join(__dirname, "ui", "models-catalog.html"));
+  modelsCatalogWin.loadFile(
+    path.join(__dirname, "ui", "models-catalog.html"),
+    cleanGw ? { query: { gw: cleanGw } } : undefined
+  );
   modelsCatalogWin.once("ready-to-show", () => {
     stripNativeWindowFrame(modelsCatalogWin);
     bringWindowAboveEverything(modelsCatalogWin, true);

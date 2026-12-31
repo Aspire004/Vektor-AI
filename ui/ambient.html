@@ -7,7 +7,7 @@
 </head>
 <body>
 <script>
-// 6 генеративных фоновых звуков (Космос / Lo-Fi / Дзен / Дождь / Камин / Океан)
+// 12 генеративных фоновых звуков (Космос / Lo-Fi / Дзен / Дождь / Камин / Океан / Ночной лес / Кофейня / Поезд / Глубокий шум / Синтвейв / Гроза)
 // Оптимизировано против рывков при нагрузке:
 // 1) latencyHint: "playback" (крупный стабильный аудио-буфер без треска при CPU-пиках)
 // 2) Hardware Lookahead Scheduler (ноты планируются на 0.35с вперёд по аппаратным часам AudioContext)
@@ -24,6 +24,8 @@
   let noiseGain = null;
   let rainFilter = null;
   let noiseBuffer = null;
+  let brownBuffer = null;
+  let railBuffer = null;
   let snareBuffer = null;
   let crackleBuffers = [];
 
@@ -164,6 +166,31 @@
         cd[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.22));
       }
       crackleBuffers.push(buf);
+    }
+
+    // Предсозданный бесшовный коричневый шум (6 секунд, с мягким кроссфейдом концов)
+    const brownLen = ctx.sampleRate * 6;
+    brownBuffer = ctx.createBuffer(1, brownLen, ctx.sampleRate);
+    const bd = brownBuffer.getChannelData(0);
+    let lastB = 0;
+    for (let i = 0; i < brownLen; i++) {
+      const w = Math.random() * 2 - 1;
+      lastB = (lastB + 0.02 * w) / 1.02;
+      bd[i] = lastB * 2.2;
+    }
+    const xfLen = Math.floor(ctx.sampleRate * 0.15);
+    for (let i = 0; i < xfLen; i++) {
+      const k = i / xfLen;
+      const tailIdx = brownLen - xfLen + i;
+      bd[i] = bd[i] * k + bd[tailIdx] * (1 - k);
+    }
+
+    // Предсозданный импульс для стука колёс поезда (0.09 сек)
+    const railLen = Math.floor(ctx.sampleRate * 0.09);
+    railBuffer = ctx.createBuffer(1, railLen, ctx.sampleRate);
+    const rd = railBuffer.getChannelData(0);
+    for (let i = 0; i < railLen; i++) {
+      rd[i] = (Math.random() * 2 - 1) * Math.exp(-i / (railLen * 0.25));
     }
 
     const noiseSrc = ctx.createBufferSource();
@@ -525,6 +552,523 @@
     swell();
   }
 
+  // 7. Ночной лес (ветер в листве, сверчки и далёкая сова)
+  function runForest() {
+    setAmb({ delayTime: 0.42, feedback: 0.32, wet: 0.36, rainLevel: 0.03, rainFreq: 620, rainQ: 0.4 });
+    const now0 = ctx.currentTime + 0.03;
+    const windSrc = ctx.createBufferSource();
+    windSrc.buffer = noiseBuffer;
+    windSrc.loop = true;
+    const windBp = ctx.createBiquadFilter();
+    windBp.type = "bandpass";
+    windBp.frequency.value = 420;
+    windBp.Q.value = 0.65;
+    const windGain = ctx.createGain();
+    windGain.gain.setValueAtTime(0.0001, now0);
+    windGain.gain.linearRampToValueAtTime(0.24, now0 + 1.4);
+
+    const windLfo = ctx.createOscillator();
+    windLfo.type = "sine";
+    windLfo.frequency.value = 0.09;
+    const windLfoG = ctx.createGain();
+    windLfoG.gain.value = 140;
+    windLfo.connect(windLfoG);
+    windLfoG.connect(windBp.frequency);
+
+    windSrc.connect(windBp); windBp.connect(windGain); windGain.connect(musicBus);
+    windSrc.start(now0); windLfo.start(now0);
+    track(windSrc, windGain);
+    track(windLfo, windLfoG);
+
+    function crickets() {
+      if (!isRunning || currentPreset !== "forest") return;
+      const now = ctx.currentTime + 0.04;
+      const pulses = Math.random() < 0.5 ? 4 : 3;
+      const baseFreq = 4100 + Math.random() * 350;
+      const panVal = Math.random() * 1.5 - 0.75;
+      const pk = 0.011 + Math.random() * 0.005;
+      for (let i = 0; i < pulses; i++) {
+        const t = now + i * 0.055;
+        const o = ctx.createOscillator();
+        o.type = "sine";
+        o.frequency.setValueAtTime(baseFreq, t);
+        const pan = ctx.createStereoPanner();
+        pan.pan.setValueAtTime(panVal, t);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(pk, t + 0.008);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.042);
+        o.connect(g); g.connect(pan); pan.connect(musicBus);
+        o.start(t); o.stop(t + 0.05);
+        track(o, g);
+      }
+      schedule(crickets, 1600 + Math.random() * 2600);
+    }
+
+    function owl() {
+      if (!isRunning || currentPreset !== "forest") return;
+      const now = ctx.currentTime + 0.05;
+      const panVal = Math.random() < 0.5 ? -0.45 : 0.45;
+      const notes = [
+        { dt: 0, dur: 0.34, f1: 390, f2: 345, pk: 0.022 },
+        { dt: 0.45, dur: 0.56, f1: 382, f2: 335, pk: 0.026 }
+      ];
+      notes.forEach((n) => {
+        const t = now + n.dt;
+        const o = ctx.createOscillator();
+        o.type = "sine";
+        o.frequency.setValueAtTime(n.f1, t);
+        o.frequency.exponentialRampToValueAtTime(n.f2, t + n.dur);
+        const pan = ctx.createStereoPanner();
+        pan.pan.setValueAtTime(panVal, t);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(n.pk, t + 0.08);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + n.dur);
+        o.connect(g); g.connect(pan); pan.connect(musicBus);
+        o.start(t); o.stop(t + n.dur + 0.05);
+        track(o, g);
+      });
+      schedule(owl, 9000 + Math.random() * 8000);
+    }
+
+    schedule(crickets, 400);
+    schedule(owl, 3200);
+  }
+
+  // 8. Уютная кофейня (мягкий гул зала, редкие джазовые аккорды и звон чашки)
+  function runCafe() {
+    setAmb({ delayTime: 0.24, feedback: 0.2, wet: 0.24, rainLevel: 0.0 });
+    const now0 = ctx.currentTime + 0.03;
+
+    // Слой 1: тёплый фоновый гул помещения
+    const hallSrc = ctx.createBufferSource();
+    hallSrc.buffer = noiseBuffer;
+    hallSrc.loop = true;
+    const hallLp = ctx.createBiquadFilter();
+    hallLp.type = "lowpass";
+    hallLp.frequency.value = 380;
+    const hallGain = ctx.createGain();
+    hallGain.gain.setValueAtTime(0.0001, now0);
+    hallGain.gain.linearRampToValueAtTime(0.28, now0 + 1.1);
+    hallSrc.connect(hallLp); hallLp.connect(hallGain); hallGain.connect(musicBus);
+    hallSrc.start(now0);
+    track(hallSrc, hallGain);
+
+    // Слой 2: далёкий неразборчивый говор (модулированный bandpass)
+    const murmurSrc = ctx.createBufferSource();
+    murmurSrc.buffer = noiseBuffer;
+    murmurSrc.loop = true;
+    const murmurBp = ctx.createBiquadFilter();
+    murmurBp.type = "bandpass";
+    murmurBp.frequency.value = 720;
+    murmurBp.Q.value = 1.1;
+    const murmurGain = ctx.createGain();
+    murmurGain.gain.value = 0.08;
+    const murmurLfo = ctx.createOscillator();
+    murmurLfo.type = "sine";
+    murmurLfo.frequency.value = 0.14;
+    const murmurLfoG = ctx.createGain();
+    murmurLfoG.gain.value = 0.045;
+    murmurLfo.connect(murmurLfoG);
+    murmurLfoG.connect(murmurGain.gain);
+    murmurSrc.connect(murmurBp); murmurBp.connect(murmurGain); murmurGain.connect(musicBus);
+    murmurSrc.start(now0); murmurLfo.start(now0);
+    track(murmurSrc, murmurGain);
+    track(murmurLfo, murmurLfoG);
+
+    const jazzChords = [
+      [174.61, 220.0, 261.63, 329.63], // Fmaj7
+      [146.83, 220.0, 261.63, 329.63], // Dm9
+      [196.0, 246.94, 293.66, 349.23], // G13-feel
+      [130.81, 196.0, 246.94, 293.66]  // Cmaj9
+    ];
+    let chordIdx = 0;
+
+    function jazzChord() {
+      if (!isRunning || currentPreset !== "cafe") return;
+      const now = ctx.currentTime + 0.04;
+      const notes = jazzChords[chordIdx % jazzChords.length];
+      chordIdx += 1;
+      const lp = ctx.createBiquadFilter();
+      lp.type = "lowpass";
+      lp.frequency.setValueAtTime(1100, now);
+      lp.frequency.exponentialRampToValueAtTime(480, now + 3.0);
+      lp.connect(musicBus);
+      notes.forEach((f, i) => {
+        const t = now + i * 0.032;
+        const o = ctx.createOscillator();
+        o.type = "sine";
+        o.frequency.setValueAtTime(f, t);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(0.028, t + 0.04);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 3.2);
+        o.connect(g); g.connect(lp);
+        o.start(t); o.stop(t + 3.3);
+        track(o, g);
+      });
+      schedule(jazzChord, 4800 + Math.random() * 2400);
+    }
+
+    function clink() {
+      if (!isRunning || currentPreset !== "cafe") return;
+      const now = ctx.currentTime + 0.04;
+      const panVal = Math.random() * 1.4 - 0.7;
+      [2150 + Math.random() * 180, 3420 + Math.random() * 220].forEach((f, idx) => {
+        const o = ctx.createOscillator();
+        o.type = "sine";
+        o.frequency.setValueAtTime(f, now);
+        const pan = ctx.createStereoPanner();
+        pan.pan.setValueAtTime(panVal, now);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(idx === 0 ? 0.016 : 0.01, now + 0.004);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+        o.connect(g); g.connect(pan); pan.connect(musicBus);
+        o.start(now); o.stop(now + 0.2);
+        track(o, g);
+      });
+      schedule(clink, 4500 + Math.random() * 5500);
+    }
+
+    function steam() {
+      if (!isRunning || currentPreset !== "cafe") return;
+      const now = ctx.currentTime + 0.04;
+      const src = ctx.createBufferSource();
+      src.buffer = noiseBuffer;
+      src.loop = true;
+      const bp = ctx.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.frequency.value = 1600;
+      bp.Q.value = 1.2;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(0.045, now + 0.28);
+      g.gain.linearRampToValueAtTime(0.0001, now + 1.45);
+      src.connect(bp); bp.connect(g); g.connect(musicBus);
+      src.start(now); src.stop(now + 1.5);
+      track(src, g);
+      schedule(steam, 14000 + Math.random() * 12000);
+    }
+
+    schedule(jazzChord, 500);
+    schedule(clink, 2400);
+    schedule(steam, 7000);
+  }
+
+  // 9. Ночной поезд (ровный гул вагона, ветер и парный стук колёс по аппаратным часам)
+  function runTrain() {
+    setAmb({ delayTime: 0.22, feedback: 0.14, wet: 0.14, rainLevel: 0.0 });
+    const now0 = ctx.currentTime + 0.03;
+
+    const rumble = ctx.createBufferSource();
+    rumble.buffer = brownBuffer;
+    rumble.loop = true;
+    const rumbleLp = ctx.createBiquadFilter();
+    rumbleLp.type = "lowpass";
+    rumbleLp.frequency.value = 145;
+    const rumbleGain = ctx.createGain();
+    rumbleGain.gain.setValueAtTime(0.0001, now0);
+    rumbleGain.gain.linearRampToValueAtTime(0.42, now0 + 1.0);
+    rumble.connect(rumbleLp); rumbleLp.connect(rumbleGain); rumbleGain.connect(musicBus);
+    rumble.start(now0);
+    track(rumble, rumbleGain);
+
+    const breeze = ctx.createBufferSource();
+    breeze.buffer = noiseBuffer;
+    breeze.loop = true;
+    const breezeBp = ctx.createBiquadFilter();
+    breezeBp.type = "bandpass";
+    breezeBp.frequency.value = 680;
+    breezeBp.Q.value = 0.7;
+    const breezeGain = ctx.createGain();
+    breezeGain.gain.setValueAtTime(0.0001, now0);
+    breezeGain.gain.linearRampToValueAtTime(0.075, now0 + 1.2);
+    breeze.connect(breezeBp); breezeBp.connect(breezeGain); breezeGain.connect(musicBus);
+    breeze.start(now0);
+    track(breeze, breezeGain);
+
+    const offsets = [0, 0.21, 0.62, 0.83];
+    const barDur = 1.75;
+    nextNoteTime = ctx.currentTime + 0.08;
+
+    function railClack(t, accent) {
+      const s = ctx.createBufferSource();
+      s.buffer = railBuffer;
+      const bp = ctx.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.frequency.value = accent ? 280 : 240;
+      bp.Q.value = 1.2;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(accent ? 0.16 : 0.11, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+      s.connect(bp); bp.connect(g); g.connect(musicBus);
+      s.start(t);
+      track(s, g);
+
+      const sub = ctx.createOscillator();
+      sub.type = "sine";
+      sub.frequency.setValueAtTime(92, t);
+      sub.frequency.exponentialRampToValueAtTime(48, t + 0.08);
+      const sg = ctx.createGain();
+      sg.gain.setValueAtTime(accent ? 0.095 : 0.068, t);
+      sg.gain.exponentialRampToValueAtTime(0.0001, t + 0.095);
+      sub.connect(sg); sg.connect(musicBus);
+      sub.start(t); sub.stop(t + 0.11);
+      track(sub, sg);
+    }
+
+    function lookahead() {
+      if (!isRunning || currentPreset !== "train") return;
+      const horizon = ctx.currentTime + 0.4;
+      if (nextNoteTime < ctx.currentTime - 0.15) nextNoteTime = ctx.currentTime + 0.05;
+      while (nextNoteTime < horizon) {
+        const idx = stepCounter % 4;
+        const barBase = nextNoteTime - offsets[idx];
+        railClack(nextNoteTime, idx === 0 || idx === 2);
+        stepCounter += 1;
+        const nextIdx = stepCounter % 4;
+        nextNoteTime = (nextIdx === 0 ? barBase + barDur : barBase + offsets[nextIdx]);
+      }
+    }
+    lookahead();
+    scheduleInterval(lookahead, 100);
+  }
+
+  // 10. Глубокий шум (бесшовный коричневый шум и мягкий тёплый пэд для фокуса)
+  function runBrown() {
+    setAmb({ delayTime: 0.35, feedback: 0.18, wet: 0.18, rainLevel: 0.0 });
+    const now0 = ctx.currentTime + 0.03;
+
+    const src = ctx.createBufferSource();
+    src.buffer = brownBuffer;
+    src.loop = true;
+    const lp = ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.value = 320;
+    lp.Q.value = 0.5;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now0);
+    g.gain.linearRampToValueAtTime(0.58, now0 + 1.4);
+
+    const lfo = ctx.createOscillator();
+    lfo.type = "sine";
+    lfo.frequency.value = 0.055;
+    const lfoG = ctx.createGain();
+    lfoG.gain.value = 45;
+    lfo.connect(lfoG);
+    lfoG.connect(lp.frequency);
+
+    src.connect(lp); lp.connect(g); g.connect(musicBus);
+    src.start(now0); lfo.start(now0);
+    track(src, g);
+    track(lfo, lfoG);
+
+    function warmPad() {
+      if (!isRunning || currentPreset !== "brown") return;
+      const now = ctx.currentTime + 0.05;
+      [110, 165].forEach((f, i) => {
+        const o = ctx.createOscillator();
+        o.type = "sine";
+        o.frequency.setValueAtTime(f, now);
+        const pan = ctx.createStereoPanner();
+        pan.pan.setValueAtTime(i === 0 ? -0.25 : 0.25, now);
+        const pg = ctx.createGain();
+        pg.gain.setValueAtTime(0.0001, now);
+        pg.gain.linearRampToValueAtTime(0.014, now + 4.0);
+        pg.gain.linearRampToValueAtTime(0.0001, now + 11.8);
+        o.connect(pg); pg.connect(pan); pan.connect(musicBus);
+        o.start(now); o.stop(now + 12.0);
+        track(o, pg);
+      });
+      schedule(warmPad, 11200);
+    }
+    warmPad();
+  }
+
+  // 11. Ночной синтвейв (ретро-бас 80-х и неоновые аккорды, ~84 BPM)
+  function runSynthwave() {
+    setAmb({ delayTime: 0.357, feedback: 0.38, wet: 0.42, rainLevel: 0.0 });
+    const bars = [
+      { bass: 55.0, pad: [220.0, 261.63, 329.63], bell: 659.25 }, // Am
+      { bass: 43.65, pad: [174.61, 220.0, 261.63], bell: 523.25 }, // F
+      { bass: 65.41, pad: [196.0, 261.63, 329.63], bell: 587.33 }, // C
+      { bass: 49.0, pad: [196.0, 246.94, 293.66], bell: 493.88 }   // G
+    ];
+    nextNoteTime = ctx.currentTime + 0.06;
+
+    function softKick(t) {
+      const o = ctx.createOscillator();
+      o.type = "sine";
+      o.frequency.setValueAtTime(108, t);
+      o.frequency.exponentialRampToValueAtTime(42, t + 0.14);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.11, t + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.25);
+      o.connect(g); g.connect(musicBus);
+      o.start(t); o.stop(t + 0.28);
+      track(o, g);
+    }
+
+    function retroBass(freq, t) {
+      const o = ctx.createOscillator();
+      o.type = "sawtooth";
+      o.frequency.setValueAtTime(freq, t);
+      const f = ctx.createBiquadFilter();
+      f.type = "lowpass";
+      f.frequency.setValueAtTime(520, t);
+      f.frequency.exponentialRampToValueAtTime(180, t + 0.28);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.065, t + 0.014);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.33);
+      o.connect(f); f.connect(g); g.connect(musicBus);
+      o.start(t); o.stop(t + 0.35);
+      track(o, g);
+    }
+
+    function neonPad(notes, t) {
+      const lp = ctx.createBiquadFilter();
+      lp.type = "lowpass";
+      lp.frequency.setValueAtTime(900, t);
+      lp.connect(musicBus);
+      notes.forEach((freq) => {
+        [-6, 6].forEach((det) => {
+          const o = ctx.createOscillator();
+          o.type = "triangle";
+          o.frequency.setValueAtTime(freq, t);
+          o.detune.setValueAtTime(det, t);
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(0.0001, t);
+          g.gain.linearRampToValueAtTime(0.016, t + 0.45);
+          g.gain.linearRampToValueAtTime(0.0001, t + 2.8);
+          o.connect(g); g.connect(lp);
+          o.start(t); o.stop(t + 2.9);
+          track(o, g);
+        });
+      });
+    }
+
+    function lookahead() {
+      if (!isRunning || currentPreset !== "synthwave") return;
+      const horizon = ctx.currentTime + 0.4;
+      if (nextNoteTime < ctx.currentTime - 0.15) nextNoteTime = ctx.currentTime + 0.05;
+      while (nextNoteTime < horizon) {
+        const t = nextNoteTime;
+        const bar = bars[Math.floor(stepCounter / 8) % bars.length];
+        const pos = stepCounter % 8;
+        if (pos === 0 || pos === 4) softKick(t);
+        retroBass(bar.bass, t);
+        if (pos === 0) neonPad(bar.pad, t);
+        if (pos === 6 && Math.random() < 0.55) {
+          const bell = ctx.createOscillator();
+          bell.type = "sine";
+          bell.frequency.setValueAtTime(bar.bell, t);
+          const bg = ctx.createGain();
+          bg.gain.setValueAtTime(0.0001, t);
+          bg.gain.linearRampToValueAtTime(0.025, t + 0.02);
+          bg.gain.exponentialRampToValueAtTime(0.0001, t + 1.15);
+          bell.connect(bg); bg.connect(musicBus);
+          bell.start(t); bell.stop(t + 1.2);
+          track(bell, bg);
+        }
+        nextNoteTime += 0.357;
+        stepCounter += 1;
+      }
+    }
+    lookahead();
+    scheduleInterval(lookahead, 100);
+  }
+
+  // 12. Летняя гроза (плотный ливень, ветер и глубокие раскаты грома)
+  function runThunder() {
+    setAmb({ delayTime: 0.38, feedback: 0.28, wet: 0.28, rainLevel: 0.5, rainFreq: 1450, rainQ: 0.38 });
+    const now0 = ctx.currentTime + 0.03;
+
+    const heavyRain = ctx.createBufferSource();
+    heavyRain.buffer = brownBuffer;
+    heavyRain.loop = true;
+    const hrLp = ctx.createBiquadFilter();
+    hrLp.type = "lowpass";
+    hrLp.frequency.value = 260;
+    const hrGain = ctx.createGain();
+    hrGain.gain.setValueAtTime(0.0001, now0);
+    hrGain.gain.linearRampToValueAtTime(0.34, now0 + 1.2);
+    heavyRain.connect(hrLp); hrLp.connect(hrGain); hrGain.connect(musicBus);
+    heavyRain.start(now0);
+    track(heavyRain, hrGain);
+
+    const gust = ctx.createBufferSource();
+    gust.buffer = noiseBuffer;
+    gust.loop = true;
+    const gustBp = ctx.createBiquadFilter();
+    gustBp.type = "bandpass";
+    gustBp.frequency.value = 520;
+    gustBp.Q.value = 0.6;
+    const gustGain = ctx.createGain();
+    gustGain.gain.value = 0.09;
+    const gustLfo = ctx.createOscillator();
+    gustLfo.type = "sine";
+    gustLfo.frequency.value = 0.13;
+    const gustLfoG = ctx.createGain();
+    gustLfoG.gain.value = 0.055;
+    gustLfo.connect(gustLfoG);
+    gustLfoG.connect(gustGain.gain);
+    gust.connect(gustBp); gustBp.connect(gustGain); gustGain.connect(musicBus);
+    gust.start(now0); gustLfo.start(now0);
+    track(gust, gustGain);
+    track(gustLfo, gustLfoG);
+
+    function glassDrop() {
+      if (!isRunning || currentPreset !== "thunder") return;
+      const now = ctx.currentTime + 0.04;
+      const o = ctx.createOscillator();
+      o.type = "sine";
+      const base = 780 + Math.random() * 820;
+      o.frequency.setValueAtTime(base, now);
+      o.frequency.exponentialRampToValueAtTime(base * 1.4, now + 0.05);
+      const pan = ctx.createStereoPanner();
+      pan.pan.setValueAtTime(Math.random() * 1.6 - 0.8, now);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(0.014 + Math.random() * 0.014, now + 0.007);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.085);
+      o.connect(g); g.connect(pan); pan.connect(musicBus);
+      o.start(now); o.stop(now + 0.1);
+      track(o, g);
+      schedule(glassDrop, 320 + Math.random() * 680);
+    }
+
+    function thunderRoll() {
+      if (!isRunning || currentPreset !== "thunder") return;
+      const now = ctx.currentTime + 0.05;
+      const src = ctx.createBufferSource();
+      src.buffer = brownBuffer;
+      src.loop = true;
+      const lp = ctx.createBiquadFilter();
+      lp.type = "lowpass";
+      lp.frequency.setValueAtTime(165, now);
+      lp.frequency.linearRampToValueAtTime(52, now + 5.2);
+      const pan = ctx.createStereoPanner();
+      pan.pan.setValueAtTime(Math.random() * 1.2 - 0.6, now);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(0.42, now + 0.45);
+      g.gain.linearRampToValueAtTime(0.18, now + 1.6);
+      g.gain.linearRampToValueAtTime(0.32, now + 2.4);
+      g.gain.linearRampToValueAtTime(0.0001, now + 5.6);
+      src.connect(lp); lp.connect(g); g.connect(pan); pan.connect(musicBus);
+      src.start(now); src.stop(now + 5.8);
+      track(src, g);
+      schedule(thunderRoll, 6500 + Math.random() * 6500);
+    }
+
+    schedule(glassDrop, 260);
+    schedule(thunderRoll, 1600);
+  }
+
   function startGen() {
     if (isRunning) return;
     ensureGraph();
@@ -535,6 +1079,12 @@
     else if (currentPreset === "rain") runRain();
     else if (currentPreset === "fire") runFire();
     else if (currentPreset === "ocean") runOcean();
+    else if (currentPreset === "forest") runForest();
+    else if (currentPreset === "cafe") runCafe();
+    else if (currentPreset === "train") runTrain();
+    else if (currentPreset === "brown") runBrown();
+    else if (currentPreset === "synthwave") runSynthwave();
+    else if (currentPreset === "thunder") runThunder();
     else runSpace();
   }
 

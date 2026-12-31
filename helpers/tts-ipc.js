@@ -2,6 +2,7 @@
 
 // helpers/tts-ipc.js — IPC-обработчики нейросетевой озвучки (Edge / RouterAI / Windows) и учёт расходов TTS.
 const { ipcMain } = require("electron");
+const ruGateways = require("./ru-gateways.js");
 
 function createTtsIpc(ctx) {
   const {
@@ -126,14 +127,16 @@ function createTtsIpc(ctx) {
       const controller = new AbortController();
       activeTtsControllers.set(reqId, { controller, sessionId });
       try {
-        const apiKey = (getAppConfig().deepseekApiKey || "").trim() || DEFAULT_DEEPSEEK_KEY;
+        const gwCreds = ruGateways.resolveGatewayCredentials(getAppConfig(), DEFAULT_DEEPSEEK_KEY);
         const res = await ttsEngine.synthesizeSpeech({
           text,
           engine,
           voice,
           routerModel,
           routerVoice,
-          apiKey,
+          apiKey: gwCreds.apiKey,
+          gatewayId: gwCreds.id,
+          audioSpeechUrl: gwCreds.meta.audioSpeechUrl,
           rate,
           signal: controller.signal
         });
@@ -240,14 +243,16 @@ function createTtsIpc(ctx) {
       const controller = new AbortController();
       activeTtsControllers.set(reqId, { controller, sessionId });
       try {
-        const apiKey = (getAppConfig().deepseekApiKey || "").trim() || DEFAULT_DEEPSEEK_KEY;
+        const gwCreds = ruGateways.resolveGatewayCredentials(getAppConfig(), DEFAULT_DEEPSEEK_KEY);
         const res = await ttsEngine.synthesizeSpeechStream({
           text,
           engine,
           voice,
           routerModel,
           routerVoice,
-          apiKey,
+          apiKey: gwCreds.apiKey,
+          gatewayId: gwCreds.id,
+          audioSpeechUrl: gwCreds.meta.audioSpeechUrl,
           rate,
           signal: controller.signal,
           onChunk: (buf, meta) => {
@@ -304,7 +309,8 @@ function createTtsIpc(ctx) {
     });
 
     ipcMain.handle("tts-list-options", async (_ev, { force = false } = {}) => {
-      const apiKey = (getAppConfig().deepseekApiKey || "").trim() || DEFAULT_DEEPSEEK_KEY;
+      const gwCreds = ruGateways.resolveGatewayCredentials(getAppConfig(), DEFAULT_DEEPSEEK_KEY);
+      const apiKey = gwCreds.apiKey;
       const hasRouterKey = Boolean(apiKey);
       let routerModels = [];
       try {

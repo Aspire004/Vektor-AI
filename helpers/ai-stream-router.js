@@ -15,6 +15,7 @@ const ttsEngine = require(path.join(__dirname, "tts-engine.js"));
 const apiLimits = require(path.join(__dirname, "api-limits.js"));
 const { detectInstalledOfficeSuiteSync } = require(path.join(__dirname, "office-export.js"));
 const { resolveOllamaNumCtx, optimizeOllamaChatImages } = require(path.join(__dirname, "ollama-manager.js"));
+const ruGateways = require(path.join(__dirname, "ru-gateways.js"));
 
 function resizeBase64ForLocalVision(b64, { maxDim = 1024, jpegQuality = 82 } = {}) {
   if (!nativeImage || typeof nativeImage.createFromBuffer !== "function" || !b64) return b64;
@@ -544,11 +545,14 @@ function registerAiStreamRouterIpc(ctx) {
         return;
       }
 
-      // RouterAI или пользовательский OpenAI-совместимый провайдер (OpenRouter / OpenAI / Groq / Ollama и др.)
+      // RouterAI / Polza.ai / AITunnel или пользовательский OpenAI-совместимый провайдер (OpenRouter / OpenAI / Groq / Ollama и др.)
       const beforeVal = routerBalanceCache.value;
-      let apiKey = (appConfig.deepseekApiKey || "").trim() || DEFAULT_DEEPSEEK_KEY;
-      let apiUrl = (appConfig.deepseekApiUrl || "").trim() || DEFAULT_DEEPSEEK_URL;
-      let model = (appConfig.deepseekModel || DEFAULT_DEEPSEEK_MODEL).trim();
+      const gwCreds = ruGateways.resolveGatewayCredentials(appConfig, DEFAULT_DEEPSEEK_KEY, DEFAULT_DEEPSEEK_URL);
+      let apiKey = gwCreds.apiKey;
+      let apiUrl = gwCreds.apiUrl;
+      let fallbackChatUrl = gwCreds.fallbackApiUrl || "";
+      let activeGwMeta = gwCreds.meta;
+      let model = ruGateways.normalizeModelIdForGateway((appConfig.deepseekModel || DEFAULT_DEEPSEEK_MODEL).trim(), gwCreds.id);
       let isCustomNow = false;
       let customProviderName = "";
 
@@ -563,16 +567,17 @@ function registerAiStreamRouterIpc(ctx) {
         customProviderName = cp.name || "Свой ИИ";
         apiKey = String(cp.apiKey || "").trim();
         apiUrl = String(cp.apiUrl || "").trim();
+        fallbackChatUrl = "";
         model = String(cp.model || "").trim();
       } else if (mode === "agent" && effectiveModel && String(effectiveModel).startsWith("routerai:")) {
-        model = String(effectiveModel).slice("routerai:".length);
+        model = ruGateways.normalizeModelIdForGateway(String(effectiveModel).slice("routerai:".length), gwCreds.id);
       }
 
       if (!isCustomNow && !apiKey) {
         sendEv({
           type: "error",
           errorCode: "ROUTERAI_KEY_MISSING",
-          error: "Для работы ИИ-функций нужно привязать API-ключ RouterAI (работает в РФ без VPN, в среднем ~0,01–0,03 ₽ за запрос)."
+          error: `Для работы ИИ-функций нужно привязать API-ключ ${activeGwMeta.name} (раздел «Агрегаторы ИИ», работает в РФ без VPN).`
         });
         return;
       }
@@ -934,7 +939,8 @@ function registerAiStreamRouterIpc(ctx) {
 
       const openAiTools = useNativeTools ? agentToolsSchema.getToolsForOpenAI({ agentProEnabled }) : null;
       const fallbackSysPrompt = mode === "agent" ? chatOnlySysPrompt : sysPrompt;
-      const isRouterAiUrl = !isCustomNow && apiUrl.includes("routerai.ru");
+      const isRouterAiUrl = !isCustomNow && ruGateways.isKnownRuGatewayUrl(apiUrl);
+      const supportsGwReasoningParam = !isCustomNow && Boolean(activeGwMeta && activeGwMeta.supportsReasoningParam);
       const buildChatReqBody = (withTools, allowReasoningParam = true, opts = {}) => {
         const { forceMinimalReasoning = false, allowStreamOptions = true } = opts || {};
         const body = {
@@ -972,7 +978,7 @@ function registerAiStreamRouterIpc(ctx) {
           forceMinimalReasoning ||
           (companionVoiceMode && !isLiveAudio && (!voiceNeedsPcTools || hasDirectAudioInput))
         );
-        if (allowReasoningParam && isRouterAiUrl && wantMinimalReasoning) {
+        if (allowReasoningParam && supportsGwReasoningParam && wantMinimalReasoning) {
           const rPatch = agentModelAdapter.buildCompanionReasoningParam({
             modelId: model,
             supportsReasoning: Boolean(modelCaps.supportsReasoning || forceMinimalReasoning),
@@ -1036,12 +1042,27 @@ function registerAiStreamRouterIpc(ctx) {
             forceMinimalReasoning,
             allowStreamOptions: curAllowStreamOptions
           });
-          let resp = await fetch(apiUrl, {
-            method: "POST",
-            signal: attemptCtrl.signal,
-            headers: reqHeaders,
-            body: JSON.stringify(curReqBody)
-          });
+          let resp;
+          try {
+            resp = await fetch(apiUrl, {
+              method: "POST",
+              signal: attemptCtrl.signal,
+              headers: reqHeaders,
+              body: JSON.stringify(curReqBody)
+            });
+          } catch (netErr) {
+            if (fallbackChatUrl && !attemptCtrl.signal.aborted) {
+              apiUrl = fallbackChatUrl;
+              resp = await fetch(apiUrl, {
+                method: "POST",
+                signal: attemptCtrl.signal,
+                headers: reqHeaders,
+                body: JSON.stringify(curReqBody)
+              });
+            } else {
+              throw netErr;
+            }
+          }
 
           if (!resp.ok && resp.status === 400 && curReqBody.stream_options) {
             const probeErrS = await resp.clone().json().catch(() => null);

@@ -3,6 +3,8 @@ const { contextBridge, ipcRenderer, webUtils } = require("electron");
 contextBridge.exposeInMainWorld("desktopAI", {
   // Настройки, модели и баланс
   getRouterBalance: (force = false) => ipcRenderer.invoke("get-router-balance", { force }),
+  setActiveRuGateway: (gatewayId) => ipcRenderer.invoke("set-active-ru-gateway", { gatewayId }),
+  getRuGatewayBalance: (gatewayId, force = false) => ipcRenderer.invoke("get-ru-gateway-balance", { gatewayId, force }),
   getConfig: () => ipcRenderer.invoke("get-config"),
   saveConfig: (patch) => ipcRenderer.invoke("save-config", patch),
   onConfigUpdated: (cb) => {
@@ -10,7 +12,12 @@ contextBridge.exposeInMainWorld("desktopAI", {
     ipcRenderer.on("config-updated", handler);
     return () => ipcRenderer.removeListener("config-updated", handler);
   },
-  openModelsCatalog: () => ipcRenderer.send("open-models-catalog"),
+  openModelsCatalog: (opts) => ipcRenderer.send("open-models-catalog", opts || {}),
+  onModelsCatalogGateway: (cb) => {
+    const handler = (_ev, data) => cb(data);
+    ipcRenderer.on("models-catalog-gateway", handler);
+    return () => ipcRenderer.removeListener("models-catalog-gateway", handler);
+  },
   openSettings: (tab = "general") => ipcRenderer.send("open-settings", tab),
   onSettingsTab: (cb) => {
     const handler = (_ev, tab) => cb(tab);
@@ -23,7 +30,7 @@ contextBridge.exposeInMainWorld("desktopAI", {
   getUserDataOverview: () => ipcRenderer.invoke("get-user-data-overview"),
   openDataPath: (targetPath) => ipcRenderer.invoke("open-data-path", { targetPath }),
   uninstallApp: (mode) => ipcRenderer.invoke("uninstall-app", { mode }),
-  getModelsCatalog: (force = false) => ipcRenderer.invoke("get-models-catalog", { force }),
+  getModelsCatalog: (force = false, gatewayId = "") => ipcRenderer.invoke("get-models-catalog", { force: Boolean(force), gatewayId: String(gatewayId || "") }),
   getModelCapabilities: (modelId) => ipcRenderer.invoke("get-model-capabilities", modelId),
   selectAgentModel: (modelId) => ipcRenderer.invoke("select-agent-model", { modelId }),
   toggleFavoriteModel: (modelId) => ipcRenderer.invoke("toggle-favorite-model", { modelId }),

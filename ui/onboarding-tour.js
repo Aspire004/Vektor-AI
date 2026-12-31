@@ -149,10 +149,10 @@
             <div class="tour-mode-ico">${vIcon("key", 15)}</div>
             <div class="tour-mode-info">
               <div class="tour-mode-top">
-                <span class="tour-mode-name">🇷🇺 RouterAI — проще всего в РФ</span>
-                <span class="tour-mode-badge is-rec">Рекомендуем</span>
+                <span class="tour-mode-name">Агрегаторы ИИ (RouterAI · Polza.ai · AITunnel)</span>
+                <span class="tour-mode-badge is-rec">Рекомендуем RouterAI</span>
               </div>
-              <div class="tour-mode-desc">Работает без VPN · карты РФ от 100 ₽ · 500+ моделей (~0,01–0,02 ₽ за запрос).</div>
+              <div class="tour-mode-desc">Работают в РФ без VPN · оплата рублями · сравнение вариантов и резервный ключ внутри.</div>
             </div>
             <span class="tour-mode-arr">${vIcon("chevronRight", 14)}</span>
           </button>

@@ -1219,6 +1219,8 @@ function isValidAudioBuffer(buf) {
 async function synthesizeRouterAi({
   text,
   apiKey = "",
+  gatewayId = "routerai",
+  audioSpeechUrl = "",
   model = DEFAULT_ROUTER_MODEL,
   voice = "",
   rate = DEFAULT_TTS_RATE,
@@ -1229,12 +1231,24 @@ async function synthesizeRouterAi({
   const clean = String(text || "").trim();
   const key = String(apiKey || "").trim();
   if (!clean) return { ok: false, fallbackToWindows: true, error: "Пустой текст" };
-  if (!key) return { ok: false, fallbackToWindows: true, error: "API-ключ RouterAI не задан" };
+  if (gatewayId === "polza") {
+    return {
+      ok: false,
+      fallbackToWindows: true,
+      error: "Polza.ai не поддерживает облачный TTS — включите бесплатный Edge TTS или выберите RouterAI / AITunnel."
+    };
+  }
+  if (!key) return { ok: false, fallbackToWindows: true, error: "API-ключ не задан" };
 
-  const cleanModel = String(model || DEFAULT_ROUTER_MODEL).replace(/^routerai:/i, "").trim() || DEFAULT_ROUTER_MODEL;
+  let cleanModel = String(model || DEFAULT_ROUTER_MODEL).replace(/^routerai:/i, "").trim() || DEFAULT_ROUTER_MODEL;
+  if (gatewayId === "aitunnel") {
+    cleanModel = cleanModel.replace(/^openai\//i, "");
+  }
   const cleanVoice = resolveRouterVoiceForModel(cleanModel, voice);
   const speed = clampRate(rate);
   const t0 = Date.now();
+  const targetSpeechUrl = String(audioSpeechUrl || "").trim()
+    || (gatewayId === "aitunnel" ? "https://api.aitunnel.ru/v1/audio/speech" : "https://routerai.ru/api/v1/audio/speech");
 
   const ac = new AbortController();
   const onExtAbort = () => ac.abort();
@@ -1253,7 +1267,7 @@ async function synthesizeRouterAi({
     };
     if (cleanVoice) body.voice = cleanVoice;
 
-    const resp = await fetch("https://routerai.ru/api/v1/audio/speech", {
+    const resp = await fetch(targetSpeechUrl, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -1546,6 +1560,8 @@ async function synthesizeSpeech({
   routerModel = DEFAULT_ROUTER_MODEL,
   routerVoice = "",
   apiKey = "",
+  gatewayId = "routerai",
+  audioSpeechUrl = "",
   rate = DEFAULT_TTS_RATE,
   timeoutMs,
   signal = null
@@ -1567,6 +1583,8 @@ async function synthesizeSpeech({
     return synthesizeRouterAi({
       text,
       apiKey,
+      gatewayId,
+      audioSpeechUrl,
       model: routerModel || DEFAULT_ROUTER_MODEL,
       voice: routerVoice,
       rate,
@@ -1590,6 +1608,8 @@ async function synthesizeSpeechStream({
   routerModel = DEFAULT_ROUTER_MODEL,
   routerVoice = "",
   apiKey = "",
+  gatewayId = "routerai",
+  audioSpeechUrl = "",
   rate = DEFAULT_TTS_RATE,
   timeoutMs,
   signal = null,
@@ -1616,6 +1636,8 @@ async function synthesizeSpeechStream({
     return synthesizeRouterAi({
       text,
       apiKey,
+      gatewayId,
+      audioSpeechUrl,
       model: routerModel || DEFAULT_ROUTER_MODEL,
       voice: routerVoice,
       rate,

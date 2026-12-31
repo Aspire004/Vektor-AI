@@ -18,6 +18,7 @@ const liveTrCore = require(path.join(__dirname, "live-translate-core.js"));
 const gameCopilot = require(path.join(__dirname, "game-copilot.js"));
 const copilotImage = require(path.join(__dirname, "copilot-image.js"));
 const copilotLoggerMod = require(path.join(__dirname, "copilot-logger.js"));
+const ruGateways = require(path.join(__dirname, "ru-gateways.js"));
 
 function createGameCopilotRuntime(ctx) {
   const {
@@ -997,11 +998,15 @@ function startGameCopilotObjectTracking({ display, displayBounds, items, sourceH
           try {
             const shot = await captureCopilotDisplayForReacquire(display);
             if (!isAlive() || !shot || !shot.imageBase64) return;
-            const apiKey = (getAppConfig().deepseekApiKey || "").trim() || DEFAULT_DEEPSEEK_KEY;
-            const model = gameCopilot.resolveSniperModel(getAppConfig().gameCopilotSniperModel);
+            const gwCreds = ruGateways.resolveGatewayCredentials(getAppConfig(), DEFAULT_DEEPSEEK_KEY, DEFAULT_ROUTER_URL);
+            const apiKey = gwCreds.apiKey;
+            const model = ruGateways.resolveCopilotModelForGateway(
+              gameCopilot.resolveSniperModel(getAppConfig().gameCopilotSniperModel),
+              gwCreds.id
+            );
             const ra = await gameCopilot.reacquireCopilotObject({
               apiKey,
-              baseUrl: getAppConfig().deepseekApiUrl || DEFAULT_ROUTER_URL,
+              baseUrl: gwCreds.apiUrl,
               model,
               imageBase64: shot.imageBase64,
               imgSize: shot.imgSize || null,
@@ -1716,8 +1721,9 @@ async function triggerGameCopilotRetry() {
   });
 
   try {
-    const apiKey = (getAppConfig().deepseekApiKey || "").trim() || DEFAULT_DEEPSEEK_KEY;
-    const baseUrl = getAppConfig().deepseekApiUrl || DEFAULT_ROUTER_URL;
+    const gwCreds = ruGateways.resolveGatewayCredentials(getAppConfig(), DEFAULT_DEEPSEEK_KEY, DEFAULT_ROUTER_URL);
+    const apiKey = gwCreds.apiKey;
+    const baseUrl = gwCreds.apiUrl;
     const onStatus = (status) => {
       if (gameCopilotActiveReqId !== rid || ac.signal.aborted) return;
       showAndSendGameCopilotCommand(st.display, {
@@ -1996,8 +2002,12 @@ function openGameCopilotTestCard() {
       const cap = gameCopilotCaptures.get(String(captureId || "")) || null;
       const gameTitle = cap ? cap.gameTitle : "";
       const processName = cap ? cap.processName : "";
-      const apiKey = (getAppConfig().deepseekApiKey || "").trim() || DEFAULT_DEEPSEEK_KEY;
-      const model = gameCopilot.resolveCopilotModel(getAppConfig().gameCopilotModel);
+      const gwCreds = ruGateways.resolveGatewayCredentials(getAppConfig(), DEFAULT_DEEPSEEK_KEY, DEFAULT_DEEPSEEK_URL);
+      const apiKey = gwCreds.apiKey;
+      const model = ruGateways.resolveCopilotModelForGateway(
+        gameCopilot.resolveCopilotModel(getAppConfig().gameCopilotModel),
+        gwCreds.id
+      );
       const history = gameCopilotSession.getHistory(processName);
       const cleanAudioB64 = String(audioBase64 || "");
       const cleanTextQ = String(textQuestion || "");
@@ -2072,7 +2082,7 @@ function openGameCopilotTestCard() {
 
       const res = await gameCopilot.streamGameCopilotAnswer({
         apiKey,
-        baseUrl: getAppConfig().deepseekApiUrl || DEFAULT_DEEPSEEK_URL,
+        baseUrl: gwCreds.apiUrl,
         model,
         sniperModelSetting: getAppConfig().gameCopilotSniperModel,
         parallelStt: true,

@@ -183,7 +183,7 @@
         ? st.routerCatalogItems
         : (st.topRouterModels || []);
       for (const rm of catalog) {
-        addItem(rm, rm.isDefault ? 250 : 100);
+        addItem(rm, 100);
       }
       return pool;
     }
@@ -256,8 +256,7 @@
       const subParts = [];
       if (it.provider && it.provider !== "routerai") subParts.push(it.provider);
       else if (it.tierLabel && compact) subParts.push(it.tierLabel);
-      if (it.isDefault) subParts.push("стандарт");
-      else if (it.altNote) subParts.push(it.altNote);
+      if (it.altNote) subParts.push(it.altNote);
 
       return `
         <div class="mp-row ${sel ? "selected" : ""} ${!toolsOk && !it.isLocal && st.pcAgentEnabled ? "is-dim-tools" : ""}" role="option" tabindex="-1" data-mp-mid="${esc(it.id)}">

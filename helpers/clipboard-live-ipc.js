@@ -22,6 +22,7 @@ const {
 
 const liveTrCore = require(path.join(__dirname, "live-translate-core.js"));
 const clipboardStore = require(path.join(__dirname, "clipboard-store.js"));
+const ruGateways = require(path.join(__dirname, "ru-gateways.js"));
 
 function createClipboardLiveRuntime(ctx) {
   const {
@@ -1478,13 +1479,15 @@ async function translateTextFreeSimple(rawText, provider = "google", targetLang 
     const it = clipboardHistoryItems.find((x) => x.id === id);
     const imgObj = await readClipboardItemImageDataUrl(it);
     if (!imgObj || !imgObj.dataUrl) return { ok: false, error: "Изображение не найдено" };
-    const apiKey = (getAppConfig().deepseekApiKey || "").trim() || DEFAULT_DEEPSEEK_KEY;
-    const apiUrl = (getAppConfig().deepseekApiUrl || "").trim() || DEFAULT_ROUTER_URL;
-    if (!apiKey) return { ok: false, error: "Укажите API-ключ в Настройках для улучшения через ИИ" };
+    const gwCreds = ruGateways.resolveGatewayCredentials(getAppConfig(), DEFAULT_DEEPSEEK_KEY, DEFAULT_ROUTER_URL);
+    const apiKey = gwCreds.apiKey;
+    const apiUrl = gwCreds.apiUrl;
+    if (!apiKey) return { ok: false, error: `Укажите API-ключ ${gwCreds.meta.name} в настройках для улучшения через ИИ` };
     const cfgModel = String(getAppConfig().deepseekModel || "").trim().replace(/^routerai:/i, "");
-    const usedModel = /gemini|gpt-4o|gpt-4\.1|gpt-5|claude|qwen.*vl|vision|pixtral/i.test(cfgModel)
+    const rawUsedModel = /gemini|gpt-4o|gpt-4\.1|gpt-5|claude|qwen.*vl|vision|pixtral/i.test(cfgModel)
       ? cfgModel
       : "google/gemini-3-flash-preview";
+    const usedModel = ruGateways.normalizeModelIdForGateway(rawUsedModel, gwCreds.id);
     const draft = String(draftText || "").trim();
     const prompt = draft
       ? `Распознай ВЕСЬ текст с этого изображения максимально точно, исправив любые ошибки OCR, сохраняя абзацы, списки и структуру. Выведи ТОЛЬКО чистый распознанный текст без комментариев и заголовков.\n\nЧерновик быстрого OCR (только для справки, доверяй изображению):\n${draft.slice(0, 3000)}`
@@ -1875,12 +1878,16 @@ async function withLiveSelfHidden(dipRect, fn) {
     // Выделенная дешёвая Vision-модель (НИКОГДА не getAppConfig().deepseekModel / getAppConfig().agentModel!),
     // JPEG maxWidth=640 q=74, двойная защита: EdgeHash + OCR-precheck (>= 92%) + Typewriter Debounce!
     if (effProvider === "ai_vision") {
-      const apiKey = (getAppConfig().deepseekApiKey || "").trim() || DEFAULT_DEEPSEEK_KEY;
-      const apiUrl = (getAppConfig().deepseekApiUrl || "").trim() || DEFAULT_DEEPSEEK_URL;
-      const visionModel = liveTrCore.resolveLiveVisionModel(getAppConfig().liveTranslateVisionModel);
+      const gwCreds = ruGateways.resolveGatewayCredentials(getAppConfig(), DEFAULT_DEEPSEEK_KEY, DEFAULT_DEEPSEEK_URL);
+      const apiKey = gwCreds.apiKey;
+      const apiUrl = gwCreds.apiUrl;
+      const visionModel = ruGateways.normalizeModelIdForGateway(
+        liveTrCore.resolveLiveVisionModel(getAppConfig().liveTranslateVisionModel),
+        gwCreds.id
+      );
 
       if (!apiKey) {
-        return { error: "Для ИИ-режима подключите API-ключ RouterAI в Настройках", balance: getRouterBalanceCache().value, spentRub: liveAiSessionSpentRub, limitRub };
+        return { error: `Для ИИ-режима подключите API-ключ ${gwCreds.meta.name} в Настройках`, balance: getRouterBalanceCache().value, spentRub: liveAiSessionSpentRub, limitRub };
       }
       if (limitRub > 0 && liveAiSessionSpentRub >= limitRub) {
         flushLiveAiBalanceHistory("достигнут лимит");
@@ -1948,7 +1955,7 @@ async function withLiveSelfHidden(dipRect, fn) {
             }
           ]
         };
-        if (apiUrl.includes("routerai.ru") && /deepseek|qwen4|qwen3|gemma-4/i.test(visionModel)) {
+        if (ruGateways.getGatewayMeta(ruGateways.detectGatewayIdFromUrl(apiUrl) || "routerai").supportsReasoningParam && /deepseek|qwen4|qwen3|gemma-4/i.test(visionModel)) {
           reqBody.reasoning = { enabled: false };
         }
         const resp = await fetch(apiUrl, {
@@ -2004,9 +2011,9 @@ async function withLiveSelfHidden(dipRect, fn) {
 
     // ==================== 2) OCR-ВЕТКА (Google 0 ₽ | Яндекс 0 ₽ | ИИ-Текст) ====================
     if (effProvider === "ai_text") {
-      const apiKey = (getAppConfig().deepseekApiKey || "").trim() || DEFAULT_DEEPSEEK_KEY;
-      if (!apiKey) {
-        return { error: "Для ИИ-Текста подключите API-ключ RouterAI в Настройках", balance: getRouterBalanceCache().value, spentRub: liveAiSessionSpentRub, limitRub };
+      const gwCredsTxt = ruGateways.resolveGatewayCredentials(getAppConfig(), DEFAULT_DEEPSEEK_KEY, DEFAULT_DEEPSEEK_URL);
+      if (!gwCredsTxt.apiKey) {
+        return { error: `Для ИИ-Текста подключите API-ключ ${gwCredsTxt.meta.name} в Настройках`, balance: getRouterBalanceCache().value, spentRub: liveAiSessionSpentRub, limitRub };
       }
       if (limitRub > 0 && liveAiSessionSpentRub >= limitRub) {
         flushLiveAiBalanceHistory("достигнут лимит");
@@ -2055,9 +2062,10 @@ async function withLiveSelfHidden(dipRect, fn) {
 
     // ==================== 2A) ИИ-Текст (копейки, ~0.001 ₽/реплика) ====================
     if (effProvider === "ai_text") {
-      const apiKey = (getAppConfig().deepseekApiKey || "").trim() || DEFAULT_DEEPSEEK_KEY;
-      const apiUrl = (getAppConfig().deepseekApiUrl || "").trim() || DEFAULT_DEEPSEEK_URL;
-      const textModel = liveTrCore.LIVE_TRANSLATE_TEXT_MODEL;
+      const gwCredsTxt2 = ruGateways.resolveGatewayCredentials(getAppConfig(), DEFAULT_DEEPSEEK_KEY, DEFAULT_DEEPSEEK_URL);
+      const apiKey = gwCredsTxt2.apiKey;
+      const apiUrl = gwCredsTxt2.apiUrl;
+      const textModel = ruGateways.normalizeModelIdForGateway(liveTrCore.LIVE_TRANSLATE_TEXT_MODEL, gwCredsTxt2.id);
       const cacheNs = `${targetLang}|${effStyle}|${cleanHint.toLowerCase()}`;
 
       const results = new Array(mergedLines.length);
@@ -2114,7 +2122,7 @@ async function withLiveSelfHidden(dipRect, fn) {
           stream: false,
           temperature: 0.15,
           max_tokens: 280,
-          ...(apiUrl.includes("routerai.ru") ? { reasoning: { enabled: false } } : {}),
+          ...(gwCredsTxt2.meta.supportsReasoningParam ? { reasoning: { enabled: false } } : {}),
           messages: [
             { role: "system", content: systemPrompt },
             { role: "user", content: `${ctxBlock}Translate to ${targetName}:\n${numberedPayload}` }

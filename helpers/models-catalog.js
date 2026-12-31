@@ -3,7 +3,10 @@
 // helpers/models-catalog.js — Каталог моделей RouterAI и Google Gemini, классификация цен,
 // определение модальностей и проверка доступности моделей.
 
+const https = require("https");
+const zlib = require("zlib");
 const { inferOllamaCapabilitiesFallback } = require("./ollama-manager.js");
+const ruGateways = require("./ru-gateways.js");
 
 function createModelsCatalog(ctx) {
   const {
@@ -44,7 +47,8 @@ function createModelsCatalog(ctx) {
     });
   }
 
-  const routerModelsCache = { items: [], updatedAt: 0 };
+  const routerModelsCache = { gwId: "", items: [], updatedAt: 0 };
+  const gatewayModelsCache = new Map(); // gwId -> { items, updatedAt }
 
   function classifyModelPriceRub(avgRub) {
     if (avgRub <= 0.12) return { tier: "cheap", tierLabel: "Дешёво" };
@@ -383,28 +387,163 @@ function createModelsCatalog(ctx) {
     }
   }
 
-  async function fetchRouterModelsCatalog(force = false) {
+  function fetchJsonGzipFreshOnce(url, timeoutMs = 6000) {
+    return new Promise((resolve) => {
+      const req = https.get(url, {
+        agent: false,
+        headers: {
+          Accept: "application/json",
+          "Accept-Encoding": "gzip, deflate",
+          Connection: "close",
+          "User-Agent": "VektorAI/5.6"
+        }
+      }, (res) => {
+        const chunks = [];
+        res.on("data", (c) => chunks.push(c));
+        res.on("end", () => {
+          try {
+            if (res.statusCode !== 200) return resolve(null);
+            const buf = Buffer.concat(chunks);
+            const enc = String(res.headers["content-encoding"] || "").toLowerCase();
+            const raw = enc.includes("gzip")
+              ? zlib.gunzipSync(buf).toString("utf8")
+              : (enc.includes("deflate") ? zlib.inflateSync(buf).toString("utf8") : buf.toString("utf8"));
+            resolve(JSON.parse(raw));
+          } catch (_) {
+            resolve(null);
+          }
+        });
+      });
+      req.setTimeout(timeoutMs, () => {
+        try { req.destroy(); } catch (_) {}
+        resolve(null);
+      });
+      req.on("error", () => resolve(null));
+    });
+  }
+
+  async function fetchJsonGzipFresh(url, timeoutMs = 6000) {
+    const first = await fetchJsonGzipFreshOnce(url, timeoutMs);
+    if (first) return first;
+    return await fetchJsonGzipFreshOnce(url, timeoutMs);
+  }
+
+  async function fetchRawGatewayCatalog(gw) {
+    if (gw.id === "polza") {
+      const fetchPolzaPage = (page) => fetchJsonGzipFresh(`${gw.modelsUrl}?page=${page}&limit=50&type=chat`, 6000);
+      const firstJson = await fetchPolzaPage(1);
+      const firstBatch = Array.isArray(firstJson && firstJson.data) ? firstJson.data : [];
+      if (!firstBatch.length) return [];
+      const all = [...firstBatch];
+      const metaObj = (firstJson && firstJson.meta && typeof firstJson.meta === "object") ? firstJson.meta : {};
+      const total = Number(metaObj.total || (firstJson && firstJson.total) || 0);
+      const totalPagesRaw = Number(metaObj.totalPages || 0);
+      const totalPages = totalPagesRaw > 0
+        ? Math.min(12, totalPagesRaw)
+        : (total > 50 ? Math.min(12, Math.ceil(total / 50)) : (firstBatch.length === 50 ? 6 : 1));
+      if (totalPages > 1) {
+        const restPages = [];
+        for (let p = 2; p <= totalPages; p++) restPages.push(p);
+        const restJsons = await Promise.all(restPages.map((p) => fetchPolzaPage(p)));
+        for (const rj of restJsons) {
+          const batch = Array.isArray(rj && rj.data) ? rj.data : [];
+          if (batch.length) all.push(...batch);
+        }
+      }
+      return ruGateways.parsePolzaCatalogItems(all);
+    }
+    if (gw.id === "aitunnel") {
+      const urls = [gw.modelsUrl];
+      if (gw.fallbackModelsUrl) urls.push(gw.fallbackModelsUrl);
+      for (const u of urls) {
+        const ctrl = new AbortController();
+        const tm = setTimeout(() => ctrl.abort(), 8000);
+        try {
+          const resp = await fetch(u, {
+            signal: ctrl.signal,
+            headers: { Accept: "application/json", "User-Agent": "VektorAI/5.6" }
+          });
+          if (!resp.ok) continue;
+          const json = await resp.json().catch(() => null);
+          const parsed = ruGateways.parseAitunnelCatalogMap(json);
+          if (parsed.length > 0) return parsed;
+        } catch (_) {
+          // пробуем fallbackModelsUrl
+        } finally {
+          clearTimeout(tm);
+        }
+      }
+      return [];
+    }
+    const ctrl = new AbortController();
+    const tm = setTimeout(() => ctrl.abort(), 10000);
+    try {
+      const resp = await fetch(gw.modelsUrl, {
+        signal: ctrl.signal,
+        headers: { Accept: "application/json", "User-Agent": "VektorAI/5.6" }
+      });
+      if (!resp.ok) return [];
+      const json = await resp.json().catch(() => null);
+      return Array.isArray(json && json.data) ? json.data : [];
+    } finally {
+      clearTimeout(tm);
+    }
+  }
+
+  async function fetchRouterModelsCatalog(force = false, gatewayIdOverride = "") {
     const TTL = 10 * 60 * 1000;
-    if (!force && routerModelsCache.items.length > 0 && Date.now() - routerModelsCache.updatedAt < TTL) {
+    const cfg = getAppConfig();
+    const activeCreds = ruGateways.resolveGatewayCredentials(cfg, DEFAULT_DEEPSEEK_KEY);
+    const activeGw = activeCreds.meta;
+    const targetGwId = gatewayIdOverride ? ruGateways.normalizeGatewayId(gatewayIdOverride) : activeGw.id;
+    const gw = ruGateways.getGatewayMeta(targetGwId);
+    const isPreviewGateway = targetGwId !== activeGw.id;
+    const keysMap = (cfg.ruGatewayKeys && typeof cfg.ruGatewayKeys === "object") ? cfg.ruGatewayKeys : {};
+    const targetStoredKey = String(
+      keysMap[targetGwId] !== undefined ? keysMap[targetGwId] : (targetGwId === "routerai" ? (cfg.deepseekApiKey || "") : "")
+    ).trim();
+    const viewingHasKey = Boolean(targetStoredKey || (targetGwId === "routerai" && DEFAULT_DEEPSEEK_KEY));
+
+    const toGatewayMetaDto = (m) => ({
+      id: m.id,
+      name: m.name,
+      siteUrl: m.siteUrl,
+      keysUrl: m.keysUrl,
+      billingUrl: m.billingUrl,
+      minTopUp: m.minTopUp,
+      recommendedModel: m.recommendedModel
+    });
+    const activeGwMeta = toGatewayMetaDto(activeGw);
+    const viewingGwMeta = toGatewayMetaDto(gw);
+
+    const cachedEntry = gatewayModelsCache.get(gw.id);
+    if (!force && cachedEntry && cachedEntry.items.length > 0 && Date.now() - cachedEntry.updatedAt < TTL) {
+      if (!isPreviewGateway) {
+        routerModelsCache.gwId = gw.id;
+        routerModelsCache.items = cachedEntry.items;
+        routerModelsCache.updatedAt = cachedEntry.updatedAt;
+      }
       return {
         ok: true,
-        items: routerModelsCache.items,
-        activeModel: getAppConfig().agentModel || DEFAULT_GEMINI_MODEL,
-        hasGoogleKey: Boolean((getAppConfig().geminiApiKey || "").trim()),
-        hasRouterKey: Boolean((getAppConfig().deepseekApiKey || "").trim() || DEFAULT_DEEPSEEK_KEY),
+        items: cachedEntry.items,
+        activeModel: cfg.agentModel || DEFAULT_GEMINI_MODEL,
+        activeGateway: activeGwMeta,
+        viewingGateway: viewingGwMeta,
+        isPreviewGateway,
+        viewingHasKey,
+        hasGoogleKey: Boolean((cfg.geminiApiKey || "").trim()),
+        hasRouterKey: Boolean(activeCreds.apiKey),
         googleModels: getEnabledGoogleModelsForUi(),
         customProviders: mapCustomProvidersForUi()
       };
     }
 
     try {
-      const resp = await fetch("https://routerai.ru/api/v1/models");
-      if (resp.ok) {
-        const json = await resp.json();
-        const raw = Array.isArray(json && json.data) ? json.data : [];
+      const raw = await fetchRawGatewayCatalog(gw);
+      if (Array.isArray(raw) && raw.length > 0) {
         const parsed = [];
-        const activeAgentModel = String(getAppConfig().agentModel || "").trim();
-        const favModelSet = new Set(Array.isArray(getAppConfig().favoriteModels) ? getAppConfig().favoriteModels.map((x) => String(x || "").trim()) : []);
+        const activeAgentModel = String(cfg.agentModel || "").trim();
+        const favModelSet = new Set(Array.isArray(cfg.favoriteModels) ? cfg.favoriteModels.map((x) => String(x || "").trim()) : []);
         for (const m of raw) {
           if (!m || !m.id) continue;
           const id = String(m.id);
@@ -425,9 +564,9 @@ function createModelsCatalog(ctx) {
           if (/decisions?\b|embedding|whisper|tts|moderation|transcribe|speechify|-image-/i.test(id)) continue;
           if (/(?:^|[-_/:])(?:hy-mt|translate|guard|safeguard|ocr|rerank|shieldgemma)/i.test(id)) continue;
           const contextLength = Number(m.context_length) || 0;
-          if (id !== DEFAULT_DEEPSEEK_MODEL && contextLength > 0 && contextLength <= 8192) continue;
+          if (id !== DEFAULT_DEEPSEEK_MODEL && id !== gw.recommendedModel && contextLength > 0 && contextLength <= 8192) continue;
           const cleanName = String(m.name || id).replace(/^[A-Za-z0-9.\s-]+:\s*/, "").trim() || id;
-          const provider = id.includes("/") ? id.split("/")[0] : "routerai";
+          const provider = id.includes("/") ? id.split("/")[0] : gw.id;
           const modalities = inferModelModalities(id, arch, m.description || "");
           const supportedParams = Array.isArray(m.supported_parameters)
             ? m.supported_parameters.map((x) => String(x).toLowerCase())
@@ -474,20 +613,33 @@ function createModelsCatalog(ctx) {
             supportsTemperature,
             contextLength,
             created: Number(m.created) || 0,
-            isDefault: id === DEFAULT_DEEPSEEK_MODEL
+            isDefault: false
           });
         }
-        // Сначала стандартная DeepSeek V4.1 Flash, затем сортировка по цене (от дешёвых к дорогим)
-        parsed.sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || a.avgRub - b.avgRub || a.name.localeCompare(b.name));
-        routerModelsCache.items = parsed; routerModelsCache.updatedAt = Date.now();
+        // Сортировка по цене (от дешёвых к дорогим)
+        parsed.sort((a, b) => a.avgRub - b.avgRub || a.name.localeCompare(b.name));
+        const nowTs = Date.now();
+        gatewayModelsCache.set(gw.id, { items: parsed, updatedAt: nowTs });
+        if (!isPreviewGateway) {
+          routerModelsCache.gwId = gw.id;
+          routerModelsCache.items = parsed;
+          routerModelsCache.updatedAt = nowTs;
+        }
       }
     } catch (_) {}
 
+    const finalEntry = gatewayModelsCache.get(gw.id);
+    const hasItems = Boolean(finalEntry && finalEntry.items && finalEntry.items.length > 0);
     return {
-      ok: routerModelsCache.items.length > 0,
-      items: routerModelsCache.items,
-      activeModel: getAppConfig().agentModel || DEFAULT_GEMINI_MODEL,
-      hasGoogleKey: Boolean((getAppConfig().geminiApiKey || "").trim()),
+      ok: hasItems,
+      items: hasItems ? finalEntry.items : [],
+      activeModel: cfg.agentModel || DEFAULT_GEMINI_MODEL,
+      activeGateway: activeGwMeta,
+      viewingGateway: viewingGwMeta,
+      isPreviewGateway,
+      viewingHasKey,
+      hasGoogleKey: Boolean((cfg.geminiApiKey || "").trim()),
+      hasRouterKey: Boolean(activeCreds.apiKey),
       googleModels: getEnabledGoogleModelsForUi(),
       customProviders: mapCustomProvidersForUi()
     };

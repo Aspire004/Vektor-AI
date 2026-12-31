@@ -275,6 +275,45 @@
       border-color: var(--v-pro-border);
       color: var(--v-pro-text);
     }
+    .ru-gw-sub-bar {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding: 6px 10px;
+      border-radius: var(--v-radius-card);
+      background: var(--v-surface);
+      border: 1px solid var(--v-border);
+      font-size: 11px;
+    }
+    .ru-gw-pills { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+    .ru-gw-pill {
+      padding: 3.5px 9px;
+      border-radius: var(--v-radius-pill);
+      border: 1px solid var(--v-border);
+      background: transparent;
+      color: var(--v-muted);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.12s, color 0.12s, border-color 0.12s;
+    }
+    .ru-gw-pill:hover { background: var(--v-surface-hover); color: var(--v-text-strong); }
+    .ru-gw-pill.active {
+      background: var(--v-accent-soft);
+      border-color: var(--v-accent-border);
+      color: var(--v-accent-text);
+    }
+    .ru-gw-preview-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      color: var(--v-muted);
+      font-size: 10.8px;
+    }
 
     .list {
       flex: 1;
@@ -332,11 +371,6 @@
     .tier-google { background: var(--v-pro-bg); border-color: var(--v-pro-border); color: var(--v-pro-text); }
     .tier-custom { background: var(--v-accent-soft); border-color: var(--v-accent-border); color: var(--v-accent-text); }
     .tier-ollama { background: var(--v-ok-bg); border-color: var(--v-ok-border); color: var(--v-ok-text); }
-    .def-badge {
-      font-size: 9.8px; font-weight: 700; padding: 1px 6px;
-      border-radius: var(--v-radius-pill);
-      background: var(--v-accent-soft); border: 1px solid var(--v-accent-border); color: var(--v-accent-text);
-    }
     .m-price { font-size: 11.2px; font-weight: 600; color: var(--v-text-strong); font-variant-numeric: tabular-nums; }
     .m-price.has-tip {
       background: none;
@@ -820,7 +854,7 @@
 
       <div class="prov-row">
         <div class="prov-seg" id="provSeg" role="tablist" aria-label="Провайдеры">
-          <button type="button" class="prov-btn active" data-prov="routerai">RouterAI <span class="prov-cnt" id="cntRouter"></span></button>
+          <button type="button" class="prov-btn active" data-prov="routerai"><span id="provRouterName">RouterAI</span> <span class="prov-cnt" id="cntRouter"></span></button>
           <button type="button" class="prov-btn" data-prov="google">Google <span class="prov-cnt" id="cntGoogle"></span></button>
           <button type="button" class="prov-btn" data-prov="custom">Свои API <span class="prov-cnt" id="cntCustom"></span></button>
           <button type="button" class="prov-btn" data-prov="ollama">Ollama <span class="prov-cnt" id="cntOllama"></span></button>
@@ -847,6 +881,14 @@
           <button type="button" class="flt-btn" data-tier="expensive">Дорого</button>
           <button type="button" class="flt-btn" data-tier="very_expensive">Премиум</button>
         </div>
+      </div>
+      <div class="ru-gw-sub-bar" id="ruGwSubBar">
+        <div class="ru-gw-pills" id="ruGwPills">
+          <button type="button" class="ru-gw-pill active" data-ru-gw="routerai">RouterAI</button>
+          <button type="button" class="ru-gw-pill" data-ru-gw="polza">Polza.ai</button>
+          <button type="button" class="ru-gw-pill" data-ru-gw="aitunnel">AITunnel</button>
+        </div>
+        <div class="ru-gw-preview-right" id="ruGwPreviewRight"></div>
       </div>
       <div class="ollama-sub-bar" id="ollamaSubBar">
         <span>Локальные модели Ollama · 0 ₽ (работают прямо на вашем ПК)</span>
@@ -1007,6 +1049,18 @@
   let activeModel = "routerai:deepseek/deepseek-v4.1-flash-1017";
   let favoriteModels = ["routerai:deepseek/deepseek-v4.1-flash-1017"];
   let hasGoogleKey = false;
+  let activeGatewayMeta = { id: "routerai", name: "RouterAI" };
+  let viewingGatewayId = (() => {
+    try {
+      const q = new URLSearchParams(window.location.search).get("gw") || "";
+      return ["routerai", "polza", "aitunnel"].includes(q) ? q : "";
+    } catch (_) {
+      return "";
+    }
+  })();
+  let viewingGatewayMeta = { id: "routerai", name: "RouterAI" };
+  let isPreviewGateway = false;
+  let viewingHasKey = false;
   let activeProvider = "routerai"; // "routerai" | "google" | "custom" | "ollama" | "favorites"
   let activeTier = "all"; // "all" | "cheap" | "medium" | "expensive" | "very_expensive"
   let onlyTools = true;
@@ -1098,8 +1152,8 @@
       `<div class="pt-head-row"><span class="pt-head">${esc(title)}</span><button type="button" class="pt-close" aria-label="Закрыть">×</button></div>`,
       `<div class="pt-sub">Ориентир стоимости запроса</div>`,
       ...rows,
-      `<div class="pt-foot">Тариф RouterAI: ${esc(fmtPer1M(pIn * 1e6))} / 1M вх. · ${esc(fmtPer1M(pOut * 1e6))} / 1M вых.</div>`,
-      `<div class="pt-note">Итоговое списание на RouterAI может отличаться (зависит от провайдера, длины диалога${hasReason ? " и размышлений" : ""}).</div>`
+      `<div class="pt-foot">Тариф ${esc((viewingGatewayMeta && viewingGatewayMeta.name) || activeGatewayMeta.name || "RouterAI")}: ${esc(fmtPer1M(pIn * 1e6))} / 1M вх. · ${esc(fmtPer1M(pOut * 1e6))} / 1M вых.</div>`,
+      `<div class="pt-note">Итоговое списание на ${esc((viewingGatewayMeta && viewingGatewayMeta.name) || activeGatewayMeta.name || "RouterAI")} может отличаться (зависит от провайдера, длины диалога${hasReason ? " и размышлений" : ""}).</div>`
     ].join("");
   }
 
@@ -1254,8 +1308,15 @@
 
   function normalizeKeysState(st) {
     const raw = (st && typeof st === "object") ? st : {};
+    const rGw = (raw.ruGateways && typeof raw.ruGateways === "object") ? raw.ruGateways : {};
     return {
       ...raw,
+      activeRuGateway: raw.activeRuGateway || "routerai",
+      ruGateways: {
+        routerai: rGw.routerai || (raw.routerai && typeof raw.routerai === "object" ? raw.routerai : { apiKey: "", apiUrl: "https://routerai.ru/api/v1/chat/completions" }),
+        polza: rGw.polza || { apiKey: "", apiUrl: "https://polza.ai/api/v1/chat/completions" },
+        aitunnel: rGw.aitunnel || { apiKey: "", apiUrl: "https://api.aitunnel.ru/v1/chat/completions" }
+      },
       routerai: (raw.routerai && typeof raw.routerai === "object")
         ? raw.routerai
         : { apiKey: "", apiUrl: "https://routerai.ru/api/v1" },
@@ -1284,6 +1345,28 @@
     if (priceFiltersWrap) {
       priceFiltersWrap.style.display = (activeProvider === "routerai" || activeProvider === "favorites") ? "flex" : "none";
     }
+    const ruGwSubBar = document.getElementById("ruGwSubBar");
+    if (ruGwSubBar) {
+      ruGwSubBar.style.display = activeProvider === "routerai" ? "flex" : "none";
+      const curViewId = (viewingGatewayMeta && viewingGatewayMeta.id) || viewingGatewayId || activeGatewayMeta.id || "routerai";
+      const curActId = activeGatewayMeta.id || "routerai";
+      const gwLabels = { routerai: "RouterAI", polza: "Polza.ai", aitunnel: "AITunnel" };
+      ruGwSubBar.querySelectorAll(".ru-gw-pill[data-ru-gw]").forEach((p) => {
+        const gid = p.dataset.ruGw;
+        p.classList.toggle("active", gid === curViewId);
+        p.textContent = gwLabels[gid] + (gid === curActId ? " ✓" : "");
+      });
+      const rightEl = document.getElementById("ruGwPreviewRight");
+      if (rightEl) {
+        if (curViewId !== curActId) {
+          rightEl.innerHTML = viewingHasKey
+            ? `<span>Предпросмотр · ключ сохранён</span><button type="button" class="s-btn ok" id="ruGwMakeActiveBtn">${vIcon("check", 12)} Сделать основным</button>`
+            : `<span>Предпросмотр (нет ключа)</span><button type="button" class="s-btn prim" id="ruGwConnectKeyBtn">${vIcon("key", 12)} Подключить ${esc(gwLabels[curViewId] || curViewId)}</button>`;
+        } else {
+          rightEl.innerHTML = `<span style="color:var(--v-ok-text);">✓ Основной агрегатор</span>`;
+        }
+      }
+    }
     if (ollamaSubBar) {
       ollamaSubBar.style.display = activeProvider === "ollama" ? "flex" : "none";
     }
@@ -1310,7 +1393,8 @@
     }
     if (keysState) {
       const ks = normalizeKeysState(keysState);
-      const cnt = (ks.routerai.apiKey ? 1 : 0) + (ks.google.apiKey ? 1 : 0) + ks.customProviders.length;
+      const ruCnt = ["routerai", "polza", "aitunnel"].filter((g) => ks.ruGateways[g] && ks.ruGateways[g].apiKey).length;
+      const cnt = ruCnt + (ks.google.apiKey ? 1 : 0) + ks.customProviders.length;
       kmBadge.textContent = cnt > 0 ? `(${cnt})` : "";
     }
   }
@@ -1449,7 +1533,7 @@
 
     const slice = filtered.slice(0, 150);
     modelsList.innerHTML = slice.map((m) => {
-      const sel = m.id === activeModel;
+      const sel = !(isPreviewGateway && m.providerGroup === "routerai") && m.id === activeModel;
       const slot = favSlotIndex(m.id);
       const fav = slot !== -1;
       return `
@@ -1458,7 +1542,6 @@
             <div class="m-card-head">
               <div class="m-name-row">
                 <span class="m-name">${esc(m.name)}</span>
-                ${m.isDefault ? `<span class="def-badge">По умолч.</span>` : ""}
               </div>
               <span class="tier-badge tier-${esc(m.tier)}">${esc(m.tierLabel)}</span>
             </div>
@@ -1493,10 +1576,27 @@
 
     modelsList.querySelectorAll("[data-pick]").forEach((btn) => {
       btn.addEventListener("click", async () => {
-        const res = await window.desktopAI.selectAgentModel(btn.dataset.pick);
+        const modelId = btn.dataset.pick;
+        if (isPreviewGateway && activeProvider === "routerai" && String(modelId).startsWith("routerai:")) {
+          const vId = (viewingGatewayMeta && viewingGatewayMeta.id) || viewingGatewayId;
+          const vName = (viewingGatewayMeta && viewingGatewayMeta.name) || vId;
+          if (!viewingHasKey) {
+            showToast(`Сначала подключите API-ключ ${vName}`);
+            openKeyManagerForGateway(vId);
+            return;
+          }
+          if (vId && window.desktopAI.setActiveRuGateway) {
+            await window.desktopAI.setActiveRuGateway(vId);
+          }
+        }
+        const res = await window.desktopAI.selectAgentModel(modelId);
         if (res && res.ok) {
           activeModel = res.agentModel;
-          renderModels();
+          if (isPreviewGateway && activeProvider === "routerai") {
+            await load(false);
+          } else {
+            renderModels();
+          }
           showToast("Модель выбрана для F8");
         }
       });
@@ -1625,8 +1725,45 @@
       return hasProbedAny ? `<span class="gm-badge unknown">Не проверена</span>` : "";
     };
 
+    const activeGwId = keysState.activeRuGateway || "routerai";
+    const rgw = keysState.ruGateways || {};
     const builtins = [
-      { id: "routerai", name: "RouterAI (основной шлюз без VPN)", sub: keysState.routerai.apiUrl, key: keysState.routerai.apiKey, placeholder: "sk-..." },
+      {
+        id: "routerai",
+        isRuGw: true,
+        recommended: true,
+        name: "RouterAI (Рекомендуем)",
+        sub: "routerai.ru · от 100 ₽ · 650+ моделей",
+        key: (rgw.routerai && rgw.routerai.apiKey) || keysState.routerai.apiKey || "",
+        placeholder: "sk-...",
+        keysUrl: "https://routerai.ru/settings/keys",
+        billingUrl: "https://routerai.ru/settings/billing",
+        hintHtml: `<span><b>Для РФ (без VPN):</b> пополнение от <b>100 ₽</b> на routerai.ru · оптимум: <b>DeepSeek V4.1 Flash 1214</b> (~0,01–0,02 ₽).</span>`
+      },
+      {
+        id: "polza",
+        isRuGw: true,
+        recommended: false,
+        name: "Polza.ai (РФ без VPN)",
+        sub: "polza.ai · от 100 ₽ · 400+ моделей",
+        key: (rgw.polza && rgw.polza.apiKey) || "",
+        placeholder: "sk-...",
+        keysUrl: "https://polza.ai/dashboard/api-keys",
+        billingUrl: "https://polza.ai/dashboard/billing",
+        hintHtml: `<span><b>Для РФ (без VPN):</b> пополнение от <b>100 ₽</b> на polza.ai · аналог OpenRouter с метками ФЗ-152.</span>`
+      },
+      {
+        id: "aitunnel",
+        isRuGw: true,
+        recommended: false,
+        name: "AITunnel (РФ без VPN + зеркало)",
+        sub: "aitunnel.ru · от 500 ₽ · кэш −95%",
+        key: (rgw.aitunnel && rgw.aitunnel.apiKey) || "",
+        placeholder: "sk-aitunnel-...",
+        keysUrl: "https://aitunnel.ru/panel/keys",
+        billingUrl: "https://aitunnel.ru/panel/purchase",
+        hintHtml: `<span><b>Для РФ (без VPN):</b> пополнение от <b>500 ₽</b> на aitunnel.ru · официальное РФ-зеркало ru-api.</span>`
+      },
       { id: "google", name: "Google AI Studio (Gemini напрямую)", sub: "generativelanguage.googleapis.com", key: keysState.google.apiKey, placeholder: "AIza... или AQ..." }
     ];
 
@@ -1704,14 +1841,19 @@
           </div>
         `;
       }
+      const isCurrentActiveGw = Boolean(b.isRuGw && activeGwId === b.id);
+      const badgeCls = isCurrentActiveGw ? "tier-cheap" : (hasK ? "tier-cheap" : "tier-medium");
+      const badgeTxt = isCurrentActiveGw
+        ? (hasK ? "Активный ✓" : "Активный (нет ключа)")
+        : (hasK ? "Резерв ✓" : "Нет ключа");
       return `
-        <div class="km-card ${hasK ? "is-active" : ""}">
+        <div class="km-card ${hasK || isCurrentActiveGw ? "is-active" : ""}">
           <div class="km-card-top">
             <div>
               <div class="km-name">${esc(b.name)}</div>
               <div class="km-sub">${esc(b.sub)}</div>
             </div>
-            <span class="tier-badge ${hasK ? "tier-cheap" : "tier-medium"}">${hasK ? "Подключён" : "Нет ключа"}</span>
+            <span class="tier-badge ${badgeCls}">${badgeTxt}</span>
           </div>
           ${hasK ? `
             <div class="km-key-row">
@@ -1728,15 +1870,16 @@
             </div>
           ` : `
             <div class="gm-vpn-hint">
-              <span><b>Для РФ (без VPN):</b> пополнение от <b>100 ₽</b> на routerai.ru · оптимум: <b>DeepSeek V4.1 Flash 1214</b> (~0,01–0,02 ₽).</span>
+              ${b.hintHtml || ""}
               <div class="gm-vpn-hint-row">
-                <button type="button" class="s-btn prim" data-open-ext="https://routerai.ru/settings/keys">${vIcon("externalLink", 12)} Создать ключ</button>
-                <button type="button" class="s-btn" data-open-ext="https://routerai.ru/settings/billing">${vIcon("wallet", 12)} Пополнить (от 100 ₽)</button>
+                <button type="button" class="s-btn prim" data-open-ext="${esc(b.keysUrl)}">${vIcon("externalLink", 12)} Создать ключ</button>
+                <button type="button" class="s-btn" data-open-ext="${esc(b.billingUrl)}">${vIcon("wallet", 12)} Пополнить</button>
               </div>
             </div>
           `)}
           <div class="km-btn-row">
             <button type="button" class="s-btn ${hasK ? "" : "prim"}" data-edit-b="${b.id}">${vIcon(hasK ? "edit" : "key", 12)} ${hasK ? "Редактировать" : "Добавить ключ"}</button>
+            ${b.isRuGw && !isCurrentActiveGw ? `<button type="button" class="s-btn ok" data-activate-gw="${b.id}">${vIcon("check", 12)} Сделать активным</button>` : ""}
             ${isGoogle && hasK ? `<button type="button" class="s-btn prim" id="gmRefreshBtn" ${googleModelsLoading || googleProbing ? "disabled" : ""}>${vIcon("refreshCw", 12)} ${googleModelsLoading ? "Загрузка..." : "Обновить модели"}</button>` : ""}
             ${isGoogle && hasK ? `<button type="button" class="s-btn ok" id="gmProbeBtn" ${googleModelsLoading || googleProbing ? "disabled" : ""} title="Проверить модели на вашем ключе">${vIcon("flask", 12)} ${googleProbing ? `Проверка ${esc(googleProbeText)}…` : "Проверить модели"}</button>` : ""}
             ${isGoogle && hasK ? `<button type="button" class="s-btn" id="gmToggleBtn">${vIcon("sliders", 12)} Выбрать модели (${gEnabled.length}/${gAvail.length})</button>` : ""}
@@ -1842,8 +1985,20 @@
       renderKeyManager();
     }));
     kmBuiltins.querySelectorAll("[data-cp-b]").forEach((btn) => btn.addEventListener("click", () => {
-      const k = btn.dataset.cpB === "routerai" ? keysState.routerai.apiKey : keysState.google.apiKey;
+      const id = btn.dataset.cpB;
+      const k = id === "google"
+        ? keysState.google.apiKey
+        : ((keysState.ruGateways && keysState.ruGateways[id] && keysState.ruGateways[id].apiKey) || (id === "routerai" ? keysState.routerai.apiKey : ""));
       if (k) { window.desktopAI.copyText(k); showToast("Ключ скопирован"); }
+    }));
+    kmBuiltins.querySelectorAll("[data-activate-gw]").forEach((btn) => btn.addEventListener("click", async () => {
+      const gwId = btn.dataset.activateGw;
+      if (!gwId || !window.desktopAI.setActiveRuGateway) return;
+      btn.disabled = true;
+      const res = await window.desktopAI.setActiveRuGateway(gwId);
+      if (res && res.keysState) keysState = normalizeKeysState(res.keysState);
+      showToast("Основной агрегатор переключён ✓");
+      await load(true);
     }));
     kmBuiltins.querySelectorAll("[data-edit-b]").forEach((btn) => btn.addEventListener("click", () => {
       const f = document.getElementById(`form_b_${btn.dataset.editB}`);
@@ -1857,8 +2012,11 @@
       const id = btn.dataset.saveB;
       const inp = document.getElementById(`inp_b_${id}`);
       const nextKey = (inp && inp.value || "").trim();
-      const prevKey = id === "routerai" ? keysState.routerai.apiKey : keysState.google.apiKey;
-      const titleName = id === "routerai" ? "RouterAI" : "Google AI Studio";
+      const prevKey = id === "google"
+        ? keysState.google.apiKey
+        : ((keysState.ruGateways && keysState.ruGateways[id] && keysState.ruGateways[id].apiKey) || (id === "routerai" ? keysState.routerai.apiKey : ""));
+      const gwTitles = { routerai: "RouterAI", polza: "Polza.ai", aitunnel: "AITunnel", google: "Google AI Studio" };
+      const titleName = gwTitles[id] || id;
       if (!nextKey) { showToast("Введите API-ключ"); return; }
       if (prevKey && prevKey !== nextKey) {
         openConfirmDialog({
@@ -1908,8 +2066,11 @@
     }));
     kmBuiltins.querySelectorAll("[data-del-b]").forEach((btn) => btn.addEventListener("click", () => {
       const id = btn.dataset.delB;
-      const prevKey = id === "routerai" ? keysState.routerai.apiKey : keysState.google.apiKey;
-      const titleName = id === "routerai" ? "RouterAI" : "Google AI Studio";
+      const prevKey = id === "google"
+        ? keysState.google.apiKey
+        : ((keysState.ruGateways && keysState.ruGateways[id] && keysState.ruGateways[id].apiKey) || (id === "routerai" ? keysState.routerai.apiKey : ""));
+      const gwTitlesDel = { routerai: "RouterAI", polza: "Polza.ai", aitunnel: "AITunnel", google: "Google AI Studio" };
+      const titleName = gwTitlesDel[id] || id;
       openConfirmDialog({
         title: `Удалить API-ключ ${titleName}?`,
         desc: `Вы уверены, что хотите удалить ключ <b>${esc(titleName)}</b>? Вы можете сначала сохранить его копию, чтобы восстановить позже.`,
@@ -2153,16 +2314,43 @@
     }));
   }
 
+  async function openKeyManagerForGateway(gwId) {
+    keysState = normalizeKeysState(await window.desktopAI.getApiKeysState().catch(() => null));
+    renderKeyManager();
+    kmOverlay.classList.add("open");
+    if (gwId) {
+      const formEl = document.getElementById(`form_b_${gwId}`);
+      if (formEl) {
+        formEl.classList.add("open");
+        const inp = document.getElementById(`inp_b_${gwId}`);
+        if (inp) setTimeout(() => inp.focus(), 40);
+      }
+    }
+  }
+
   async function load(force = false) {
-    subCount.textContent = "Загрузка каталога RouterAI...";
+    const gwLabels = { routerai: "RouterAI", polza: "Polza.ai", aitunnel: "AITunnel" };
+    const reqGwName = gwLabels[viewingGatewayId] || (activeGatewayMeta && activeGatewayMeta.name) || "RouterAI";
+    subCount.textContent = `Загрузка каталога ${reqGwName}...`;
     const [res, kSt, cfg] = await Promise.all([
-      window.desktopAI.getModelsCatalog(force),
+      window.desktopAI.getModelsCatalog(force, viewingGatewayId),
       window.desktopAI.getApiKeysState(),
       window.desktopAI.getConfig ? window.desktopAI.getConfig().catch(() => null) : Promise.resolve(null)
     ]);
     if (cfg && Array.isArray(cfg.favoriteModels)) favoriteModels = cfg.favoriteModels;
     if (kSt) keysState = normalizeKeysState(kSt);
     if (res) {
+      if (res.activeGateway && res.activeGateway.name) {
+        activeGatewayMeta = res.activeGateway;
+      }
+      viewingGatewayMeta = (res.viewingGateway && res.viewingGateway.name) ? res.viewingGateway : activeGatewayMeta;
+      isPreviewGateway = Boolean(res.isPreviewGateway);
+      viewingHasKey = Boolean(res.viewingHasKey);
+      if (!viewingGatewayId && viewingGatewayMeta && viewingGatewayMeta.id) {
+        viewingGatewayId = viewingGatewayMeta.id;
+      }
+      const provRouterNameEl = document.getElementById("provRouterName");
+      if (provRouterNameEl) provRouterNameEl.textContent = viewingGatewayMeta.name || activeGatewayMeta.name || "RouterAI";
       routerItems = Array.isArray(res.items) ? res.items : [];
       googleModels = Array.isArray(res.googleModels) ? res.googleModels : [];
       customProviders = Array.isArray(res.customProviders) ? res.customProviders : [];
@@ -2172,9 +2360,10 @@
       const extras = [];
       if (hasGoogleKey) extras.push(`Google: ${googleModels.length}`);
       if (customProviders.length) extras.push(`Свои/Ollama: ${customProviders.length}`);
+      const shownGwName = viewingGatewayMeta.name || activeGatewayMeta.name || "RouterAI";
       subCount.textContent = routerItems.length
-        ? `RouterAI: ${routerItems.length} моделей${extras.length ? " · " + extras.join(" · ") : ""}`
-        : "Не удалось загрузить каталог (проверьте интернет)";
+        ? `${shownGwName}${isPreviewGateway ? " (предпросмотр)" : ""}: ${routerItems.length} моделей${extras.length ? " · " + extras.join(" · ") : ""}`
+        : `Не удалось загрузить каталог ${shownGwName} (проверьте интернет)`;
       renderModels();
       renderKeyManager();
     }
@@ -2385,6 +2574,42 @@
   document.getElementById("refreshBtn").addEventListener("click", () => load(true));
   document.getElementById("minBtn").addEventListener("click", () => window.desktopAI.minimizeCurrentWindow());
   document.getElementById("closeBtn").addEventListener("click", () => window.desktopAI.closeCurrentWindow());
+
+  const ruGwSubBarEl = document.getElementById("ruGwSubBar");
+  if (ruGwSubBarEl) {
+    ruGwSubBarEl.addEventListener("click", async (ev) => {
+      const pill = ev.target && ev.target.closest ? ev.target.closest(".ru-gw-pill[data-ru-gw]") : null;
+      if (pill) {
+        const nextGw = pill.dataset.ruGw;
+        if (nextGw && nextGw !== viewingGatewayId) {
+          viewingGatewayId = nextGw;
+          await load(false);
+        }
+        return;
+      }
+      const makeBtn = ev.target && ev.target.closest ? ev.target.closest("#ruGwMakeActiveBtn") : null;
+      if (makeBtn && window.desktopAI.setActiveRuGateway) {
+        makeBtn.disabled = true;
+        await window.desktopAI.setActiveRuGateway(viewingGatewayId);
+        showToast("Основной агрегатор переключён ✓");
+        await load(false);
+        return;
+      }
+      const connBtn = ev.target && ev.target.closest ? ev.target.closest("#ruGwConnectKeyBtn") : null;
+      if (connBtn) {
+        openKeyManagerForGateway(viewingGatewayId);
+      }
+    });
+  }
+  if (window.desktopAI.onModelsCatalogGateway) {
+    window.desktopAI.onModelsCatalogGateway(async (d) => {
+      if (d && d.gatewayId) {
+        activeProvider = "routerai";
+        viewingGatewayId = d.gatewayId;
+        await load(false);
+      }
+    });
+  }
 
   window.desktopAI.onConfigUpdated(async (d) => {
     if (!d) return;

@@ -946,7 +946,7 @@ async function main() {
     assert(bad.length === 0, `Unknown icon refs: ${bad.join("; ")}`);
   });
 
-  await test("42. Design system, light themes (windows+paper), zero blur/themes-extra, packaging version 5.6.0", async () => {
+  await test("42. Design system, light themes (windows+paper), zero blur/themes-extra, packaging version 5.7.0", async () => {
     assert(!fs.existsSync(path.join(REPO_ROOT, "ui", "themes-extra.css")), "Legacy ui/themes-extra.css must stay deleted");
     const uiDir = path.join(REPO_ROOT, "ui");
     for (const f of fs.readdirSync(uiDir).filter((x) => x.endsWith(".html"))) {
@@ -978,9 +978,9 @@ async function main() {
       assert(stylesTxt.includes(`html[data-theme="paper"] ${cls}`), `Missing paper light-theme override for ${cls}`);
     }
 
-    // Check package.json stays 5.6.0 and excludes qa-*.js
+    // Check package.json stays 5.7.0 and excludes qa-*.js
     const pkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "package.json"), "utf8"));
-    assert(pkg.version === "5.6.0", `package.json version must be 5.6.0, got ${pkg.version}`);
+    assert(pkg.version === "5.7.0", `package.json version must be 5.7.0, got ${pkg.version}`);
     assert(Array.isArray(pkg.build && pkg.build.files) && pkg.build.files.includes("!scripts/qa-*.js"), "package.json build.files must exclude !scripts/qa-*.js");
   });
 
@@ -3794,6 +3794,129 @@ $g.Dispose(); $bmp.Save('${darkPng.replace(/'/g, "''")}', [System.Drawing.Imagin
     };
     scanRoots.forEach(walk);
     assert(bad.length === 0, `Unicode/emoji violations found:\n${bad.join("\n")}`);
+  });
+
+  await test("ru-gateways-module: 3 gateways, key isolation, balance & catalog parsers", () => {
+    const rg = require(path.join(REPO_ROOT, "helpers", "ru-gateways.js"));
+    assert(JSON.stringify(rg.RU_GATEWAY_IDS) === JSON.stringify(["routerai", "polza", "aitunnel"]), "Must expose 3 RU gateways");
+    assert(rg.getGatewayMeta("routerai").recommended === true, "RouterAI must be marked recommended");
+
+    const polzaCreds = rg.resolveGatewayCredentials(
+      { activeRuGateway: "polza", ruGatewayKeys: { routerai: "sk-r", polza: "", aitunnel: "" } },
+      "sk-default-router",
+      "https://routerai.ru/api/v1/chat/completions"
+    );
+    assert(polzaCreds.id === "polza" && polzaCreds.apiKey === "", "Must NEVER leak default RouterAI key to Polza.ai");
+    const aitCreds = rg.resolveGatewayCredentials(
+      { activeRuGateway: "aitunnel", ruGatewayKeys: { routerai: "sk-r", polza: "", aitunnel: "sk-ait" } },
+      "sk-default-router"
+    );
+    assert(aitCreds.id === "aitunnel" && aitCreds.apiKey === "sk-ait" && aitCreds.fallbackApiUrl.includes("ru-api.aitunnel.ru"), "AITunnel creds + ru-api mirror");
+
+    assert(rg.parseGatewayBalanceResponse("routerai", { data: { credits: 146.44 } }) === 146.44, "RouterAI balance parser");
+    assert(rg.parseGatewayBalanceResponse("polza", { amount: "250.5" }) === 250.5, "Polza balance parser");
+    assert(rg.parseGatewayBalanceResponse("aitunnel", { balance: 499.1 }) === 499.1, "AITunnel balance parser");
+
+    const pItems = rg.parsePolzaCatalogItems([{
+      id: "openai/gpt-4o-mini",
+      name: "GPT-4o mini",
+      context_length: 128000,
+      architecture: { input_modalities: ["text", "image"], output_modalities: ["text"] },
+      supported_parameters: ["tools"],
+      top_provider: { pricing: { prompt_per_million: "12.5", completion_per_million: "50" } }
+    }]);
+    assert(pItems.length === 1 && Math.abs(pItems[0].pricing.prompt * 1e6 - 12.5) < 0.01, "Polza catalog parser");
+
+    const aItems = rg.parseAitunnelCatalogMap({
+      "gpt-4o-mini": { provider: "openai", prompt_cost: 30, completion_cost: 120, context_size: 128000, modalities: { input: ["text", "image"], output: ["text"] } }
+    });
+    assert(aItems.length === 1 && Math.abs(aItems[0].pricing.completion * 1e6 - 120) < 0.01, "AITunnel catalog parser");
+    assert(rg.normalizeModelIdForGateway("google/gemini-3.8-flash", "aitunnel") === "gemini-3.8-flash", "AITunnel strips vendor prefix");
+  });
+
+  await test("onboarding-ai-aggregators-ui: button, compare table >=6 criteria, mutually exclusive toggle & RouterAI rec", () => {
+    const onb = fs.readFileSync(path.join(REPO_ROOT, "ui", "onboarding.html"), "utf8");
+    assert(onb.includes("Агрегаторы ИИ") && !onb.includes("🇷🇺 RouterAI"), "Mode button must say Агрегаторы ИИ");
+    const cmpBtnIdx = onb.indexOf('id="aggCompareToggleBtn"');
+    const cardsIdx = onb.indexOf('id="aggCardsRow"');
+    const descIdx = onb.indexOf('id="aggDescBox"');
+    assert(cmpBtnIdx > 0 && cmpBtnIdx < cardsIdx && cardsIdx < descIdx, "Compare button must be above cards and description");
+    const cmpSection = onb.slice(onb.indexOf('id="aggComparePanel"'), cardsIdx);
+    const rowCount = (cmpSection.match(/<tr>/g) || []).length;
+    // 1 header row + 7 criteria rows + 1 pick row = 9 <tr>
+    assert(rowCount >= 8, `Compare table must have at least 6 criteria rows (found ${rowCount - 2})`);
+    assert(onb.includes('data-agg="routerai"') && onb.includes('agg-rec-pill">Рекомендуем</span>'), "RouterAI card must have Рекомендуем badge");
+    assert(onb.includes('aggDescBox.classList.remove("open")'), "Opening comparison must collapse description");
+    assert(onb.includes('id="openAggCatalogBtn"') && onb.includes("openModelsCatalog({ gatewayId: selectedAggId })"), "Catalog button must pass selectedAggId");
+    assert(onb.includes("selectedAggId === activeRuGateway && currentAgentModel === REC_ROUTER_MODEL_ID"), "Rec model button must check selectedAggId === activeRuGateway");
+
+    const catJs = fs.readFileSync(path.join(REPO_ROOT, "helpers", "models-catalog.js"), "utf8");
+    const catHtml = fs.readFileSync(path.join(REPO_ROOT, "ui", "models-catalog.html"), "utf8");
+    assert(catJs.includes("gatewayModelsCache") && catJs.includes("isPreviewGateway"), "models-catalog.js must isolate per-gateway preview cache");
+    assert(catJs.includes("limit=50&type=chat"), "models-catalog.js must paginate Polza.ai with limit=50&type=chat");
+    assert(catHtml.includes('id="ruGwSubBar"') && catHtml.includes("onModelsCatalogGateway"), "models-catalog.html must support 3-gateway switcher and IPC preview");
+  });
+
+  await test("ambient-12-presets: 12 presets wired across main.js, ambient.html, dock.html, settings.html & icons.js", () => {
+    const expected = ["space", "lofi", "zen", "rain", "fire", "ocean", "forest", "cafe", "train", "brown", "synthwave", "thunder"];
+    const mainSrc = fs.readFileSync(path.join(REPO_ROOT, "main.js"), "utf8");
+    const ambHtml = fs.readFileSync(path.join(REPO_ROOT, "ui", "ambient.html"), "utf8");
+    const dockHtml = fs.readFileSync(path.join(REPO_ROOT, "ui", "dock.html"), "utf8");
+    const setHtml = fs.readFileSync(path.join(REPO_ROOT, "ui", "settings.html"), "utf8");
+
+    const iconsCtx = { window: {} };
+    vm.runInNewContext(fs.readFileSync(path.join(REPO_ROOT, "ui", "icons.js"), "utf8"), iconsCtx);
+    assert(iconsCtx.window.VektorIcons && typeof iconsCtx.window.VektorIcons.has === "function", "icons.js must expose VektorIcons.has");
+
+    for (const id of expected) {
+      assert(mainSrc.includes(`"${id}"`), `main.js updateAmbientConfig missing preset: ${id}`);
+      assert(ambHtml.includes(`currentPreset === "${id}"`) || ambHtml.includes(`currentPreset !== "${id}"`), `ambient.html missing generator for: ${id}`);
+      assert(dockHtml.includes(`data-p="${id}"`), `dock.html missing preset button: ${id}`);
+      assert(setHtml.includes(`data-preset="${id}"`), `settings.html missing preset button: ${id}`);
+    }
+    for (const m of dockHtml.matchAll(/data-vico="([a-zA-Z0-9_-]+)"/g)) {
+      assert(iconsCtx.window.VektorIcons.has(m[1]), `dock.html references missing icon: ${m[1]}`);
+    }
+  });
+
+  await test("visual-search-f2: helpers/visual-search.js unit tests & capture/settings/main wiring", async () => {
+    const vs = require(path.join(REPO_ROOT, "helpers", "visual-search.js"));
+    const samplePng = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+    const parsed = vs.parseImageDataUrl(samplePng);
+    assert(parsed && parsed.mime === "image/png" && parsed.buffer.length > 0, "parseImageDataUrl must decode PNG");
+    assert(vs.parseImageDataUrl("not-a-data-url") === null, "parseImageDataUrl must reject invalid string");
+
+    const mp = vs.buildLensMultipartBody(parsed.buffer, { mime: "image/png", filename: "shot.png", width: 32, height: 24, boundary: "B123" });
+    const bodyTxt = mp.body.toString("utf8");
+    assert(mp.boundary === "B123" && bodyTxt.includes('name="encoded_image"') && bodyTxt.includes('name="processed_image_dimensions"') && bodyTxt.includes("32,24"), "Multipart body must include encoded_image & dimensions");
+
+    const okRes = await vs.searchByImageGoogleLens(samplePng, {
+      fetchImpl: async () => ({
+        status: 303,
+        headers: { get: (h) => (String(h).toLowerCase() === "location" ? "https://www.google.com/search?vsrid=TEST123" : null) }
+      })
+    });
+    assert(okRes.ok && okRes.url === "https://www.google.com/search?vsrid=TEST123", "Must accept 303 redirect to google.com");
+
+    const evilRes = await vs.searchByImageGoogleLens(samplePng, {
+      fetchImpl: async () => ({
+        status: 303,
+        headers: { get: () => "https://evil.example.com/phish" }
+      })
+    });
+    assert(!evilRes.ok, "Must reject non-google redirect host");
+
+    const errRes = await vs.searchByImageGoogleLens(samplePng, {
+      fetchImpl: async () => ({ status: 500, headers: { get: () => null } })
+    });
+    assert(!errRes.ok && errRes.status === 500, "Must return ok:false on HTTP 500");
+
+    const capHtml = fs.readFileSync(path.join(REPO_ROOT, "ui", "capture.html"), "utf8");
+    const setHtml = fs.readFileSync(path.join(REPO_ROOT, "ui", "settings.html"), "utf8");
+    const mainSrc = fs.readFileSync(path.join(REPO_ROOT, "main.js"), "utf8");
+    assert(capHtml.includes('id="btnVisualSearch"') && capHtml.includes('finish("visual_search"'), "capture.html must wire btnVisualSearch");
+    assert(setHtml.includes('data-f2-btn="visualSearch"'), "settings.html must expose visualSearch toggle");
+    assert(mainSrc.includes('actionMode === "visual_search"') && mainSrc.includes("searchByImageGoogleLens"), "main.js must handle visual_search");
   });
 
   // ==================== SUMMARY ====================

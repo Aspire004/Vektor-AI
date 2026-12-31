@@ -545,6 +545,10 @@
       </div>
       <div class="ask-hint">Enter — спросить ИИ · Esc или клик мимо — отмена</div>
     </div>
+    <button class="btn" id="btnVisualSearch" title="Найти выделенный фрагмент в интернете по изображению (0 ₽)">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <span>Начать поиск <span style="opacity:.62;font-size:11px;font-weight:400;">(0 ₽)</span></span>
+    </button>
     <button class="btn" id="btnTranslate">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#60cdff" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
       <span>Перевести / В текст <span style="opacity:.62;font-size:11px;font-weight:400;">(0 ₽)</span></span>
@@ -664,7 +668,7 @@
     showAnnotBar: true,
     showActionMenu: true,
     showBalance: true,
-    buttons: { explain: true, ask: true, translate: true, liveTranslate: true, toExcel: true, copy: true, save: true, pin: true, recordRegion: true, link: true, makeQr: true },
+    buttons: { explain: true, ask: true, visualSearch: true, translate: true, liveTranslate: true, toExcel: true, copy: true, save: true, pin: true, recordRegion: true, link: true, makeQr: true },
     tools: { blur: true, arrow: true, rect: true, marker: true, pen: true, saveTool: true, pinTool: true },
     colors: ["#FF1E27", "#FFE600", "#00E65B", "#00B8FF"],
     strokeWidth: 3.5,
@@ -715,6 +719,7 @@
     const btnMap = {
       explain: "btnExplain",
       ask: "btnAsk",
+      visualSearch: "btnVisualSearch",
       translate: "btnTranslate",
       liveTranslate: "btnLiveTranslate",
       toExcel: "btnToExcel",
@@ -2053,6 +2058,13 @@
     });
   }
   document.getElementById("btnExplain").addEventListener("click", () => finish("ocr_explain"));
+  const btnVisualSearch = document.getElementById("btnVisualSearch");
+  if (btnVisualSearch) {
+    btnVisualSearch.addEventListener("click", (e) => {
+      e.stopPropagation();
+      finish("visual_search", null);
+    });
+  }
   document.getElementById("btnTranslate").addEventListener("click", () => finish("ocr_translate"));
   const btnLiveTranslate = document.getElementById("btnLiveTranslate");
   if (btnLiveTranslate) btnLiveTranslate.addEventListener("click", () => finish("live_translate"));

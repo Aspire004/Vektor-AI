@@ -1838,6 +1838,12 @@
               <button type="button" class="seg-btn" data-preset="rain">Дождь</button>
               <button type="button" class="seg-btn" data-preset="fire">Камин</button>
               <button type="button" class="seg-btn" data-preset="ocean">Океан</button>
+              <button type="button" class="seg-btn" data-preset="forest">Ночной лес</button>
+              <button type="button" class="seg-btn" data-preset="cafe">Кофейня</button>
+              <button type="button" class="seg-btn" data-preset="train">Поезд</button>
+              <button type="button" class="seg-btn" data-preset="brown">Глубокий шум</button>
+              <button type="button" class="seg-btn" data-preset="synthwave">Синтвейв</button>
+              <button type="button" class="seg-btn" data-preset="thunder">Гроза</button>
             </div>
           </div>
           <div class="row">
@@ -2326,6 +2332,7 @@
           <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;margin-bottom:10px;">
             <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-btn="explain" style="accent-color:var(--v-accent);" /> Объяснить</label>
             <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-btn="ask" style="accent-color:var(--v-accent);" /> Вопрос по области</label>
+            <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-btn="visualSearch" style="accent-color:var(--v-accent);" /> Начать поиск (0 ₽)</label>
             <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-btn="translate" style="accent-color:var(--v-accent);" /> Перевести / В текст (0 ₽)</label>
             <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-btn="liveTranslate" style="accent-color:var(--v-accent);" /> Живой перевод (0 ₽)</label>
             <label style="display:flex;align-items:center;gap:7px;font-size:12px;cursor:pointer;"><input type="checkbox" data-f2-btn="toExcel" style="accent-color:var(--v-accent);" /> Таблицу / чек в Excel</label>
@@ -3748,7 +3755,7 @@
     showAnnotBar: true,
     showActionMenu: true,
     showBalance: true,
-    buttons: { explain: true, ask: true, translate: true, liveTranslate: true, toExcel: true, copy: true, save: true, pin: true, recordRegion: true, link: true, makeQr: true },
+    buttons: { explain: true, ask: true, visualSearch: true, translate: true, liveTranslate: true, toExcel: true, copy: true, save: true, pin: true, recordRegion: true, link: true, makeQr: true },
     tools: { blur: true, arrow: true, rect: true, marker: true, pen: true, pinTool: true, saveTool: true },
     colors: ["#FF1E27", "#FFE600", "#00E65B", "#00B8FF"],
     strokeWidth: 3.5,

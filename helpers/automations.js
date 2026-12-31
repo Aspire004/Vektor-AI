@@ -11,6 +11,7 @@ const fs = require("fs");
 const path = require("path");
 const os = require("os");
 const crypto = require("crypto");
+const ruGateways = require("./ru-gateways.js");
 
 const MAX_HISTORY_ENTRIES = 50;
 const TICK_INTERVAL_MS = 15000;
@@ -1081,7 +1082,7 @@ function createAutomationsEngine(deps = {}) {
     const maxRub = Number(rc.maxRubPerRun) || DEFAULT_MAX_RUB_PER_RUN;
     const curBal = getRouterBalance();
 
-    if (!apiKey || !apiUrl.includes("routerai.ru") || (typeof curBal === "number" && curBal < 0.05)) {
+    if (!apiKey || !ruGateways.isKnownRuGatewayUrl(apiUrl) || (typeof curBal === "number" && curBal < 0.05)) {
       return { ok: true, markdown: fallbackMd, costRub: 0, usedAi: false, modelUsed: "0 ₽" };
     }
 
