@@ -946,7 +946,7 @@ async function main() {
     assert(bad.length === 0, `Unknown icon refs: ${bad.join("; ")}`);
   });
 
-  await test("42. Design system, light themes (windows+paper), zero blur/themes-extra, packaging version 5.7.0", async () => {
+  await test("42. Design system, light themes (windows+paper), zero blur/themes-extra, packaging version 5.7.1", async () => {
     assert(!fs.existsSync(path.join(REPO_ROOT, "ui", "themes-extra.css")), "Legacy ui/themes-extra.css must stay deleted");
     const uiDir = path.join(REPO_ROOT, "ui");
     for (const f of fs.readdirSync(uiDir).filter((x) => x.endsWith(".html"))) {
@@ -978,9 +978,9 @@ async function main() {
       assert(stylesTxt.includes(`html[data-theme="paper"] ${cls}`), `Missing paper light-theme override for ${cls}`);
     }
 
-    // Check package.json stays 5.7.0 and excludes qa-*.js
+    // Check package.json stays 5.7.1 and excludes qa-*.js
     const pkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "package.json"), "utf8"));
-    assert(pkg.version === "5.7.0", `package.json version must be 5.7.0, got ${pkg.version}`);
+    assert(pkg.version === "5.7.1", `package.json version must be 5.7.1, got ${pkg.version}`);
     assert(Array.isArray(pkg.build && pkg.build.files) && pkg.build.files.includes("!scripts/qa-*.js"), "package.json build.files must exclude !scripts/qa-*.js");
   });
 
@@ -3886,37 +3886,32 @@ $g.Dispose(); $bmp.Save('${darkPng.replace(/'/g, "''")}', [System.Drawing.Imagin
     assert(parsed && parsed.mime === "image/png" && parsed.buffer.length > 0, "parseImageDataUrl must decode PNG");
     assert(vs.parseImageDataUrl("not-a-data-url") === null, "parseImageDataUrl must reject invalid string");
 
-    const mp = vs.buildLensMultipartBody(parsed.buffer, { mime: "image/png", filename: "shot.png", width: 32, height: 24, boundary: "B123" });
-    const bodyTxt = mp.body.toString("utf8");
-    assert(mp.boundary === "B123" && bodyTxt.includes('name="encoded_image"') && bodyTxt.includes('name="processed_image_dimensions"') && bodyTxt.includes("32,24"), "Multipart body must include encoded_image & dimensions");
+    const html = vs.buildBingVisualSearchHtml(parsed.buffer.toString("base64"), "shot.png");
+    assert(html.includes('action="https://www.bing.com/images/search?view=detailv2&iss=sbiupload&FORM=SBIHMP&sbifnm=shot.png"') && html.includes('name="imageBin"'), "Bing form HTML must include action and imageBin");
 
-    const okRes = await vs.searchByImageGoogleLens(samplePng, {
-      fetchImpl: async () => ({
-        status: 303,
-        headers: { get: (h) => (String(h).toLowerCase() === "location" ? "https://www.google.com/search?vsrid=TEST123" : null) }
-      })
-    });
-    assert(okRes.ok && okRes.url === "https://www.google.com/search?vsrid=TEST123", "Must accept 303 redirect to google.com");
+    const bridge = await vs.startVisualSearchBridge(samplePng);
+    assert(bridge.ok && /^http:\/\/127\.0\.0\.1:\d+\/s\/[a-f0-9]{32}$/.test(bridge.url), "startVisualSearchBridge must return one-time 127.0.0.1 URL");
+    try {
+      const badUrl = bridge.url.replace(/\/s\/[a-f0-9]+$/, "/s/wrong");
+      const r404 = await fetch(badUrl);
+      assert(r404.status === 404, "Wrong token path must return 404");
 
-    const evilRes = await vs.searchByImageGoogleLens(samplePng, {
-      fetchImpl: async () => ({
-        status: 303,
-        headers: { get: () => "https://evil.example.com/phish" }
-      })
-    });
-    assert(!evilRes.ok, "Must reject non-google redirect host");
+      const r200 = await fetch(bridge.url);
+      const body200 = await r200.text();
+      assert(r200.status === 200 && body200.includes("imageBin") && body200.includes("https://www.bing.com/images/search?view=detailv2&iss=sbiupload"), "First GET must return 200 with Bing form");
 
-    const errRes = await vs.searchByImageGoogleLens(samplePng, {
-      fetchImpl: async () => ({ status: 500, headers: { get: () => null } })
-    });
-    assert(!errRes.ok && errRes.status === 500, "Must return ok:false on HTTP 500");
+      const rReplay = await fetch(bridge.url);
+      assert(rReplay.status === 404, "Second GET of same token must return 404 (one-time)");
+    } finally {
+      bridge.close();
+    }
 
     const capHtml = fs.readFileSync(path.join(REPO_ROOT, "ui", "capture.html"), "utf8");
     const setHtml = fs.readFileSync(path.join(REPO_ROOT, "ui", "settings.html"), "utf8");
     const mainSrc = fs.readFileSync(path.join(REPO_ROOT, "main.js"), "utf8");
     assert(capHtml.includes('id="btnVisualSearch"') && capHtml.includes('finish("visual_search"'), "capture.html must wire btnVisualSearch");
     assert(setHtml.includes('data-f2-btn="visualSearch"'), "settings.html must expose visualSearch toggle");
-    assert(mainSrc.includes('actionMode === "visual_search"') && mainSrc.includes("searchByImageGoogleLens"), "main.js must handle visual_search");
+    assert(mainSrc.includes('actionMode === "visual_search"') && mainSrc.includes("startVisualSearchBridge"), "main.js must handle visual_search via startVisualSearchBridge");
   });
 
   // ==================== SUMMARY ====================

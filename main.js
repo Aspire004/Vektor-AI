@@ -53,7 +53,7 @@ const {
 } = require(path.join(__dirname, "helpers", "office-export.js"));
 const { runSpellCheckScript } = require(path.join(__dirname, "helpers", "spell-check.js"));
 const { createPriceMonitor } = require(path.join(__dirname, "helpers", "price-monitor.js"));
-const { searchByImageGoogleLens } = require(path.join(__dirname, "helpers", "visual-search.js"));
+const { startVisualSearchBridge } = require(path.join(__dirname, "helpers", "visual-search.js"));
 const { createApiLimitsTracker } = require(path.join(__dirname, "helpers", "api-limits-tracker.js"));
 const { createBrowserExtensionBridge } = require(path.join(__dirname, "helpers", "browser-extension.js"));
 const { createTesterManager } = require(path.join(__dirname, "helpers", "tester-manager.js"));
@@ -7616,9 +7616,9 @@ public class WinHDict {
       const activeDisp = screen.getDisplayNearestPoint(payload.cursor || screen.getCursorScreenPoint());
       showSilentScreenshotToast(activeDisp, "Ищу по области…");
       try {
-        const res = await searchByImageGoogleLens(payload.croppedDataUrl, { nativeImage });
-        if (res && res.ok && res.url) {
-          shell.openExternal(res.url);
+        const bridge = await startVisualSearchBridge(payload.croppedDataUrl, { nativeImage });
+        if (bridge && bridge.ok && bridge.url) {
+          shell.openExternal(bridge.url);
           return;
         }
       } catch (_) {}
